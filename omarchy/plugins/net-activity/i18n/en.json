@@ -1,0 +1,5 @@
+{
+  "tooltip.rates": "↓ %1/s  ↑ %2/s",
+  "tooltip.gateway": "Gateway  %1",
+  "tooltip.disconnected": "No connection"
+}

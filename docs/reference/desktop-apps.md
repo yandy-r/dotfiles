@@ -19,7 +19,7 @@ Use repeated `--only` flags for multiple apps. Bare app names select their exact
 | App | Fedora | macOS | Arch |
 | --- | --- | --- | --- |
 | 1Password | Official vendor repo | Official Homebrew cask | AUR |
-| ChatGPT | Official OpenAI repo | Homebrew cask | AUR `chatgpt-desktop-bin` |
+| ChatGPT | Official OpenAI repo | Homebrew cask | AUR `chatgpt-desktop` (repacks OpenAI's official `.deb`) |
 | Cursor | Official Anysphere repo | Homebrew cask | AUR `cursor-bin` |
 | Grok Bot | Vendor CDN repo | Homebrew cask | AUR `grok-bot-bin` |
 | WezTerm | Author's nightly COPR | Homebrew cask | Distro package |

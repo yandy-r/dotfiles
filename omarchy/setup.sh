@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Set Omarchy's default apps to this repo's preferences through Omarchy's own
+# commands, so Super+Return, Super+SHIFT+B, Super+SHIFT+N and Super+SHIFT+A
+# (omarchy/hypr/bindings.lua) open them. Idempotent; safe to re-run.
+#
+#   bash omarchy/setup.sh            # apply
+#   bash omarchy/setup.sh --dry-run  # print what would run
+#
+# Run it after `dotf link --hyprland` so `omarchy install terminal` finds the
+# repo's ~/.config/ghostty link and does not copy Omarchy's default over it.
+# Override any choice with DOTF_OMARCHY_TERMINAL / _BROWSER / _EDITOR / _AGENT.
+set -euo pipefail
+
+TERMINAL_CHOICE="${DOTF_OMARCHY_TERMINAL:-ghostty}"
+BROWSER_CHOICE="${DOTF_OMARCHY_BROWSER:-chrome}"
+EDITOR_CHOICE="${DOTF_OMARCHY_EDITOR:-nvim}"
+AGENT_CHOICE="${DOTF_OMARCHY_AGENT:-claude}"
+
+DRY_RUN=false
+if [[ "${1:-}" == "--dry-run" ]]; then
+  DRY_RUN=true
+elif [[ $# -gt 0 ]]; then
+  echo "usage: $0 [--dry-run]" >&2
+  exit 2
+fi
+
+if ! command -v omarchy >/dev/null 2>&1; then
+  echo "omarchy/setup.sh: not an Omarchy host (no omarchy command); nothing to do" >&2
+  exit 0
+fi
+
+run() {
+  if [[ "$DRY_RUN" == "true" ]]; then
+    printf 'would run: %s\n' "$*"
+  else
+    printf 'running: %s\n' "$*"
+    "$@"
+  fi
+}
+
+# Terminal: skip when xdg-terminal-exec already prefers it.
+declare -A terminal_desktop_ids=(
+  [alacritty]=Alacritty.desktop
+  [foot]=foot.desktop
+  [ghostty]=com.mitchellh.ghostty.desktop
+  [kitty]=kitty.desktop
+)
+desktop_id="${terminal_desktop_ids[$TERMINAL_CHOICE]:-}"
+if [[ -z "$desktop_id" ]]; then
+  echo "omarchy/setup.sh: unsupported terminal '$TERMINAL_CHOICE'" >&2
+  exit 2
+fi
+terminals_list="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-terminals.list"
+if command -v "$TERMINAL_CHOICE" >/dev/null 2>&1 &&
+  [[ -f "$terminals_list" ]] &&
+  grep -v '^#' "$terminals_list" | grep -m1 -v '^[[:space:]]*$' | grep -qx "$desktop_id"; then
+  echo "terminal: $TERMINAL_CHOICE already default"
+else
+  run omarchy install terminal "$TERMINAL_CHOICE"
+fi
+
+# Bar: Omarchy's own widgets stay as Omarchy lays them out; add the repo's
+# Quickshell activity widgets (linked by `dotf link --hyprland`) right after the
+# tray, and use the repo clock format. shell.json stays Omarchy-owned; this only
+# goes through `omarchy plugin` / `omarchy bar`.
+shell_json="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
+on_bar() { [[ -f "$shell_json" ]] && grep -q "\"id\": *\"$1\"" "$shell_json"; }
+plugins_dir="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
+previous=omarchy.tray
+for widget in dotfiles.disk-activity dotfiles.net-activity; do
+  if [[ ! -e "$plugins_dir/$widget" ]]; then
+    echo "bar: $widget not linked (run: dotf link --hyprland); skipping"
+  elif on_bar "$widget"; then
+    echo "bar: $widget already placed"
+    previous="$widget"
+  else
+    run omarchy-shell shell rescanPlugins
+    run omarchy plugin enable "$widget" --after "$previous"
+    previous="$widget"
+  fi
+done
+run omarchy bar set omarchy.clock format "ddd MMM d  HH:mm"
+run omarchy bar set omarchy.clock formatAlt "HH:mm"
+
+run omarchy default browser "$BROWSER_CHOICE"
+run omarchy default editor "$EDITOR_CHOICE"
+# `omarchy default agent` also launches the agent; skip it when already set.
+agent_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/agent"
+if [[ -f "$agent_file" ]] && [[ "$(tr -d '[:space:]' <"$agent_file")" == "$AGENT_CHOICE" ]]; then
+  echo "agent: $AGENT_CHOICE already default"
+else
+  echo "agent: run 'omarchy default agent $AGENT_CHOICE' once (it opens the agent in a terminal)"
+fi

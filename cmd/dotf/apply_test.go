@@ -858,11 +858,61 @@ func TestRunApply_MacOSBrewPresentNoBootstrap(t *testing.T) {
 	}
 }
 
+// TestRunApply_HyprlandOnOmarchyLinksOverlay: on an Omarchy host --hyprland
+// links the file-level omarchy/hypr overlay into a real ~/.config/hypr and
+// never the standalone hypr/ directory or the waybar stack.
+func TestRunApply_HyprlandOnOmarchyLinksOverlay(t *testing.T) {
+	repoRoot := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("DOTFILES_ROOT", repoRoot)
+	t.Setenv("HOME", home)
+	t.Setenv("DOTF_OMARCHY", "1")
+
+	manifestPath := writeTestManifest(t, testToolchainManifest)
+	f := newApplyFake(t)
+
+	info := platform.Detect(f)
+	if info.OS != platform.OSArch || !info.Omarchy {
+		t.Skipf("host os-release resolves to %q, not Arch-family; Omarchy detection does not apply", info.OS)
+	}
+
+	writeRepoFile(t, repoRoot, filepath.Join("hypr", "hyprland.lua"), "-- standalone\n")
+	writeRepoFile(t, repoRoot, filepath.Join("waybar", "config.jsonc"), "{}\n")
+	writeRepoFile(t, repoRoot, filepath.Join("omarchy", "hypr", "bindings.lua"), "-- overlay\n")
+
+	var stdout, stderr bytes.Buffer
+	code := runApply([]string{"--manifest", manifestPath, "--headless", "--hyprland"}, &stdout, &stderr, f)
+	if code != 0 {
+		t.Fatalf("runApply(--hyprland) code = %d, want 0; stderr=%q", code, stderr.String())
+	}
+
+	hyprDir, err := os.Lstat(filepath.Join(home, ".config", "hypr"))
+	if err != nil {
+		t.Fatalf("Lstat(.config/hypr) error = %v", err)
+	}
+	if hyprDir.Mode()&os.ModeSymlink != 0 || !hyprDir.IsDir() {
+		t.Errorf(".config/hypr mode = %v, want a real directory (Omarchy owns it)", hyprDir.Mode())
+	}
+	target, err := os.Readlink(filepath.Join(home, ".config", "hypr", "bindings.lua"))
+	if err != nil {
+		t.Fatalf("Readlink(.config/hypr/bindings.lua) error = %v", err)
+	}
+	if want := filepath.Join(repoRoot, "omarchy", "hypr", "bindings.lua"); target != want {
+		t.Errorf("bindings.lua -> %q, want %q", target, want)
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".config", "waybar")); !os.IsNotExist(err) {
+		t.Errorf("Lstat(.config/waybar) error = %v, want not-exist (standalone stack skipped on Omarchy)", err)
+	}
+}
+
 func TestRunApply_LinuxDesktopFlagPassthrough(t *testing.T) {
 	repoRoot := t.TempDir()
 	home := t.TempDir()
 	t.Setenv("DOTFILES_ROOT", repoRoot)
 	t.Setenv("HOME", home)
+	// Pin the standalone set: on an Omarchy host the overlay replaces it
+	// (TestRunApply_HyprlandOnOmarchyLinksOverlay).
+	t.Setenv("DOTF_OMARCHY", "0")
 
 	manifestPath := writeTestManifest(t, testToolchainManifest)
 	f := newApplyFake(t)

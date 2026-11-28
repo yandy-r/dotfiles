@@ -7,7 +7,7 @@ import (
 )
 
 func TestTable_Count(t *testing.T) {
-	if got, want := len(DefaultTable()), 49; got != want {
+	if got, want := len(DefaultTable()), 58; got != want {
 		t.Errorf("len(DefaultTable()) = %d, want %d", got, want)
 	}
 }
@@ -25,6 +25,7 @@ func TestTable_FacetCounts(t *testing.T) {
 		FacetUnix:        7,
 		FacetHyprland:    10,
 		FacetArchDesktop: 1,
+		FacetOmarchy:     9,
 	}
 	for facet, wantN := range want {
 		if got := counts[facet]; got != wantN {
@@ -73,6 +74,15 @@ func TestTable_Golden(t *testing.T) {
 		{Src: "wlogout", Dest: ".config/wlogout", IsDir: true, Facet: FacetHyprland},
 		{Src: "fuzzel", Dest: ".config/fuzzel", IsDir: true, Facet: FacetHyprland},
 		{Src: "satty", Dest: ".config/satty", IsDir: true, Facet: FacetHyprland},
+		{Src: "omarchy/hypr/hyprland.lua", Dest: ".config/hypr/hyprland.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/bindings.lua", Dest: ".config/hypr/bindings.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/input.lua", Dest: ".config/hypr/input.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/looknfeel.lua", Dest: ".config/hypr/looknfeel.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/envs.lua", Dest: ".config/hypr/envs.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/windows.lua", Dest: ".config/hypr/windows.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/autostart.lua", Dest: ".config/hypr/autostart.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/plugins/disk-activity", Dest: ".config/omarchy/plugins/dotfiles.disk-activity", IsDir: true, Facet: FacetOmarchy},
+		{Src: "omarchy/plugins/net-activity", Dest: ".config/omarchy/plugins/dotfiles.net-activity", IsDir: true, Facet: FacetOmarchy},
 		{Src: "launchers/applications/alacritty-float.desktop", Dest: ".local/share/applications/alacritty-float.desktop", Facet: FacetHyprland},
 		{Src: "launchers/applications/arch-update.desktop", Dest: ".local/share/applications/arch-update.desktop", Facet: FacetArchDesktop},
 		{Src: "launchers/applications/gedit-float.desktop", Dest: ".local/share/applications/gedit-float.desktop", Facet: FacetHyprland},
@@ -138,6 +148,37 @@ func TestApplies(t *testing.T) {
 			if got := applies(spec, info, opts); got != tt.want {
 				t.Errorf("applies(facet=%d, os=%s, ld=%t) = %t, want %t",
 					tt.facet, tt.os, tt.ld, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestApplies_Omarchy locks the Omarchy swap: on an Omarchy host --hyprland
+// deploys the FacetOmarchy overlay and never the standalone Hyprland set.
+func TestApplies_Omarchy(t *testing.T) {
+	tests := []struct {
+		name    string
+		facet   Facet
+		os      platform.OS
+		omarchy bool
+		ld      bool
+		want    bool
+	}{
+		{"hyprland-on-omarchy-ld-on", FacetHyprland, platform.OSArch, true, true, false},
+		{"archdesktop-on-omarchy-ld-on", FacetArchDesktop, platform.OSArch, true, true, false},
+		{"omarchy-on-omarchy-ld-on", FacetOmarchy, platform.OSArch, true, true, true},
+		{"omarchy-on-omarchy-ld-off", FacetOmarchy, platform.OSArch, true, false, false},
+		{"omarchy-on-plain-arch-ld-on", FacetOmarchy, platform.OSArch, false, true, false},
+		{"omarchy-on-debian-ld-on", FacetOmarchy, platform.OSDebian, true, true, false},
+		{"all-on-omarchy", FacetAll, platform.OSArch, true, false, true},
+		{"linux-on-omarchy", FacetLinux, platform.OSArch, true, false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			info := platform.Info{OS: tt.os, Omarchy: tt.omarchy}
+			if got := applies(LinkSpec{Facet: tt.facet}, info, Options{ManageHyprland: tt.ld}); got != tt.want {
+				t.Errorf("applies(facet=%d, os=%s, omarchy=%t, ld=%t) = %t, want %t",
+					tt.facet, tt.os, tt.omarchy, tt.ld, got, tt.want)
 			}
 		})
 	}

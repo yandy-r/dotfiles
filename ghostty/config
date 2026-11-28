@@ -10,6 +10,11 @@
 # Color scheme - Catppuccin Mocha (matches WezTerm default)
 theme = Catppuccin Mocha
 
+# On Omarchy, follow the system theme (`omarchy theme set <name>`); the
+# leading ? makes this a no-op on hosts without the file. It loads after this
+# file, so its palette overrides the theme above.
+config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"
+
 # Always show tab bar (matches WezTerm behavior)
 window-show-tab-bar = always
 

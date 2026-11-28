@@ -91,6 +91,9 @@ outer.right = 20
 # 'main' binding mode must be always presented
 # Fallback value (if you omit the key): mode.main.binding = {}
 [mode.main.binding]
+# espanso search (espanso's own search_shortcut is off; see espanso/config/default.yml)
+# (Mirrors Hyprland's SUPER+CTRL+ALT+SPACE; alt-space stays the launcher below.)
+cmd-ctrl-alt-space = 'exec-and-forget /Applications/Espanso.app/Contents/MacOS/espanso cmd search'
 
 # All possible keys:
 # - Letters.        a, b, c, ..., z

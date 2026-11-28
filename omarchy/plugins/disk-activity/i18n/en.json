@@ -1,0 +1,4 @@
+{
+  "tooltip.disk": "%1\nRead  %2/s   Write  %3/s",
+  "tooltip.none": "No disk detected"
+}

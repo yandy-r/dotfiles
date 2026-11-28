@@ -163,6 +163,7 @@ The repository now uses a unified configuration system that provides feature par
 ### Window Management
 
 - **AeroSpace**: Tiling window manager config for macOS in `aerospace/aerospace.toml`
+- **Omarchy**: `omarchy/` — on an Omarchy host (os-release `ID=omarchy` or `$OMARCHY_PATH/default/hypr`; override `DOTF_OMARCHY=1|0`), `dotf link --hyprland` links the file-level `omarchy/hypr/*.lua` overlay (`FacetOmarchy`) into Omarchy's `~/.config/hypr` instead of the standalone `hypr/` + waybar/mako/swayosd set; `omarchy/setup.sh` sets Omarchy default apps, `omarchy/verify.sh` checks drift against Omarchy's stock root template
 
 ## Common Commands
 

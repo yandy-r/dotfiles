@@ -8,8 +8,13 @@
 # ================================================================
 
 [general]
-# Import theme
-import = ["~/.config/alacritty/themes/catppuccin-mocha.toml"]
+# Import theme. The second import follows the Omarchy system theme
+# (`omarchy theme set <name>`) when present; later imports win, and a missing
+# file is skipped, so other hosts keep Catppuccin Mocha.
+import = [
+  "~/.config/alacritty/themes/catppuccin-mocha.toml",
+  "~/.local/state/omarchy/current/theme/alacritty.toml",
+]
 
 # ================================================================
 # WINDOW CONFIGURATION
