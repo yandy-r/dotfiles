@@ -2086,11 +2086,14 @@ requires_desktop = true
 names = { pacman = "visual-studio-code-insiders-bin" }
 
 [[package]]
+# AUR chatgpt-desktop repacks OpenAI's official .deb from the same
+# persistent.oaistatic.com repo the apt route uses (sha256-pinned); it replaced
+# the removed chatgpt-desktop-bin.
 name = "chatgpt-arch"
 backend = "aur"
 os = "arch"
 requires_desktop = true
-names = { pacman = "chatgpt-desktop-bin" }
+names = { pacman = "chatgpt-desktop" }
 
 [[package]]
 # Google Chrome from Google's repositories; both publish amd64/x86_64 and
