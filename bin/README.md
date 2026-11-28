@@ -689,7 +689,7 @@ The agents list leaves out sessions, history, databases, caches, logs, auth file
 
 #### style.sh, lint.sh, format.sh
 
-`style.sh` is the multi-language lint/format orchestrator (Rust, TypeScript, Python, Go, shell,
+`style.sh` is the multi-language lint/format orchestrator (Rust, TypeScript, Go, shell,
 docs). `lint.sh` and `format.sh` are thin wrappers that forward to `style.sh lint` /
 `style.sh format`.
 
@@ -699,9 +699,9 @@ bin/lint.sh --all
 bin/format.sh --all
 
 # Scope to git-tracked changes (mutually exclusive)
-bin/lint.sh --modified --shell --python     # staged + unstaged + untracked
-bin/lint.sh --staged --shell --python       # only `git diff --cached` files
-bin/lint.sh --unstaged --shell --python     # unstaged + untracked only
+bin/lint.sh --modified --shell --go         # staged + unstaged + untracked
+bin/lint.sh --staged --shell --go           # only `git diff --cached` files
+bin/lint.sh --unstaged --shell --go         # unstaged + untracked only
 
 bin/format.sh --unstaged --docs             # same flags apply to format
 ```

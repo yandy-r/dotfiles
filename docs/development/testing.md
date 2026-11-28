@@ -44,7 +44,7 @@ aliases that do exist are thin wrappers and are not identical to what CI runs:
 `bin/style.sh` is the single style dispatcher; `bin/lint.sh` and `bin/format.sh` are wrappers over it.
 
 ```bash
-npm run lint          # bin/lint.sh --python --shell --go
+npm run lint          # bin/lint.sh --shell --go
 npm run lint:fix
 ```
 
@@ -52,12 +52,12 @@ Three mutually exclusive git-scope flags narrow the file set: `--modified` (stag
 `--staged` (exactly what `git commit` will record), and `--unstaged` (dirty but not yet staged). Omitting all three
 runs against the full repo tree. `npm run lint` is what `pre-push` runs.
 
-The lefthook `pre-commit` hook runs `bin/lint.sh --staged --shell --python --go --docs`. Note the trailing `--docs`:
+The lefthook `pre-commit` hook runs `bin/lint.sh --staged --shell --go --docs`. Note the trailing `--docs`:
 `npm run lint:staged` is otherwise identical but **omits** it, so the npm script never invokes markdownlint. To
 reproduce the hook exactly before committing, run both:
 
 ```bash
-npm run lint:staged      # shell + python + go
+npm run lint:staged      # shell + go
 npm run lint:md:staged   # the --docs half the hook adds
 ```
 

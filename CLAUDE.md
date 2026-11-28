@@ -675,7 +675,6 @@ This enhanced architecture provides a robust, maintainable foundation for cross-
 - **Default to worktrees**: For non-trivial work (multi-step features, refactors, changes touching multiple files in `common/`, `bash/`, `zsh/`, or `bin/`), start in a git worktree instead of the main checkout. See [Git Worktrees](#git-worktrees) below. Fall back to the main checkout only when the task is a one-liner, must observe the current working tree state, or worktree creation is blocked (detached HEAD, shallow clone, submodule issues).
 - **Shell (Bash/Zsh)**: Use `[[ ]]` over `[ ]`; quote all expansions; prefer `$(…)` over backticks; guard optional tools with `command -v` before use; run `shellcheck` on changes to `bash/`, `zsh/`, `common/`, `bin/`, `scripts/`.
 - **JavaScript/TypeScript** (secondary): `PascalCase` components; `camelCase` hooks and functions; prefer `unknown` over `any`; errors-as-values where idiomatic.
-- **Python** (secondary): PEP 8 throughout; type hints required on all public API signatures; prefer `ruff` for linting and `mypy --strict` for type checking.
 
 ## Git & Conventional Commits
 
@@ -735,7 +734,7 @@ The Claude Code harness defaults to creating worktrees inside the current repo a
 Run the following before marking any task complete:
 
 ```bash
-npm run lint          # shell + python + go
+npm run lint          # shell + go
 npm run lint:md       # markdown (opt-in; excluded from the default lint)
 npm run go:build      # go build -o dotf ./cmd/dotf
 ```
@@ -764,7 +763,7 @@ For Go (`dotf` CLI) changes, additionally run:
 go build ./...
 go vet ./...
 go test -race ./...
-golangci-lint run ./...   # or: npm run lint  (shell + python + go)
+golangci-lint run ./...   # or: npm run lint  (shell + go)
 ```
 
 After substantive changes, confirm the output matches expectations — do not rely solely on "it ran without error".
@@ -824,12 +823,12 @@ always-in-sync completion or if the subcommand set grows substantially.
 | ------------------- | ----------------------- | --------------------------------------------------------------- |
 | Primary language    | **mixed** (shell-first) | Bash + Zsh configurations, helper scripts                       |
 | Go (provisioning)   | Go 1.26                 | `dotf` CLI: `cmd/dotf` entrypoint + `internal/*`; subcommands `version`/`platform`/`plan`/`install`/`status`/`diff`/`doctor`/`link` (native symlink engine)/`backup` (list/restore/prune symlink backup dirs)/`sysconfig` (per-OS system config)/`apply` (headless orchestration + flag/env parity, snapper, plasma phase, failure summary)/`lock`/`self-update`/`setup`/`plasma` (curated KDE Plasma 6 config set, native KConfig codec)/`deb` (verified .deb → pacman conversion via debtap)/`rc` (per-repo Claude Code Remote Control servers in Herdr + `dotf-rc.service` user unit)/`completion` (bash/zsh/fish completion scripts, `--install`/`--force`/`--dry-run`)/`help` (rich global + per-command help, also `--help`/`-h`); canonical platform detection |
-| Secondary languages | JavaScript, Python      | dev tooling (commitlint), utility scripts                       |
+| Secondary languages | JavaScript              | dev tooling (commitlint), utility scripts                       |
 | Package manager     | npm                     | dev-only: linters, commit hooks                                 |
 | CI                  | GitHub Actions          | `.github/workflows/go.yml` (Go test/vet/golangci-lint)          |
 
 `bin/style.sh` (and its `bin/lint.sh` / `bin/format.sh` wrappers) lint and format
-**Go, shell, and Python** in one bundle — pass `--go` to scope the Go side
+**Go and shell** in one bundle — pass `--go` to scope the Go side
 (`go vet`, `golangci-lint`, `gofmt`/`goimports`). There is a single style dispatcher at
 `bin/` and a single lefthook config; do not introduce a competing `scripts/style.sh`.
 

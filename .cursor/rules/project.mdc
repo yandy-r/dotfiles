@@ -20,7 +20,6 @@ Full agent rules live in [`CLAUDE.md`](../../CLAUDE.md). Key points surfaced for
 - Shell: `shellcheck`-clean; quote expansions; use `[[ ]]` and `$(…)`; guard optional tools with `command -v`.
 - Go (`dotf` CLI): canonical platform detection lives in `internal/platform` — edit it once, never re-add `detect_*` copies. External commands go through the `internal/exec` `Runner` seam (no `sh -c`). Table-driven tests; `go vet` + `golangci-lint` clean. `bin/style.sh --go` runs the Go bundle.
 - JavaScript/TypeScript (secondary): strict mode; `PascalCase` components; `camelCase` hooks/functions; prefer `unknown` over `any`.
-- Python (secondary): PEP 8; type hints on all public API signatures; `ruff` + `mypy --strict`.
 
 ## Verification
 
