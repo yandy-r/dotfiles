@@ -266,5 +266,3 @@ branchlet() {
 
 # Machine-local overrides, secrets and ~/.zshrc.local. MUST stay the last line.
 source "$DOTFILES_ROOT/common/local.sh"
-
-. "$HOME/.atuin/bin/env"

@@ -229,5 +229,3 @@ source "$DOTFILES_ROOT/common/local.sh"
 
 # Attach ble.sh (loaded --attach=none at the top). MUST stay the last line.
 [[ -z "${BLE_VERSION:-}" ]] || ble-attach
-
-. "$HOME/.atuin/bin/env"
