@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "dotfiles.disk-activity",
+  "name": "Disk activity",
+  "version": "1.0.0",
+  "author": "dotfiles",
+  "license": "MIT",
+  "description": "Live read/write throughput of the physical disks, read from /proc/diskstats.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Disk activity",
+    "description": "Disk read/write throughput bars; click for btop.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

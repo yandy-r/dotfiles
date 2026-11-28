@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "dotfiles.net-activity",
+  "name": "Network activity",
+  "version": "1.0.0",
+  "author": "dotfiles",
+  "license": "MIT",
+  "description": "Live download/upload throughput of the default-route interface, read from /proc.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Network activity",
+    "description": "Download/upload throughput bars; click for the network panel.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
