@@ -161,6 +161,45 @@ func (e *LinuxDesktopGuardError) Error() string {
 // doing any work, with exactly the engine guard's scope.
 func DesktopGuardApplies(os platform.OS) bool { return isLinuxFamily(os) }
 
+// LegacyHyprlandLinksError is returned by Plan on an Omarchy host when
+// --hyprland finds standalone-set links (FacetHyprland, e.g. ~/.config/hypr ->
+// $REPO/hypr) left from an earlier non-Omarchy setup. The Omarchy overlay links
+// single files under those dirs, so the old dir links must go first; Plan does
+// not remove them itself because Omarchy's own files (monitors.lua, ...) must
+// come back with them, which `dotf unlink --restore` does from the backup.
+type LegacyHyprlandLinksError struct {
+	// Dests are the $HOME-relative legacy link paths.
+	Dests []string
+}
+
+// Error implements the error interface.
+func (e *LegacyHyprlandLinksError) Error() string {
+	d := strings.Join(e.Dests, " ")
+	return fmt.Sprintf("symlink: Omarchy host has standalone Hyprland links into the repo (%s); "+
+		"run `dotf unlink --restore %s` (restores Omarchy's backed-up files; if none, "+
+		"run `omarchy refresh hyprland` afterwards), then `dotf link --hyprland`", d, d)
+}
+
+// legacyHyprlandLinks lists FacetHyprland dests in specs that are symlinks
+// resolving into the repo, for an Omarchy host opting into --hyprland.
+func (e *Engine) legacyHyprlandLinks(specs []LinkSpec, rootReal string) []string {
+	var dests []string
+	for _, spec := range specs {
+		if spec.Facet != FacetHyprland || validateDest(spec.Dest) != nil {
+			continue
+		}
+		destAbs := filepath.Join(e.home, spec.Dest)
+		fi, err := os.Lstat(destAbs)
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		if target, err := filepath.EvalSymlinks(destAbs); err == nil && within(rootReal, target) {
+			dests = append(dests, spec.Dest)
+		}
+	}
+	return dests
+}
+
 // UnsafeDestError is returned when a LinkSpec dest is absolute or contains a
 // parent (..) segment, guarding filepath.Join(home, dest) against escaping $HOME.
 type UnsafeDestError struct {
@@ -221,6 +260,12 @@ func (e *Engine) Plan(specs []LinkSpec, info platform.Info, opts Options) (*Plan
 
 	if DesktopGuardApplies(info.OS) && opts.ManageHyprland && !opts.DryRun && !opts.Backup {
 		return nil, &LinuxDesktopGuardError{}
+	}
+
+	if info.Omarchy && opts.ManageHyprland {
+		if legacy := e.legacyHyprlandLinks(specs, rootReal); len(legacy) > 0 {
+			return nil, &LegacyHyprlandLinksError{Dests: legacy}
+		}
 	}
 
 	backupDir := newBackupBase(e.home, time.Now())
