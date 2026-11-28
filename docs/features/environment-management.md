@@ -269,31 +269,6 @@ prefix = [
 ]
 ```
 
-## Migrating from autoenv
-
-If you previously used autoenv, migrate to direnv:
-
-```bash
-# Rename autoenv files to direnv format
-mv .env .envrc
-
-# Remove autoenv leave file (direnv handles cleanup automatically)
-rm .env.leave
-
-# Allow the new .envrc
-direnv allow
-```
-
-**Key Differences:**
-
-| Feature           | autoenv             | direnv             |
-| ----------------- | ------------------- | ------------------ |
-| Automatic cleanup | Manual (.env.leave) | Automatic          |
-| Shell support     | bash/zsh            | All major shells   |
-| Performance       | Shell script        | Go binary (faster) |
-| Security          | Arbitrary code      | Sandboxed          |
-| Claude CLI        | Known issues        | Compatible         |
-
 ## atuin History Management
 
 atuin replaces traditional shell history with an SQLite database, providing enhanced search, sync, and analytics.
