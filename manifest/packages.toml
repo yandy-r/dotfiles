@@ -108,6 +108,7 @@ packages = [
     "lib32-mangohud",
     "goverlay",
     "vkbasalt",
+    "vkbasalt-aur",
 ]
 
 # Runs non-game Windows apps: a Wine/Proton runtime plus the prefix managers
@@ -810,11 +811,18 @@ os = "linux"
 requires_desktop = true
 names = { pacman = "goverlay", dnf = "goverlay" }
 
+# vkBasalt left the Arch official repos for the AUR, so Arch takes the -aur
+# sibling (same pattern as protontricks); Fedora still ships it as vkBasalt.
 [[package]]
 name = "vkbasalt"
 backend = "pkg"
 os = "linux"
-names = { pacman = "vkbasalt", dnf = "vkBasalt" }
+names = { dnf = "vkBasalt" }
+
+[[package]]
+name = "vkbasalt-aur"
+backend = "aur"
+names = { pacman = "vkbasalt" }
 
 # --- toolchain: installed via a language toolchain manager -------------
 # Reference example (commented out — nothing in the default set uses this
@@ -946,11 +954,16 @@ class = "rolling"
 justification = "prebuilt nightly tree copied into place like upstream's ble.sh --install (digest-verified); no single-binary artifact"
 
 # runtimes intent
+# Probe the mise-managed node install, not just the mise binary: a host that
+# ships mise preinstalled (Omarchy) would otherwise report mise installed and
+# never run the script's `mise install`, leaving node "missing" so npm runs on
+# the system node with a root-owned /usr prefix and every npm toolchain
+# package fails with EACCES.
 [[package]]
 name = "mise"
 backend = "custom-script"
 script = "bin/install-mise.sh"
-provides = ["mise"]
+installed_when = { path = "~/.local/share/mise/installs/node" }
 class = "rolling"
 justification = "self-updating polyglot runtime manager"
 

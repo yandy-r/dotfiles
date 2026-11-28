@@ -1088,7 +1088,6 @@ func TestEmbeddedManifest_RetainedCustomScriptSentinels(t *testing.T) {
 	want := map[string][]string{
 		"neovim":           {"nvim"},
 		"atuin":            {"atuin"},
-		"mise":             {"mise"},
 		"rust":             {"cargo", "rustc"},
 		"lua":              {"luarocks"},
 		"claude":           {"claude"},
@@ -1119,6 +1118,22 @@ func TestEmbeddedManifest_RetainedCustomScriptSentinels(t *testing.T) {
 			}
 		})
 	}
+
+	// mise probes its managed node install instead of the mise binary, so a
+	// host with mise preinstalled (Omarchy) still runs the script's
+	// `mise install` for the declared runtimes.
+	t.Run("mise", func(t *testing.T) {
+		p, ok := byName["mise"]
+		if !ok {
+			t.Fatal("mise package missing from embedded manifest")
+		}
+		if p.Backend != manifest.BackendCustomScript {
+			t.Fatalf("mise backend = %q, want custom-script", p.Backend)
+		}
+		if p.InstalledWhen == nil || p.InstalledWhen.Path != "~/.local/share/mise/installs/node" {
+			t.Errorf("mise installed_when = %+v, want path ~/.local/share/mise/installs/node", p.InstalledWhen)
+		}
+	})
 
 	// Expected provides_any for the packages whose installed binary name varies
 	// by platform: fabric probes an any-of (fabric|fabric-ai); lua combines an
