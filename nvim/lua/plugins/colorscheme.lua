@@ -1,4 +1,4 @@
-return {
+local specs = {
   { "ellisonleao/gruvbox.nvim" },
   {
     "catppuccin/nvim",
@@ -52,3 +52,17 @@ return {
     },
   },
 }
+
+-- On Omarchy, follow the system theme (`omarchy theme set <name>`): its
+-- neovim.lua is a lazy spec that installs and selects the theme's
+-- colorscheme, overriding the default above. Restart Neovim after a theme
+-- change. No-op on hosts without Omarchy.
+local omarchy_theme = vim.fn.expand("~/.local/state/omarchy/current/theme/neovim.lua")
+if vim.uv.fs_stat(omarchy_theme) then
+  local ok, theme = pcall(dofile, omarchy_theme)
+  if ok and type(theme) == "table" then
+    vim.list_extend(specs, theme)
+  end
+end
+
+return specs

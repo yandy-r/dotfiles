@@ -5,6 +5,13 @@
 # Cross-platform bash configuration with modern features
 # Aligned with zsh configuration for consistency
 
+# Omarchy: OMARCHY_PATH + PATH bootstrap, also for non-interactive shells
+# (mirrors Omarchy's stock ~/.bashrc). No-op on hosts without Omarchy.
+if [[ -r /usr/share/omarchy/default/bash/env-bootstrap ]]; then
+	# shellcheck source=/dev/null
+	source /usr/share/omarchy/default/bash/env-bootstrap
+fi
+
 # If not running interactively, don't do anything
 case $- in
 *i*) ;;
