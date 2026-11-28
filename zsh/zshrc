@@ -12,6 +12,9 @@
 # Dotfiles root directory - always use the ~/.config/dotfiles location
 export DOTFILES_ROOT="${DOTFILES_ROOT:-$HOME/.config/dotfiles}"
 
+# Omarchy env bootstrap (OMARCHY_PATH, mise wrapper/shim PATH); no-op elsewhere.
+[[ -r "$DOTFILES_ROOT/common/linux/omarchy-env.sh" ]] && source "$DOTFILES_ROOT/common/linux/omarchy-env.sh"
+
 # Vi mode settings (matching bash configuration)
 export KEYTIMEOUT=1
 bindkey -v
@@ -263,3 +266,5 @@ branchlet() {
 
 # Machine-local overrides, secrets and ~/.zshrc.local. MUST stay the last line.
 source "$DOTFILES_ROOT/common/local.sh"
+
+. "$HOME/.atuin/bin/env"

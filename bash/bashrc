@@ -5,11 +5,10 @@
 # Cross-platform bash configuration with modern features
 # Aligned with zsh configuration for consistency
 
-# Omarchy: OMARCHY_PATH + PATH bootstrap, also for non-interactive shells
-# (mirrors Omarchy's stock ~/.bashrc). No-op on hosts without Omarchy.
-if [[ -r /usr/share/omarchy/default/bash/env-bootstrap ]]; then
-	# shellcheck source=/dev/null
-	source /usr/share/omarchy/default/bash/env-bootstrap
+# Omarchy env bootstrap, also for non-interactive shells (no-op elsewhere).
+if [[ -r "${DOTFILES_ROOT:-$HOME/.config/dotfiles}/common/linux/omarchy-env.sh" ]]; then
+	# shellcheck source=common/linux/omarchy-env.sh
+	source "${DOTFILES_ROOT:-$HOME/.config/dotfiles}/common/linux/omarchy-env.sh"
 fi
 
 # If not running interactively, don't do anything
@@ -230,3 +229,5 @@ source "$DOTFILES_ROOT/common/local.sh"
 
 # Attach ble.sh (loaded --attach=none at the top). MUST stay the last line.
 [[ -z "${BLE_VERSION:-}" ]] || ble-attach
+
+. "$HOME/.atuin/bin/env"

@@ -277,14 +277,20 @@ validate_src() {
 # Omarchy handles lid close/open, clamshell mode and per-monitor workspaces
 # itself (Lid Switch binds in its default bindings), so these ACPI hooks would
 # fight it. Set DOTF_FORCE_MONITOR_AUTO_SWITCH=1 to install anyway.
+# Same rule as dotf's detectOmarchy: DOTF_OMARCHY=1|0 overrides detection.
 is_omarchy_host() {
-  grep -qs '^ID=omarchy$' /etc/os-release || [ -d "${OMARCHY_PATH:-/usr/share/omarchy}/default/hypr" ]
+  local override="${DOTF_OMARCHY:-}"
+  case "${override,,}" in
+  1 | true | yes) return 0 ;;
+  0 | false | no) return 1 ;;
+  esac
+  grep -qs '^ID=omarchy$' /etc/os-release || [[ -d "${OMARCHY_PATH:-/usr/share/omarchy}/default/hypr" ]]
 }
 
 main() {
   parse_args "$@"
 
-  if is_omarchy_host && [ "${DOTF_FORCE_MONITOR_AUTO_SWITCH:-0}" != 1 ]; then
+  if is_omarchy_host && [[ "${DOTF_FORCE_MONITOR_AUTO_SWITCH:-0}" != 1 ]]; then
     say "Omarchy detected: it already manages lid and monitor switching; skipping monitor-auto-switch."
     say "Set DOTF_FORCE_MONITOR_AUTO_SWITCH=1 to install it anyway."
     return 0
