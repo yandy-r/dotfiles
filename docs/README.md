@@ -130,8 +130,6 @@ docs/
 ├── README.md                    # This file - documentation index
 ├── fedora-first-run.md          # Fedora device acceptance checklist
 ├── fedora-rehearsal.md          # Local Fedora container rehearsal
-├── plans/
-│   └── documentation-strategy.md
 ├── architecture/
 │   ├── overview.md              # System architecture
 │   ├── common-system.md         # common/ directory design

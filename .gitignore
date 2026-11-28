@@ -7,7 +7,6 @@ hypr/hyprland.conf
 # 1Password; commit only op/*.env templates of op:// references (bin/with-secrets).
 .env
 .env.*
-!.env.example
 
 # macOS
 .DS_Store
@@ -40,22 +39,9 @@ $RECYCLE.BIN/
 # Neovim plugin lock file (user-specific, auto-generated)
 lazy-lock.json
 nvim/lazy-lock.json
-opencodetmp/
-
-# Large generated/editor state that should not live in dotfiles history
-SublimeText/
-weechat/logs/
 
 # Desktop wallpapers live outside the repo at ~/.config/wallpapers/desktop
 wallpapers/
-
-# Historical downloaded binaries; installers/scripts should fetch these instead
-bin/aws-iam-authenticator
-bin/helm-2.6.1
-bin/heptio-authenticator-aws
-bin/istioctl
-bin/kubectl-aws
-bin/kubectl-az
 
 # mise (prevent accidental repo-root configs; managed config is in mise/config.toml)
 mise.toml
@@ -67,11 +53,6 @@ node_modules
 # Ansible
 .ansible/
 .ansible/**
-/tasks/
-
-.gemini/installation_id
-.gemini/history/praxrr/.project_root
-.gemini/projects.json
 
 # Logs
 logs**
