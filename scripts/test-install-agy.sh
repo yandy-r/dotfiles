@@ -186,6 +186,19 @@ expect_failure env PATH="$TEST_ROOT/brew:$PATH" bash "$INSTALLER" --update
 contains 'only the official installer is supported' "$TEST_ROOT/error"
 cmp "$BIN" "$TEST_ROOT/original" || fail 'foreign agy check changed the binary'
 
+# A mise shim that a system mise config declares (Omarchy's
+# /etc/mise/conf.d/omarchy-tools.toml) counts as installed, not foreign.
+mkdir -p "$TEST_ROOT/mise/shims" "$TEST_ROOT/mise-conf"
+printf '#!/bin/sh\necho mise agy\n' >"$TEST_ROOT/mise/shims/agy"
+chmod +x "$TEST_ROOT/mise/shims/agy"
+printf '[tools]\nantigravity-cli = { version = "latest" }\n' >"$TEST_ROOT/mise-conf/tools.toml"
+env PATH="$TEST_ROOT/mise/shims:$PATH" DOTF_SYSTEM_MISE_CONF_DIR="$TEST_ROOT/mise-conf" \
+	bash "$INSTALLER" --update >"$TEST_ROOT/out" 2>&1 || fail "system-mise agy was refused: $(cat "$TEST_ROOT/out")"
+contains 'provided by the system mise config' "$TEST_ROOT/out"
+# The same shim without a system declaration is still foreign.
+expect_failure env PATH="$TEST_ROOT/mise/shims:$PATH" DOTF_SYSTEM_MISE_CONF_DIR="$TEST_ROOT/empty-conf" bash "$INSTALLER" --update
+contains 'only the official installer is supported' "$TEST_ROOT/error"
+
 # Custom directory is passed through to the official installer.
 : >"$TEST_LOG"
 bash "$INSTALLER" --dir "$TEST_ROOT/custom" 2>/dev/null

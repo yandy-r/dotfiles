@@ -109,6 +109,15 @@ target_path() { printf '%s/muse\n' "$MUSE_CODE_INSTALL_DIR"; }
 
 # Prints a muse on PATH that is NOT the managed launcher (e.g. a Homebrew cask
 # or the AUR package).
+# A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
+# which keeps its agent CLIs auto-updated) already provides the tool through a
+# mise shim: defer to it instead of failing on a "foreign" install.
+system_mise_provides() {
+	local found="$1" tool="$2"
+	[[ "$found" == */mise/shims/* ]] || return 1
+	grep -qsE "^\"?${tool}\"?[[:space:]]*=" "${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"/*.toml
+}
+
 foreign_muse() {
 	local found
 	found="$(command -v muse 2>/dev/null)" || return 1
@@ -145,6 +154,10 @@ install_muse() {
 	local target foreign fresh=false
 	target="$(target_path)"
 	if foreign="$(foreign_muse)"; then
+		if system_mise_provides "$foreign" muse; then
+			log "muse is provided by the system mise config (/etc/mise/conf.d) at $foreign; nothing to install"
+			return 0
+		fi
 		error_exit "muse is installed at $foreign; remove it with the tool that installed it, then rerun (only the official installer is supported)"
 	fi
 	if [[ -e "$target" || -L "$target" ]]; then
