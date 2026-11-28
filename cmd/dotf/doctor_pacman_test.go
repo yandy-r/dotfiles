@@ -12,6 +12,8 @@ func TestCheckMultilib(t *testing.T) {
 	enabled := "[options]\nArchitecture = auto\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n"
 	disabled := "[options]\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n\n#[multilib]\n#Include = /etc/pacman.d/mirrorlist\n"
 
+	headerOnly := "[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[multilib]\n#Include = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n"
+
 	tests := []struct {
 		name    string
 		info    platform.Info
@@ -22,6 +24,7 @@ func TestCheckMultilib(t *testing.T) {
 		{"non-arch emits no row", platform.Info{OS: platform.OSRedHat, Desktop: true}, &disabled, "", false},
 		{"enabled", platform.Info{OS: platform.OSArch, Desktop: true}, &enabled, checkOK, true},
 		{"disabled on desktop warns", platform.Info{OS: platform.OSArch, Desktop: true}, &disabled, checkWarn, true},
+		{"header without server warns", platform.Info{OS: platform.OSArch, Desktop: true}, &headerOnly, checkWarn, true},
 		{"disabled headless is ok", platform.Info{OS: platform.OSArch}, &disabled, checkOK, true},
 		{"unreadable warns", platform.Info{OS: platform.OSArch}, nil, checkWarn, true},
 	}
@@ -53,5 +56,25 @@ func TestCheckMultilib(t *testing.T) {
 				t.Error("warn row has no remedy")
 			}
 		})
+	}
+}
+
+func TestMultilibEnabledFollowsInclude(t *testing.T) {
+	dir := t.TempDir()
+	repos := filepath.Join(dir, "repos.conf")
+	if err := os.WriteFile(repos, []byte("[multilib]\nServer = https://mirror.example/$repo/os/$arch\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conf := filepath.Join(dir, "pacman.conf")
+	body := "[options]\nArchitecture = auto\nInclude = " + filepath.Join(dir, "*.conf.d") + "\nInclude = " + repos + "\n"
+	if err := os.WriteFile(conf, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := multilibEnabled(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got {
+		t.Error("multilib declared in an included file was not detected")
 	}
 }
