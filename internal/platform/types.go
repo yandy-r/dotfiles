@@ -33,9 +33,7 @@ const (
 //
 // Arch is a typed string (rather than a closed enum) so that unrecognized
 // architectures can carry through the raw `uname -m` value, exactly as the
-// shell does. A future ReleaseArch() mapper (Phase 3, for mapping to
-// release-artifact naming conventions e.g. GOARCH or GitHub release asset
-// suffixes) can be added as a method on this type without reshaping it.
+// shell does.
 type Arch string
 
 // Canonical Arch values. These MUST match common/platform.sh's detect_arch

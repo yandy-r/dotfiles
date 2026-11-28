@@ -18,7 +18,7 @@ import (
 // runPlan resolves the provisioning manifest, detects the host platform,
 // drives the interactive TUI wizard, and prints a dry-run preview of the
 // resulting selection as machine-greppable key=value lines to stdout. It
-// applies nothing to the host — Phase 6 owns apply.
+// applies nothing to the host; see `dotf apply`.
 func runPlan(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	fs := flag.NewFlagSet("plan", flag.ContinueOnError)
 	fs.SetOutput(stderr)

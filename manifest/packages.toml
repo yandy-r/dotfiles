@@ -1597,7 +1597,7 @@ justification = "skaffold/hadolint download the latest release binary directly (
 
 # turso ships per-target tar.gz archives plus a combined checksums.txt sidecar;
 # the native github-release backend auto-detects the host asset and verifies its
-# sha256 from the sidecar, replacing bin/install-turso.sh. `binary` names the
+# sha256 from the sidecar. `binary` names the
 # extracted executable (asset is turso-cli_<OS>_<arch>.tar.gz). github-release
 # infers class = pinned, so the host artifact is frozen in manifest/dotf.lock
 # (run `dotf lock` to add other targets); a lock miss still verifies via the
@@ -1665,8 +1665,8 @@ class = "rolling"
 justification = "installs the latest published tea release resolved via the Gitea API"
 
 # lefthook ships the `lefthook` binary as the npm package of the same name (its
-# primary cross-platform path); the native toolchain/npm backend replaces
-# bin/install-lefthook.sh. toolchain infers class = managed.
+# primary cross-platform path), installed by the native toolchain/npm backend.
+# toolchain infers class = managed.
 [[package]]
 name = "lefthook"
 backend = "toolchain"

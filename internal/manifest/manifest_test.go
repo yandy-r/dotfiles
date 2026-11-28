@@ -814,8 +814,8 @@ func TestEmbeddedManifest_CustomScriptClassified(t *testing.T) {
 	}
 }
 
-// TestEmbeddedManifest_Phase3Migrations pins the Phase 3 (#50) vertical
-// script-migration cutover: the three tools moved off custom-script onto native
+// TestEmbeddedManifest_Phase3Migrations pins the vertical
+// script-migration cutover (#50): the three tools moved off custom-script onto native
 // backends must keep their migrated shape, and their retired bin/install-*.sh
 // installers must stay deleted. This is the regression fence that stops a future
 // manifest edit from silently reverting a migration or resurrecting a retired
@@ -1065,8 +1065,8 @@ func TestEmbeddedManifest_GitHubMCPServer(t *testing.T) {
 	}
 }
 
-// TestEmbeddedManifest_RetainedCustomScriptSentinels pins the Phase 3 (#51)
-// installed-state sentinels: every retained custom-script entry carries an
+// TestEmbeddedManifest_RetainedCustomScriptSentinels pins the installed-state
+// sentinels (#51): every retained custom-script entry carries an
 // explicit probe naming the real binary/binaries it installs, so status/diff
 // stop reporting a group name as a binary and apply skips a satisfied setup
 // step. As of #81/#82 there are no remaining deferrals — fabric probes an
