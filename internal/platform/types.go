@@ -203,4 +203,11 @@ type Info struct {
 	// Desktop reports a detected graphical session (see detectDesktop). It gates
 	// manifest packages marked requires_desktop.
 	Desktop bool
+
+	// Omarchy reports an Omarchy (https://omarchy.org) install: an Arch-family
+	// host whose Hyprland session, bar (Quickshell), notifications and OSD are
+	// owned by the omarchy package. The symlink engine then deploys the
+	// file-level omarchy/hypr overlay instead of the standalone Hyprland set.
+	// See detectOmarchy. Not exported to the platform env cache.
+	Omarchy bool
 }

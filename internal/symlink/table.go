@@ -31,7 +31,7 @@ const (
 	// FacetMacOS applies only on macOS (Ansible os_family == Darwin).
 	FacetMacOS
 	// FacetHyprland applies on Linux-family hosts only when the opt-in
-	// ManageHyprland flag is set. It is the Hyprland/wlroots stack (hypr,
+	// ManageHyprland flag is set, except on an Omarchy host (FacetOmarchy). It is the Hyprland/wlroots stack (hypr,
 	// waybar, swayosd, mako, wlogout, fuzzel, satty plus the generic launchers)
 	// and is categorically wrong for a KDE/Plasma host, which wants dotf plasma.
 	FacetHyprland
@@ -44,8 +44,15 @@ const (
 	FacetUnix
 	// FacetArchDesktop applies on Arch-family hosts only when the opt-in
 	// ManageHyprland flag is set: Arch-branded desktop entries that must not
-	// install on any other Linux family.
+	// install on any other Linux family. Like FacetHyprland it is skipped on
+	// an Omarchy host, whose own shell replaces these desktop entries.
 	FacetArchDesktop
+	// FacetOmarchy applies on an Omarchy host (platform.Info.Omarchy) when the
+	// opt-in ManageHyprland flag is set, in place of FacetHyprland. It is the
+	// omarchy/hypr overlay: single-file links into ~/.config/hypr that Omarchy's
+	// own hyprland.lua loads after its defaults, leaving Omarchy's Quickshell
+	// bar, notifications, OSD, menus and monitors.lua untouched.
+	FacetOmarchy
 )
 
 // LinkSpec is one managed dotfiles-to-$HOME mapping, ported from
@@ -87,6 +94,9 @@ type LinkSpec struct {
 //     tasks/*.yml for zero rollback value.
 //  3. The native FacetUnix Herdr and espanso configs are represented in the
 //     rollback YAML under both macOS and Linux groups.
+//  4. The FacetOmarchy overlay entries are native-only and deliberately NOT
+//     mirrored: the retired playbook predates Omarchy's Lua config, and
+//     TestTable_MatchesPlaybook excludes them from the parity comparison.
 func DefaultTable() []LinkSpec {
 	return []LinkSpec{
 		// bash_files
@@ -145,6 +155,20 @@ func DefaultTable() []LinkSpec {
 		{Src: "fuzzel", Dest: ".config/fuzzel", IsDir: true, Facet: FacetHyprland},
 		{Src: "satty", Dest: ".config/satty", IsDir: true, Facet: FacetHyprland},
 
+		// omarchy_hypr_overlay (Omarchy host, opt-in; single files so Omarchy
+		// keeps owning the rest of ~/.config/hypr, including monitors.lua)
+		{Src: "omarchy/hypr/hyprland.lua", Dest: ".config/hypr/hyprland.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/bindings.lua", Dest: ".config/hypr/bindings.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/input.lua", Dest: ".config/hypr/input.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/looknfeel.lua", Dest: ".config/hypr/looknfeel.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/envs.lua", Dest: ".config/hypr/envs.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/windows.lua", Dest: ".config/hypr/windows.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/autostart.lua", Dest: ".config/hypr/autostart.lua", Facet: FacetOmarchy},
+		// Quickshell bar widgets (ports of the waybar disk/net scripts); the
+		// shell discovers them here, omarchy/setup.sh enables and places them.
+		{Src: "omarchy/plugins/disk-activity", Dest: ".config/omarchy/plugins/dotfiles.disk-activity", IsDir: true, Facet: FacetOmarchy},
+		{Src: "omarchy/plugins/net-activity", Dest: ".config/omarchy/plugins/dotfiles.net-activity", IsDir: true, Facet: FacetOmarchy},
+
 		// launcher_configs (Linux family, opt-in)
 		{Src: "launchers/applications/alacritty-float.desktop", Dest: ".local/share/applications/alacritty-float.desktop", Facet: FacetHyprland},
 		{Src: "launchers/applications/arch-update.desktop", Dest: ".local/share/applications/arch-update.desktop", Facet: FacetArchDesktop},
@@ -197,13 +221,15 @@ func applies(spec LinkSpec, info platform.Info, opts Options) bool {
 	case FacetMacOS:
 		return info.OS == platform.OSMacOS
 	case FacetHyprland:
-		return isLinuxFamily(info.OS) && opts.ManageHyprland
+		return isLinuxFamily(info.OS) && opts.ManageHyprland && !info.Omarchy
 	case FacetLinux:
 		return isLinuxFamily(info.OS)
 	case FacetUnix:
 		return info.OS == platform.OSMacOS || platform.IsLinuxFamily(info.OS)
 	case FacetArchDesktop:
-		return info.OS == platform.OSArch && opts.ManageHyprland
+		return info.OS == platform.OSArch && opts.ManageHyprland && !info.Omarchy
+	case FacetOmarchy:
+		return info.OS == platform.OSArch && opts.ManageHyprland && info.Omarchy
 	default:
 		return false
 	}

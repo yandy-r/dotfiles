@@ -34,7 +34,41 @@ func Detect(r exec.Runner) Info {
 		BaseCodename:   rel.BaseCodename,
 		VersionID:      rel.VersionID,
 		Desktop:        detectDesktop(os, getenv, hasWaylandSocket),
+		Omarchy:        detectOmarchy(os, rel.distro(), getenv, dirExists),
 	}
+}
+
+// defaultOmarchyPath is where the omarchy package installs its defaults.
+const defaultOmarchyPath = "/usr/share/omarchy"
+
+// detectOmarchy reports an Omarchy install on an Arch-family host:
+// os-release ID=omarchy (Omarchy 4+), or the omarchy package's default tree
+// at $OMARCHY_PATH (falling back to /usr/share/omarchy) for installs layered
+// on a stock Arch os-release. DOTF_OMARCHY=1|true|0|false overrides both.
+func detectOmarchy(o OS, distro string, getenv func(string) string, isDir func(string) bool) bool {
+	if o != OSArch {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(getenv("DOTF_OMARCHY"))) {
+	case "1", "true", "yes":
+		return true
+	case "0", "false", "no":
+		return false
+	}
+	if distro == "omarchy" {
+		return true
+	}
+	root := strings.TrimSpace(getenv("OMARCHY_PATH"))
+	if root == "" {
+		root = defaultOmarchyPath
+	}
+	return isDir(root + "/default/hypr")
+}
+
+// dirExists reports whether path is an existing directory.
+func dirExists(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.IsDir()
 }
 
 // detectDesktop reports whether a graphical session is available to GUI
