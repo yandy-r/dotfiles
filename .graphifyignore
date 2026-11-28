@@ -14,7 +14,6 @@ graphify-out/
 *.html
 docs/
 .docs/
-samples/
 tasks/
 
 # Semantic media inputs

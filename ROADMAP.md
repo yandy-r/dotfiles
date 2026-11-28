@@ -12,7 +12,7 @@ Authoritative per-feature specifications live under `docs/plans/`; where this pa
 ## Shipped
 
 - **Phase 4 — native symlink engine.** `dotf link` (`internal/symlink`) replaced the Ansible playbook as the symlink
-  provisioner. `playbooks/symlinks.yml` is retained as a historical rollback path only.
+  provisioner. The retired playbook has since been deleted.
 - **Phase 5 — `dotf sysconfig`.** Per-OS hostname, timezone, locale, login shell, firewall and ssh-server domains
   (`internal/sysconfig`), each planned before it is applied.
 - **Phase 6 — `dotf apply`.** Headless orchestration: sysconfig → packages → symlinks → plasma → firewall/ssh-server in

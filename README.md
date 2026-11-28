@@ -84,9 +84,6 @@ touched, and parent-dir links of table dests (e.g. `~/.config/zed -> $REPO/zed`)
 paths (e.g. `~/.claude -> $REPO/.claude`) are always kept. `dotf doctor` warns about stale links
 as `check.symlinks.stale`.
 
-The Ansible playbook (`playbooks/symlinks.yml`) is **historical-rollback-only**; it is not run
-during normal provisioning.
-
 ### `dotf backup` — list, restore, and prune link backups
 
 `dotf backup` manages the `~/.config/dotfiles_backup_<epoch>[_N]` dirs that `link`, `apply`, and
@@ -439,8 +436,6 @@ dotfiles/
 ├── plasma/                # Curated KDE Plasma 6 config set (`dotf plasma`)
 │   ├── files/             # `dotf plasma export` snapshot — never hand-edited
 │   └── recommended/       # Hand-authored opt-in overlay (`--recommended`)
-├── playbooks/             # Ansible automation scripts
-│   └── symlinks.yml       # Historical Ansible rollback playbook
 ├── scripts/               # Utility scripts
 ├── ssh/                   # SSH client configuration
 ├── waybar/                # Waybar status bar config

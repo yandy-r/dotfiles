@@ -33,7 +33,7 @@ command -v snapper
 printenv XDG_CURRENT_DESKTOP KDE_FULL_SESSION XDG_SESSION_TYPE
 dnf list --available lazygit yazi lutris docker-ce moby-engine 2>&1 | tail -20
 ls -d ~/.config/{nvim,wezterm,ghostty,mise,alacritty,direnv} ~/.bin 2>&1
-ls -ld ~/.config/systemd/user/tmux.service ~/.ssh/config ~/.ansible.cfg \
+ls -ld ~/.config/systemd/user/tmux.service ~/.ssh/config \
   ~/.branchlet/settings.json ~/.config/atuin/config.toml \
   ~/.config/lazygit/config.yml ~/.config/zed/{keymap,settings}.json 2>&1
 ```

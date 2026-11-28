@@ -25,7 +25,6 @@ cd ~/.config/dotfiles
 - `dotf link` supports `--dry-run` (preview), `--no-backup` (opt out of the default backup of real files before replacing; `--backup` is the explicit default), `--linux-desktop` (opt-in Hyprland desktop set), and `--prune` (first remove stale symlinks into the repo: dangling links, links duplicating a managed source at an old location, and table links whose source was deleted — never parent-dir links, `plasma/files` links, or live links to other repo paths), plus post-apply validation. `dotf doctor` warns on stale links (`symlinks.stale`)
 - `dotf unlink <dest...>|--all [--restore] [--dry-run]` removes managed links (only symlinks into the repo; real files are never touched); `--restore` puts back the newest backup holding each dest
 - Backups land in `~/.config/dotfiles_backup_<epoch>` with a `.dotf-backup.json` manifest (one dir per `link`/`apply`/`setup` run); `dotf backup list|restore <id> [path...]|prune` manages them (`restore` refuses to overwrite real files without `--force`, which backs them up first; `prune` keeps the newest 10 and needs `--yes` non-interactively). `dotf doctor` warns above 10 backups
-- The Ansible playbook (`ansible-playbook playbooks/symlinks.yml`) is **historical-rollback-only** — do not run it in normal provisioning (see `playbooks/README.md`)
 - Symlinks cover bash, zsh, common configs, and application directories, linked to their expected locations in `$HOME`
 - As of Phase 7, `bootstrap.sh` is a POSIX download-and-exec shim (~608 lines) that downloads the prebuilt, checksum-verified `dotf` binary from GitHub Releases and runs `dotf apply`; the bash provisioning path is retired as the entry point. The `bin/install-*.sh` installers are retained and now driven by the manifest: the `dev`/`base` intents provision the daily-driver toolset, and the opt-in `runtimes`/`ai`/`cloud`/`git-tools`/`system` intents wrap the legacy installers and setup steps via the `custom-script` backend for full provisioning parity (`--intent <name>`). The opt-in `desktop` intent holds `requires_desktop` GUI packages, including Claude Desktop, espanso, 1Password, ChatGPT, WezTerm, Ghostty, Grok Bot, Cursor, Zed Preview, LM Studio, Obsidian, the T3 Code client (official `.deb` on Debian-family hosts via `exclude_os`, AppImage elsewhere on Linux, cask on macOS; the headless server is the separate opt-in `t3-code-server`, in the `ai` intent), Orca (official `.deb` on Debian-family hosts, AUR `stably-orca-bin` on Arch, AppImage with a dotf launcher elsewhere on Linux including Fedora, the `stablyai/orca/orca` tap cask on macOS; also in the `ai` intent, with the headless `orca-server` via `bin/install-orca-server.sh` in `ai` only) and the reviewed desktop apps documented in `docs/reference/desktop-apps.md`. These packages are not-applicable without a detected graphical session (session env vars, or a live `wayland-*` socket in `$XDG_RUNTIME_DIR` so tmux/herdr/SSH shells on a running desktop qualify); `--desktop` on `install`/`apply` or `DOTF_DESKTOP=1|0` overrides detection. `claude-desktop` resolves to the official apt repo (Debian/Ubuntu), the Homebrew cask (macOS), or `bin/install-claude-desktop-rpm.sh` on Fedora and Fedora remixes (`x86_64` and `arm64`), which repacks the signature-verified official `.deb` into a local RPM (unsupported by Anthropic). `dotf apply` also ensures the standard XDG/dev directories exist (`create_directories` parity)
 - Interactive steps abort cleanly on **Ctrl+C** — the `plan`/`apply` guided wizard also on **Esc** — printing `dotf: aborted` and exiting **130** (Unix SIGINT convention). Answering "No" at the `sysconfig` confirm is a decline (`sysconfig not confirmed`, exit 1), not an abort. Interrupt handling is scoped to the prompts; the post-confirmation execution phases keep default SIGINT behavior
@@ -194,9 +193,6 @@ dotf backup prune --keep 10 --dry-run    # then --yes
 # Remove stale links into the repo, or managed links on purpose
 dotf link --prune --dry-run              # then without --dry-run
 dotf unlink .bashrc --restore            # unlink and restore the backed-up file
-
-# Rollback path only: the retired Ansible playbook is retained one release
-# ansible-playbook playbooks/symlinks.yml
 
 # Sync the curated KDE Plasma 6 config set (Linux/KDE only)
 dotf plasma status
@@ -455,8 +451,6 @@ dotf link --dry-run
 
 # Test for real (real files are backed up first by default)
 dotf link
-
-# The retired Ansible playbook is historical-rollback-only (see playbooks/README.md)
 ```
 
 ## Key Files and Their Purpose
@@ -473,7 +467,6 @@ dotf link
 - `internal/debtap` + `cmd/dotf/deb.go`: verified `.deb` → pacman conversion (`dotf deb`), wrapping the AUR `debtap` tool
 - `plasma/files/`: `dotf plasma export` snapshot of the live desktop, minus stripped state — written by `export`, never by hand
 - `plasma/recommended/`: hand-authored opt-in overlay applied only with `--recommended` — written by hand, never by `export`
-- `playbooks/symlinks.yml`: retired-but-retained Ansible symlink playbook (rollback path, kept one release)
 
 ### Architecture Overview
 
@@ -483,7 +476,7 @@ The repository uses a **unified cross-platform configuration system** where:
 - Platform-specific code is in `common/macos/` and `common/linux/` subdirectories
 - Individual application configs are organized by tool/app name
 - The `bootstrap.sh` shim downloads the `dotf` binary and runs `dotf apply` to handle initial setup and tool installation
-- Symlinks are provisioned natively by `dotf link` (`internal/symlink`); the Ansible playbook (`playbooks/symlinks.yml`) is retired but retained one release as a rollback path
+- Symlinks are provisioned natively by `dotf link` (`internal/symlink`)
 - Both shells (bash/zsh) source the same common system for feature parity
 
 ### Shell Configuration Files
@@ -680,11 +673,10 @@ This enhanced architecture provides a robust, maintainable foundation for cross-
 
 ## SHOULD (implementation)
 
-- **Default to worktrees**: For non-trivial work (multi-step features, refactors, changes touching multiple files in `common/`, `bash/`, `zsh/`, `bin/`, or `playbooks/`), start in a git worktree instead of the main checkout. See [Git Worktrees](#git-worktrees) below. Fall back to the main checkout only when the task is a one-liner, must observe the current working tree state, or worktree creation is blocked (detached HEAD, shallow clone, submodule issues).
+- **Default to worktrees**: For non-trivial work (multi-step features, refactors, changes touching multiple files in `common/`, `bash/`, `zsh/`, or `bin/`), start in a git worktree instead of the main checkout. See [Git Worktrees](#git-worktrees) below. Fall back to the main checkout only when the task is a one-liner, must observe the current working tree state, or worktree creation is blocked (detached HEAD, shallow clone, submodule issues).
 - **Shell (Bash/Zsh)**: Use `[[ ]]` over `[ ]`; quote all expansions; prefer `$(…)` over backticks; guard optional tools with `command -v` before use; run `shellcheck` on changes to `bash/`, `zsh/`, `common/`, `bin/`, `scripts/`.
 - **JavaScript/TypeScript** (secondary): `PascalCase` components; `camelCase` hooks and functions; prefer `unknown` over `any`; errors-as-values where idiomatic.
 - **Python** (secondary): PEP 8 throughout; type hints required on all public API signatures; prefer `ruff` for linting and `mypy --strict` for type checking.
-- **Ansible**: Playbooks idempotent; always testable via `--extra-vars "dryrun=true"`; prefer native modules over `command:`/`shell:`.
 
 ## Git & Conventional Commits
 
@@ -737,7 +729,7 @@ The Claude Code harness defaults to creating worktrees inside the current repo a
 - **Manual creation**: when invoking `git worktree add` yourself, target `~/.claude-worktrees/<repo>-<branch>/` — never a path inside the current repo. The `wt` / `wtc` / `wtl` / `wtd` aliases in `common/aliases.sh` wrap `branchlet`; if you use `branchlet`, note that its default `worktreePathTemplate` (`branchlet/settings.json`) places worktrees as siblings to the repo, not under `~/.claude-worktrees/` — override the template if you want the global convention.
 - **Harness-created worktrees** (`isolation: "worktree"`, `EnterWorktree`): the only way to relocate these is a `WorktreeCreate` hook in `~/.claude/settings.json`. No environment variable or settings key controls the parent directory directly — the hook receives the intended path and returns a replacement path.
 - **Repo hygiene**: if the harness has already created `<repo>/.claude/worktrees/`, add `.claude/worktrees/` to `.gitignore` before committing. Do **not** commit harness worktree state into this repo.
-- **Symlinks**: when a worktree needs the same `~/.config/dotfiles` symlinks the main checkout already has, do not re-run `playbooks/symlinks.yml` against the worktree path — the playbook is keyed to a single source root. Test inside the worktree using sourced configs (`source common/platform.sh`) instead.
+- **Symlinks**: when a worktree needs the same `~/.config/dotfiles` symlinks the main checkout already has, do not run `dotf link` from the worktree — it resolves the source root from the working directory (or `DOTFILES_ROOT`) and would repoint the live links at the worktree. Test inside the worktree using sourced configs (`source common/platform.sh`) instead.
 
 ## Testing & Verification
 
@@ -785,8 +777,7 @@ default, and a Go provisioning CLI (`dotf`) is being grown alongside it under
 `cmd/dotf` + `internal/*` (module `github.com/yandy-r/dotfiles`, Go 1.26). The bash
 system stays untouched and authoritative during the rewrite (parallel-then-cutover).
 
-As of Phase 4/5, `dotf link` (`internal/symlink`) natively provisions the symlink set (the
-Ansible `playbooks/symlinks.yml` is retired but retained one release for rollback) and
+As of Phase 4/5, `dotf link` (`internal/symlink`) natively provisions the symlink set and
 `dotf sysconfig` (`internal/sysconfig`) owns per-OS system config
 (hostname/timezone/locale/shell/firewall/ssh-server; ssh-server is a no-op on macOS; Windows deferred). As of Phase 6, `dotf apply`
 (`cmd/dotf/apply.go`) is the headless orchestration command — it runs sysconfig → packages →
@@ -799,7 +790,7 @@ checksum-verified `dotf` binary from GitHub Releases and execs `dotf apply` — 
 point. The bash provisioning path is retired as the entry point; the `bin/install-*.sh` installers
 are retained and driven by the manifest (`dev`/`base` for the daily-driver toolset, opt-in
 `runtimes`/`ai`/`cloud`/`git-tools`/`system` intents wrapping the legacy installers and setup steps
-via `custom-script` for provisioning parity); the Ansible symlink playbook is historical-rollback-only.
+via `custom-script` for provisioning parity).
 `dotf plasma` (`internal/plasma`) owns the curated KDE Plasma 6 configuration set — a native Go
 KConfig codec (no `kwriteconfig6` subprocesses) with `export`/`apply`/`diff`/`status` verbs over a
 governed managed-file table, and a matching opt-in `dotf apply --plasma` / `PLASMA=true` phase.
@@ -836,7 +827,6 @@ always-in-sync completion or if the subcommand set grows substantially.
 | Go (provisioning)   | Go 1.26                 | `dotf` CLI: `cmd/dotf` entrypoint + `internal/*`; subcommands `version`/`platform`/`plan`/`install`/`status`/`diff`/`doctor`/`link` (native symlink engine)/`backup` (list/restore/prune symlink backup dirs)/`sysconfig` (per-OS system config)/`apply` (headless orchestration + flag/env parity, snapper, plasma phase, failure summary)/`lock`/`self-update`/`setup`/`plasma` (curated KDE Plasma 6 config set, native KConfig codec)/`deb` (verified .deb → pacman conversion via debtap)/`rc` (per-repo Claude Code Remote Control servers in Herdr + `dotf-rc.service` user unit)/`completion` (bash/zsh/fish completion scripts, `--install`/`--force`/`--dry-run`)/`help` (rich global + per-command help, also `--help`/`-h`); canonical platform detection |
 | Secondary languages | JavaScript, Python      | dev tooling (commitlint), utility scripts                       |
 | Package manager     | npm                     | dev-only: linters, commit hooks                                 |
-| Infrastructure      | Ansible (retired for symlinks) | Symlinks use native `dotf link` (`internal/symlink`); as of Phase 7 `bootstrap.sh` is a shim that downloads `dotf` and execs `dotf apply`. `playbooks/symlinks.yml` is historical-rollback-only |
 | CI                  | GitHub Actions          | `.github/workflows/go.yml` (Go test/vet/golangci-lint)          |
 
 `bin/style.sh` (and its `bin/lint.sh` / `bin/format.sh` wrappers) lint and format

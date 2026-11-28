@@ -54,9 +54,9 @@ check_symlink_target() {
     elif [[ -e "$dest" ]]; then
         echo "⚠ ${label} exists but is not symlinked: ${dest}"
         echo "  Preview activation first:"
-        echo "    ansible-playbook playbooks/symlinks.yml --extra-vars 'dryrun=true linux_desktop=true'"
+        echo "    dotf link --hyprland --dry-run"
         echo "  Then apply live with backups:"
-        echo "    ansible-playbook playbooks/symlinks.yml --extra-vars 'backup=true linux_desktop=true'"
+        echo "    dotf link --hyprland"
         failures=$((failures + 1))
     else
         echo "⚠ ${label} is not deployed: ${dest}"

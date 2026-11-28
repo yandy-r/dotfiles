@@ -14,8 +14,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
-// Options are the CLI knobs, mapped 1:1 from playbooks/vars/symlinks.yml config
-// vars.
+// Options are the CLI knobs.
 type Options struct {
 	// DryRun disables all filesystem mutations.
 	DryRun bool

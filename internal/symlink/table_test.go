@@ -7,7 +7,7 @@ import (
 )
 
 func TestTable_Count(t *testing.T) {
-	if got, want := len(DefaultTable()), 59; got != want {
+	if got, want := len(DefaultTable()), 58; got != want {
 		t.Errorf("len(DefaultTable()) = %d, want %d", got, want)
 	}
 }
@@ -19,7 +19,7 @@ func TestTable_FacetCounts(t *testing.T) {
 	}
 
 	want := map[Facet]int{
-		FacetAll:         30,
+		FacetAll:         29,
 		FacetMacOS:       1,
 		FacetLinux:       1,
 		FacetUnix:        7,
@@ -34,10 +34,9 @@ func TestTable_FacetCounts(t *testing.T) {
 	}
 }
 
-// TestTable_MatchesPlaybook is the parity guard: it encodes the expected
-// 44-entry set inline (transcribed from playbooks/vars/symlinks.yml) and diffs
-// it against DefaultTable, so any drift fails CI. Zero new dependencies.
-func TestTable_MatchesPlaybook(t *testing.T) {
+// TestTable_Golden encodes the expected entry set inline and diffs it against
+// DefaultTable, so any unintended drift fails CI.
+func TestTable_Golden(t *testing.T) {
 	want := []LinkSpec{
 		{Src: "bash/bashrc", Dest: ".bashrc", Facet: FacetAll},
 		{Src: "bash/bash_profile", Dest: ".bash_profile", Facet: FacetAll},
@@ -75,6 +74,15 @@ func TestTable_MatchesPlaybook(t *testing.T) {
 		{Src: "wlogout", Dest: ".config/wlogout", IsDir: true, Facet: FacetHyprland},
 		{Src: "fuzzel", Dest: ".config/fuzzel", IsDir: true, Facet: FacetHyprland},
 		{Src: "satty", Dest: ".config/satty", IsDir: true, Facet: FacetHyprland},
+		{Src: "omarchy/hypr/hyprland.lua", Dest: ".config/hypr/hyprland.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/bindings.lua", Dest: ".config/hypr/bindings.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/input.lua", Dest: ".config/hypr/input.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/looknfeel.lua", Dest: ".config/hypr/looknfeel.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/envs.lua", Dest: ".config/hypr/envs.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/windows.lua", Dest: ".config/hypr/windows.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/hypr/autostart.lua", Dest: ".config/hypr/autostart.lua", Facet: FacetOmarchy},
+		{Src: "omarchy/plugins/disk-activity", Dest: ".config/omarchy/plugins/dotfiles.disk-activity", IsDir: true, Facet: FacetOmarchy},
+		{Src: "omarchy/plugins/net-activity", Dest: ".config/omarchy/plugins/dotfiles.net-activity", IsDir: true, Facet: FacetOmarchy},
 		{Src: "launchers/applications/alacritty-float.desktop", Dest: ".local/share/applications/alacritty-float.desktop", Facet: FacetHyprland},
 		{Src: "launchers/applications/arch-update.desktop", Dest: ".local/share/applications/arch-update.desktop", Facet: FacetArchDesktop},
 		{Src: "launchers/applications/gedit-float.desktop", Dest: ".local/share/applications/gedit-float.desktop", Facet: FacetHyprland},
@@ -82,7 +90,6 @@ func TestTable_MatchesPlaybook(t *testing.T) {
 		{Src: "common/systemd/user/tmux.service", Dest: ".config/systemd/user/tmux.service", Facet: FacetLinux},
 		{Src: "bin", Dest: ".bin", IsDir: true, Facet: FacetAll},
 		{Src: "ssh/config", Dest: ".ssh/config", Facet: FacetAll},
-		{Src: "ansible.cfg", Dest: ".ansible.cfg", Facet: FacetAll},
 		{Src: "dotenv", Dest: ".config/direnv", IsDir: true, Facet: FacetAll},
 		{Src: "branchlet/settings.json", Dest: ".branchlet/settings.json", Facet: FacetAll},
 		{Src: "atuin/config.toml", Dest: ".config/atuin/config.toml", Facet: FacetAll},
@@ -91,14 +98,7 @@ func TestTable_MatchesPlaybook(t *testing.T) {
 		{Src: "zed/settings.json", Dest: ".config/zed/settings.json", Copy: true, Facet: FacetAll},
 	}
 
-	// FacetOmarchy entries are native-only (ADR-12 divergence 4), so they are
-	// left out of the playbook parity comparison.
-	var got []LinkSpec
-	for _, spec := range DefaultTable() {
-		if spec.Facet != FacetOmarchy {
-			got = append(got, spec)
-		}
-	}
+	got := DefaultTable()
 	if len(got) != len(want) {
 		t.Fatalf("len(DefaultTable()) = %d, want %d", len(got), len(want))
 	}

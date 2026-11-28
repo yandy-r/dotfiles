@@ -24,7 +24,6 @@ Apply these labels to keep issues and pull requests consistently categorized. Th
 | `area:wm`             | area       | aerospace/hyprland/waybar         |
 | `area:tooling`        | area       | aliases, completions, common/     |
 | `area:bootstrap`      | area       | install scripts, bootstrap.sh     |
-| `area:ansible`        | area       | playbooks/ and symlink management |
 | `area:docs`           | area       | CLAUDE.md/AGENTS.md/README        |
 | `platform:linux`      | platform   | Linux-specific                    |
 | `platform:macos`      | platform   | macOS-specific                    |
@@ -67,7 +66,6 @@ gh label create "area:terminal"  --color "1d76db" --description "Terminal emulat
 gh label create "area:wm"        --color "1d76db" --description "Window manager configs"
 gh label create "area:tooling"   --color "1d76db" --description "Aliases, completions, common/"
 gh label create "area:bootstrap" --color "1d76db" --description "bootstrap.sh and installers"
-gh label create "area:ansible"   --color "1d76db" --description "playbooks/ and symlink management"
 gh label create "area:docs"      --color "1d76db" --description "CLAUDE.md/AGENTS.md/README"
 
 # platform:

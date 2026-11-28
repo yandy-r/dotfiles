@@ -282,8 +282,8 @@ func (e *Engine) ensureRequiredDirs() error {
 	return nil
 }
 
-// requiredDirs returns the fixed list of directories the playbook pre-creates
-// (symlink-semantics §6), covering the parent of every managed dest.
+// requiredDirs returns the fixed list of directories pre-created before
+// linking, covering the parent of every managed dest.
 func requiredDirs(home string) []string {
 	return []string{
 		filepath.Join(home, ".ssh"),

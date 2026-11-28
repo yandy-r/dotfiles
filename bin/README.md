@@ -875,7 +875,6 @@ main "$@"
 | ---------------------------- | ---------------------------------------- |
 | `installers.md`              | Comprehensive installer script reference |
 | `NON_INTERACTIVE.md`         | Non-interactive installation guide       |
-| `quick-install.md`           | Quick installation reference             |
 | `smartsheet-cli.md`          | Smartsheet CLI documentation             |
 
 ## Subdirectories

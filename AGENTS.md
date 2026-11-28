@@ -16,8 +16,7 @@ OpenAI Codex, etc.) pick up the same rules without duplicating prose.
   lints Go + shell + Python + Markdown (`--go` scopes Go; `--docs` scopes Markdown and
   is opt-in); CI runs `.github/workflows/go.yml`.
   See `CLAUDE.md` → Stack Overview for the canonical detail.
-- Symlinks are provisioned natively by `dotf link` (`internal/symlink`); the Ansible
-  `playbooks/symlinks.yml` is historical-rollback-only. `dotf sysconfig`
+- Symlinks are provisioned natively by `dotf link` (`internal/symlink`). `dotf sysconfig`
   (`internal/sysconfig`) owns per-OS system config (hostname/timezone/locale/shell/firewall).
   As of Phase 7, `bootstrap.sh` is a POSIX download-and-exec shim (~608 lines) that downloads the
   checksum-verified `dotf` binary from GitHub Releases and execs `dotf apply` (the bash provisioning
