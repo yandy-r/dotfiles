@@ -4,8 +4,8 @@
 //
 // This package is the single source of truth for the manifest's shape. It
 // is intentionally dependency-free (no go-toml, no huh) so that it can be
-// imported by both the TOML decoder (Phase 3) and the interactive TUI
-// (Phase 4) without pulling either into this contract.
+// imported by both the TOML decoder and the interactive TUI without pulling
+// either into this contract.
 package manifest
 
 // Manifest is the top-level decoded shape of the provisioning manifest
