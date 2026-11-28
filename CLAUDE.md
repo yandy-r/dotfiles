@@ -128,7 +128,7 @@ The repository now uses a unified configuration system that provides feature par
   - Starship with Starship theme
   - Enhanced zsh options for better UX
   - Advanced completion styling
-  - Plugin integration (autoenv, fzf, git, kubectl, docker, terraform)
+  - Plugin integration (fzf, git, kubectl, docker, terraform)
 
 #### Key Features
 
@@ -275,12 +275,7 @@ atuin sync
 
 ### Environment Management with direnv
 
-The repository has migrated from autoenv to direnv for automatic environment variable management. This change improves:
-
-- **Claude CLI Compatibility**: Eliminates shell hook interference that caused command timeouts
-- **Performance**: Go-based binary vs shell script execution
-- **Security**: Sandboxed environment changes vs arbitrary code execution
-- **Shell Compatibility**: Universal shell support vs bash/zsh only
+Environment variables are loaded per directory by direnv.
 
 #### Using direnv
 
@@ -329,17 +324,6 @@ prefix = [
 - Use `exact` for single directories only
 - **Security Warning**: Only whitelist directories you completely trust - `.envrc` files execute code!
 
-#### Migration from autoenv
-
-Existing `.env` files can be renamed to `.envrc`:
-
-```bash
-# Convert autoenv files to direnv
-mv .env .envrc
-mv .env.leave .envrc  # Manual cleanup no longer needed
-direnv allow
-```
-
 ### Working with the Common System
 
 #### Adding Cross-Platform Aliases
@@ -370,13 +354,6 @@ echo 'alias linuxalias="linux-specific command"' >> common/linux/aliases.sh
    setup_my_tool_completions() {
        load_completion mytool
    }
-   ```
-
-3. **Update bootstrap script** if installation is needed:
-
-   ```bash
-   # Add installation logic to bootstrap.sh
-   # Update package lists if necessary
    ```
 
 #### Platform-Specific Customization
@@ -517,7 +494,6 @@ The system provides intelligent integration with modern alternatives:
 #### Environment Management
 
 - **direnv**: Automatic directory-based environment variable management
-  - Replaces autoenv for better Claude CLI compatibility
   - Secure sandboxed environment changes
   - Universal shell support (bash, zsh, fish, tcsh)
   - Automatic cleanup when leaving directories
@@ -532,12 +508,6 @@ The system provides intelligent integration with modern alternatives:
 ## Troubleshooting
 
 ### Common Issues
-
-#### Claude CLI Compatibility
-
-- **Issue**: Bash commands hang or timeout with autoenv
-- **Solution**: Migrated to direnv which doesn't interfere with command execution
-- **Prevention**: New shell sessions will use clean environment management
 
 #### Environment Management
 
@@ -562,7 +532,6 @@ The system provides intelligent integration with modern alternatives:
 
 - Use dry-run mode to test changes
 - Check file permissions in source and destination
-- Verify Ansible is installed and available
 - Test backup and restore functionality
 
 ### Debugging Commands
@@ -604,8 +573,7 @@ PRs auto-populate from `.github/pull_request_template.md`. The template includes
 
 - `Closes #` issue linkage (always link the related issue)
 - Type of Change checkboxes
-- Build verification checklist (native build scripts)
-- Conditional checks for launch/, profile/, steam/, and UI component changes
+- Testing and platform-verification checklists
 - All pull requests must be properly labeled with the appropriate labels.
 - All pull requests must be properly linked to the appropriate issue.
 
@@ -616,14 +584,7 @@ CLI completion note:
 
 ### Labels
 
-Use the colon-prefixed label taxonomy -- never create ad-hoc labels:
-
-- `type:` bug, feature, docs, refactor, compatibility, build, migration
-- `area:` injection, memory, process, ui, build, profiles, cli
-- `platform:` steam-deck, linux, macos, wine, proton
-- `priority:` critical, high, medium, low
-- `status:` needs-triage, in-progress, blocked, needs-info
-- Standalone: `good first issue`, `help wanted`, `duplicate`, `wontfix`
+Apply labels from the families in [`.github/labels.md`](.github/labels.md). Never create ad-hoc labels.
 
 ## Best Practices
 
@@ -662,7 +623,7 @@ This enhanced architecture provides a robust, maintainable foundation for cross-
 
 ## MUST / MUST NOT
 
-- **Secrets**: **Never** commit `.env`, `.env.encrypted`, tokens, or API keys. `.envrc` files execute code — treat them as privileged.
+- **Secrets**: **Never** commit `.env`, tokens, or API keys. `.envrc` files execute code — treat them as privileged.
 - **Issues**: Use the YAML form templates under `.github/ISSUE_TEMPLATE/` when present. **Do not** create title-only or template-bypass issues. If `gh issue create --template` fails, create the issue via GitHub API/tooling with a body that mirrors the form fields, then apply correct labels — **not** a vague one-liner.
 - **Pull requests**: Follow `.github/pull_request_template.md` when present. **Always** link the related issue (`Closes #…`). **Label** PRs using the project taxonomy — **never** invent ad-hoc labels.
 - **Commits**: Use **Conventional Commits 1.0.0** — `feat|fix|docs|refactor|perf|test|build|ci|chore(scope): …`. Write the title as you want it to appear in `CHANGELOG.md`.

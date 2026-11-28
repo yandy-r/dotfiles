@@ -1,3 +1,0 @@
-# dotfiles agent rules
-
-Canonical rules live in [`CLAUDE.md`](CLAUDE.md) (source of truth; see also [`AGENTS.md`](AGENTS.md)). This file is a pointer for tools that still read `.cursorrules`.
