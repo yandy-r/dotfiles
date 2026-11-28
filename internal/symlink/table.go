@@ -1,11 +1,9 @@
-// Package symlink is the native Go port of the Ansible symlink system
-// (playbooks/symlinks.yml + playbooks/vars/symlinks.yml + playbooks/tasks/*.yml).
+// Package symlink is the native dotfiles symlink engine.
 //
-// It reproduces the playbook's link behavior — link creation, real-file
-// replacement, dry-run, post-run validation, broken-link handling, and the Zed
-// copy exception — as a Plan/Apply/Validate engine driven by a static, typed
-// link table (DefaultTable). Unlike the playbook, every real file or directory
-// a link replaces is backed up first unless Options.Backup is false; the Zed
+// It handles link creation, real-file replacement, dry-run, post-run
+// validation, broken-link handling, and the Zed copy exception as a
+// Plan/Apply/Validate engine driven by a static, typed link table
+// (DefaultTable). Every real file or directory a link replaces is backed up first unless Options.Backup is false; the Zed
 // settings copy is skipped when identical, and a differing file is backed up
 // before it is overwritten.
 // Because every managed destination lives under $HOME, the engine uses pure
@@ -18,17 +16,15 @@ package symlink
 
 import "github.com/yandy-r/dotfiles/internal/platform"
 
-// Facet gates a LinkSpec to the OS families / flags on which it applies,
-// mirroring the per-group `when:` conditions in playbooks/symlinks.yml.
+// Facet gates a LinkSpec to the OS families / flags on which it applies.
 type Facet int
 
-// Facet values mirror logical OS/flag gates represented in playbooks/vars/symlinks.yml;
-// they do not map one-to-one to YAML groups.
+// Facet values are logical OS/flag gates.
 const (
 	// FacetAll applies on every OS: bash/zsh/common/prompt/app/utility/
 	// completions/special groups plus the Zed settings copy.
 	FacetAll Facet = iota
-	// FacetMacOS applies only on macOS (Ansible os_family == Darwin).
+	// FacetMacOS applies only on macOS.
 	FacetMacOS
 	// FacetHyprland applies on Linux-family hosts only when the opt-in
 	// ManageHyprland flag is set. It is the Hyprland/wlroots stack (hypr,
@@ -48,16 +44,15 @@ const (
 	FacetArchDesktop
 )
 
-// LinkSpec is one managed dotfiles-to-$HOME mapping, ported from
-// playbooks/vars/symlinks.yml. Src is repo-relative; Dest is $HOME-relative.
+// LinkSpec is one managed dotfiles-to-$HOME mapping. Src is repo-relative;
+// Dest is $HOME-relative.
 type LinkSpec struct {
 	// Src is the source path relative to the dotfiles repo root.
 	Src string
 	// Dest is the destination path relative to $HOME.
 	Dest string
-	// IsDir records the playbook's `type: directory` metadata. It is
-	// DESCRIPTIVE ONLY and does not change link behavior (state: link links
-	// files and directories identically).
+	// IsDir marks a directory source. It is DESCRIPTIVE ONLY and does not
+	// change link behavior (files and directories are linked identically).
 	IsDir bool
 	// Copy marks the Zed exception: the source is copied (overwrite, 0644),
 	// not symlinked.
@@ -66,27 +61,8 @@ type LinkSpec struct {
 	Facet Facet
 }
 
-// DefaultTable returns the static link table, transcribed 1:1 from
-// playbooks/vars/symlinks.yml in the assembly order documented in the
-// symlink-semantics research note §2, plus the Zed settings copy entry.
-//
-// SYNC: DefaultTable is a frozen 1:1 transcription of
-// playbooks/vars/symlinks.yml. TestTable_MatchesPlaybook locks it against an
-// inline Go golden copy (NOT the YAML itself), so the two must be kept in sync
-// manually until the retired playbook is deleted (Phase 4 rollback window).
-//
-// ADR-12 introduces one synchronized migration and two deliberate, permanent
-// divergences from that 1:1 rule:
-//
-//  1. The tmux user unit moves from archlinux_configs to linux_configs. This one
-//     IS mirrored in the YAML, so the playbook and the table still agree.
-//  2. arch-update.desktop becomes Arch-gated here (FacetArchDesktop) and is
-//     deliberately NOT mirrored: the YAML keeps it in the ungated
-//     launcher_configs group, because splitting it out on a retired,
-//     rollback-only playbook would need a new launcher group plus a new
-//     tasks/*.yml for zero rollback value.
-//  3. The native FacetUnix Herdr and espanso configs are represented in the
-//     rollback YAML under both macOS and Linux groups.
+// DefaultTable returns the static link table, plus the Zed settings copy
+// entry. TestTable_Golden locks it against an inline golden copy.
 func DefaultTable() []LinkSpec {
 	return []LinkSpec{
 		// bash_files
@@ -159,7 +135,6 @@ func DefaultTable() []LinkSpec {
 
 		// special_symlinks
 		{Src: "ssh/config", Dest: ".ssh/config", Facet: FacetAll},
-		{Src: "ansible.cfg", Dest: ".ansible.cfg", Facet: FacetAll},
 		{Src: "dotenv", Dest: ".config/direnv", IsDir: true, Facet: FacetAll},
 		{Src: "branchlet/settings.json", Dest: ".branchlet/settings.json", Facet: FacetAll},
 		{Src: "atuin/config.toml", Dest: ".config/atuin/config.toml", Facet: FacetAll},
@@ -189,7 +164,7 @@ func isLinuxFamily(os platform.OS) bool {
 }
 
 // applies reports whether spec is active on the host described by info under
-// opts, implementing the group `when:` gates of playbooks/symlinks.yml.
+// opts, implementing the Facet gates.
 func applies(spec LinkSpec, info platform.Info, opts Options) bool {
 	switch spec.Facet {
 	case FacetAll:

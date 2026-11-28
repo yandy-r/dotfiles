@@ -73,10 +73,10 @@ Installing the packages is only the first half of the Linux desktop path. After 
 
 ```bash
 # Preview generic Hyprland/Waybar/Fuzzel deployment
-ansible-playbook playbooks/symlinks.yml --extra-vars "dryrun=true linux_desktop=true"
+dotf link --hyprland --dry-run
 
-# Apply live with backups after reviewing the preview
-ansible-playbook playbooks/symlinks.yml --extra-vars "backup=true linux_desktop=true"
+# Apply live (real files are backed up first by default) after reviewing the preview
+dotf link --hyprland
 ```
 
 This separation keeps package installation safe on clean CachyOS systems while preventing accidental replacement of an existing `~/.config/hypr`.
@@ -278,7 +278,7 @@ All environment variables have corresponding command-line flags:
 
 - **/home/yandy/.config/dotfiles/common/platform.sh**: Platform detection (identifies Arch)
 - **/home/yandy/.config/dotfiles/common/tools.sh**: Tool detection and health checks
-- **/home/yandy/.config/dotfiles/playbooks/symlinks.yml**: Opt-in deployment of `hypr`, `waybar`, and `fuzzel` with dry-run/backup safety gates
+- **`dotf link --hyprland`** (`internal/symlink/table.go`): Opt-in deployment of `hypr`, `waybar`, and `fuzzel` with dry-run/backup safety gates
 
 ## Usage Examples
 
@@ -296,7 +296,7 @@ All environment variables have corresponding command-line flags:
 ./bin/install-arch-pkgs.sh --dry-run
 
 # See what desktop configs would be linked after install
-ansible-playbook playbooks/symlinks.yml --extra-vars "dryrun=true linux_desktop=true"
+dotf link --hyprland --dry-run
 ```
 
 ### Selective Installation

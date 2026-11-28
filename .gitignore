@@ -50,10 +50,6 @@ mise.toml
 # NODE
 node_modules
 
-# Ansible
-.ansible/
-.ansible/**
-
 # Logs
 logs**
 temp.md

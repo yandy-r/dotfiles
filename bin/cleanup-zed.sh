@@ -4,7 +4,7 @@
 #
 # cleanup-zed.sh
 #
-# Prepares ~/.config/zed/ for Ansible copy-based management by clearing
+# Prepares ~/.config/zed/ for `dotf link` copy-based management by clearing
 # old symlinks at the managed destinations. Leaves real files untouched
 # since they may contain local secrets (e.g. MCP server tokens).
 #
@@ -31,8 +31,8 @@ readonly ZED_CONFIG_DIR="${HOME}/.config/zed"
 TIMESTAMP="$(date '+%Y%m%d_%H%M%S')"
 readonly TIMESTAMP
 
-# Files managed as symlinks by the Ansible playbook (special_symlinks).
-# If new entries are added to special_symlinks for zed, add them here too.
+# Files managed by `dotf link` (internal/symlink/table.go).
+# If new zed entries are added to the link table, add them here too.
 readonly MANAGED_FILES=(
   "${ZED_CONFIG_DIR}/settings.json"
 )
@@ -46,7 +46,7 @@ usage() {
   cat << 'EOF'
 Usage: cleanup-zed.sh [OPTIONS]
 
-Prepares ~/.config/zed/ for Ansible symlink management by cleaning up
+Prepares ~/.config/zed/ for `dotf link` management by cleaning up
 real files at managed symlink destinations.
 
 Options:
@@ -78,7 +78,7 @@ handle_path() {
     else
       log "Removing symlink (migrating to copy): ${target} -> ${link_dest}"
       rm "${target}"
-      log "  Removed. Ansible will deploy a fresh copy."
+      log "  Removed. dotf link will deploy a fresh copy."
     fi
     return 0
   fi
@@ -136,7 +136,7 @@ main() {
 
   log "Done."
   if [[ "${DRY_RUN}" != "true" ]]; then
-    log "You can now run: ansible-playbook ~/.config/dotfiles/playbooks/symlinks.yml"
+    log "You can now run: dotf link"
   fi
 }
 

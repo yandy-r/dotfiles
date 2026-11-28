@@ -383,7 +383,7 @@ setup_lazygit() {
         return 0
     fi
 
-    # Config location follows XDG spec (file managed by dotfiles symlinks playbook)
+    # Config location follows XDG spec (file linked by `dotf link`)
     export LG_CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/lazygit/config.yml"
 }
 
