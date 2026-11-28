@@ -930,14 +930,14 @@ builtin. The yum arm defines the same name as `yum history`.
 
 Dotfiles ship a small helper that prefers **nmtui** and falls back to **nmcli** status plus connect hints:
 
-| What                  | How                                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Script                | `~/.bin/wifi-tui.sh` (symlinked from repo `bin/` via Ansible `utility_dirs`)                                                                                                                            |
-| Hypr keybind          | **Super+Shift+O** — opens Alacritty (`--class wifi-tui`) running the Wi-Fi helper                                                                                                                       |
-| App launcher (fuzzel) | **Wi-Fi (NetworkManager)** — same Alacritty class; `.desktop` in `launchers/applications/wifi-tui.desktop`, installed to `~/.local/share/applications/` via `launcher_configs` in the symlinks playbook |
-| Hypr float            | `hypr/windows.lua` rule **float-wifi-tui**: float, centered, **35%** of monitor width and height                                                                                                        |
+| What                  | How                                                                                                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Script                | `~/.bin/wifi-tui.sh` (symlinked from repo `bin/` by `dotf link`)                                                                                                                  |
+| Hypr keybind          | **Super+Shift+O** — opens Alacritty (`--class wifi-tui`) running the Wi-Fi helper                                                                                                 |
+| App launcher (fuzzel) | **Wi-Fi (NetworkManager)** — same Alacritty class; `.desktop` in `launchers/applications/wifi-tui.desktop`, installed to `~/.local/share/applications/` by `dotf link --hyprland` |
+| Hypr float            | `hypr/windows.lua` rule **float-wifi-tui**: float, centered, **35%** of monitor width and height                                                                                  |
 
-After running `ansible-playbook playbooks/symlinks.yml`, run `wifi-tui.sh` or use the keybind/launcher. If `nmtui` is missing, install the split package on Arch (e.g. `network-manager-nmtui`) or use the `nmcli` aliases above.
+After running `dotf link --hyprland`, run `wifi-tui.sh` or use the keybind/launcher. If `nmtui` is missing, install the split package on Arch (e.g. `network-manager-nmtui`) or use the `nmcli` aliases above.
 
 ### File System
 

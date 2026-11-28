@@ -71,7 +71,6 @@ If you are new to this dotfiles repository, start here:
 | ------------------------------- | ------------------------------ |
 | [bootstrap.sh](../bootstrap.sh) | POSIX shim: downloads `dotf` (prerelease-aware), runs `dotf apply` |
 | [bin/](../bin/)                 | Utility and installer scripts  |
-| [playbooks/](../playbooks/)     | Ansible automation             |
 
 ### Application Configs
 
@@ -150,7 +149,6 @@ docs/
 
 ## Related Documentation
 
-- [Playbooks README](../playbooks/README.md) - Ansible automation documentation
 - [Installers Reference](../bin/installers.md) - Installer scripts documentation
 - [Renovate (Forgejo)](renovate.md) - Self-hosted dependency updates for the Forgejo origin
 - [Fedora First Run](fedora-first-run.md) - Device acceptance checklist, walked before a release tag is cut

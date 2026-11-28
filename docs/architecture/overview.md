@@ -187,7 +187,7 @@ graph LR
 
 ## Symlink Deployment
 
-The dotfiles are deployed using Ansible to create symlinks from the repository to their expected locations:
+The dotfiles are deployed by `dotf link`, which creates symlinks from the repository to their expected locations:
 
 ```mermaid
 graph TD
@@ -208,13 +208,13 @@ graph TD
     BASH_DIR --> BASHRC_LINK
     ZSH_DIR --> ZSHRC_LINK
 
-    subgraph "Ansible Playbook"
-        PLAY["playbooks/symlinks.yml"]
+    subgraph "dotf link"
+        LINK["internal/symlink"]
     end
 
-    PLAY -.-> BASHRC_LINK
-    PLAY -.-> ZSHRC_LINK
-    PLAY -.-> PROFILE
+    LINK -.-> BASHRC_LINK
+    LINK -.-> ZSHRC_LINK
+    LINK -.-> PROFILE
 ```
 
 ## Key Directories
@@ -227,7 +227,6 @@ graph TD
 | `bash/`         | Bash-specific configurations         |
 | `zsh/`          | Zsh-specific configurations          |
 | `bin/`          | Utility scripts and installers       |
-| `playbooks/`    | Ansible playbooks for deployment     |
 
 ## Environment Variables
 

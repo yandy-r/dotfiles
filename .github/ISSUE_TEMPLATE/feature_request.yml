@@ -21,7 +21,7 @@ body:
         - Window manager (aerospace/hyprland)
         - Tooling / CLI aliases
         - Bootstrap / installation
-        - Ansible / symlink management
+        - Symlink management (dotf link)
         - Cross-platform support
         - Documentation
         - Other

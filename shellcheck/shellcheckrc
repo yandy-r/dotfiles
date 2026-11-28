@@ -1,7 +1,7 @@
 # ShellCheck Configuration
 # ======================
 # This file configures ShellCheck behavior for shell scripts in this repository.
-# Placed at ${HOME}/.shellcheckrc via ansible-playbook playbooks/symlinks.yml
+# Placed at ${HOME}/.shellcheckrc by `dotf link`
 
 # Disable specific checks that are commonly false positives or stylistic preferences
 # in dotfiles and shell configuration scripts.
