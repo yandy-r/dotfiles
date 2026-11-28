@@ -85,6 +85,9 @@ packages = ["jetbrains-mono-nerd-font"]
 description = "Gaming platforms, launchers, Proton/Wine tooling, and overlays"
 default = false
 packages = [
+    "vulkan-radeon",
+    "lib32-vulkan-radeon",
+    "vulkan-tools",
     "lutris",
     "lutris-pkg",
     "steam",
@@ -722,6 +725,33 @@ name = "protonup-qt-aur"
 backend = "aur"
 requires_desktop = true
 names = { pacman = "protonup-qt" }
+
+# Vulkan drivers and diagnostics, declared before steam so they install first
+# (install order is manifest order, prerequisites aside). Arch's steam depends
+# on the virtual lib32-vulkan-driver; with pacman/yay running --noconfirm the
+# provider is chosen non-interactively and can leave an AMD GPU without 32-bit
+# Vulkan. Pinning the RADV pair keeps AMD (and AMD+NVIDIA hybrid) hosts working;
+# on NVIDIA-only hosts it is an inert extra. NVIDIA's lib32-nvidia-utils comes
+# from the host's NVIDIA driver setup (Omarchy installs it). Both lib32-* need
+# the multilib repo, which `dotf doctor` flags (pacman.multilib).
+[[package]]
+name = "vulkan-radeon"
+backend = "pkg"
+os = "arch"
+names = { pacman = "vulkan-radeon" }
+
+[[package]]
+name = "lib32-vulkan-radeon"
+backend = "pkg"
+os = "arch"
+names = { pacman = "lib32-vulkan-radeon" }
+
+# vulkaninfo/vkcube: shows which GPU(s) a game's Vulkan loader sees.
+[[package]]
+name = "vulkan-tools"
+backend = "pkg"
+os = "linux"
+names = { pacman = "vulkan-tools", dnf = "vulkan-tools", apt = "vulkan-tools", zypper = "vulkan-tools" }
 
 [[package]]
 name = "steam"

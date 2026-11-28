@@ -62,6 +62,7 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	checks = append(checks, checkBackups(home))
 	checks = append(checks, checkSysconfig(info))
 	checks = append(checks, checkSELinux(r, info)...)
+	checks = append(checks, checkMultilib(pacmanConfPath, info)...)
 	checks = append(checks, checkPlasma(repoRoot, xdgConfigHome(home), xdgDataHome(home), info, r)...)
 
 	sort.Slice(checks, func(i, j int) bool {

@@ -185,7 +185,9 @@ var helpRegistry = []commandHelp{
 			"health (broken, not-yet-created, and stale links into the repo — the latter\n" +
 			"warn with a dotf link --prune remedy), the symlink backup dirs (count and\n" +
 			"size; warns above 10 with a dotf backup prune remedy), sysconfig support for\n" +
-			"this OS, and KDE Plasma drift plus whether plasma/files/ has been exported\n" +
+			"this OS, whether pacman's [multilib] repo is enabled (Arch only; warns on a\n" +
+			"desktop host, since steam and the lib32-* gaming packages need it), and KDE\n" +
+			"Plasma drift plus whether plasma/files/ has been exported\n" +
 			"(both omitted entirely on an OS plasma does not target).\n" +
 			"Applies nothing. The symlink checks use the built-in link table, so\n" +
 			"--manifest affects only the package/sysconfig checks. Exits 1 when any check\n" +
