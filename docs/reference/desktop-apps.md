@@ -48,6 +48,8 @@ Obsidian's arm64 AppImage runtime links the unversioned `libz.so`, which Fedora 
 
 On Fedora and Fedora remixes, Claude Desktop installs through `bin/install-claude-desktop-rpm.sh` on `x86_64` and `arm64`. The script repacks the signature-verified official `.deb` into a local RPM. Anthropic does not support that RPM.
 
+On every Linux-family host, `dotf link` links `claude-desktop/claude-desktop-flags.conf` to `~/.config/claude-desktop-flags.conf`, which the `claude-desktop` launcher reads on each start. It sets `--password-store=gnome-libsecret`. Chromium uses the system keyring only on desktops it recognizes, so on Hyprland, Omarchy and other window managers Claude Desktop otherwise falls back to plaintext storage and warns "No system keyring is available". The flag still needs a Secret Service provider running, such as `gnome-keyring` or KWallet on KDE.
+
 AUR entries carry no `arch` gate, so on an Arch Linux arm64 host the AUR siblings (`1password`, `slack-arch`, `zoom-arch`, `winboat-arch` and the rest) are still applicable. dotf does not read a PKGBUILD's `arch` array, so an x86_64-only AUR package fails at build time there instead of being skipped.
 
 OBS Studio, GIMP, darktable, Kdenlive, Meld, Pinta, VLC, Qalculate, Fedora Media Writer and LibreOffice use distro packages on Linux and Homebrew on macOS where available. Fedora Pinta can lag upstream. VLC may need RPM Fusion on older Fedora releases.
