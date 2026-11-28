@@ -6,6 +6,8 @@ Repo-owned Hyprland baseline for the generic Linux desktop path in this dotfiles
 
 This directory is intended for a generic CachyOS or Arch-family Hyprland install. It is a standalone repo-owned baseline with no external overlay dependencies.
 
+**Omarchy hosts use [`../omarchy`](../omarchy/README.md) instead.** On Omarchy, `dotf link --hyprland` links that file-level overlay into Omarchy's own `~/.config/hypr` and never deploys this directory (or waybar/mako/swayosd/fuzzel/wlogout/satty): Omarchy's Quickshell shell already owns the bar, notifications, OSD, launcher and lock.
+
 The native symlink engine only manages this config when you opt in:
 
 ```bash
