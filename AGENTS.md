@@ -13,7 +13,7 @@ OpenAI Codex, etc.) pick up the same rules without duplicating prose.
 - For deep analysis of this repository, start with `CLAUDE.md` and the stack overview.
 - This is now a **Go + shell mono-repo**: a `dotf` provisioning CLI (`cmd/dotf` +
   `internal/*`, Go 1.26) is grown alongside the default shell system. `bin/style.sh`
-  lints Go + shell + Python + Markdown (`--go` scopes Go; `--docs` scopes Markdown and
+  lints Go + shell + Markdown (`--go` scopes Go; `--docs` scopes Markdown and
   is opt-in); CI runs `.github/workflows/go.yml`.
   See `CLAUDE.md` → Stack Overview for the canonical detail.
 - Symlinks are provisioned natively by `dotf link` (`internal/symlink`). `dotf sysconfig`

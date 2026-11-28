@@ -6,7 +6,6 @@
 # - Docs: .markdownlint.json, .markdownlintignore, .prettierrc, .prettierignore
 # - Rust: rustfmt.toml, clippy.toml
 # - TypeScript/Node: biome.json, tsconfig.json, package.json
-# - Python: pyproject.toml with Ruff + Black config
 # - Go: .golangci.yml via go-tools.sh --generate
 
 set -euo pipefail
@@ -45,9 +44,8 @@ Options:
   --rust               Initialize rustfmt and clippy config files
   --ts                 Initialize Node/TypeScript linting config files
   --ts-node            Alias for --ts
-  --python             Initialize Python Ruff + Black config via pyproject.toml
   --go                 Initialize .golangci.yml via go-tools.sh --generate
-  --all                Initialize docs, Rust, TS, Python, and Go config files
+  --all                Initialize docs, Rust, TS, and Go config files
   -t, --target <dir>   Target directory (default: current directory)
   --force              Overwrite existing files without prompt
   -y, --yes            Non-interactive mode (skip overwrite prompts, keep existing files)
@@ -87,7 +85,6 @@ INIT_MD=false
 INIT_PRETTIER=false
 INIT_RUST=false
 INIT_TS=false
-INIT_PYTHON=false
 INIT_GO=false
 FORCE=false
 DRY_RUN=false
@@ -119,10 +116,6 @@ while [[ $# -gt 0 ]]; do
       INIT_TS=true
       shift
       ;;
-    --python)
-      INIT_PYTHON=true
-      shift
-      ;;
     --go)
       INIT_GO=true
       shift
@@ -133,7 +126,6 @@ while [[ $# -gt 0 ]]; do
       INIT_PRETTIER=true
       INIT_RUST=true
       INIT_TS=true
-      INIT_PYTHON=true
       INIT_GO=true
       shift
       ;;
@@ -186,14 +178,13 @@ if [[ "${INIT_DOCS}" == true ]]; then
   INIT_PRETTIER=true
 fi
 
-if [[ "${INIT_MD}" == false && "${INIT_PRETTIER}" == false && "${INIT_RUST}" == false && "${INIT_TS}" == false && "${INIT_PYTHON}" == false && "${INIT_GO}" == false ]]; then
+if [[ "${INIT_MD}" == false && "${INIT_PRETTIER}" == false && "${INIT_RUST}" == false && "${INIT_TS}" == false && "${INIT_GO}" == false ]]; then
   info "No formatter selection provided. Defaulting to --all."
   INIT_DOCS=true
   INIT_MD=true
   INIT_PRETTIER=true
   INIT_RUST=true
   INIT_TS=true
-  INIT_PYTHON=true
   INIT_GO=true
 fi
 
@@ -303,19 +294,6 @@ generate_go_config() {
   fi
 }
 
-init_python_config() {
-  local dest="${TARGET_DIR}/pyproject.toml"
-
-  if [[ -e "${dest}" ]]; then
-    error "Refusing to overwrite existing Python project file: ${dest}"
-    error "Merge the Ruff/Black settings from bin/templates/python-pyproject.toml manually."
-    ((failed++)) || true
-    return
-  fi
-
-  copy_template "python-pyproject.toml" "pyproject.toml"
-}
-
 init_ts_config() {
   copy_template "biome.json" "biome.json"
   copy_template "tsconfig.json" "tsconfig.json"
@@ -336,7 +314,6 @@ info "Selected initializers:"
 [[ "${INIT_PRETTIER}" == true ]] && info "  - prettier"
 [[ "${INIT_RUST}" == true ]] && info "  - rust"
 [[ "${INIT_TS}" == true ]] && info "  - ts"
-[[ "${INIT_PYTHON}" == true ]] && info "  - python"
 [[ "${INIT_GO}" == true ]] && info "  - go"
 [[ "${DRY_RUN}" == true ]] && warn "Dry run mode enabled; no files will be written"
 
@@ -357,10 +334,6 @@ fi
 
 if [[ "${INIT_TS}" == true ]]; then
   init_ts_config
-fi
-
-if [[ "${INIT_PYTHON}" == true ]]; then
-  init_python_config
 fi
 
 if [[ "${INIT_GO}" == true ]]; then

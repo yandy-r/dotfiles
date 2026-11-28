@@ -5,7 +5,7 @@
 # Installs the toolchain the repository's own verification suite expects
 # (CLAUDE.md -> Testing & Verification): Go 1.26 (module go directive), the Go
 # dev tools (golangci-lint built with the matching Go, goimports), shellcheck +
-# zsh for the shell verification, the Python linters from requirements.txt, and
+# zsh for the shell verification, and
 # the Node dev dependencies. Finishes by building the `dotf` CLI as a smoke test.
 
 set -euo pipefail
@@ -66,15 +66,6 @@ go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_VE
 go install golang.org/x/tools/cmd/goimports@latest
 as_root ln -sf "${HOME}/go/bin/golangci-lint" /usr/local/bin/golangci-lint
 as_root ln -sf "${HOME}/go/bin/goimports" /usr/local/bin/goimports
-
-# --- Python lint tools ----------------------------------------------------
-log "Python tools (ruff, sqlfluff, black, ansible-lint, ...)"
-if [ -f requirements.txt ]; then
-  # PEP 668 external environment: prefer --break-system-packages, fall back to --user.
-  pip install --quiet --break-system-packages -r requirements.txt \
-    || pip install --quiet --user -r requirements.txt \
-    || echo "warning: python tool install reported issues (non-fatal)"
-fi
 
 # --- Node dev dependencies ------------------------------------------------
 log "Node dev dependencies"

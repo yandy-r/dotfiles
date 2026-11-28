@@ -20,7 +20,6 @@ readonly PROJECT_ROOT
 readonly RUST_PROJECT_DIR="${RUST_PROJECT_DIR:-$PROJECT_ROOT}"
 readonly TS_PROJECT_DIR="${TS_PROJECT_DIR:-$PROJECT_ROOT}"
 readonly DOCS_PROJECT_DIR="${DOCS_PROJECT_DIR:-$PROJECT_ROOT}"
-readonly PYTHON_PROJECT_DIR="${PYTHON_PROJECT_DIR:-$PROJECT_ROOT}"
 readonly GO_PROJECT_DIR="${GO_PROJECT_DIR:-$PROJECT_ROOT}"
 readonly BUNDLE_DEST_DIR_NAME="scripts"
 readonly BUNDLE_MANIFEST_FILE=".style-bundle-manifest"
@@ -36,7 +35,6 @@ BUNDLE_MANAGED_FILES=(
   "templates/markdownlintignore"
   "templates/prettierrc.json"
   "templates/prettierignore"
-  "templates/python-pyproject.toml"
   "templates/rustfmt.toml"
   "templates/clippy.toml"
   "templates/biome.json"
@@ -138,21 +136,6 @@ detect_docs_project() {
     [[ -f "$target_dir/.prettierrc.yml" ]] ||
     [[ -f "$target_dir/.prettierrc.yaml" ]] ||
     directory_has_suffixes "$target_dir" ".md" ".mdx" ".json" ".jsonc" ".yaml" ".yml"
-}
-
-detect_python_project() {
-  local target_dir="${1:-$PYTHON_PROJECT_DIR}"
-
-  [[ -f "$target_dir/pyproject.toml" ]] ||
-    [[ -f "$target_dir/requirements.txt" ]] ||
-    [[ -f "$target_dir/setup.py" ]] ||
-    directory_has_suffixes "$target_dir" ".py" ".pyi"
-}
-
-can_init_python_project() {
-  local target_dir="${1:-$PYTHON_PROJECT_DIR}"
-
-  [[ ! -f "$target_dir/pyproject.toml" ]] && detect_python_project "$target_dir"
 }
 
 detect_rust_project() {
@@ -345,77 +328,6 @@ run_shell_lint() {
 
   echo "=== Shell: shellcheck ==="
   shellcheck --severity=warning "${shell_files[@]}"
-}
-
-run_python_lint() {
-  local fix="$1"
-  local git_scope="$2"
-  local exit_code=0
-
-  if ! detect_python_project; then
-    print_skip "Python" "no Python files or config found in ${PYTHON_PROJECT_DIR}"
-    return 0
-  fi
-
-  if ! require_command ruff; then
-    return 1
-  fi
-  if ! require_command black; then
-    return 1
-  fi
-
-  local python_prefix
-  python_prefix="$(path_prefix_for "$PYTHON_PROJECT_DIR")"
-
-  if [[ -n "$git_scope" ]]; then
-    local -a python_files=()
-    mapfile -t python_files < <(list_modified_repo_paths "$git_scope" "$python_prefix" ".py" ".pyi")
-
-    if (( ${#python_files[@]} == 0 )); then
-      echo "=== Python ==="
-      echo "No $(scope_noun "$git_scope") Python files."
-      return 0
-    fi
-
-    echo "=== Python: ruff ==="
-    local -a python_relative_files=()
-    mapfile -t python_relative_files < <(relativize_paths "$PYTHON_PROJECT_DIR" "${python_files[@]}")
-    if (( fix )); then
-      (cd "$PYTHON_PROJECT_DIR" && ruff check --fix "${python_relative_files[@]}") || exit_code=1
-      (cd "$PYTHON_PROJECT_DIR" && black "${python_relative_files[@]}") || exit_code=1
-    else
-      (cd "$PYTHON_PROJECT_DIR" && ruff check "${python_relative_files[@]}") || exit_code=1
-      echo "=== Python: black ==="
-      (cd "$PYTHON_PROJECT_DIR" && black --check "${python_relative_files[@]}") || exit_code=1
-    fi
-
-    return "$exit_code"
-  fi
-
-  echo "=== Python: ruff ==="
-  local -a python_files=()
-  mapfile -t python_files < <(list_repo_paths "$python_prefix" ".py" ".pyi")
-
-  if (( ${#python_files[@]} == 0 )); then
-    echo "=== Python ==="
-    echo "No Python files found."
-    return 0
-  fi
-
-  local -a python_relative_files=()
-  mapfile -t python_relative_files < <(relativize_paths "$PYTHON_PROJECT_DIR" "${python_files[@]}")
-
-  if (( fix )); then
-    (cd "$PYTHON_PROJECT_DIR" && ruff check --fix "${python_relative_files[@]}") || exit_code=1
-    echo "=== Python: black ==="
-    (cd "$PYTHON_PROJECT_DIR" && black "${python_relative_files[@]}") || exit_code=1
-  else
-    (cd "$PYTHON_PROJECT_DIR" && ruff check "${python_relative_files[@]}") || exit_code=1
-    echo "=== Python: black ==="
-    (cd "$PYTHON_PROJECT_DIR" && black --check "${python_relative_files[@]}") || exit_code=1
-  fi
-
-  return "$exit_code"
 }
 
 run_go_lint() {
@@ -652,53 +564,6 @@ run_docs_format() {
   return "$exit_code"
 }
 
-run_python_format() {
-  local git_scope="$1"
-
-  if ! detect_python_project; then
-    print_skip "Python" "no Python files or config found in ${PYTHON_PROJECT_DIR}"
-    return 0
-  fi
-
-  if ! require_command black; then
-    return 1
-  fi
-
-  local python_prefix
-  python_prefix="$(path_prefix_for "$PYTHON_PROJECT_DIR")"
-
-  if [[ -n "$git_scope" ]]; then
-    local -a python_files=()
-    mapfile -t python_files < <(list_modified_repo_paths "$git_scope" "$python_prefix" ".py" ".pyi")
-
-    if (( ${#python_files[@]} == 0 )); then
-      echo "=== Python ==="
-      echo "No $(scope_noun "$git_scope") Python files."
-      return 0
-    fi
-
-    echo "=== Python: black ==="
-    local -a python_relative_files=()
-    mapfile -t python_relative_files < <(relativize_paths "$PYTHON_PROJECT_DIR" "${python_files[@]}")
-    (cd "$PYTHON_PROJECT_DIR" && black "${python_relative_files[@]}")
-    return 0
-  fi
-
-  echo "=== Python: black ==="
-  local -a python_files=()
-  mapfile -t python_files < <(list_repo_paths "$python_prefix" ".py" ".pyi")
-
-  if (( ${#python_files[@]} == 0 )); then
-    echo "=== Python ==="
-    echo "No Python files found."
-    return 0
-  fi
-
-  local -a python_relative_files=()
-  mapfile -t python_relative_files < <(relativize_paths "$PYTHON_PROJECT_DIR" "${python_files[@]}")
-  (cd "$PYTHON_PROJECT_DIR" && black "${python_relative_files[@]}")
-}
-
 run_go_format() {
   local git_scope="$1"
 
@@ -753,7 +618,7 @@ Commands:
   init     Initialize formatter/linter config files and optional local script bundles
 
 Init targets:
-  docs, rust, ts, ts-node, python, go
+  docs, rust, ts, ts-node, go
 
 Init bundle modes:
   --copy   Install or update the managed bundle in DIR/scripts/
@@ -767,25 +632,24 @@ Git scope flags (mutually exclusive; accepted by lint and format):
 Run `style.sh init --help` for full init options and target details.
 
 Examples:
-  style.sh lint --fix --python
+  style.sh lint --fix --go
   style.sh format --modified --go
-  style.sh lint --staged --shell --python
+  style.sh lint --staged --shell --go
   style.sh format --unstaged --docs
-  style.sh init --python --go --target ~/projects/my-app
+  style.sh init --go --target ~/projects/my-app
   style.sh init --copy --rust --ts-node ~/projects/my-app
 EOF
 }
 
 lint_usage() {
   cat <<'EOF'
-Usage: style.sh lint [--fix] [--modified|--staged|--unstaged] [--rust] [--ts] [--python] [--go] [--shell] [--docs] [--all]
+Usage: style.sh lint [--fix] [--modified|--staged|--unstaged] [--rust] [--ts] [--go] [--shell] [--docs] [--all]
 
 Environment overrides:
   PROJECT_ROOT       Explicit project root. Defaults to the git root for $PWD.
   RUST_PROJECT_DIR   Directory containing Cargo.toml. Defaults to PROJECT_ROOT.
   TS_PROJECT_DIR     Directory for package.json / tsconfig.json / biome runs.
                      Defaults to PROJECT_ROOT.
-  PYTHON_PROJECT_DIR Directory for Python config and source files. Defaults to PROJECT_ROOT.
   GO_PROJECT_DIR     Directory for go.mod and Go source files. Defaults to PROJECT_ROOT.
 
 Options:
@@ -795,7 +659,6 @@ Options:
   --unstaged  Limit file-based linting to unstaged working-tree changes + untracked files
   --rust      Rust only (clippy + rustfmt check)
   --ts        TypeScript only (biome + tsc when tsconfig exists)
-  --python    Python only (ruff + black --check)
   --go        Go only (golangci-lint)
   --shell     Shell scripts only (shellcheck)
   --docs      Markdown only (markdownlint-cli2); opt-in, excluded from --all
@@ -809,14 +672,13 @@ EOF
 
 format_usage() {
   cat <<'EOF'
-Usage: style.sh format [--modified|--staged|--unstaged] [--rust] [--ts] [--docs] [--python] [--go] [--all]
+Usage: style.sh format [--modified|--staged|--unstaged] [--rust] [--ts] [--docs] [--go] [--all]
 
 Environment overrides:
   PROJECT_ROOT       Explicit project root. Defaults to the git root for $PWD.
   RUST_PROJECT_DIR   Directory containing Cargo.toml. Defaults to PROJECT_ROOT.
   TS_PROJECT_DIR     Directory for package.json / biome runs. Defaults to PROJECT_ROOT.
   DOCS_PROJECT_DIR   Directory for prettier runs. Defaults to PROJECT_ROOT.
-  PYTHON_PROJECT_DIR Directory for Python config and source files. Defaults to PROJECT_ROOT.
   GO_PROJECT_DIR     Directory for go.mod and Go source files. Defaults to PROJECT_ROOT.
 
 Options:
@@ -826,7 +688,6 @@ Options:
   --rust      Rust only (rustfmt)
   --ts        TypeScript / JavaScript only (biome)
   --docs      Markdown / JSON / YAML only (markdownlint-cli2 --fix + prettier)
-  --python    Python only (black)
   --go        Go only (gofmt + goimports)
   --all       All supported formatters (default)
 
@@ -836,7 +697,7 @@ EOF
 
 init_usage() {
   cat <<'EOF'
-Usage: style.sh init [--copy|--sync] [--docs] [--rust] [--ts|--ts-node] [--python] [--go] [--all] [--target DIR] [--force] [--yes] [--dry-run] [DIR]
+Usage: style.sh init [--copy|--sync] [--docs] [--rust] [--ts|--ts-node] [--go] [--all] [--target DIR] [--force] [--yes] [--dry-run] [DIR]
 
 Initialize formatter/linter config files for the current project root or a target directory.
 
@@ -845,9 +706,8 @@ Options:
   --rust             Initialize rustfmt and clippy config files
   --ts               Initialize Node/TypeScript linting config files
   --ts-node          Alias for --ts
-  --python           Initialize Python Ruff + Black config via pyproject.toml
   --go               Initialize .golangci.yml config
-  --all              Initialize docs, Rust, TS, Python, and Go config files
+  --all              Initialize docs, Rust, TS, and Go config files
   --copy             Copy the managed style bundle into DIR/scripts/ before initializing configs
   --sync             Copy the managed style bundle and prune stale previously-managed files
   -t, --target <dir> Target directory
@@ -1019,7 +879,6 @@ run_lint_command() {
   local git_scope=""
   local run_rust=0
   local run_ts=0
-  local run_python=0
   local run_go=0
   local run_shell=0
   local run_docs=0
@@ -1033,11 +892,10 @@ run_lint_command() {
       --unstaged) _set_git_scope_or_die git_scope unstaged lint_usage; shift ;;
       --rust) run_rust=1; shift ;;
       --ts) run_ts=1; shift ;;
-      --python) run_python=1; shift ;;
       --go) run_go=1; shift ;;
       --shell) run_shell=1; shift ;;
       --docs) run_docs=1; shift ;;
-      --all) run_rust=1; run_ts=1; run_python=1; run_go=1; run_shell=1; shift ;;
+      --all) run_rust=1; run_ts=1; run_go=1; run_shell=1; shift ;;
       --help|-h) lint_usage; exit 0 ;;
       *) echo "Unknown arg for lint: $1" >&2; lint_usage >&2; exit 1 ;;
     esac
@@ -1045,10 +903,9 @@ run_lint_command() {
 
   # --docs is opt-in only (the repo has a known markdown backlog); it is excluded
   # from the no-flag default and from --all so bare/full lint stays green.
-  if (( !run_rust && !run_ts && !run_python && !run_go && !run_shell && !run_docs )); then
+  if (( !run_rust && !run_ts && !run_go && !run_shell && !run_docs )); then
     run_rust=1
     run_ts=1
-    run_python=1
     run_go=1
     run_shell=1
   fi
@@ -1058,9 +915,6 @@ run_lint_command() {
   fi
   if (( run_ts )); then
     run_ts_lint "$fix" "$git_scope" || exit_code=1
-  fi
-  if (( run_python )); then
-    run_python_lint "$fix" "$git_scope" || exit_code=1
   fi
   if (( run_go )); then
     run_go_lint "$fix" "$git_scope" || exit_code=1
@@ -1080,7 +934,6 @@ run_format_command() {
   local run_rust=0
   local run_ts=0
   local run_docs=0
-  local run_python=0
   local run_go=0
   local exit_code=0
 
@@ -1092,19 +945,17 @@ run_format_command() {
       --rust) run_rust=1; shift ;;
       --ts) run_ts=1; shift ;;
       --docs) run_docs=1; shift ;;
-      --python) run_python=1; shift ;;
       --go) run_go=1; shift ;;
-      --all) run_rust=1; run_ts=1; run_docs=1; run_python=1; run_go=1; shift ;;
+      --all) run_rust=1; run_ts=1; run_docs=1; run_go=1; shift ;;
       --help|-h) format_usage; exit 0 ;;
       *) echo "Unknown arg for format: $1" >&2; format_usage >&2; exit 1 ;;
     esac
   done
 
-  if (( !run_rust && !run_ts && !run_docs && !run_python && !run_go )); then
+  if (( !run_rust && !run_ts && !run_docs && !run_go )); then
     run_rust=1
     run_ts=1
     run_docs=1
-    run_python=1
     run_go=1
   fi
 
@@ -1116,9 +967,6 @@ run_format_command() {
   fi
   if (( run_docs )); then
     run_docs_format "$git_scope" || exit_code=1
-  fi
-  if (( run_python )); then
-    run_python_format "$git_scope" || exit_code=1
   fi
   if (( run_go )); then
     run_go_format "$git_scope" || exit_code=1
@@ -1134,7 +982,6 @@ run_init_command() {
   local init_docs=0
   local init_rust=0
   local init_ts=0
-  local init_python=0
   local init_go=0
   local copy_bundle=0
   local sync_bundle=0
@@ -1149,11 +996,10 @@ run_init_command() {
       --docs) init_docs=1; shift ;;
       --rust) init_rust=1; shift ;;
       --ts|--ts-node) init_ts=1; shift ;;
-      --python) init_python=1; shift ;;
       --go) init_go=1; shift ;;
       --copy) copy_bundle=1; shift ;;
       --sync) sync_bundle=1; shift ;;
-      --all) init_docs=1; init_rust=1; init_ts=1; init_python=1; init_go=1; shift ;;
+      --all) init_docs=1; init_rust=1; init_ts=1; init_go=1; shift ;;
       -t|--target)
         if [[ $# -lt 2 ]]; then
           echo "Missing value for $1" >&2
@@ -1204,7 +1050,7 @@ run_init_command() {
     exit 1
   }
 
-  if (( !init_docs && !init_rust && !init_ts && !init_python && !init_go )); then
+  if (( !init_docs && !init_rust && !init_ts && !init_go )); then
     if detect_docs_project "$resolved_target"; then
       init_docs=1
     fi
@@ -1214,15 +1060,12 @@ run_init_command() {
     if detect_ts_project "$resolved_target"; then
       init_ts=1
     fi
-    if can_init_python_project "$resolved_target"; then
-      init_python=1
-    fi
     if detect_go_project "$resolved_target"; then
       init_go=1
     fi
   fi
 
-  if (( !init_docs && !init_rust && !init_ts && !init_python && !init_go )); then
+  if (( !init_docs && !init_rust && !init_ts && !init_go )); then
     print_info "No supported config families detected. Defaulting to docs initialization."
     init_docs=1
   fi
@@ -1240,9 +1083,6 @@ run_init_command() {
   fi
   if (( init_ts )); then
     init_args+=(--ts)
-  fi
-  if (( init_python )); then
-    init_args+=(--python)
   fi
   if (( init_go )); then
     init_args+=(--go)
