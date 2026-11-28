@@ -10,8 +10,14 @@
 # Double-tap to pause/resume expansion. Options: CTRL, SHIFT, ALT, CMD, OFF.
 toggle_key: OFF
 
-# Fuzzy search over every match (ALT+SPACE is the upstream default).
-search_shortcut: ALT+SPACE
+# Fuzzy search over every match. espanso's own hotkey is off: on Linux it
+# reads raw key events, so ALT+SPACE also fired on SUPER+ALT+SPACE (Omarchy
+# menu) and clashed with Omarchy's ALT+SPACE dictation. The window managers
+# bind `espanso cmd search` instead, matching the chord exactly:
+#   Hyprland (hypr/bindings.lua, omarchy/hypr/bindings.lua): SUPER+CTRL+ALT+SPACE
+#   AeroSpace (aerospace/aerospace.toml): CMD+CTRL+ALT+SPACE (ALT+SPACE is the
+#   AeroSpace launcher, which already shadowed espanso there)
+search_shortcut: off
 search_trigger: ':search'
 
 # Long replacements (prompts) are pasted through the clipboard; restore the

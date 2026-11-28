@@ -107,6 +107,9 @@ o.rebind("SUPER + SHIFT + O", "Network", { panel = "omarchy.network" }) -- was: 
 rebind_if("cursor", "SUPER + SHIFT + C", "Cursor editor", { launch = "cursor" }) -- was: HEY Calendar
 o.rebind("SUPER + SHIFT + A", "Coding agent (default: claude)", "omarchy-agent") -- was: ChatGPT
 
+-- espanso search (espanso's own search_shortcut is off; see espanso/config/default.yml).
+rebind_if("espanso", "SUPER + CTRL + ALT + SPACE", "Espanso search", "espanso cmd search")
+
 -- Shell, help, lock -----------------------------------------------------------
 
 o.rebind("SUPER + SHIFT + R", "Restart Omarchy shell (bar)", "omarchy-restart-shell")

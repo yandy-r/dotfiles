@@ -123,6 +123,7 @@ also stay with Omarchy.
 | `Super+Shift+C` | Cursor (if installed) | HEY Calendar web app |
 | `Super+Shift+A` | Default coding agent (`claude`) | ChatGPT web app |
 | `Super+Shift+R` | Restart Omarchy shell | — |
+| `Super+Ctrl+Alt+Space` | Espanso search (`espanso cmd search`; espanso's own Alt+Space hotkey is off, as it fired on `Super+Alt+Space` and clashed with Omarchy dictation) | — |
 | `Super+F1` | Keybindings | — (Omarchy: `Super+K`) |
 | `Ctrl+Shift+4/5/6` | Screenshot region / region to clipboard / screen | — |
 | `Ctrl+Shift+7/8` | Toggle screen / region recording | — |

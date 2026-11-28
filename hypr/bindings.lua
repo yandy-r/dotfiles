@@ -42,6 +42,8 @@ bindd(mainMod .. " + E", "File manager", hl.dsp.exec_cmd(fileManager))
 bindd(mainMod .. " + V", "Toggle floating", hl.dsp.window.float({ action = "toggle" }))
 bindd(mainMod .. " + R", "Launcher", hl.dsp.exec_cmd(launcher))
 bindd(mainMod .. " + SPACE", "Launcher (space)", hl.dsp.exec_cmd(launcher))
+-- espanso search (espanso's own search_shortcut is off; see espanso/config/default.yml)
+bindd(mainMod .. " + CTRL + ALT + SPACE", "Espanso search", hl.dsp.exec_cmd("espanso cmd search"))
 bindd(
   mainMod .. " + equal",
   "Calculator (rofi-calc)",
