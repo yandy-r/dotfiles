@@ -81,4 +81,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except subprocess.CalledProcessError as err:
+        print(f"{err.cmd[0]} failed:\n{err.stderr}", file=sys.stderr)
+        sys.exit(2)

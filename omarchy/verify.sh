@@ -25,17 +25,18 @@ statements() { grep -v -E '^[[:space:]]*(--|$)' "$1" | sed -E 's/[[:space:]]+$//
 missing="$(comm -23 <(statements "$STOCK" | sort -u) <(statements "$OVERLAY/hyprland.lua" | sort -u))"
 if [[ -n "$missing" ]]; then
   echo "drift: Omarchy's stock hyprland.lua has statements missing from omarchy/hypr/hyprland.lua:"
-  printf '  %s\n' "$missing"
+  sed 's/^/  /' <<<"$missing"
   status=1
 else
   echo "ok: omarchy/hypr/hyprland.lua covers the stock template"
 fi
 
+links_ok=1
 for file in "$OVERLAY"/*.lua; do
   dest="$HYPR_DIR/$(basename "$file")"
   if [[ "$(readlink -f "$dest" 2>/dev/null)" != "$(readlink -f "$file")" ]]; then
     echo "not linked: $dest (run: dotf link --hyprland)"
-    status=1
+    links_ok=0
   fi
 done
 PLUGINS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
@@ -44,28 +45,43 @@ for plugin in "$SCRIPT_DIR"/plugins/*/; do
   dest="$PLUGINS_DIR/dotfiles.$(basename "$plugin")"
   if [[ "$(readlink -f "$dest" 2>/dev/null)" != "$(readlink -f "$plugin")" ]]; then
     echo "not linked: $dest (run: dotf link --hyprland)"
-    status=1
+    links_ok=0
   elif command -v omarchy >/dev/null 2>&1 && ! omarchy plugin validate "$plugin" >/dev/null; then
     echo "invalid plugin manifest: $plugin"
-    status=1
+    links_ok=0
   fi
 done
-[[ $status -eq 0 ]] && echo "ok: overlay files and bar plugins are linked"
+if [[ $links_ok -eq 1 ]]; then
+  echo "ok: overlay files and bar plugins are linked"
+else
+  status=1
+fi
 
 # Chords bound twice (e.g. "SUPER + equal" vs Omarchy's "SUPER + code:21").
-if command -v lua >/dev/null 2>&1 && command -v xkbcli >/dev/null 2>&1; then
-  if conflicts="$(python3 -I "$SCRIPT_DIR/lib/bind-conflicts.py" --layout "${DOTF_XKB_LAYOUT:-us}")"; then
+if command -v lua >/dev/null 2>&1 && command -v xkbcli >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  # Exit 1 = conflicts found (listed on stdout); anything else is a checker
+  # failure (e.g. the config failed to load in collect-binds.lua).
+  rc=0
+  conflicts="$(python3 -I "$SCRIPT_DIR/lib/bind-conflicts.py" --layout "${DOTF_XKB_LAYOUT:-us}" 2>&1)" || rc=$?
+  if [[ $rc -eq 0 ]]; then
     echo "ok: no keybinding conflicts"
-  else
+  elif [[ $rc -eq 1 ]]; then
     printf '%s\n' "$conflicts"
+    status=1
+  else
+    echo "error: keybinding conflict check failed (exit $rc):"
+    printf '%s\n' "$conflicts" | tail -5
     status=1
   fi
 else
-  echo "skip: keybinding conflict check needs lua and xkbcli"
+  echo "skip: keybinding conflict check needs lua, xkbcli and python3"
 fi
 
 if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
-  hyprctl reload >/dev/null
+  if ! hyprctl reload >/dev/null; then
+    echo "error: hyprctl reload failed"
+    exit 1
+  fi
   errors="$(hyprctl configerrors)"
   if [[ -n "${errors//[[:space:]]/}" ]]; then
     echo "hyprland config errors:"

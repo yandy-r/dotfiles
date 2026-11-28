@@ -35,6 +35,18 @@ off with `DOTF_OMARCHY=1|0`.
 | `hypr/windows.lua` | `~/.config/hypr/windows.lua` | the root (extra float rules) |
 | `hypr/autostart.lua` | `~/.config/hypr/autostart.lua` | the root (Dropbox) |
 
+### Upgrading a host that used the standalone set
+
+If you ran `dotf link --hyprland` before this overlay existed, `~/.config/hypr` (and
+waybar, mako and the rest) may still be symlinks into the repo. In that case
+`dotf link --hyprland` stops and lists them. Run:
+
+```bash
+dotf unlink --restore .config/hypr .config/waybar ...   # the dests it listed
+omarchy refresh hyprland      # only if no backup restored Omarchy's hypr files
+dotf link --hyprland
+```
+
 ## Bar (Quickshell)
 
 The bar keeps Omarchy's widgets in their stock places. These are the menu,

@@ -62,6 +62,13 @@ BarWidget {
         break
       }
     }
+    // Counters belong to one interface: a route change (Wi-Fi to Ethernet,
+    // VPN) starts a fresh baseline instead of diffing two interfaces.
+    if (found !== root.iface) {
+      root.lastRx = -1
+      root.rxBps = 0
+      root.txBps = 0
+    }
     root.iface = found
     root.gateway = gw === "0.0.0.0" ? "" : gw
   }
