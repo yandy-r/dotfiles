@@ -62,7 +62,7 @@ bold_italic.family = "JetBrainsMono Nerd Font"
 bold_italic.style = "Bold Italic"
 
 # Font size aligned with the preferred default text density
-size = 14.0
+size = 9
 
 # Font rendering
 builtin_box_drawing = true
