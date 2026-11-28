@@ -533,6 +533,13 @@ readonly -a PLASMA_CONFLICTING_PACKAGES=(
   sushi           # Nautilus previewer; depends on nautilus
 )
 
+# Omarchy ships its own Hyprland session, Quickshell bar, notifications, OSD
+# and launcher, so the repo's standalone stack (waybar, mako, swayosd, ...)
+# must not be layered on top of it.
+is_omarchy_host() {
+  grep -qs '^ID=omarchy$' /etc/os-release || [[ -d "${OMARCHY_PATH:-/usr/share/omarchy}/default/hypr" ]]
+}
+
 is_plasma_host() {
   [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]] || is_installed plasma-workspace
 }
@@ -608,6 +615,11 @@ install_desktop_apps() {
 install_hyprland_desktop() {
   if [[ "$INSTALL_HYPRLAND" != "true" ]]; then
     log "Skipping Hyprland desktop stack (use --hyprland to enable)"
+    return 0
+  fi
+
+  if is_omarchy_host; then
+    log "Skipping Hyprland desktop stack: Omarchy provides it (link the overlay with: dotf link --hyprland)"
     return 0
   fi
 
