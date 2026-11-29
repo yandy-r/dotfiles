@@ -5,6 +5,19 @@ and sets the folders Omarchy's capture tools save into. It never edits a file Om
 writes a few user-local files, and the repo's [`omarchy/hypr/bindings.lua`](../../omarchy/hypr/bindings.lua)
 loads one of them last. The first replacement is **Satty** for screenshots.
 
+Each replaceable feature is a **group** with its own verbs, so features never collide:
+
+```text
+dotf omarchy <group> <verb> [tool|dir] [flags]
+```
+
+| Group | Alias | Verbs |
+| --- | --- | --- |
+| `screenshot` | `ss` | `use`, `restore`, `path`, `status` |
+
+`dotf omarchy ss use satty` is the same as `dotf omarchy screenshot use satty`. The pre-group
+spelling (`dotf omarchy use satty`) is a usage error (exit 2) that prints the new command.
+
 ## Why Satty
 
 Omarchy's screenshot tool is `omasnap`. Satty is an annotation editor (arrows, boxes, text, blur,
@@ -18,12 +31,12 @@ folder is managed.
 ## Quick start
 
 ```bash
-dotf omarchy use satty --dry-run                         # preview: packages, files, reload
-dotf omarchy use satty --path ~/Dropbox/Screenshots      # install, write, reload
-dotf omarchy path ~/Dropbox/Screenshots --video-path ~/Dropbox/Recordings
-dotf omarchy status                                      # state + drift
-dotf omarchy restore                                     # back to omasnap (folders kept)
-dotf omarchy restore --uninstall                         # ...and remove the satty package
+dotf omarchy screenshot use satty --dry-run                         # preview: packages, files, reload
+dotf omarchy screenshot use satty --path ~/Dropbox/Screenshots      # install, write, reload
+dotf omarchy screenshot path ~/Dropbox/Screenshots --video-path ~/Dropbox/Recordings
+dotf omarchy screenshot status                                      # state + drift
+dotf omarchy screenshot restore                                     # back to omasnap (folders kept)
+dotf omarchy screenshot restore --uninstall                         # ...and remove the satty package
 ```
 
 `use satty` installs the missing packages (`satty grim slurp wl-clipboard jq`) with
@@ -37,17 +50,18 @@ also warns when your menu file defines the Screenshot row outside dotf's block, 
 wins. `restore` and `path --reset` still work when the state file is unreadable: they warn and
 fall back to the defaults.
 
-## Verbs
+## Screenshot verbs
 
 | Verb | Effect |
 | --- | --- |
 | `use <tool> [--path DIR] [--video-path DIR]` | Select a replacement tool (only `satty` so far). The folders keep their stored values unless given |
-| `restore [screenshot\|all]` | Put Omarchy's own tool back for the role (default `all`), keeping the folders. `--uninstall` removes the tool's package |
+| `restore` | Put Omarchy's own screenshot tool back, keeping the folders. `--uninstall` removes the tool's package |
 | `path [DIR] [--video-path DIR] [--reset]` | Change the screenshot and/or recording folder for whichever tool is active. `--reset` returns both to `~/Pictures/Screenshots` and `~/Videos`. With no change it prints the current folders |
 | `status` | Print the stored state and any drift |
 
 Common flags: `--dry-run` (prints `dry-run=true` first and changes nothing), `--no-reload`,
-`--json`. Unknown tools or roles are usage errors (exit 2). On a host that isn't running Omarchy
+`--json` (every document carries `"group": "screenshot"`). Unknown groups, verbs or tools are
+usage errors (exit 2). On a host that isn't running Omarchy
 every verb exits 1. `dotf omarchy` refuses to run as root; only the pacman step elevates.
 
 ## What gets written
@@ -90,7 +104,7 @@ Recording chords (`Alt+Print`, `Ctrl+Shift+7/8`) are untouched.
 ## The capture script
 
 `dotf-capture-satty region|region-copy|fullscreen|window` reads `omarchy.env` at every run, so a
-`dotf omarchy path` change applies to the next screenshot without a reload. If no folder is stored
+`dotf omarchy screenshot path` change applies to the next screenshot without a reload. If no folder is stored
 it falls back to `$OMARCHY_SCREENSHOT_DIR`, then `~/Pictures/Screenshots`, and creates the folder.
 
 - `region`: select with `slurp`. Cancelling the selection exits quietly.
@@ -149,7 +163,7 @@ line per finding, and `omarchy.drift.count=N`. `--json` prints the same as one d
 - the hook absent from `~/.config/hypr/bindings.lua` (run `dotf link --hyprland`);
 - a package the selected tool needs not installed.
 
-Drift is a warning, never a failure. Re-run `dotf omarchy use <tool>`, or `restore`, to fix it. A
+Drift is a warning, never a failure. Re-run `dotf omarchy screenshot use <tool>`, or `restore`, to fix it. A
 host that never ran `dotf omarchy` has no state file and never drifts.
 
 ## Known gaps

@@ -163,7 +163,7 @@ The repository now uses a unified configuration system that provides feature par
 ### Window Management
 
 - **AeroSpace**: Tiling window manager config for macOS in `aerospace/aerospace.toml`
-- **Omarchy**: `omarchy/` — on an Omarchy host (os-release `ID=omarchy` or `$OMARCHY_PATH/default/hypr`; override `DOTF_OMARCHY=1|0`), `dotf link --hyprland` links the file-level `omarchy/hypr/*.lua` overlay (`FacetOmarchy`) into Omarchy's `~/.config/hypr` instead of the standalone `hypr/` + waybar/mako/swayosd set; `omarchy/setup.sh` sets Omarchy default apps, `omarchy/verify.sh` checks drift against Omarchy's stock root template. `dotf omarchy use satty|restore|path|status` replaces Omarchy's screenshot tool with grim/slurp + Satty and manages the capture folders through user-local generated files (`~/.config/dotf/omarchy.env` state, `~/.config/hypr/dotf-omarchy.lua` loaded last by `omarchy/hypr/bindings.lua`, a capture script, a menu-extension block); recording stays Omarchy's
+- **Omarchy**: `omarchy/` — on an Omarchy host (os-release `ID=omarchy` or `$OMARCHY_PATH/default/hypr`; override `DOTF_OMARCHY=1|0`), `dotf link --hyprland` links the file-level `omarchy/hypr/*.lua` overlay (`FacetOmarchy`) into Omarchy's `~/.config/hypr` instead of the standalone `hypr/` + waybar/mako/swayosd set; `omarchy/setup.sh` sets Omarchy default apps, `omarchy/verify.sh` checks drift against Omarchy's stock root template. `dotf omarchy screenshot|ss use satty|restore|path|status` (feature groups, each with its own verbs) replaces Omarchy's screenshot tool with grim/slurp + Satty and manages the capture folders through user-local generated files (`~/.config/dotf/omarchy.env` state, `~/.config/hypr/dotf-omarchy.lua` loaded last by `omarchy/hypr/bindings.lua`, a capture script, a menu-extension block); recording stays Omarchy's
 
 ## Common Commands
 
@@ -767,7 +767,7 @@ loads instead of re-detecting; `apply`/`link` refresh it after a successful run)
 `sysconfig`, `apply`, `lock`, `self-update`, `setup`,
 `plasma` (KDE Plasma 6 config set), `deb` (.deb → pacman conversion), `rc` (per-repo Claude
 Code Remote Control servers in Herdr, with an optional systemd user unit), `omarchy` (replace
-Omarchy built-in tools — first Satty for screenshots — and manage capture folders), `completion` (generate
+Omarchy built-in tools in per-feature groups — first `screenshot|ss`, Satty — and manage capture folders), `completion` (generate
 bash/zsh/fish completion scripts, with `--install`/`--force`/`--dry-run`), and `help` (rich
 global/per-command help, also via `--help`/`-h` on any command).
 

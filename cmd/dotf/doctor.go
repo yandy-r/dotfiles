@@ -51,6 +51,7 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	}
 
 	checks = append(checks, checkPlatform(info))
+	checks = append(checks, checkBinaryPath(os.Getenv("PATH"))...)
 	checks = append(checks, checkPrerequisites(r, info)...)
 	if m != nil {
 		engine := backend.Default(r, nil, os.Getenv("DOTFILES_ROOT"), nil)

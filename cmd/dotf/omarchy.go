@@ -14,18 +14,71 @@ import (
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
-// This file is the COMMAND half of `dotf omarchy`: the flag surface, the verb
-// parse, and the read-only verbs (status, path without arguments). The
-// mutating flow (use/restore/path) lives in omarchyapply.go; the rendering it
-// drives is internal/omarchy.
+// This file is the COMMAND half of `dotf omarchy`: the flag surface, the
+// group/verb parse, and the read-only verbs (status, path without arguments).
+// The mutating flow (use/restore/path) lives in omarchyapply.go; the rendering
+// it drives is internal/omarchy.
+//
+// `dotf omarchy` is a set of feature GROUPS, each with its own verbs:
+// `dotf omarchy <group> <verb> [operands] [flags]`. A group owns one replaced
+// Omarchy role, so a later group (a launcher, a lock screen...) adds its own
+// verbs without colliding with screenshot's.
 
-// omarchyVerbs is the ordered, closed set of `dotf omarchy` verbs: the single
-// source for dispatch, usage errors, and (via completionOmarchyVerbs) shell
-// completions.
-var omarchyVerbs = []string{"use", "restore", "path", "status"}
+// omarchyGroupScreenshot is the screenshot group's canonical name.
+const omarchyGroupScreenshot = "screenshot"
 
-// omarchyRestoreAll is restore's default role operand: every replaced role.
-const omarchyRestoreAll = "all"
+// omarchyScreenshotVerbs is the ordered, closed set of `dotf omarchy
+// screenshot` verbs.
+var omarchyScreenshotVerbs = []string{"use", "restore", "path", "status"}
+
+// omarchyGroup is one `dotf omarchy <group>`: its canonical name, the short
+// aliases that dispatch to it, and its verbs.
+type omarchyGroup struct {
+	name    string
+	aliases []string
+	verbs   []string
+}
+
+// omarchyGroups is the ordered, closed set of `dotf omarchy` groups: the single
+// source for dispatch, usage errors, help, and (via completionOmarchyGroups)
+// shell completions.
+var omarchyGroups = []omarchyGroup{
+	{name: omarchyGroupScreenshot, aliases: []string{"ss"}, verbs: omarchyScreenshotVerbs},
+}
+
+// omarchyLookupGroup resolves a group name or alias.
+func omarchyLookupGroup(name string) (omarchyGroup, bool) {
+	for _, g := range omarchyGroups {
+		if g.name == name || slices.Contains(g.aliases, name) {
+			return g, true
+		}
+	}
+	return omarchyGroup{}, false
+}
+
+// omarchyGroupWords lists every group name and alias, in order, for usage
+// errors and completions ("screenshot", "ss", ...).
+func omarchyGroupWords() []string {
+	var words []string
+	for _, g := range omarchyGroups {
+		words = append(words, g.name)
+		words = append(words, g.aliases...)
+	}
+	return words
+}
+
+// omarchyGroupList renders the groups for a usage error: "screenshot (ss)".
+func omarchyGroupList() string {
+	parts := make([]string, 0, len(omarchyGroups))
+	for _, g := range omarchyGroups {
+		if len(g.aliases) > 0 {
+			parts = append(parts, g.name+" ("+strings.Join(g.aliases, ", ")+")")
+			continue
+		}
+		parts = append(parts, g.name)
+	}
+	return strings.Join(parts, ", ")
+}
 
 // omarchyDetect reports whether the host runs Omarchy. A package var so tests
 // can fake either answer on any CI host (platform detection only reports
@@ -88,6 +141,7 @@ type omarchyEnv struct {
 	r              exec.Runner
 	paths          omarchy.Paths
 	o              *omarchyOpts
+	group          string
 	verb           string
 }
 
@@ -114,19 +168,35 @@ func runOmarchy(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec
 		rest = fs.Args()[1:]
 	}
 	if len(positionals) == 0 {
-		_, _ = fmt.Fprintf(stderr, "%s: omarchy requires a verb; available: %s\n", progName, strings.Join(omarchyVerbs, ", "))
+		_, _ = fmt.Fprintf(stderr, "%s: omarchy requires a group; available: %s\n", progName, omarchyGroupList())
 		return 2
 	}
-	verb, operands := positionals[0], positionals[1:]
-	if !slices.Contains(omarchyVerbs, verb) {
-		_, _ = fmt.Fprintf(stderr, "%s: unknown verb %q; available: %s\n", progName, verb, strings.Join(omarchyVerbs, ", "))
+	g, ok := omarchyLookupGroup(positionals[0])
+	if !ok {
+		// The pre-group spelling (`dotf omarchy use satty`) gets a pointer to
+		// its new home instead of a bare "unknown group".
+		if slices.Contains(omarchyScreenshotVerbs, positionals[0]) {
+			_, _ = fmt.Fprintf(stderr, "%s: %q is a screenshot verb; run: %s omarchy screenshot %s\n",
+				progName, positionals[0], progName, strings.Join(args, " "))
+			return 2
+		}
+		_, _ = fmt.Fprintf(stderr, "%s: unknown omarchy group %q; available: %s\n", progName, positionals[0], omarchyGroupList())
+		return 2
+	}
+	if len(positionals) == 1 {
+		_, _ = fmt.Fprintf(stderr, "%s: omarchy %s requires a verb; available: %s\n", progName, g.name, strings.Join(g.verbs, ", "))
+		return 2
+	}
+	verb, operands := positionals[1], positionals[2:]
+	if !slices.Contains(g.verbs, verb) {
+		_, _ = fmt.Fprintf(stderr, "%s: unknown omarchy %s verb %q; available: %s\n", progName, g.name, verb, strings.Join(g.verbs, ", "))
 		return 2
 	}
 	if !omarchyCheckFlags(fs, verb, stderr) || !omarchyCheckOperands(verb, operands, o, stderr) {
 		return 2
 	}
 
-	env := omarchyEnv{stdout: stdout, stderr: stderr, stdin: stdin, r: r, o: o, verb: verb}
+	env := omarchyEnv{stdout: stdout, stderr: stderr, stdin: stdin, r: r, o: o, group: g.name, verb: verb}
 	// A non-Omarchy host is an error, not a usage error: the invocation was
 	// well-formed, the host simply has no Omarchy tools to replace.
 	if !omarchyDetect(r) {
@@ -170,7 +240,7 @@ func omarchyCheckFlags(fs *flag.FlagSet, verb string, stderr io.Writer) bool {
 		verbs, scoped := omarchyFlagVerbs[f.Name]
 		switch {
 		case scoped && !slices.Contains(verbs, verb):
-			_, _ = fmt.Fprintf(stderr, "%s: --%s does not apply to \"dotf omarchy %s\"\n", progName, f.Name, verb)
+			_, _ = fmt.Fprintf(stderr, "%s: --%s does not apply to \"dotf omarchy screenshot %s\"\n", progName, f.Name, verb)
 			ok = false
 		case (f.Name == "path" || f.Name == "video-path") && strings.TrimSpace(f.Value.String()) == "":
 			_, _ = fmt.Fprintf(stderr, "%s: --%s needs a directory, got an empty value\n", progName, f.Name)
@@ -189,26 +259,22 @@ func omarchyCheckOperands(verb string, operands []string, o *omarchyOpts, stderr
 	switch verb {
 	case "use":
 		if len(operands) != 1 {
-			return usage("omarchy use requires exactly one tool; available: %s", strings.Join(omarchy.ToolNames(), ", "))
+			return usage("omarchy screenshot use requires exactly one tool; available: %s", strings.Join(omarchy.ToolNames(), ", "))
 		}
 		if _, ok := omarchy.LookupTool(operands[0]); !ok {
-			return usage("unknown tool %q; available: %s (restore Omarchy's own with: dotf omarchy restore)",
+			return usage("unknown tool %q; available: %s (restore Omarchy's own with: dotf omarchy screenshot restore)",
 				operands[0], strings.Join(omarchy.ToolNames(), ", "))
 		}
 	case "restore":
-		if len(operands) > 1 {
-			return usage("omarchy restore takes at most one role, got %d", len(operands))
-		}
-		roles := append([]string{omarchyRestoreAll}, omarchy.Roles...)
-		if len(operands) == 1 && !slices.Contains(roles, operands[0]) {
-			return usage("unknown role %q; available: %s", operands[0], strings.Join(roles, ", "))
+		if len(operands) > 0 {
+			return usage("omarchy screenshot restore takes no arguments, got %d", len(operands))
 		}
 	case "path":
 		if len(operands) > 1 {
-			return usage("omarchy path takes at most one directory, got %d", len(operands))
+			return usage("omarchy screenshot path takes at most one directory, got %d", len(operands))
 		}
 		if len(operands) == 1 && strings.TrimSpace(operands[0]) == "" {
-			return usage("omarchy path needs a directory, got an empty value")
+			return usage("omarchy screenshot path needs a directory, got an empty value")
 		}
 		if o.reset && (len(operands) > 0 || o.videoPath != "") {
 			return usage("--reset cannot be combined with a directory or --video-path")
@@ -221,7 +287,7 @@ func omarchyCheckOperands(verb string, operands []string, o *omarchyOpts, stderr
 		}
 	default: // status
 		if len(operands) > 0 {
-			return usage("omarchy status takes no arguments, got %d", len(operands))
+			return usage("omarchy screenshot status takes no arguments, got %d", len(operands))
 		}
 	}
 	return true
@@ -231,7 +297,7 @@ func omarchyCheckOperands(verb string, operands []string, o *omarchyOpts, stderr
 // consumer always gets a document.
 func omarchyFail(env omarchyEnv, err error) int {
 	if env.o.jsonOut {
-		doc := omarchyResult{Command: "omarchy", Verb: env.verb, DryRun: env.o.dryRun, Error: err.Error()}
+		doc := omarchyResult{Command: "omarchy", Group: env.group, Verb: env.verb, DryRun: env.o.dryRun, Error: err.Error()}
 		if werr := writeJSON(env.stdout, doc); werr != nil {
 			return reportErr(env.stderr, werr)
 		}
@@ -247,9 +313,10 @@ func omarchyInstalled(r exec.Runner) func(string) bool {
 	}
 }
 
-// omarchyStatusJSON is `dotf omarchy status --json`.
+// omarchyStatusJSON is `dotf omarchy screenshot status --json`.
 type omarchyStatusJSON struct {
 	Command       string          `json:"command"`
+	Group         string          `json:"group"`
 	Verb          string          `json:"verb"`
 	Configured    bool            `json:"configured"`
 	State         string          `json:"state"`
@@ -268,7 +335,7 @@ func omarchyStatus(env omarchyEnv) int {
 	}
 	if env.o.jsonOut {
 		doc := omarchyStatusJSON{
-			Command: "omarchy", Verb: "status", Configured: rep.Configured, State: env.paths.State,
+			Command: "omarchy", Group: env.group, Verb: "status", Configured: rep.Configured, State: env.paths.State,
 			Tool: rep.State.ScreenshotTool, ScreenshotDir: rep.State.ScreenshotDir,
 			RecordingDir: rep.State.RecordingDir, Drift: rep.Drift,
 		}
@@ -291,9 +358,9 @@ func omarchyStatus(env omarchyEnv) int {
 		return reportErr(env.stderr, err)
 	}
 	if len(rep.Drift) > 0 {
-		remedy := "re-run `dotf omarchy use " + rep.State.ScreenshotTool + "` (or restore)"
+		remedy := "re-run `dotf omarchy screenshot use " + rep.State.ScreenshotTool + "` (or restore)"
 		if rep.State.ScreenshotTool == omarchy.ToolOmarchy {
-			remedy = "re-run `dotf omarchy restore`"
+			remedy = "re-run `dotf omarchy screenshot restore`"
 		}
 		for _, d := range rep.Drift {
 			if d.Item == "hook" {
@@ -313,7 +380,7 @@ func omarchyPrintPath(env omarchyEnv) int {
 		return omarchyFail(env, err)
 	}
 	if env.o.jsonOut {
-		doc := omarchyResult{Command: "omarchy", Verb: "path", Tool: st.ScreenshotTool,
+		doc := omarchyResult{Command: "omarchy", Group: env.group, Verb: "path", Tool: st.ScreenshotTool,
 			ScreenshotDir: st.ScreenshotDir, RecordingDir: st.RecordingDir, Reload: omarchyReloadSkipped}
 		if err := writeJSON(env.stdout, doc.normalized()); err != nil {
 			return reportErr(env.stderr, err)

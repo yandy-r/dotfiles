@@ -53,10 +53,10 @@ dotf link --hyprland
 editing anything Omarchy owns. Full reference: [`docs/features/dotf-omarchy.md`](../docs/features/dotf-omarchy.md).
 
 ```bash
-dotf omarchy use satty --path ~/Dropbox/Screenshots   # Satty for screenshots (asks before pacman)
-dotf omarchy path --video-path ~/Dropbox/Recordings   # recording folder (any tool)
-dotf omarchy status                                   # state + drift
-dotf omarchy restore                                  # back to omasnap
+dotf omarchy screenshot use satty --path ~/Dropbox/Screenshots   # Satty for screenshots (asks before pacman)
+dotf omarchy screenshot path --video-path ~/Dropbox/Recordings   # recording folder (any tool)
+dotf omarchy screenshot status                                   # state + drift
+dotf omarchy screenshot restore                                  # back to omasnap
 ```
 
 It writes `~/.config/hypr/dotf-omarchy.lua`, and the last line of `hypr/bindings.lua` loads it:
@@ -73,7 +73,7 @@ is missing the line is a no-op. The module always sets `OMARCHY_SCREENSHOT_DIR`,
 
 **Dropbox folders note.** `hypr/envs.lua` reads `~/.config/env/dropbox_dir`, but hosts keep the
 Dropbox path in `~/.config/environment.d/dropbox_dir.conf`, so its Dropbox capture folders were
-never applied. Set them with `dotf omarchy path ~/Dropbox/Screenshots --video-path
+never applied. Set them with `dotf omarchy screenshot path ~/Dropbox/Screenshots --video-path
 ~/Dropbox/Recordings` instead; the generated module loads after `envs.lua`, so it takes precedence.
 
 Known gaps: the `omarchy screenshot` CLI and imv's edit action still run `omasnap`, and the bar's
@@ -157,7 +157,7 @@ also stay with Omarchy.
 | `Super+Shift+R` | Restart Omarchy shell | — |
 | `Super+Ctrl+Alt+Space` | Espanso search (`espanso cmd search`; espanso's own Alt+Space hotkey is off, as it fired on `Super+Alt+Space` and clashed with Omarchy dictation) | — |
 | `Super+F1` | Keybindings | — (Omarchy: `Super+K`) |
-| `Ctrl+Shift+4/5/6` | Screenshot region / region to clipboard / screen (Satty after `dotf omarchy use satty`) | — |
+| `Ctrl+Shift+4/5/6` | Screenshot region / region to clipboard / screen (Satty after `dotf omarchy screenshot use satty`) | — |
 | `Ctrl+Shift+7/8` | Toggle screen / region recording | — |
 | `Shift+Print`, `Ctrl+Print` | Screenshot screen / window | — |
 

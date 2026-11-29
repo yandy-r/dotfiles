@@ -102,6 +102,17 @@ func bashPositionalCases(m completionModel) string {
 		} else {
 			fmt.Fprintf(&b, "                COMPREPLY=( $(compgen -W \"%s\" -- \"$cur\") )\n", bashPositionalWords(m, p))
 		}
+		if keys := p.subKeys(); len(keys) > 0 {
+			// The second positional: once exactly one positional is on the
+			// line, it selects the next word's candidates.
+			b.WriteString("            elif [[ \"$npos\" -eq 1 ]]; then\n")
+			b.WriteString("                case \"$pos1\" in\n")
+			for _, k := range keys {
+				fmt.Fprintf(&b, "                    %s) COMPREPLY=( $(compgen -W \"%s\" -- \"$cur\") ) ;;\n",
+					k, strings.Join(p.Sub[k], " "))
+			}
+			b.WriteString("                esac\n")
+		}
 		b.WriteString("            fi\n            return\n            ;;\n")
 	}
 	return b.String()
@@ -138,7 +149,7 @@ func generateBashCompletion(m completionModel) string {
 	const tmpl = `# bash completion for %[1]s
 # Install with: %[1]s completion bash --install
 _%[1]s() {
-    local cur prev words cword cmd i j w pos_seen valflags flags
+    local cur prev words cword cmd i j w pos_seen pos1 npos valflags flags
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
@@ -175,8 +186,11 @@ _%[1]s() {
     # Commands that take a positional argument. Each offers its positional only
     # until one has been supplied (scan the words after the subcommand). A
     # "--flag=value" word carries its own value and needs no skip; a bare
-    # "--flag" listed in valflags consumes the next word.
+    # "--flag" listed in valflags consumes the next word. pos1 is the first
+    # positional and npos their count, for commands with a second positional.
     pos_seen=""
+    pos1=""
+    npos=0
     for (( j=i+1; j < cword; j++ )); do
         w="${words[j]}"
         case "$w" in
@@ -185,7 +199,11 @@ _%[1]s() {
                     j=$((j+1))
                 fi
                 ;;
-            *) pos_seen=1; break ;;
+            *)
+                pos_seen=1
+                [[ -z "$pos1" ]] && pos1="$w"
+                npos=$((npos+1))
+                ;;
         esac
     done
     case "$cmd" in

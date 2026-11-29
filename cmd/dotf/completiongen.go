@@ -45,9 +45,23 @@ var completionBackupVerbs = backupVerbs
 // set, aliasing rcVerbs for the same single-source reason.
 var completionRcVerbs = rcVerbs
 
-// completionOmarchyVerbs is the `dotf omarchy <verb>` positional's completion
-// candidate set, aliasing omarchyVerbs for the same single-source reason.
-var completionOmarchyVerbs = omarchyVerbs
+// completionOmarchyGroups is the `dotf omarchy <group>` positional's
+// completion candidate set (every group name and alias), derived from
+// omarchyGroups for the same single-source reason.
+func completionOmarchyGroups() []string { return omarchyGroupWords() }
+
+// completionOmarchySub maps each `dotf omarchy` group word (name or alias) to
+// its verbs: the `dotf omarchy <group> <verb>` second positional.
+func completionOmarchySub() map[string][]string {
+	sub := make(map[string][]string)
+	for _, g := range omarchyGroups {
+		sub[g.name] = g.verbs
+		for _, a := range g.aliases {
+			sub[a] = g.verbs
+		}
+	}
+	return sub
+}
 
 // enumUsageRe extracts a "value set" from a flag's usage string: a run of
 // pipe-separated bareword tokens like "ufw|firewalld|auto|off" or "true|false".
@@ -208,6 +222,11 @@ type positionalCommand struct {
 	// Candidates is the completable value set for that positional. It is empty
 	// when IsPath is set.
 	Candidates []string
+	// Sub, when set, gives a SECOND positional: once the first positional is
+	// one of its keys, the key's candidates complete the next word (`dotf
+	// omarchy screenshot <TAB>` offers the screenshot verbs). Every key is
+	// also in Candidates.
+	Sub map[string][]string
 	// IsPath marks a positional that takes a filesystem path rather than a
 	// value from a fixed set, so each shell offers FILE completion for it.
 	// Without this a path positional would offer nothing at all, since the
@@ -236,12 +255,41 @@ func positionalCommands(m completionModel) []positionalCommand {
 		{Command: "completion", Label: "shell", Candidates: completionShells},
 		{Command: "deb", Label: "path", IsPath: true},
 		{Command: "help", Label: "command", Candidates: m.commandNames()},
-		{Command: "omarchy", Label: "verb", Candidates: completionOmarchyVerbs},
+		{Command: "omarchy", Label: "group", Candidates: completionOmarchyGroups(), Sub: completionOmarchySub()},
 		{Command: "plasma", Label: "verb", Candidates: completionPlasmaVerbs},
 		{Command: "rc", Label: "verb", Candidates: completionRcVerbs},
 		{Command: "setup", Label: "domain", Candidates: completionModules},
 	}
 }
+
+// subKeys returns p.Sub's keys in Candidates order, so generated scripts are
+// deterministic.
+func (p positionalCommand) subKeys() []string {
+	var keys []string
+	for _, c := range p.Candidates {
+		if _, ok := p.Sub[c]; ok {
+			keys = append(keys, c)
+		}
+	}
+	return keys
+}
+
+// mentions reports whether name is one of p's first- or second-positional
+// candidates.
+func (p positionalCommand) mentions(name string) bool {
+	if slices.Contains(p.Candidates, name) {
+		return true
+	}
+	for _, verbs := range p.Sub {
+		if slices.Contains(verbs, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// subLabel names the second positional ("verb") wherever a script shows it.
+const subLabel = "verb"
 
 // positionalOf returns the positional description for command name, and whether
 // it has one.
@@ -255,12 +303,14 @@ func positionalOf(m completionModel, name string) (positionalCommand, bool) {
 }
 
 // positionalOwnersOf returns the positional-taking commands whose candidate set
-// contains name — i.e. every command that can legitimately put name on the line
-// as an ARGUMENT rather than as the subcommand. name itself is never returned.
+// (first or second positional) contains name — i.e. every command that can
+// legitimately put name on the line as an ARGUMENT rather than as the
+// subcommand (`dotf omarchy screenshot status` puts "status" there). name
+// itself is never returned.
 func positionalOwnersOf(m completionModel, name string) []string {
 	var owners []string
 	for _, p := range positionalCommands(m) {
-		if p.Command != name && slices.Contains(p.Candidates, name) {
+		if p.Command != name && p.mentions(name) {
 			owners = append(owners, p.Command)
 		}
 	}

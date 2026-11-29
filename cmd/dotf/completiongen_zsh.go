@@ -76,6 +76,9 @@ func zshSubBody(c completionCommand, m completionModel) string {
 	}
 	if p, ok := positionalOf(m, c.Name); ok {
 		specs = append(specs, zshPositionalSpec(p))
+		if s := zshSubSpec(p); s != "" {
+			specs = append(specs, s)
+		}
 	}
 	return zshArgumentsBlock(specs, "                ")
 }
@@ -87,6 +90,22 @@ func zshPositionalSpec(p positionalCommand) string {
 		return "'1:" + p.Label + ":_files'"
 	}
 	return "'1:" + p.Label + ":(" + strings.Join(p.Candidates, " ") + ")'"
+}
+
+// zshSubSpec renders the second positional's _arguments spec, or "" when p has
+// none: an action that finds the first positional (the first non-flag word
+// after the subcommand) and offers its Sub candidates.
+func zshSubSpec(p positionalCommand) string {
+	keys := p.subKeys()
+	if len(keys) == 0 {
+		return ""
+	}
+	var arms strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&arms, " (%s) compadd -- %s ;;", k, strings.Join(p.Sub[k], " "))
+	}
+	return "'2:" + subLabel + ":{local w; for w in ${words[2,-1]}; do [[ $w == -* ]] && continue;" +
+		" case $w in" + arms.String() + " esac; break; done}'"
 }
 
 // generateZshCompletion renders an autoloadable #compdef function. The header

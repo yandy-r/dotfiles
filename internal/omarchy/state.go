@@ -27,7 +27,7 @@ func DefaultState(home string) State {
 }
 
 // stateHeader opens every state file.
-const stateHeader = "# managed by dotf omarchy; edit with `dotf omarchy use|restore|path`.\n" +
+const stateHeader = "# managed by dotf omarchy; edit with `dotf omarchy screenshot use|restore|path`.\n" +
 	"# Shell-sourceable: the capture script reads it at every run.\n"
 
 // LoadState reads the state file at path. A missing file is Omarchy's
