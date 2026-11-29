@@ -65,6 +65,18 @@ func TestCheckBinaryPath(t *testing.T) {
 		t.Errorf("symlink to self: got %+v, want ok", got)
 	}
 
+	// The same file reached twice (a dir symlink, like Arch's /bin) and a
+	// relative entry are each listed at most once / never.
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(filepath.Dir(stale), alias); err != nil {
+		t.Fatal(err)
+	}
+	got = checkBinaryPath(strings.Join([]string{".", filepath.Dir(stale), alias, filepath.Dir(fresh)},
+		string(os.PathListSeparator)))
+	if len(got) != 1 || len(got[0].Items) != 2 {
+		t.Errorf("dedupe: got %+v, want stale then fresh only", got)
+	}
+
 	// Not on PATH, or running from a go build cache: no row.
 	if got = checkBinaryPath(noexec); got != nil {
 		t.Errorf("not on PATH: got %+v, want none", got)

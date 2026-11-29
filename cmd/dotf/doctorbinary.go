@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -24,6 +25,9 @@ func checkBinaryPath(pathEnv string) []doctorCheck {
 	self, err := doctorSelfExe()
 	if err != nil || strings.Contains(filepath.ToSlash(self), "/go-build") {
 		return nil
+	}
+	if abs, err := filepath.Abs(self); err == nil {
+		self = abs
 	}
 	selfInfo, err := os.Stat(self)
 	if err != nil {
@@ -50,27 +54,32 @@ func checkBinaryPath(pathEnv string) []doctorCheck {
 	}
 	return []doctorCheck{{
 		Category: "dotf", Name: "path", Status: checkWarn,
-		Detail: fmt.Sprintf("`dotf` on PATH runs %s, not this binary (%s)", first, self),
-		Remedy: "remove the stale copy at " + first + " (or put this binary's dir earlier on PATH), then `hash -r` and regenerate completions with `dotf completion --install --force`",
+		Detail: fmt.Sprintf("`dotf` on PATH runs %s, which differs from this binary (%s)", first, self),
+		Remedy: "if " + first + " is a stale copy, remove it (or put the current binary's dir earlier on PATH), then `hash -r` and regenerate completions with `dotf completion --install --force`",
 		Items:  items,
 	}}
 }
 
-// dotfOnPath lists every executable named dotf on pathEnv, in PATH order, each
-// directory once.
+// dotfOnPath lists every executable named dotf on pathEnv, in PATH order:
+// absolute paths only, each file once (Arch's /bin -> /usr/bin reaches the
+// same file twice). Relative entries are skipped, as a shell resolves them
+// against whatever directory it is in.
 func dotfOnPath(pathEnv string) []string {
 	var hits []string
-	seen := make(map[string]bool)
+	var seen []os.FileInfo
 	for _, dir := range filepath.SplitList(pathEnv) {
-		if dir == "" || seen[dir] {
+		if !filepath.IsAbs(dir) {
 			continue
 		}
-		seen[dir] = true
 		p := filepath.Join(dir, progName)
 		fi, err := os.Stat(p)
 		if err != nil || fi.IsDir() || fi.Mode().Perm()&0o111 == 0 {
 			continue
 		}
+		if slices.ContainsFunc(seen, func(s os.FileInfo) bool { return os.SameFile(s, fi) }) {
+			continue
+		}
+		seen = append(seen, fi)
 		hits = append(hits, p)
 	}
 	return hits

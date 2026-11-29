@@ -76,7 +76,7 @@ func zshSubBody(c completionCommand, m completionModel) string {
 	}
 	if p, ok := positionalOf(m, c.Name); ok {
 		specs = append(specs, zshPositionalSpec(p))
-		if s := zshSubSpec(p); s != "" {
+		if s := zshSubSpec(p, c); s != "" {
 			specs = append(specs, s)
 		}
 	}
@@ -93,18 +93,31 @@ func zshPositionalSpec(p positionalCommand) string {
 }
 
 // zshSubSpec renders the second positional's _arguments spec, or "" when p has
-// none: an action that finds the first positional (the first non-flag word
-// after the subcommand) and offers its Sub candidates.
-func zshSubSpec(p positionalCommand) string {
+// none: an action that finds the first positional (the first word after the
+// subcommand that is neither a flag nor a value flag's argument) and offers
+// its Sub candidates.
+func zshSubSpec(p positionalCommand, c completionCommand) string {
 	keys := p.subKeys()
 	if len(keys) == 0 {
 		return ""
+	}
+	var valflags []string
+	for _, f := range c.Flags {
+		if f.TakesValue {
+			valflags = append(valflags, "--"+f.Name)
+		}
+	}
+	skip := ""
+	if len(valflags) > 0 {
+		skip = " (" + strings.Join(valflags, "|") + ") s=1; continue ;;"
 	}
 	var arms strings.Builder
 	for _, k := range keys {
 		fmt.Fprintf(&arms, " (%s) compadd -- %s ;;", k, strings.Join(p.Sub[k], " "))
 	}
-	return "'2:" + subLabel + ":{local w; for w in ${words[2,-1]}; do [[ $w == -* ]] && continue;" +
+	return "'2:" + subLabel + ":{local w s; for w in ${words[2,-1]}; do" +
+		" if [[ -n $s ]]; then s=; continue; fi;" +
+		" case $w in" + skip + " (-*) continue ;; esac;" +
 		" case $w in" + arms.String() + " esac; break; done}'"
 }
 

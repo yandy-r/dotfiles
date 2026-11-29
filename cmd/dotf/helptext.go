@@ -570,8 +570,8 @@ var helpRegistry = []commandHelp{
 			"`screenshot path [DIR]` sets the screenshot folder and --video-path the\n" +
 			"recording folder for whichever tool is active, Omarchy's or Satty (--reset:\n" +
 			"~/Pictures/Screenshots and ~/Videos); with no change it prints the current\n" +
-			"folders. use also takes\n" +
-			"--path/--video-path. The single source of truth is the shell-sourceable\n" +
+			"folders. use also takes --path/--video-path. The single source of truth is\n" +
+			"the shell-sourceable\n" +
 			"${XDG_CONFIG_HOME:-~/.config}/dotf/omarchy.env, which the capture script reads\n" +
 			"at every run. Every write is atomic and a re-run is byte-identical. Unless\n" +
 			"--no-reload, the configured state is applied live inside a Hyprland session,\n" +

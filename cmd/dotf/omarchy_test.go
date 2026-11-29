@@ -122,6 +122,9 @@ func TestOmarchy_Groups(t *testing.T) {
 		{[]string{"ss", "bogus"}, `unknown omarchy screenshot verb "bogus"`},
 		{[]string{"use", "satty", "--path", "/x"}, "run: dotf omarchy screenshot use satty --path /x\n"},
 		{[]string{"status"}, "run: dotf omarchy screenshot status"},
+		{[]string{"restore", "all", "--uninstall"}, "run: dotf omarchy screenshot restore --uninstall\n"},
+		{[]string{"restore", "--yes", "screenshot"}, "run: dotf omarchy screenshot restore --yes\n"},
+		{[]string{"path", "/tmp/a b"}, "run: dotf omarchy screenshot path '/tmp/a b'\n"},
 	} {
 		code, _, errs := omarchyRunRaw(t, exec.NewFake(), tc.args...)
 		if code != 2 || !strings.Contains(errs, tc.want) {
