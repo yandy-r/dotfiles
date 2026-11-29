@@ -93,6 +93,8 @@ func run(args []string) int {
 		return runDeb(rest, os.Stdout, os.Stderr, exec.New())
 	case "rc":
 		return runRc(rest, os.Stdout, os.Stderr, os.Stdin, exec.New())
+	case "omarchy":
+		return runOmarchy(rest, os.Stdout, os.Stderr, os.Stdin, exec.New())
 	case "completion":
 		return runCompletion(rest, os.Stdout, os.Stderr)
 	default:

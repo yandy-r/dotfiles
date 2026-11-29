@@ -2,6 +2,7 @@ package exec
 
 import (
 	"fmt"
+	"io"
 	osexec "os/exec"
 	"strings"
 	"sync"
@@ -131,6 +132,12 @@ func (f *Fake) Run(name string, args ...string) error {
 		return nil
 	}
 	return f.RunErrors[CommandKey(name, args...)]
+}
+
+// RunStdout records the call like Run (the writer is ignored) and returns the
+// canned error registered in RunErrors.
+func (f *Fake) RunStdout(_ io.Writer, name string, args ...string) error {
+	return f.Run(name, args...)
 }
 
 // RunDir records the call (with working directory dir) and returns the canned

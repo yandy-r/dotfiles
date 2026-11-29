@@ -10,6 +10,7 @@
 package exec
 
 import (
+	"io"
 	"os"
 
 	osexec "os/exec"
@@ -41,6 +42,24 @@ type Runner interface {
 	RunDir(dir, name string, args ...string) error
 }
 
+// StdoutRunner is implemented by runners that can run a command with its
+// standard output sent to a writer of the caller's choosing (stdin and stderr
+// still wired to the process's streams). It is optional so other Runner
+// implementations keep compiling; use RunWithStdout.
+type StdoutRunner interface {
+	RunStdout(stdout io.Writer, name string, args ...string) error
+}
+
+// RunWithStdout runs name like r.Run but with its standard output sent to
+// stdout, when r supports it (osRunner, the WithContext runner and Fake do);
+// any other runner falls back to r.Run.
+func RunWithStdout(r Runner, stdout io.Writer, name string, args ...string) error {
+	if sr, ok := r.(StdoutRunner); ok {
+		return sr.RunStdout(stdout, name, args...)
+	}
+	return r.Run(name, args...)
+}
+
 // osRunner is the real Runner implementation backed by os/exec.
 type osRunner struct{}
 
@@ -65,6 +84,15 @@ func (osRunner) Run(name string, args ...string) error {
 	cmd := osexec.Command(name, args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+// RunStdout is Run with the command's standard output sent to stdout.
+func (osRunner) RunStdout(stdout io.Writer, name string, args ...string) error {
+	cmd := osexec.Command(name, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }

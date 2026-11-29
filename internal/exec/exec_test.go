@@ -1,6 +1,7 @@
 package exec
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -179,3 +180,20 @@ func TestFake_LookPath_HitAndMiss(t *testing.T) {
 }
 
 var _ Runner = New()
+
+func TestRunWithStdout_RedirectsStdout(t *testing.T) {
+	var buf bytes.Buffer
+	if err := RunWithStdout(New(), &buf, "echo", "hi"); err != nil {
+		t.Fatalf("RunWithStdout: %v", err)
+	}
+	if buf.String() != "hi\n" {
+		t.Errorf("stdout = %q, want %q", buf.String(), "hi\n")
+	}
+	f := NewFake()
+	if err := RunWithStdout(f, &buf, "pacman", "-S", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if calls := f.CallsSnapshot(); len(calls) != 1 || calls[0].Name != "pacman" {
+		t.Errorf("fake calls = %+v", calls)
+	}
+}
