@@ -611,16 +611,26 @@ func TestGeneratedScripts_PlasmaPositional(t *testing.T) {
 }
 
 // TestGeneratedScripts_OmarchyPositional asserts `dotf omarchy <TAB>` offers
-// the omarchy verbs in every shell, and that --path/--video-path complete
-// files. Its "status" verb collides with the top-level status command, which
-// the fish generator must disambiguate.
+// the omarchy groups and `dotf omarchy screenshot|ss <TAB>` the screenshot
+// verbs in every shell, and that --path/--video-path complete files. The
+// "status" verb collides with the top-level status command, which the fish
+// generator must disambiguate.
 func TestGeneratedScripts_OmarchyPositional(t *testing.T) {
 	m := buildCompletionModel()
-	verbs := strings.Join(completionOmarchyVerbs, " ")
+	groups := strings.Join(completionOmarchyGroups(), " ")
+	verbs := strings.Join(omarchyScreenshotVerbs, " ")
+	if groups != "screenshot ss" {
+		t.Fatalf("omarchy groups = %q, want \"screenshot ss\"", groups)
+	}
 
 	bash := generateCompletion("bash", m)
-	if !strings.Contains(bash, "omarchy)") || !strings.Contains(bash, verbs) {
-		t.Errorf("bash completion missing the omarchy verb positional (%q)", verbs)
+	if !strings.Contains(bash, "omarchy)") || !strings.Contains(bash, `compgen -W "`+groups+`"`) {
+		t.Errorf("bash completion missing the omarchy group positional (%q)", groups)
+	}
+	for _, g := range []string{"screenshot", "ss"} {
+		if !strings.Contains(bash, g+`) COMPREPLY=( $(compgen -W "`+verbs+`"`) {
+			t.Errorf("bash completion missing the %s verb positional (%q)", g, verbs)
+		}
 	}
 	for _, flag := range []string{"--video-path", "--no-reload", "--uninstall", "--reset"} {
 		if !strings.Contains(bash, flag) {
@@ -628,12 +638,24 @@ func TestGeneratedScripts_OmarchyPositional(t *testing.T) {
 		}
 	}
 	zsh := generateCompletion("zsh", m)
-	if !strings.Contains(zsh, "1:verb:("+verbs+")") {
-		t.Errorf("zsh completion missing the omarchy verb positional (%q)", verbs)
+	if !strings.Contains(zsh, "1:group:("+groups+")") ||
+		!strings.Contains(zsh, "(screenshot) compadd -- "+verbs+" ;; (ss) compadd -- "+verbs+" ;;") {
+		t.Errorf("zsh completion missing the omarchy group/verb positionals (%q / %q)", groups, verbs)
 	}
 	fish := generateCompletion("fish", m)
-	if !strings.Contains(fish, "__fish_seen_subcommand_from omarchy") || !strings.Contains(fish, "-a '"+verbs+"'") {
-		t.Errorf("fish completion missing the omarchy verb positional (%q)", verbs)
+	if !strings.Contains(fish, "-a '"+groups+"' -d 'group'") {
+		t.Errorf("fish completion missing the omarchy group positional (%q)", groups)
+	}
+	for _, g := range []string{"screenshot", "ss"} {
+		if !strings.Contains(fish, "__fish_seen_subcommand_from "+g+"; and not __fish_seen_subcommand_from use") ||
+			!strings.Contains(fish, "-a '"+verbs+"' -d 'verb'") {
+			t.Errorf("fish completion missing the %s verb positional (%q)", g, verbs)
+		}
+	}
+	// `dotf omarchy ss status --<TAB>` must not offer the top-level status
+	// command's flags.
+	if line := fishRuleLine(t, fish, "# status flags"); !strings.Contains(line, "not __fish_seen_subcommand_from omarchy") {
+		t.Errorf("fish status flags do not exclude omarchy:\n%s", line)
 	}
 }
 

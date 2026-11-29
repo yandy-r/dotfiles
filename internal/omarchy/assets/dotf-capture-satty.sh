@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # dotf-capture-satty: Omarchy screenshots through grim/slurp + the Satty editor.
 #
-# Installed by `dotf omarchy use satty` (embedded in the dotf binary); do not
-# edit the installed copy, re-run `dotf omarchy use satty` to refresh it.
+# Installed by `dotf omarchy screenshot use satty` (embedded in the dotf binary); do not
+# edit the installed copy, re-run `dotf omarchy screenshot use satty` to refresh it.
 #
 # Usage: dotf-capture-satty region|region-copy|fullscreen|window
 #   region       select an area with slurp, annotate it in Satty
@@ -11,7 +11,7 @@
 #   window       capture the active window, annotate it in Satty
 #
 # The save directory is read from dotf's state file at every run, so
-# `dotf omarchy path DIR` takes effect immediately. In Satty, Enter copies the
+# `dotf omarchy screenshot path DIR` takes effect immediately. In Satty, Enter copies the
 # image and saves it, then exits; Ctrl+C copies; Ctrl+S saves and exits.
 set -euo pipefail
 

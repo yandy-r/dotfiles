@@ -189,7 +189,9 @@ var helpRegistry = []commandHelp{
 			"desktop host, since steam and the lib32-* gaming packages need it), and KDE\n" +
 			"Plasma drift plus whether plasma/files/ has been exported\n" +
 			"(both omitted entirely on an OS plasma does not target), and on an Omarchy\n" +
-			"host omarchy.capture: drift from the `dotf omarchy` state (warn only).\n" +
+			"host omarchy.capture: drift from the `dotf omarchy screenshot` state (warn only).\n" +
+			"dotf.path warns when the first `dotf` on PATH is not the running binary (a\n" +
+			"stale copy shadowing a fresh install, whose completions go stale with it).\n" +
 			"Applies nothing. The symlink checks use the built-in link table, so\n" +
 			"--manifest affects only the package/sysconfig checks. Exits 1 when any check\n" +
 			"fails; warnings (e.g. an un-provisioned host) stay green. --json emits the\n" +
@@ -546,9 +548,13 @@ var helpRegistry = []commandHelp{
 	{
 		name:    "omarchy",
 		summary: "Replace Omarchy built-in tools (screenshots: Satty) and set capture folders",
-		usage:   "dotf omarchy <use|restore|path|status> [tool|role|dir] [flags]",
+		usage:   "dotf omarchy <group> <verb> [tool|dir] [flags]",
 		long: "Swap one of Omarchy's built-in desktop tools for another without editing any\n" +
-			"file Omarchy owns. `use satty` replaces Omarchy's screenshot tool (omasnap)\n" +
+			"file Omarchy owns. Each replaceable feature is a GROUP with its own verbs, so\n" +
+			"features never collide: `dotf omarchy <group> <verb>`. Groups: screenshot\n" +
+			"(alias ss), with the verbs use, restore, path and status.\n" +
+			"\n" +
+			"`screenshot use satty` replaces Omarchy's screenshot tool (omasnap)\n" +
 			"with grim/slurp capture plus the Satty annotation editor: it installs the\n" +
 			"missing packages (satty grim slurp wl-clipboard jq) with sudo pacman after one\n" +
 			"confirmation (--yes skips it and passes --noconfirm; without a terminal and\n" +
@@ -558,13 +564,14 @@ var helpRegistry = []commandHelp{
 			"that rebinds PRINT, SUPER+CTRL+ALT+C, CTRL+SHIFT+4/5/6, SHIFT+PRINT and\n" +
 			"CTRL+PRINT to it, and points the Omarchy menu's Screenshot row at it through a\n" +
 			"marker-delimited block in ~/.config/omarchy/extensions/omarchy-menu.jsonc.\n" +
-			"Screen recording stays Omarchy's own. restore [screenshot|all] undoes the swap\n" +
+			"Screen recording stays Omarchy's own. `screenshot restore` undoes the swap\n" +
 			"(--uninstall also removes the satty package).\n" +
 			"\n" +
-			"path [DIR] sets the screenshot folder and --video-path the recording folder for\n" +
-			"whichever tool is active, Omarchy's or Satty (--reset: ~/Pictures/Screenshots\n" +
-			"and ~/Videos); with no change it prints the current folders. use also takes\n" +
-			"--path/--video-path. The single source of truth is the shell-sourceable\n" +
+			"`screenshot path [DIR]` sets the screenshot folder and --video-path the\n" +
+			"recording folder for whichever tool is active, Omarchy's or Satty (--reset:\n" +
+			"~/Pictures/Screenshots and ~/Videos); with no change it prints the current\n" +
+			"folders. use also takes --path/--video-path. The single source of truth is\n" +
+			"the shell-sourceable\n" +
 			"${XDG_CONFIG_HOME:-~/.config}/dotf/omarchy.env, which the capture script reads\n" +
 			"at every run. Every write is atomic and a re-run is byte-identical. Unless\n" +
 			"--no-reload, the configured state is applied live inside a Hyprland session,\n" +
@@ -577,13 +584,13 @@ var helpRegistry = []commandHelp{
 			"bindings hook absent, a package missing); `dotf doctor` warns on the same.\n" +
 			"Omarchy hosts only (exit 1 elsewhere); refuses to run as root.",
 		examples: []string{
-			"dotf omarchy use satty --dry-run",
-			"dotf omarchy use satty --path ~/Dropbox/Screenshots",
-			"dotf omarchy path ~/Dropbox/Screenshots --video-path ~/Dropbox/Recordings",
-			"dotf omarchy path",
-			"dotf omarchy path --reset",
-			"dotf omarchy status --json",
-			"dotf omarchy restore --uninstall",
+			"dotf omarchy screenshot use satty --dry-run",
+			"dotf omarchy ss use satty --path ~/Dropbox/Screenshots",
+			"dotf omarchy ss path ~/Dropbox/Screenshots --video-path ~/Dropbox/Recordings",
+			"dotf omarchy ss path",
+			"dotf omarchy ss path --reset",
+			"dotf omarchy ss status --json",
+			"dotf omarchy screenshot restore --uninstall",
 		},
 		setFlags: func(fs *flag.FlagSet) { setOmarchyFlags(fs) },
 	},

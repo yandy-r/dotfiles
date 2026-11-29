@@ -28,6 +28,7 @@ const (
 // without arguments and every early failure).
 type omarchyResult struct {
 	Command       string   `json:"command"`
+	Group         string   `json:"group"`
 	Verb          string   `json:"verb"`
 	DryRun        bool     `json:"dry_run"`
 	Tool          string   `json:"screenshot_tool,omitempty"`
@@ -78,8 +79,8 @@ func omarchyUse(env omarchyEnv, name string) int {
 	return omarchyApply(env, cur, omarchyChange{next: next, configured: configured, install: t.Packages})
 }
 
-// omarchyRestore puts Omarchy's own tools back for the role (only screenshot
-// exists, so "all" and "screenshot" are the same), keeping the directories.
+// omarchyRestore puts Omarchy's own screenshot tool back, keeping the
+// directories.
 func omarchyRestore(env omarchyEnv) int {
 	cur, configured := omarchyLoadForRecovery(env)
 	next := cur
@@ -169,7 +170,7 @@ func omarchyApply(env omarchyEnv, cur omarchy.State, ch omarchyChange) int {
 	}
 	installed := omarchyInstalled(env.r)
 	res := omarchyResult{
-		Command: "omarchy", Verb: env.verb, DryRun: env.o.dryRun, Tool: ch.next.ScreenshotTool,
+		Command: "omarchy", Group: env.group, Verb: env.verb, DryRun: env.o.dryRun, Tool: ch.next.ScreenshotTool,
 		ScreenshotDir: ch.next.ScreenshotDir, RecordingDir: ch.next.RecordingDir,
 		Mkdir: plan.MissingDirs(), Reload: omarchyReloadSkipped, Warnings: plan.Warnings,
 	}

@@ -324,18 +324,21 @@ Satty annotation editor, bound to Omarchy's screenshot chords and its menu's Scr
 sets the folders Omarchy's screenshot and recording tools save into. Screen recording itself stays
 Omarchy's. See [`docs/features/dotf-omarchy.md`](docs/features/dotf-omarchy.md).
 
+Each feature is a group with its own verbs: `dotf omarchy <group> <verb>`. The only group so far is
+`screenshot` (alias `ss`):
+
 | Verb | Effect |
 | --- | --- |
 | `use satty` | Install satty/grim/slurp/wl-clipboard/jq (asks first; `--yes`), write the capture script, the generated `~/.config/hypr/dotf-omarchy.lua` and a menu block, then reload |
-| `restore [screenshot\|all]` | Put Omarchy's own tool back, keeping the folders; `--uninstall` also removes satty |
+| `restore` | Put Omarchy's own tool back, keeping the folders; `--uninstall` also removes satty |
 | `path [DIR] [--video-path DIR] [--reset]` | Set the screenshot / recording folder for whichever tool is active; no change prints them |
 | `status` | The stored state (`~/.config/dotf/omarchy.env`) and any drift; `dotf doctor` warns on the same |
 
 ```bash
-dotf omarchy use satty --dry-run
-dotf omarchy use satty --path ~/Dropbox/Screenshots
-dotf omarchy path --video-path ~/Dropbox/Recordings
-dotf omarchy restore --uninstall
+dotf omarchy screenshot use satty --dry-run
+dotf omarchy ss use satty --path ~/Dropbox/Screenshots
+dotf omarchy ss path --video-path ~/Dropbox/Recordings
+dotf omarchy screenshot restore --uninstall
 ```
 
 ### `dotf completion` — shell completion scripts

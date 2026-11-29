@@ -32,7 +32,14 @@ func omarchyTestEnv(t *testing.T, isOmarchy bool) omarchy.Paths {
 	return omarchy.NewPaths(home, filepath.Join(home, ".config"), filepath.Join(home, ".local", "share"))
 }
 
+// omarchyRun runs `dotf omarchy screenshot <args>`.
 func omarchyRun(t *testing.T, r exec.Runner, args ...string) (int, string, string) {
+	t.Helper()
+	return omarchyRunRaw(t, r, append([]string{omarchyGroupScreenshot}, args...)...)
+}
+
+// omarchyRunRaw runs `dotf omarchy <args>` with no group prepended.
+func omarchyRunRaw(t *testing.T, r exec.Runner, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errb bytes.Buffer
 	code := runOmarchy(args, &out, &errb, strings.NewReader(""), r)
@@ -78,7 +85,7 @@ func TestOmarchy_Usage(t *testing.T) {
 		{"use", "satty", "--uninstall"},
 		{"use", "satty", "--reset"},
 		{"restore", "video"},
-		{"restore", "screenshot", "extra"},
+		{"restore", "screenshot"},
 		{"restore", "--path", "/x"},
 		{"path", "/a", "/b"},
 		{"path", "--reset", "/a"},
@@ -97,6 +104,41 @@ func TestOmarchy_Usage(t *testing.T) {
 		if code, _, _ := omarchyRun(t, exec.NewFake(), args...); code != 2 {
 			t.Errorf("omarchy %v exit = %d, want 2", args, code)
 		}
+	}
+}
+
+// TestOmarchy_Groups covers the group level: a missing or unknown group, a
+// group with no verb, the pre-group spelling's pointer to its new home, and
+// the ss alias dispatching like screenshot.
+func TestOmarchy_Groups(t *testing.T) {
+	omarchyTestEnv(t, true)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "requires a group; available: screenshot (ss)"},
+		{[]string{"bogus"}, `unknown omarchy group "bogus"`},
+		{[]string{"screenshot"}, "omarchy screenshot requires a verb; available: use, restore, path, status"},
+		{[]string{"ss", "bogus"}, `unknown omarchy screenshot verb "bogus"`},
+		{[]string{"use", "satty", "--path", "/x"}, "run: dotf omarchy screenshot use satty --path /x\n"},
+		{[]string{"status"}, "run: dotf omarchy screenshot status"},
+		{[]string{"restore", "all", "--uninstall"}, "run: dotf omarchy screenshot restore --uninstall\n"},
+		{[]string{"restore", "--yes", "screenshot"}, "run: dotf omarchy screenshot restore --yes\n"},
+		{[]string{"path", "/tmp/a b"}, "run: dotf omarchy screenshot path '/tmp/a b'\n"},
+	} {
+		code, _, errs := omarchyRunRaw(t, exec.NewFake(), tc.args...)
+		if code != 2 || !strings.Contains(errs, tc.want) {
+			t.Errorf("omarchy %v = %d %q, want 2 + %q", tc.args, code, errs, tc.want)
+		}
+	}
+	p := omarchyTestEnv(t, true)
+	code, out, errs := omarchyRunRaw(t, exec.NewFake(), "ss", "status", "--json")
+	var doc map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &doc) != nil {
+		t.Fatalf("ss status --json = %d %q %q", code, out, errs)
+	}
+	if doc["group"] != omarchyGroupScreenshot || doc["verb"] != "status" || doc["state"] != p.State {
+		t.Errorf("ss status --json = %v, want group=screenshot verb=status", doc)
 	}
 }
 
@@ -362,7 +404,7 @@ func TestCheckOmarchy(t *testing.T) {
 		t.Errorf("converged = %+v", rows)
 	}
 	rows = checkOmarchy(platform.Info{Omarchy: true}, p, func(pkg string) bool { return pkg != "satty" })
-	if len(rows) != 1 || rows[0].Status != checkWarn || rows[0].Remedy != "run `dotf omarchy use satty`" {
+	if len(rows) != 1 || rows[0].Status != checkWarn || rows[0].Remedy != "run `dotf omarchy screenshot use satty`" {
 		t.Errorf("missing package = %+v", rows)
 	}
 
@@ -466,7 +508,7 @@ func TestOmarchy_StatusHintAfterRestore(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "omarchy.drift=") {
 		t.Fatalf("status = %d\n%s\n%s (want drift)", code, out, errs)
 	}
-	if strings.Contains(errs, "use omarchy") || !strings.Contains(errs, "dotf omarchy restore") {
+	if strings.Contains(errs, "use omarchy") || !strings.Contains(errs, "dotf omarchy screenshot restore") {
 		t.Errorf("drift hint = %q", errs)
 	}
 }

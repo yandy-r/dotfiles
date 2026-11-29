@@ -26,7 +26,7 @@ const ToolOmarchy = "omarchy"
 // RoleScreenshot is the screenshot role, the only replaceable role so far.
 const RoleScreenshot = "screenshot"
 
-// Tool is one replacement a user can select with `dotf omarchy use <name>`.
+// Tool is one replacement a user can select with `dotf omarchy screenshot use <name>`.
 type Tool struct {
 	// Name is the CLI name and the stored SCREENSHOT_TOOL value.
 	Name string

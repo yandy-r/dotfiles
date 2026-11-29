@@ -87,6 +87,14 @@ func fishPositionalGuard(m completionModel, p positionalCommand) string {
 	return fishGuard(p.Command, exclude)
 }
 
+// fishSubGuard renders the -n condition for a second-positional rule: p is the
+// real subcommand, key (its first positional) is on the line, and none of
+// key's own candidates has been supplied yet.
+func fishSubGuard(m completionModel, p positionalCommand, key string) string {
+	return fishSubcommandGuard(m, p.Command) + "; and __fish_seen_subcommand_from " + key +
+		fishSeenNone(p.Sub[key])
+}
+
 // generateFishCompletion renders declarative `complete` lines. A global -f turns
 // off fish's default file fallback so flag-only subcommands do not dump the cwd;
 // path flags re-enable files with -F. Subcommands gate on __fish_use_subcommand
@@ -140,6 +148,10 @@ func generateFishCompletion(m completionModel) string {
 		}
 		line("complete -c " + p + " -n '" + fishPositionalGuard(m, pc) + "' -a '" +
 			strings.Join(pc.Candidates, " ") + "' -d '" + pc.Label + "'")
+		for _, k := range pc.subKeys() {
+			line("complete -c " + p + " -n '" + fishSubGuard(m, pc, k) + "' -a '" +
+				strings.Join(pc.Sub[k], " ") + "' -d '" + subLabel + "'")
+		}
 	}
 
 	return b.String()

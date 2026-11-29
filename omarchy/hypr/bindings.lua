@@ -118,7 +118,7 @@ o.rebind("SUPER + CTRL + Q", "Lock system", "omarchy-system-lock")
 
 -- Screenshots and recording ---------------------------------------------------
 -- Omarchy's capture tools (save dir: OMARCHY_SCREENSHOT_DIR / OMARCHY_SCREENRECORD_DIR).
--- `dotf omarchy path` sets those dirs, and `dotf omarchy use satty` rebinds the
+-- `dotf omarchy screenshot path` sets those dirs, and `dotf omarchy screenshot use satty` rebinds the
 -- screenshot chords below to Satty, through the generated module loaded at the
 -- end of this file.
 

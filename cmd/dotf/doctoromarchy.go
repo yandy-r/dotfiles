@@ -34,9 +34,9 @@ func checkOmarchy(info platform.Info, p omarchy.Paths, installed func(string) bo
 		for _, d := range rep.Drift {
 			items = append(items, doctorItem{Kind: "omarchy", Name: d.Item, Dest: d.Path, Action: d.Detail})
 		}
-		remedy := "run `dotf omarchy use " + rep.State.ScreenshotTool + "`"
+		remedy := "run `dotf omarchy screenshot use " + rep.State.ScreenshotTool + "`"
 		if rep.State.ScreenshotTool == omarchy.ToolOmarchy {
-			remedy = "run `dotf omarchy restore`"
+			remedy = "run `dotf omarchy screenshot restore`"
 		}
 		for _, d := range rep.Drift {
 			if d.Item == "hook" {

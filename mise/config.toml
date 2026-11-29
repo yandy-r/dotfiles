@@ -10,3 +10,10 @@ pnpm = "latest"
 railway = "5.57.7"
 shellcheck = "0.10.0"
 stripe = "latest"
+
+[settings]
+# Leave GOBIN alone. Unset, mise points GOBIN at the per-version install dir
+# (installs/go/<ver>/bin), which sits ahead of ~/go/bin on PATH: a `go install`
+# run there shadows every later install into $GOBIN (common/exports.sh), and
+# the binary is lost on the next Go upgrade.
+go_set_gobin = false
