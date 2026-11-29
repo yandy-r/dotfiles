@@ -31,6 +31,12 @@ dotf omarchy restore --uninstall                         # ...and remove the sat
 Without a terminal and without `--yes`, it refuses (exit 1) and changes nothing. Ctrl+C at the
 prompt aborts with exit 130. `restore --uninstall` removes only `satty`, never the shared utilities.
 
+`use` warns (and prints `omarchy.hook=missing`) when `~/.config/hypr/bindings.lua` does not load
+the generated module, since the keys and folders then never apply; run `dotf link --hyprland`. It
+also warns when your menu file defines the Screenshot row outside dotf's block, because that row
+wins. `restore` and `path --reset` still work when the state file is unreadable: they warn and
+fall back to the defaults.
+
 ## Verbs
 
 | Verb | Effect |

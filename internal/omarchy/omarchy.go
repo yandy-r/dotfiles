@@ -162,6 +162,11 @@ func validTool(name string) bool {
 // parent directories. It reports changed=false, writing nothing, when path
 // already holds exactly data with mode perm.
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) (bool, error) {
+	// Write through a symlink (e.g. a menu file linked into a repo) instead of
+	// replacing the link with a regular file.
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
 	if cur, err := os.ReadFile(path); err == nil && string(cur) == string(data) {
 		if st, err := os.Stat(path); err == nil && st.Mode().Perm() == perm {
 			return false, nil

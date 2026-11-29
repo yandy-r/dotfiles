@@ -537,3 +537,34 @@ func TestSystemdUnquote(t *testing.T) {
 		}
 	}
 }
+
+func TestOmarchy_RestoreRecoversFromBadState(t *testing.T) {
+	p := omarchyTestEnv(t, true)
+	if err := os.MkdirAll(filepath.Dir(p.State), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.State, []byte("SCREENSHOT_TOOL='nope'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := omarchyRun(t, exec.NewFake(), "restore", "--no-reload")
+	if code != 0 || !strings.Contains(stderr, "using defaults") {
+		t.Fatalf("restore: code=%d stderr=%s", code, stderr)
+	}
+	st, _, err := omarchy.LoadState(p.State, p.Home)
+	if err != nil || st.ScreenshotTool != omarchy.ToolOmarchy {
+		t.Fatalf("state not repaired: %+v %v", st, err)
+	}
+	if code, _, _ := omarchyRun(t, exec.NewFake(), "path", filepath.Join(p.Home, "x"), "--no-reload"); code != 0 {
+		t.Fatalf("path after repair: %d", code)
+	}
+}
+
+func TestOmarchy_UseWarnsWithoutHook(t *testing.T) {
+	omarchyTestEnv(t, true)
+	f := exec.NewFake()
+	fakeInstalled(f, "satty", "grim", "slurp", "wl-clipboard", "jq")
+	code, stdout, stderr := omarchyRun(t, f, "use", "satty", "--no-reload")
+	if code != 0 || !strings.Contains(stdout, "omarchy.hook=missing") || !strings.Contains(stderr, "dotf link --hyprland") {
+		t.Fatalf("code=%d stdout=%s stderr=%s", code, stdout, stderr)
+	}
+}

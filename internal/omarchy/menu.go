@@ -134,7 +134,20 @@ func SetMenuBlock(content, block string) (string, error) {
 	}
 	brace := firstBrace(content)
 	if brace < 0 {
-		return content, errNoObject
+		if strings.TrimSpace(jsoncLineComment.ReplaceAllString(content, "")) != "" {
+			return content, errNoObject
+		}
+		// Empty or comment-only: Omarchy reads that as an empty menu, so give
+		// it an object to hold the block.
+		if content != "" && !strings.HasSuffix(content, "\n") {
+			content += "\n"
+		}
+		return content + "{\n" + block + "}\n", nil
+	}
+	if items := itemsBrace(content); items >= 0 {
+		// Omarchy reads rows from an "items" object when the file has one
+		// (MenuModel.js readMenuJsonc), so the block must go inside it.
+		brace = items
 	}
 	at := brace + 1
 	if at < len(content) && content[at] == '\n' {
@@ -211,6 +224,47 @@ func findMenuBlock(content string) (int, int, bool, bool) {
 		off = next
 	}
 	return 0, 0, false, false
+}
+
+var itemsKey = regexp.MustCompile(`"items"\s*:\s*\{`)
+
+// itemsBrace returns the offset of the { opening the top-level "items"
+// object, or -1 when the file has none.
+func itemsBrace(content string) int {
+	stripped := jsoncTrailingComma.ReplaceAllString(jsoncLineComment.ReplaceAllString(content, ""), "$1")
+	var parsed map[string]any
+	if json.Unmarshal([]byte(stripped), &parsed) != nil {
+		return -1
+	}
+	if _, ok := parsed["items"].(map[string]any); !ok {
+		return -1
+	}
+	for _, m := range itemsKey.FindAllStringIndex(content, -1) {
+		lineStart := strings.LastIndexByte(content[:m[0]], '\n') + 1
+		if strings.HasPrefix(strings.TrimSpace(content[lineStart:m[0]]), "//") {
+			continue
+		}
+		return m[1] - 1
+	}
+	return -1
+}
+
+// MenuIDOutsideBlock reports whether content defines id on a non-comment line
+// outside the managed block. Such a row would override the block (JSON keys
+// resolve last-wins).
+func MenuIDOutsideBlock(content, id string) bool {
+	rest, _ := RemoveMenuBlock(content)
+	key := jsonString(id)
+	for _, line := range strings.Split(rest, "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "//") {
+			continue
+		}
+		if i := strings.Index(t, key); i >= 0 && strings.HasPrefix(strings.TrimSpace(t[i+len(key):]), ":") {
+			return true
+		}
+	}
+	return false
 }
 
 // firstBrace returns the offset of the first { outside // line comments and

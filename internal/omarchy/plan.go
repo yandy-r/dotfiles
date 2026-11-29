@@ -26,6 +26,8 @@ type Plan struct {
 	MenuChanged bool
 	// Dirs are the capture directories to create.
 	Dirs []string
+	// Warnings are non-fatal problems found while planning.
+	Warnings []string
 }
 
 // Render plans the artifacts for st. It only reads: the current content of
@@ -62,6 +64,12 @@ func Render(st State, p Paths) (Plan, error) {
 	menu, err := renderMenu(st, p)
 	if err != nil {
 		return plan, err
+	}
+	if menu != nil && menu.Content != nil {
+		if _, active := LookupTool(st.ScreenshotTool); active && MenuIDOutsideBlock(string(menu.Content), MenuScreenshotID) {
+			plan.Warnings = append(plan.Warnings, p.MenuFile+" defines "+MenuScreenshotID+
+				" outside the dotf block; that row wins over dotf's override")
+		}
 	}
 	if menu != nil {
 		if err := add(*menu); err != nil {
@@ -134,6 +142,13 @@ func differs(c Change) (bool, error) {
 // returns the paths it changed.
 func (plan Plan) Apply() ([]string, error) {
 	var done []string
+	// Directories first: a capture dir that cannot be created must fail the
+	// run before any state or config points at it.
+	for _, d := range plan.Dirs {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return done, fmt.Errorf("create %s: %w", d, err)
+		}
+	}
 	for _, c := range plan.Changes {
 		if c.Remove {
 			if err := os.Remove(c.Path); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -148,11 +163,6 @@ func (plan Plan) Apply() ([]string, error) {
 		}
 		if changed {
 			done = append(done, c.Path)
-		}
-	}
-	for _, d := range plan.Dirs {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			return done, fmt.Errorf("create %s: %w", d, err)
 		}
 	}
 	return done, nil
@@ -172,5 +182,17 @@ func (plan Plan) MissingDirs() []string {
 // HookPresent reports whether the bindings file loads the generated module.
 func HookPresent(bindings string) bool {
 	data, err := os.ReadFile(bindings)
-	return err == nil && strings.Contains(string(data), HyprModule)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "--") {
+			continue
+		}
+		if strings.Contains(line, HyprModule) {
+			return true
+		}
+	}
+	return false
 }

@@ -39,12 +39,14 @@ type omarchyResult struct {
 	Removed       []string `json:"removed"`
 	Mkdir         []string `json:"mkdir"`
 	Reload        string   `json:"reload,omitempty"`
+	Hook          string   `json:"hook,omitempty"`
+	Warnings      []string `json:"warnings"`
 	Error         string   `json:"error,omitempty"`
 }
 
 // normalized turns nil slices into [] so the JSON shape is stable.
 func (d omarchyResult) normalized() omarchyResult {
-	for _, s := range []*[]string{&d.Install, &d.Uninstall, &d.Changed, &d.Removed, &d.Mkdir} {
+	for _, s := range []*[]string{&d.Install, &d.Uninstall, &d.Changed, &d.Removed, &d.Mkdir, &d.Warnings} {
 		if *s == nil {
 			*s = []string{}
 		}
@@ -79,10 +81,7 @@ func omarchyUse(env omarchyEnv, name string) int {
 // omarchyRestore puts Omarchy's own tools back for the role (only screenshot
 // exists, so "all" and "screenshot" are the same), keeping the directories.
 func omarchyRestore(env omarchyEnv) int {
-	cur, configured, err := omarchy.LoadState(env.paths.State, env.paths.Home)
-	if err != nil {
-		return omarchyFail(env, err)
-	}
+	cur, configured := omarchyLoadForRecovery(env)
 	next := cur
 	next.ScreenshotTool = omarchy.ToolOmarchy
 	ch := omarchyChange{next: next, configured: configured}
@@ -101,8 +100,14 @@ func omarchyRestore(env omarchyEnv) int {
 
 // omarchyPath changes the capture directories without changing the tool.
 func omarchyPath(env omarchyEnv, operands []string) int {
-	cur, configured, err := omarchy.LoadState(env.paths.State, env.paths.Home)
-	if err != nil {
+	var (
+		cur        omarchy.State
+		configured bool
+		err        error
+	)
+	if env.o.reset {
+		cur, configured = omarchyLoadForRecovery(env)
+	} else if cur, configured, err = omarchy.LoadState(env.paths.State, env.paths.Home); err != nil {
 		return omarchyFail(env, err)
 	}
 	next := cur
@@ -119,6 +124,19 @@ func omarchyPath(env omarchyEnv, operands []string) int {
 		}
 	}
 	return omarchyApply(env, cur, omarchyChange{next: next, configured: configured})
+}
+
+// omarchyLoadForRecovery loads the state for a recovery verb (restore,
+// path --reset). Those must work even when the state file is unreadable (a
+// hand edit, a tool a newer dotf added), so a parse error is a warning and the
+// defaults stand in, still treated as configured so everything re-renders.
+func omarchyLoadForRecovery(env omarchyEnv) (omarchy.State, bool) {
+	cur, configured, err := omarchy.LoadState(env.paths.State, env.paths.Home)
+	if err != nil {
+		_, _ = fmt.Fprintf(env.stderr, "%s: warning: %v; using defaults\n", progName, err)
+		return omarchy.DefaultState(env.paths.Home), true
+	}
+	return cur, configured
 }
 
 // omarchyWithDirs returns st with the given (non-empty) directories expanded
@@ -153,7 +171,12 @@ func omarchyApply(env omarchyEnv, cur omarchy.State, ch omarchyChange) int {
 	res := omarchyResult{
 		Command: "omarchy", Verb: env.verb, DryRun: env.o.dryRun, Tool: ch.next.ScreenshotTool,
 		ScreenshotDir: ch.next.ScreenshotDir, RecordingDir: ch.next.RecordingDir,
-		Mkdir: plan.MissingDirs(), Reload: omarchyReloadSkipped,
+		Mkdir: plan.MissingDirs(), Reload: omarchyReloadSkipped, Warnings: plan.Warnings,
+	}
+	if _, active := omarchy.LookupTool(ch.next.ScreenshotTool); active && !omarchy.HookPresent(env.paths.Bindings) {
+		res.Hook = "missing"
+		res.Warnings = append(res.Warnings, env.paths.Bindings+" does not load "+omarchy.HyprModule+
+			", so the capture keys and dirs are not applied; run `dotf link --hyprland`")
 	}
 	for _, pkg := range ch.install {
 		if !installed(pkg) {
@@ -411,9 +434,15 @@ func omarchyReport(env omarchyEnv, res omarchyResult, code int) int {
 			fmt.Fprintf(&b, "omarchy.mkdir=%s\n", p)
 		}
 		fmt.Fprintf(&b, "omarchy.reload=%s\n", res.Reload)
+		if res.Hook != "" {
+			fmt.Fprintf(&b, "omarchy.hook=%s\n", res.Hook)
+		}
 		if _, err := io.WriteString(env.stdout, b.String()); err != nil {
 			return reportErr(env.stderr, err)
 		}
+	}
+	for _, w := range res.Warnings {
+		_, _ = fmt.Fprintf(env.stderr, "%s: warning: %s\n", progName, w)
 	}
 	if res.Error != "" {
 		return reportErr(env.stderr, errors.New(res.Error))

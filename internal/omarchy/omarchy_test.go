@@ -1,6 +1,8 @@
 package omarchy
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,8 +208,9 @@ func TestSetMenuBlock_EdgeCases(t *testing.T) {
 	if err != nil || got != "{\n"+block+"}\n" {
 		t.Errorf("empty menu: %q, %v", got, err)
 	}
-	if _, err := SetMenuBlock("// only a comment {\n", block); err == nil {
-		t.Error("content without an object accepted")
+	// Comment-only is an empty menu to Omarchy: dotf gives it an object.
+	if got, err := SetMenuBlock("// only a comment {\n", block); err != nil || got != "// only a comment {\n{\n"+block+"}\n" {
+		t.Errorf("comment-only menu: %q, %v", got, err)
 	}
 }
 
@@ -462,4 +465,102 @@ func paths(cs []Change) []string {
 		out = append(out, c.Path)
 	}
 	return out
+}
+
+func TestSetMenuBlock_ItemsWrapperAndEmpty(t *testing.T) {
+	block := MenuBlock("cmd", "")
+	wrapped := "{\n  \"items\": {\n    \"a\": {\"label\":\"A\"},\n  },\n}\n"
+	set, err := SetMenuBlock(wrapped, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, ok := ParseMenuJSONC(set)
+	if !ok || items[MenuScreenshotID]["action"] != "cmd" || items["a"] == nil {
+		t.Fatalf("block not inside items:\n%s", set)
+	}
+	if back, _ := RemoveMenuBlock(set); back != wrapped {
+		t.Fatalf("round trip changed bytes:\n%q\n%q", wrapped, back)
+	}
+
+	for _, empty := range []string{"", "// only a comment\n", "// no newline"} {
+		set, err := SetMenuBlock(empty, block)
+		if err != nil {
+			t.Fatalf("%q: %v", empty, err)
+		}
+		if items, ok := ParseMenuJSONC(set); !ok || items[MenuScreenshotID]["action"] != "cmd" {
+			t.Fatalf("%q: unparsable result:\n%s", empty, set)
+		}
+	}
+	if _, err := SetMenuBlock("[1]", block); err == nil {
+		t.Fatal("non-object content must fail")
+	}
+}
+
+func TestMenuIDOutsideBlock(t *testing.T) {
+	block := MenuBlock("cmd", "")
+	set, _ := SetMenuBlock(EmptyMenu, block)
+	if MenuIDOutsideBlock(set, MenuScreenshotID) {
+		t.Fatal("the managed block itself must not count")
+	}
+	user := "{\n  // \"trigger.capture.screenshot\": {},\n  \"trigger.capture.screenshot\": {\"action\":\"x\"},\n}\n"
+	set, _ = SetMenuBlock(user, block)
+	if !MenuIDOutsideBlock(set, MenuScreenshotID) {
+		t.Fatal("user row outside the block not detected")
+	}
+}
+
+func TestHookPresent_IgnoresComments(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "bindings.lua")
+	write := func(s string) { _ = os.WriteFile(f, []byte(s), 0o644) }
+	write("-- require(\"default.hypr.require_optional\").module(\"" + HyprModule + "\")\n")
+	if HookPresent(f) {
+		t.Fatal("commented hook counted as present")
+	}
+	write("require(\"default.hypr.require_optional\").module(\"" + HyprModule + "\")\n")
+	if !HookPresent(f) {
+		t.Fatal("hook not detected")
+	}
+}
+
+func TestWriteFileAtomic_FollowsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "repo.jsonc")
+	link := filepath.Join(dir, "link.jsonc")
+	if err := os.WriteFile(target, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteFileAtomic(link, []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("symlink was replaced")
+	}
+	if got, _ := os.ReadFile(target); string(got) != "new" {
+		t.Fatalf("target = %q", got)
+	}
+}
+
+func TestApply_DirFailureWritesNothing(t *testing.T) {
+	home := t.TempDir()
+	p := NewPaths(home, filepath.Join(home, ".config"), filepath.Join(home, ".local", "share"))
+	blocker := filepath.Join(home, "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := DefaultState(home)
+	st.ScreenshotDir = filepath.Join(blocker, "shots")
+	plan, err := Render(st, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plan.Apply(); err == nil {
+		t.Fatal("expected mkdir failure")
+	}
+	if _, err := os.Stat(p.State); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("state written despite dir failure: %v", err)
+	}
 }
