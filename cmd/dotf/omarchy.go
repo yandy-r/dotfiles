@@ -172,14 +172,21 @@ func runOmarchy(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec
 		return 2
 	}
 	g, ok := omarchyLookupGroup(positionals[0])
-	if !ok {
-		// The pre-group spelling (`dotf omarchy use satty`) gets a pointer to
-		// its new home instead of a bare "unknown group".
-		if slices.Contains(omarchyScreenshotVerbs, positionals[0]) {
-			_, _ = fmt.Fprintf(stderr, "%s: %q is a screenshot verb; run: %s omarchy screenshot %s\n",
-				progName, positionals[0], progName, shellQuoteArgv(omarchyLegacyArgs(args, positionals)))
-			return 2
+	if !ok && slices.Contains(omarchyScreenshotVerbs, positionals[0]) {
+		// The deprecated pre-group spelling (`dotf omarchy use satty`) still
+		// runs, as the screenshot group, with a warning naming the new
+		// command. Its old `restore [screenshot|all]` role operand meant the
+		// same thing as no operand, so it is dropped.
+		_, _ = fmt.Fprintf(stderr, "%s: warning: `%s omarchy %s` is deprecated; use: %s omarchy screenshot %s\n",
+			progName, progName, positionals[0], progName, shellQuoteArgv(omarchyLegacyArgs(args, positionals)))
+		if positionals[0] == "restore" && len(positionals) == 2 &&
+			(positionals[1] == omarchyGroupScreenshot || positionals[1] == "all") {
+			positionals = positionals[:1]
 		}
+		positionals = append([]string{omarchyGroupScreenshot}, positionals...)
+		g, ok = omarchyLookupGroup(omarchyGroupScreenshot)
+	}
+	if !ok {
 		_, _ = fmt.Fprintf(stderr, "%s: unknown omarchy group %q; available: %s\n", progName, positionals[0], omarchyGroupList())
 		return 2
 	}
@@ -253,8 +260,8 @@ func omarchyCheckFlags(fs *flag.FlagSet, group, verb string, stderr io.Writer) b
 	return ok
 }
 
-// omarchyLegacyArgs rewrites a pre-group invocation's args for the hint that
-// points at its new spelling: the old `restore [screenshot|all]` role operand
+// omarchyLegacyArgs rewrites a deprecated pre-group invocation's args for the
+// warning that points at its new spelling: the old `restore [screenshot|all]` role operand
 // is gone, so it is dropped rather than suggested back.
 func omarchyLegacyArgs(args, positionals []string) []string {
 	out := slices.Clone(args)

@@ -552,7 +552,9 @@ var helpRegistry = []commandHelp{
 		long: "Swap one of Omarchy's built-in desktop tools for another without editing any\n" +
 			"file Omarchy owns. Each replaceable feature is a GROUP with its own verbs, so\n" +
 			"features never collide: `dotf omarchy <group> <verb>`. Groups: screenshot\n" +
-			"(alias ss), with the verbs use, restore, path and status.\n" +
+			"(alias ss), with the verbs use, restore, path and status. The deprecated\n" +
+			"pre-group spelling (`dotf omarchy use satty`) still runs as screenshot, with\n" +
+			"a warning.\n" +
 			"\n" +
 			"`screenshot use satty` replaces Omarchy's screenshot tool (omasnap)\n" +
 			"with grim/slurp capture plus the Satty annotation editor: it installs the\n" +

@@ -120,11 +120,8 @@ func TestOmarchy_Groups(t *testing.T) {
 		{[]string{"bogus"}, `unknown omarchy group "bogus"`},
 		{[]string{"screenshot"}, "omarchy screenshot requires a verb; available: use, restore, path, status"},
 		{[]string{"ss", "bogus"}, `unknown omarchy screenshot verb "bogus"`},
-		{[]string{"use", "satty", "--path", "/x"}, "run: dotf omarchy screenshot use satty --path /x\n"},
-		{[]string{"status"}, "run: dotf omarchy screenshot status"},
-		{[]string{"restore", "all", "--uninstall"}, "run: dotf omarchy screenshot restore --uninstall\n"},
-		{[]string{"restore", "--yes", "screenshot"}, "run: dotf omarchy screenshot restore --yes\n"},
-		{[]string{"path", "/tmp/a b"}, "run: dotf omarchy screenshot path '/tmp/a b'\n"},
+		// The deprecated spelling with a usage error: warning, then the error.
+		{[]string{"use", "spectacle"}, `unknown tool "spectacle"`},
 	} {
 		code, _, errs := omarchyRunRaw(t, exec.NewFake(), tc.args...)
 		if code != 2 || !strings.Contains(errs, tc.want) {
@@ -139,6 +136,32 @@ func TestOmarchy_Groups(t *testing.T) {
 	}
 	if doc["group"] != omarchyGroupScreenshot || doc["verb"] != "status" || doc["state"] != p.State {
 		t.Errorf("ss status --json = %v, want group=screenshot verb=status", doc)
+	}
+}
+
+// TestOmarchy_LegacySpelling asserts the deprecated pre-group spelling still
+// runs as the screenshot group, warning with the new command on stderr.
+func TestOmarchy_LegacySpelling(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		warn string
+	}{
+		{[]string{"use", "satty", "--dry-run", "--path", "/x"}, "use: dotf omarchy screenshot use satty --dry-run --path /x\n"},
+		{[]string{"status"}, "use: dotf omarchy screenshot status\n"},
+		{[]string{"restore", "all", "--dry-run"}, "use: dotf omarchy screenshot restore --dry-run\n"},
+		{[]string{"restore", "--dry-run", "screenshot"}, "use: dotf omarchy screenshot restore --dry-run\n"},
+		{[]string{"path", "/tmp/a b", "--dry-run"}, "use: dotf omarchy screenshot path '/tmp/a b' --dry-run\n"},
+	} {
+		omarchyTestEnv(t, true)
+		f := exec.NewFake()
+		fakeInstalled(f)
+		code, out, errs := omarchyRunRaw(t, f, tc.args...)
+		if code != 0 || !strings.Contains(errs, "deprecated; "+tc.warn) {
+			t.Errorf("omarchy %v = %d %q, want 0 + warning %q", tc.args, code, errs, tc.warn)
+		}
+		if tc.args[0] != "status" && !strings.HasPrefix(out, "dry-run=true\n") {
+			t.Errorf("omarchy %v stdout = %q, want a dry-run plan", tc.args, out)
+		}
 	}
 }
 
