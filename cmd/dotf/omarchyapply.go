@@ -202,6 +202,12 @@ func omarchyApply(env omarchyEnv, cur omarchy.State, ch omarchyChange) int {
 
 	if len(res.Install) > 0 || len(res.Uninstall) > 0 {
 		if code, ok := omarchyConfirm(env, res); !ok {
+			if env.o.jsonOut && code == 1 {
+				// Keep stdout a JSON document: nothing was written.
+				res.Error = "package change not confirmed"
+				res.Changed, res.Removed, res.Mkdir = nil, nil, nil
+				return omarchyReport(env, res, 1)
+			}
 			return code
 		}
 	}
@@ -238,6 +244,12 @@ func omarchyApply(env omarchyEnv, cur omarchy.State, ch omarchyChange) int {
 		}
 		if err := omarchyPacman(env, append(args, res.Uninstall...)); err != nil {
 			res.Error = fmt.Sprintf("uninstall %s: %v", strings.Join(res.Uninstall, " "), err)
+			// The capture files are already reverted: apply that to the live
+			// session even though the package removal failed.
+			if !env.o.noReload {
+				dirsChanged := cur.ScreenshotDir != ch.next.ScreenshotDir || cur.RecordingDir != ch.next.RecordingDir
+				res.Reload = omarchyReload(env, plan, dirsChanged, len(done) > 0)
+			}
 			return omarchyReport(env, res, 1)
 		}
 	}

@@ -24,6 +24,7 @@ func omarchyTestEnv(t *testing.T, isOmarchy bool) omarchy.Paths {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("SUDO_USER", "") // runOmarchy refuses root-with-SUDO_USER
 	detect, getenv := omarchyDetect, omarchyGetenv
 	t.Cleanup(func() { omarchyDetect, omarchyGetenv = detect, getenv })
 	omarchyDetect = func(exec.Runner) bool { return isOmarchy }
@@ -566,5 +567,16 @@ func TestOmarchy_UseWarnsWithoutHook(t *testing.T) {
 	code, stdout, stderr := omarchyRun(t, f, "use", "satty", "--no-reload")
 	if code != 0 || !strings.Contains(stdout, "omarchy.hook=missing") || !strings.Contains(stderr, "dotf link --hyprland") {
 		t.Fatalf("code=%d stdout=%s stderr=%s", code, stdout, stderr)
+	}
+}
+
+func TestOmarchy_JSONRefusalIsJSON(t *testing.T) {
+	omarchyTestEnv(t, true)
+	f := exec.NewFake()
+	fakeInstalled(f) // nothing installed
+	code, stdout, _ := omarchyRun(t, f, "use", "satty", "--json", "--no-reload")
+	var doc map[string]any
+	if code != 1 || json.Unmarshal([]byte(stdout), &doc) != nil || doc["error"] == nil {
+		t.Fatalf("code=%d stdout=%q", code, stdout)
 	}
 }
