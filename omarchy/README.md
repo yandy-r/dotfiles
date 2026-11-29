@@ -28,10 +28,10 @@ off with `DOTF_OMARCHY=1|0`.
 | Repo file | Linked to | Loaded by |
 | --- | --- | --- |
 | `hypr/hyprland.lua` | `~/.config/hypr/hyprland.lua` | Hyprland (root). It mirrors Omarchy's stock root and adds `hypr.envs` and `hypr.windows` |
-| `hypr/bindings.lua` | `~/.config/hypr/bindings.lua` | the root, after Omarchy's default bindings |
+| `hypr/bindings.lua` | `~/.config/hypr/bindings.lua` | the root, after Omarchy's default bindings. Its last line loads the generated `hypr.dotf-omarchy` module (see [Replacing Omarchy tools](#replacing-omarchy-tools)) |
 | `hypr/input.lua` | `~/.config/hypr/input.lua` | the root |
 | `hypr/looknfeel.lua` | `~/.config/hypr/looknfeel.lua` | the root (gaps, rounding, blur, animations; no colours) |
-| `hypr/envs.lua` | `~/.config/hypr/envs.lua` | the root (Dropbox capture folders) |
+| `hypr/envs.lua` | `~/.config/hypr/envs.lua` | the root (Dropbox capture folders; see the note under [Replacing Omarchy tools](#replacing-omarchy-tools)) |
 | `hypr/windows.lua` | `~/.config/hypr/windows.lua` | the root (extra float rules) |
 | `hypr/autostart.lua` | `~/.config/hypr/autostart.lua` | the root (Dropbox) |
 
@@ -46,6 +46,38 @@ dotf unlink --restore .config/hypr .config/waybar ...   # the dests it listed
 omarchy refresh hyprland      # only if no backup restored Omarchy's hypr files
 dotf link --hyprland
 ```
+
+## Replacing Omarchy tools
+
+`dotf omarchy` swaps an Omarchy built-in tool for another and manages the capture folders, without
+editing anything Omarchy owns. Full reference: [`docs/features/dotf-omarchy.md`](../docs/features/dotf-omarchy.md).
+
+```bash
+dotf omarchy use satty --path ~/Dropbox/Screenshots   # Satty for screenshots (asks before pacman)
+dotf omarchy path --video-path ~/Dropbox/Recordings   # recording folder (any tool)
+dotf omarchy status                                   # state + drift
+dotf omarchy restore                                  # back to omasnap
+```
+
+It writes `~/.config/hypr/dotf-omarchy.lua`, and the last line of `hypr/bindings.lua` loads it:
+
+```lua
+require("default.hypr.require_optional").module("hypr.dotf-omarchy")
+```
+
+Loaded last, the module overrides Omarchy's screenshot chords and this overlay's
+`Ctrl+Shift+4/5/6`, `Shift+Print` and `Ctrl+Print` (recording chords are untouched). When the file
+is missing the line is a no-op. The module always sets `OMARCHY_SCREENSHOT_DIR`,
+`OMASNAP_SCREENSHOT_DIR` and `OMARCHY_SCREENRECORD_DIR`, so its folders also win over
+`hypr/envs.lua`. `lib/bind-conflicts.py` sees the overrides as rebinds, not conflicts.
+
+**Dropbox folders note.** `hypr/envs.lua` reads `~/.config/env/dropbox_dir`, but hosts keep the
+Dropbox path in `~/.config/environment.d/dropbox_dir.conf`, so its Dropbox capture folders were
+never applied. Set them with `dotf omarchy path ~/Dropbox/Screenshots --video-path
+~/Dropbox/Recordings` instead; the generated module loads after `envs.lua`, so it takes precedence.
+
+Known gaps: the `omarchy screenshot` CLI and imv's edit action still run `omasnap`, and the bar's
+recording indicator is unaffected because recording isn't replaced.
 
 ## Bar (Quickshell)
 
@@ -125,7 +157,7 @@ also stay with Omarchy.
 | `Super+Shift+R` | Restart Omarchy shell | — |
 | `Super+Ctrl+Alt+Space` | Espanso search (`espanso cmd search`; espanso's own Alt+Space hotkey is off, as it fired on `Super+Alt+Space` and clashed with Omarchy dictation) | — |
 | `Super+F1` | Keybindings | — (Omarchy: `Super+K`) |
-| `Ctrl+Shift+4/5/6` | Screenshot region / region to clipboard / screen | — |
+| `Ctrl+Shift+4/5/6` | Screenshot region / region to clipboard / screen (Satty after `dotf omarchy use satty`) | — |
 | `Ctrl+Shift+7/8` | Toggle screen / region recording | — |
 | `Shift+Print`, `Ctrl+Print` | Screenshot screen / window | — |
 

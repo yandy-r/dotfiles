@@ -316,6 +316,28 @@ dotf rc status
 dotf rc down              # stop them all (asks first)
 ```
 
+### `dotf omarchy` — replace Omarchy built-in tools
+
+`dotf omarchy` (`internal/omarchy`) swaps an [Omarchy](omarchy/) built-in tool for another without
+editing any file Omarchy owns. The first is **Satty** for screenshots: grim/slurp capture plus the
+Satty annotation editor, bound to Omarchy's screenshot chords and its menu's Screenshot row. It also
+sets the folders Omarchy's screenshot and recording tools save into. Screen recording itself stays
+Omarchy's. See [`docs/features/dotf-omarchy.md`](docs/features/dotf-omarchy.md).
+
+| Verb | Effect |
+| --- | --- |
+| `use satty` | Install satty/grim/slurp/wl-clipboard/jq (asks first; `--yes`), write the capture script, the generated `~/.config/hypr/dotf-omarchy.lua` and a menu block, then reload |
+| `restore [screenshot\|all]` | Put Omarchy's own tool back, keeping the folders; `--uninstall` also removes satty |
+| `path [DIR] [--video-path DIR] [--reset]` | Set the screenshot / recording folder for whichever tool is active; no change prints them |
+| `status` | The stored state (`~/.config/dotf/omarchy.env`) and any drift; `dotf doctor` warns on the same |
+
+```bash
+dotf omarchy use satty --dry-run
+dotf omarchy use satty --path ~/Dropbox/Screenshots
+dotf omarchy path --video-path ~/Dropbox/Recordings
+dotf omarchy restore --uninstall
+```
+
 ### `dotf completion` — shell completion scripts
 
 `dotf completion <bash|zsh|fish>` prints a completion script to stdout, or with `--install` writes

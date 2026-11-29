@@ -188,7 +188,8 @@ var helpRegistry = []commandHelp{
 			"this OS, whether pacman's [multilib] repo is enabled (Arch only; warns on a\n" +
 			"desktop host, since steam and the lib32-* gaming packages need it), and KDE\n" +
 			"Plasma drift plus whether plasma/files/ has been exported\n" +
-			"(both omitted entirely on an OS plasma does not target).\n" +
+			"(both omitted entirely on an OS plasma does not target), and on an Omarchy\n" +
+			"host omarchy.capture: drift from the `dotf omarchy` state (warn only).\n" +
 			"Applies nothing. The symlink checks use the built-in link table, so\n" +
 			"--manifest affects only the package/sysconfig checks. Exits 1 when any check\n" +
 			"fails; warnings (e.g. an un-provisioned host) stay green. --json emits the\n" +
@@ -541,6 +542,50 @@ var helpRegistry = []commandHelp{
 			"dotf rc remove app",
 		},
 		setFlags: func(fs *flag.FlagSet) { setRcFlags(fs) },
+	},
+	{
+		name:    "omarchy",
+		summary: "Replace Omarchy built-in tools (screenshots: Satty) and set capture folders",
+		usage:   "dotf omarchy <use|restore|path|status> [tool|role|dir] [flags]",
+		long: "Swap one of Omarchy's built-in desktop tools for another without editing any\n" +
+			"file Omarchy owns. `use satty` replaces Omarchy's screenshot tool (omasnap)\n" +
+			"with grim/slurp capture plus the Satty annotation editor: it installs the\n" +
+			"missing packages (satty grim slurp wl-clipboard jq) with sudo pacman after one\n" +
+			"confirmation (--yes skips it and passes --noconfirm; without a terminal and\n" +
+			"without --yes it refuses), writes the capture script\n" +
+			"${XDG_DATA_HOME:-~/.local/share}/dotf/omarchy/bin/dotf-capture-satty, generates\n" +
+			"~/.config/hypr/dotf-omarchy.lua (loaded last from the dotfiles hypr/bindings.lua)\n" +
+			"that rebinds PRINT, SUPER+CTRL+ALT+C, CTRL+SHIFT+4/5/6, SHIFT+PRINT and\n" +
+			"CTRL+PRINT to it, and points the Omarchy menu's Screenshot row at it through a\n" +
+			"marker-delimited block in ~/.config/omarchy/extensions/omarchy-menu.jsonc.\n" +
+			"Screen recording stays Omarchy's own. restore [screenshot|all] undoes the swap\n" +
+			"(--uninstall also removes the satty package).\n" +
+			"\n" +
+			"path [DIR] sets the screenshot folder and --video-path the recording folder for\n" +
+			"whichever tool is active, Omarchy's or Satty (--reset: ~/Pictures/Screenshots\n" +
+			"and ~/Videos); with no change it prints the current folders. use also takes\n" +
+			"--path/--video-path. The single source of truth is the shell-sourceable\n" +
+			"${XDG_CONFIG_HOME:-~/.config}/dotf/omarchy.env, which the capture script reads\n" +
+			"at every run. Every write is atomic and a re-run is byte-identical. Unless\n" +
+			"--no-reload, the configured state is applied live inside a Hyprland session,\n" +
+			"also on a re-run that changes no file (hyprctl reload,\n" +
+			"dbus-update-activation-environment, omarchy-menu refresh, and\n" +
+			"omarchy-restart-shell when the session's folders are stale), each step\n" +
+			"best-effort. Under --json, pacman's output goes to stderr.\n" +
+			"--dry-run prints the plan (dry-run=true first) and changes nothing. status\n" +
+			"reports the state and any drift (a missing or outdated generated file, the\n" +
+			"bindings hook absent, a package missing); `dotf doctor` warns on the same.\n" +
+			"Omarchy hosts only (exit 1 elsewhere); refuses to run as root.",
+		examples: []string{
+			"dotf omarchy use satty --dry-run",
+			"dotf omarchy use satty --path ~/Dropbox/Screenshots",
+			"dotf omarchy path ~/Dropbox/Screenshots --video-path ~/Dropbox/Recordings",
+			"dotf omarchy path",
+			"dotf omarchy path --reset",
+			"dotf omarchy status --json",
+			"dotf omarchy restore --uninstall",
+		},
+		setFlags: func(fs *flag.FlagSet) { setOmarchyFlags(fs) },
 	},
 	{
 		name:    "completion",

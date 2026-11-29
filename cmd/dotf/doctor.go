@@ -13,6 +13,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
+	"github.com/yandy-r/dotfiles/internal/omarchy"
 	"github.com/yandy-r/dotfiles/internal/platform"
 	"github.com/yandy-r/dotfiles/internal/symlink"
 	"github.com/yandy-r/dotfiles/internal/sysconfig"
@@ -64,6 +65,8 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	checks = append(checks, checkSELinux(r, info)...)
 	checks = append(checks, checkMultilib(pacmanConfPath, info)...)
 	checks = append(checks, checkPlasma(repoRoot, xdgConfigHome(home), xdgDataHome(home), info, r)...)
+	checks = append(checks, checkOmarchy(info,
+		omarchy.NewPaths(home, xdgConfigHome(home), xdgDataHome(home)), omarchyInstalled(r))...)
 
 	sort.Slice(checks, func(i, j int) bool {
 		if checks[i].Category != checks[j].Category {
@@ -540,6 +543,8 @@ func doctorItemLine(it doctorItem) string {
 		return fmt.Sprintf("%s ~/%s", it.Action, it.Dest)
 	case "plasma":
 		return fmt.Sprintf("%s %s", it.Action, it.Dest)
+	case "omarchy":
+		return fmt.Sprintf("%s %s: %s", it.Name, it.Dest, it.Action)
 	default:
 		return it.Name
 	}

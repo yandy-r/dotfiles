@@ -163,7 +163,7 @@ The repository now uses a unified configuration system that provides feature par
 ### Window Management
 
 - **AeroSpace**: Tiling window manager config for macOS in `aerospace/aerospace.toml`
-- **Omarchy**: `omarchy/` — on an Omarchy host (os-release `ID=omarchy` or `$OMARCHY_PATH/default/hypr`; override `DOTF_OMARCHY=1|0`), `dotf link --hyprland` links the file-level `omarchy/hypr/*.lua` overlay (`FacetOmarchy`) into Omarchy's `~/.config/hypr` instead of the standalone `hypr/` + waybar/mako/swayosd set; `omarchy/setup.sh` sets Omarchy default apps, `omarchy/verify.sh` checks drift against Omarchy's stock root template
+- **Omarchy**: `omarchy/` — on an Omarchy host (os-release `ID=omarchy` or `$OMARCHY_PATH/default/hypr`; override `DOTF_OMARCHY=1|0`), `dotf link --hyprland` links the file-level `omarchy/hypr/*.lua` overlay (`FacetOmarchy`) into Omarchy's `~/.config/hypr` instead of the standalone `hypr/` + waybar/mako/swayosd set; `omarchy/setup.sh` sets Omarchy default apps, `omarchy/verify.sh` checks drift against Omarchy's stock root template. `dotf omarchy use satty|restore|path|status` replaces Omarchy's screenshot tool with grim/slurp + Satty and manages the capture folders through user-local generated files (`~/.config/dotf/omarchy.env` state, `~/.config/hypr/dotf-omarchy.lua` loaded last by `omarchy/hypr/bindings.lua`, a capture script, a menu-extension block); recording stays Omarchy's
 
 ## Common Commands
 
@@ -442,6 +442,7 @@ dotf link
 - `internal/sysconfig` + `cmd/dotf/sysconfig.go`: per-OS system config (`dotf sysconfig`) — hostname/timezone/locale/shell/firewall/ssh-server
 - `internal/plasma` + `cmd/dotf/plasma.go`: native KConfig codec and KDE Plasma 6 sync engine (`dotf plasma`) — `internal/plasma/table.go` is the governed managed-file/strip table
 - `internal/debtap` + `cmd/dotf/deb.go`: verified `.deb` → pacman conversion (`dotf deb`), wrapping the AUR `debtap` tool
+- `internal/omarchy` + `cmd/dotf/omarchy.go`: replace Omarchy built-in tools (`dotf omarchy`; first: Satty screenshots) and manage capture folders; `internal/omarchy/assets/dotf-capture-satty.sh` is the embedded capture script
 - `plasma/files/`: `dotf plasma export` snapshot of the live desktop, minus stripped state — written by `export`, never by hand
 - `plasma/recommended/`: hand-authored opt-in overlay applied only with `--recommended` — written by hand, never by `export`
 
@@ -765,7 +766,8 @@ loads instead of re-detecting; `apply`/`link` refresh it after a successful run)
 `status`, `diff`, `doctor`, `link`, `backup` (list/restore/prune symlink backup dirs),
 `sysconfig`, `apply`, `lock`, `self-update`, `setup`,
 `plasma` (KDE Plasma 6 config set), `deb` (.deb → pacman conversion), `rc` (per-repo Claude
-Code Remote Control servers in Herdr, with an optional systemd user unit), `completion` (generate
+Code Remote Control servers in Herdr, with an optional systemd user unit), `omarchy` (replace
+Omarchy built-in tools — first Satty for screenshots — and manage capture folders), `completion` (generate
 bash/zsh/fish completion scripts, with `--install`/`--force`/`--dry-run`), and `help` (rich
 global/per-command help, also via `--help`/`-h` on any command).
 
@@ -784,7 +786,7 @@ always-in-sync completion or if the subcommand set grows substantially.
 | Layer               | Technology              | Notes                                                           |
 | ------------------- | ----------------------- | --------------------------------------------------------------- |
 | Primary language    | **mixed** (shell-first) | Bash + Zsh configurations, helper scripts                       |
-| Go (provisioning)   | Go 1.26                 | `dotf` CLI: `cmd/dotf` entrypoint + `internal/*`; subcommands `version`/`platform`/`plan`/`install`/`status`/`diff`/`doctor`/`link` (native symlink engine)/`backup` (list/restore/prune symlink backup dirs)/`sysconfig` (per-OS system config)/`apply` (headless orchestration + flag/env parity, snapper, plasma phase, failure summary)/`lock`/`self-update`/`setup`/`plasma` (curated KDE Plasma 6 config set, native KConfig codec)/`deb` (verified .deb → pacman conversion via debtap)/`rc` (per-repo Claude Code Remote Control servers in Herdr + `dotf-rc.service` user unit)/`completion` (bash/zsh/fish completion scripts, `--install`/`--force`/`--dry-run`)/`help` (rich global + per-command help, also `--help`/`-h`); canonical platform detection |
+| Go (provisioning)   | Go 1.26                 | `dotf` CLI: `cmd/dotf` entrypoint + `internal/*`; subcommands `version`/`platform`/`plan`/`install`/`status`/`diff`/`doctor`/`link` (native symlink engine)/`backup` (list/restore/prune symlink backup dirs)/`sysconfig` (per-OS system config)/`apply` (headless orchestration + flag/env parity, snapper, plasma phase, failure summary)/`lock`/`self-update`/`setup`/`plasma` (curated KDE Plasma 6 config set, native KConfig codec)/`deb` (verified .deb → pacman conversion via debtap)/`rc` (per-repo Claude Code Remote Control servers in Herdr + `dotf-rc.service` user unit)/`omarchy` (replace Omarchy built-in tools, e.g. Satty screenshots, + capture folders)/`completion` (bash/zsh/fish completion scripts, `--install`/`--force`/`--dry-run`)/`help` (rich global + per-command help, also `--help`/`-h`); canonical platform detection |
 | Secondary languages | JavaScript              | dev tooling (commitlint), utility scripts                       |
 | Package manager     | npm                     | dev-only: linters, commit hooks                                 |
 | CI                  | GitHub Actions          | `.github/workflows/go.yml` (Go test/vet/golangci-lint)          |

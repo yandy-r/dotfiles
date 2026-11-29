@@ -9,18 +9,18 @@ import (
 	"testing"
 )
 
-// dispatchableCommands are the seventeen commands routed by main.go's switch.
+// dispatchableCommands are the twenty commands routed by main.go's switch.
 // "help" is a registry entry but is handled before the switch, so it is
 // excluded here.
 var dispatchableCommands = []string{
 	"version", "platform", "plan", "install", "status",
-	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "completion",
+	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "deb", "rc", "omarchy", "completion",
 }
 
 // allRegistryNames is the full ordered set the registry must expose.
 var allRegistryNames = []string{
 	"version", "platform", "plan", "install", "status",
-	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "deb", "rc", "completion", "help",
+	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "deb", "rc", "omarchy", "completion", "help",
 }
 
 func TestIsHelpToken(t *testing.T) {
@@ -697,6 +697,8 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 			[]string{"backup", "dry-run", "hyprland", "linux-desktop", "no-backup", "no-validate", "prune"}},
 		{"unlink", func(fs *flag.FlagSet) { setUnlinkFlags(fs) },
 			[]string{"all", "dry-run", "restore"}},
+		{"omarchy", func(fs *flag.FlagSet) { setOmarchyFlags(fs) },
+			[]string{"dry-run", "json", "no-reload", "path", "reset", "uninstall", "video-path", "yes"}},
 		// install/plan/status/diff/sysconfig/lock each add --no-user-config via a
 		// SEPARATE setNoUserConfigFlag call (their runX + help closures), which is
 		// why these cases wrap the base setter with it — mirroring the real

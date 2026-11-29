@@ -610,6 +610,33 @@ func TestGeneratedScripts_PlasmaPositional(t *testing.T) {
 	}
 }
 
+// TestGeneratedScripts_OmarchyPositional asserts `dotf omarchy <TAB>` offers
+// the omarchy verbs in every shell, and that --path/--video-path complete
+// files. Its "status" verb collides with the top-level status command, which
+// the fish generator must disambiguate.
+func TestGeneratedScripts_OmarchyPositional(t *testing.T) {
+	m := buildCompletionModel()
+	verbs := strings.Join(completionOmarchyVerbs, " ")
+
+	bash := generateCompletion("bash", m)
+	if !strings.Contains(bash, "omarchy)") || !strings.Contains(bash, verbs) {
+		t.Errorf("bash completion missing the omarchy verb positional (%q)", verbs)
+	}
+	for _, flag := range []string{"--video-path", "--no-reload", "--uninstall", "--reset"} {
+		if !strings.Contains(bash, flag) {
+			t.Errorf("bash completion missing omarchy's flag word %s", flag)
+		}
+	}
+	zsh := generateCompletion("zsh", m)
+	if !strings.Contains(zsh, "1:verb:("+verbs+")") {
+		t.Errorf("zsh completion missing the omarchy verb positional (%q)", verbs)
+	}
+	fish := generateCompletion("fish", m)
+	if !strings.Contains(fish, "__fish_seen_subcommand_from omarchy") || !strings.Contains(fish, "-a '"+verbs+"'") {
+		t.Errorf("fish completion missing the omarchy verb positional (%q)", verbs)
+	}
+}
+
 // fishRuleLine returns the generated `complete` line that follows the given
 // comment header, so a rule's guard clause can be asserted in isolation.
 func fishRuleLine(t *testing.T, script, header string) string {

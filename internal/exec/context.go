@@ -2,6 +2,7 @@ package exec
 
 import (
 	"context"
+	"io"
 	"os"
 
 	osexec "os/exec"
@@ -41,6 +42,15 @@ func (c ctxRunner) Run(name string, args ...string) error {
 	cmd := commandContext(c.ctx, name, args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+// RunStdout is osRunner.RunStdout under ctx.
+func (c ctxRunner) RunStdout(stdout io.Writer, name string, args ...string) error {
+	cmd := commandContext(c.ctx, name, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }

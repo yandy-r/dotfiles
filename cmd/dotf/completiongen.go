@@ -45,6 +45,10 @@ var completionBackupVerbs = backupVerbs
 // set, aliasing rcVerbs for the same single-source reason.
 var completionRcVerbs = rcVerbs
 
+// completionOmarchyVerbs is the `dotf omarchy <verb>` positional's completion
+// candidate set, aliasing omarchyVerbs for the same single-source reason.
+var completionOmarchyVerbs = omarchyVerbs
+
 // enumUsageRe extracts a "value set" from a flag's usage string: a run of
 // pipe-separated bareword tokens like "ufw|firewalld|auto|off" or "true|false".
 // This lets a flag whose usage already documents its choices offer them as
@@ -232,6 +236,7 @@ func positionalCommands(m completionModel) []positionalCommand {
 		{Command: "completion", Label: "shell", Candidates: completionShells},
 		{Command: "deb", Label: "path", IsPath: true},
 		{Command: "help", Label: "command", Candidates: m.commandNames()},
+		{Command: "omarchy", Label: "verb", Candidates: completionOmarchyVerbs},
 		{Command: "plasma", Label: "verb", Candidates: completionPlasmaVerbs},
 		{Command: "rc", Label: "verb", Candidates: completionRcVerbs},
 		{Command: "setup", Label: "domain", Candidates: completionModules},
