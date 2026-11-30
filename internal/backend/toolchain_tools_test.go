@@ -483,3 +483,72 @@ func TestToolchain_RepoRuntimePin(t *testing.T) {
 		})
 	}
 }
+
+// TestToolchain_ReceiptsAndState: a go/uv/mise install or update records the
+// manifest tag (or "" when unpinned) and remove does not; cargo/npm never do.
+// State compares the receipt with the tag: current, outdated after a bump,
+// unknown without a receipt, presence-only for unpinned or cargo/npm.
+func TestToolchain_ReceiptsAndState(t *testing.T) {
+	t.Parallel()
+
+	fake := exec.NewFake()
+	for _, exe := range []string{"go", "uv", "black", "fabric", "rg", "cargo"} {
+		fake.AddPath(exe, "/usr/bin/"+exe)
+	}
+	b := newTestToolchainBackend(t, fake)
+	b.receipts = tempReceipts(t)
+	info := platform.Info{}
+
+	stateOf := func(pkg manifest.Package) PackageState {
+		t.Helper()
+		ps, err := b.state(pkg, info)
+		if err != nil {
+			t.Fatalf("state(%s) error = %v", pkg.Name, err)
+		}
+		return ps
+	}
+
+	if got := stateOf(uvPkg("26.10.1")).State; got != StateUnknown {
+		t.Errorf("receipt-less pinned state = %q, want unknown", got)
+	}
+	if err := b.Install(uvPkg("26.10.1"), info); err != nil {
+		t.Fatal(err)
+	}
+	if ps := stateOf(uvPkg("26.10.1")); ps.State != StateCurrent || ps.Have != "26.10.1" {
+		t.Errorf("after install state = %+v, want current at 26.10.1", ps)
+	}
+	if ps := stateOf(uvPkg("26.11.0")); ps.State != StateOutdated || ps.Want != "26.11.0" {
+		t.Errorf("after bump state = %+v, want outdated", ps)
+	}
+	if err := b.Update(uvPkg("26.11.0"), info); err != nil {
+		t.Fatal(err)
+	}
+	if got := stateOf(uvPkg("26.11.0")).State; got != StateCurrent {
+		t.Errorf("after update state = %q, want current", got)
+	}
+	if got := stateOf(uvPkg("")).State; got != StateInstalled {
+		t.Errorf("unpinned state = %q, want installed (no version to compare)", got)
+	}
+
+	// An unpinned install records "", so a later pin reads as outdated.
+	if err := b.Install(fabricPkg(""), info); err != nil {
+		t.Fatal(err)
+	}
+	if got := stateOf(fabricPkg("v1.4.585")).State; got != StateOutdated {
+		t.Errorf("pin added after unpinned install = %q, want outdated", got)
+	}
+
+	rg := manifest.Package{Name: "rg", Backend: manifest.BackendToolchain, Tool: "cargo"}
+	if err := b.Install(rg, info); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := b.receipts.read("rg"); ok {
+		t.Error("cargo install wrote a receipt, want none")
+	}
+	if got := stateOf(rg).State; got != StateInstalled {
+		t.Errorf("cargo state = %q, want installed", got)
+	}
+	if got := stateOf(manifest.Package{Name: "absent", Backend: manifest.BackendToolchain, Tool: "uv", Tag: "1.0"}).State; got != StateMissing {
+		t.Errorf("absent state = %q, want missing", got)
+	}
+}

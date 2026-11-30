@@ -167,11 +167,14 @@ tool = "npm"
 // TestUpdateRemove_FailedProviderDoesNotBlockDependent: `dotf install --update
 // mise x` (and --remove) still acts on x when mise's own action is unsupported.
 func TestUpdateRemove_FailedProviderDoesNotBlockDependent(t *testing.T) {
+	// An unsupported update is a skip (exit 0); an unsupported remove fails
+	// that package (exit 1). Either way the dependent still runs.
 	tests := []struct {
-		flag, wantArgs, wantStatus string
+		flag, wantArgs, wantStatus, wantMise string
+		wantCode                             int
 	}{
-		{"--update", "update -g x", "x:updated"},
-		{"--remove", "uninstall -g x", "x:removed"},
+		{"--update", "update -g x", "x:updated", "mise:unsupported", 0},
+		{"--remove", "uninstall -g x", "x:removed", "mise:failed", 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.flag, func(t *testing.T) {
@@ -182,8 +185,8 @@ func TestUpdateRemove_FailedProviderDoesNotBlockDependent(t *testing.T) {
 			}
 			var stdout, stderr bytes.Buffer
 			code := runInstall([]string{"--manifest", writeTestManifest(t, updatableProviderManifest), tt.flag, "mise", "x"}, &stdout, &stderr, f)
-			if code != 1 || !strings.Contains(stdout.String(), "mise:failed") || !strings.Contains(stdout.String(), tt.wantStatus) {
-				t.Fatalf("code=%d stdout=%q stderr=%q, want mise:failed and %s (exit 1)", code, stdout.String(), stderr.String(), tt.wantStatus)
+			if code != tt.wantCode || !strings.Contains(stdout.String(), tt.wantMise) || !strings.Contains(stdout.String(), tt.wantStatus) {
+				t.Fatalf("code=%d stdout=%q stderr=%q, want %s and %s (exit %d)", code, stdout.String(), stderr.String(), tt.wantMise, tt.wantStatus, tt.wantCode)
 			}
 			ran := false
 			for _, c := range f.CallsSnapshot() {

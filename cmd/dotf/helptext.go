@@ -117,7 +117,8 @@ var helpRegistry = []commandHelp{
 			"--remove are mutually exclusive and require an explicit target (a name,\n" +
 			"--only, or --intent) — they never operate on the implicit whole-manifest set.\n" +
 			"--update skips a package that is not installed, a pinned package (or a\n" +
-			"downloaded font) whose install receipt already matches its pin\n" +
+			"downloaded font, or a toolchain package with a tag) whose install\n" +
+			"receipt already matches its pin\n" +
 			"(\"up-to-date\"), and one found outside dotf's install location\n" +
 			"(\"foreign\"); --force overrides the last two. Rolling installers and\n" +
 			"git clones are always re-fetched. --remove skips a package already absent.",
@@ -141,7 +142,8 @@ var helpRegistry = []commandHelp{
 			"installed=BOOL\" line per package to stdout. Packages whose backend cannot\n" +
 			"run on this host (e.g. repo on a non-apt host) are not probed and are\n" +
 			"printed with \"applicable=false\" instead of installed state. Packages with an\n" +
-			"install receipt (github-release, script-url, git-clone, font) also print\n" +
+			"install receipt (github-release, script-url, git-clone, font, and\n" +
+			"go/uv/mise toolchain packages with a tag) also print\n" +
 			"\"state=current|outdated|unknown|foreign\" from comparing the receipt with the\n" +
 			"manifest/lock pin. --counts appends\n" +
 			"an aggregate backend/class histogram (count.* lines, or a summary object with\n" +

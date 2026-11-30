@@ -29,6 +29,9 @@ type toolchainBackend struct {
 	// repoRoot is the dotfiles checkout; its mise/config.toml supplies the
 	// go/node pin when the user's mise config is not linked yet (first apply).
 	repoRoot string
+	// receipts records the installed version of go/uv/mise packages (the
+	// manifest tag), so status/diff/--update can tell current from outdated.
+	receipts receiptStore
 }
 
 // newToolchainBackend returns a Backend that provisions toolchain packages via
@@ -65,6 +68,10 @@ func (e *MissingToolchainError) Error() string {
 // supportedToolchainTools is the set of tools this backend can execute. It must
 // cover manifest.ToolchainTools (TestToolchain_CoversManifestTools).
 var supportedToolchainTools = map[string]bool{"cargo": true, "npm": true, "go": true, "uv": true, "mise": true}
+
+// versionedToolchainTools are the tools that install the manifest tag as an
+// exact version, so a receipt of that tag is meaningful (cargo/npm reject tag).
+var versionedToolchainTools = map[string]bool{"go": true, "uv": true, "mise": true}
 
 // toolchainRuntimes maps a mise-provided toolchain executable to the mise
 // runtime that ships it, for ensureRuntime. cargo (rustup) and uv (its own
@@ -431,7 +438,30 @@ func (b *toolchainBackend) perform(action Action, pkg manifest.Package) error {
 		return fmt.Errorf("toolchain %s %q via %s: %w", action, installName(pkg), tool, err)
 	}
 	b.reshim()
+	if action != ActionRemove && versionedToolchainTools[pkg.Tool] {
+		// Version "" records an unpinned (latest) install, so a pin added
+		// later reads as outdated rather than current.
+		return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendToolchain, Version: pkg.Tag})
+	}
 	return nil
+}
+
+// state is the version-aware installed state. A pinned go/uv/mise package
+// compares its install receipt with the manifest tag (current/outdated; a
+// receipt-less install from before receipts is unknown). Where the tool put
+// the binary is not probed (GOBIN, uv's tool bin dir and mise shims are
+// tool-owned), so the location is unknown and no copy reads as foreign.
+// cargo/npm and unpinned packages have no version to compare: installed or
+// missing, as before receipts.
+func (b *toolchainBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
+	installed, err := b.Installed(pkg, info)
+	if err != nil || !installed {
+		return PackageState{State: StateMissing}, err
+	}
+	if !versionedToolchainTools[pkg.Tool] || pkg.Tag == "" {
+		return PackageState{State: StateInstalled}, nil
+	}
+	return b.receipts.state(pkg, pkg.Tag, "", "", locUnknown), nil
 }
 
 // Install runs the toolchain manager install command for pkg.
@@ -441,8 +471,9 @@ func (b *toolchainBackend) Install(pkg manifest.Package, _ platform.Info) error 
 
 // Update updates the toolchain package in place (cargo install --force, npm
 // update -g, or a go/uv/mise reinstall of the pinned tag — latest when
-// unpinned). dotf's --force only bypasses the engine's already-installed skip;
-// it is not passed to the backend, so it adds no tool-level --force.
+// unpinned). dotf's --force only decides whether the package is dispatched
+// (already-installed/up-to-date/foreign skips); it is not passed to the
+// backend, so it adds no tool-level --force.
 func (b *toolchainBackend) Update(pkg manifest.Package, _ platform.Info) error {
 	return b.perform(ActionUpdate, pkg)
 }
@@ -466,7 +497,8 @@ func (b *toolchainBackend) Installed(pkg manifest.Package, _ platform.Info) (boo
 }
 
 var (
-	_ Backend = (*toolchainBackend)(nil)
-	_ Updater = (*toolchainBackend)(nil)
-	_ Remover = (*toolchainBackend)(nil)
+	_ Backend     = (*toolchainBackend)(nil)
+	_ Updater     = (*toolchainBackend)(nil)
+	_ Remover     = (*toolchainBackend)(nil)
+	_ stateProber = (*toolchainBackend)(nil)
 )

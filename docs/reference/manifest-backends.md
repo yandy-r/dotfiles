@@ -121,7 +121,9 @@ Try these in order; the first that fits is the right one:
    literal argv run as the user — never `sudo`. An update is a reinstall: a pinned
    `tag` reinstalls the pin, an empty one moves to latest (for uv via `--force`,
    for mise by rewriting the fragment entry as `@latest`). dotf's own `--force` only
-   bypasses the already-installed skip; it is not passed through to uv/pipx/mise.
+   decides which packages are dispatched (it overrides the already-installed,
+   `up-to-date` and `foreign` skips); it is not passed through to uv/pipx/mise as a
+   tool flag.
    When `go`/`npm` is missing but mise is present, dotf first runs
    `mise install --yes go|node`, which installs the version the mise config requests
    without writing config. On a first `dotf apply` the packages phase runs before
@@ -170,11 +172,17 @@ for an X11 desktop reached from a shell without its session variables.
 
 ## Install receipts and version-aware updates
 
-The `github-release`, `script-url`, `git-clone` and `font` (download route) backends
-write an install receipt after every successful install or update, at
+The `github-release`, `script-url`, `git-clone` and `font` (download route) backends,
+and `toolchain` packages with `tool = "go"`, `"uv"` or `"mise"`, write an install
+receipt after every successful install or update, at
 `$XDG_STATE_HOME/dotf/receipts/<package>.json` (default
 `~/.local/state/dotf/receipts/`). It records the backend, the version (release tag,
-installer URL or git ref), the clone URL for `git-clone`, and the verified sha256.
+installer URL, git ref, or the toolchain `tag` — empty for an unpinned install), the
+clone URL for `git-clone`, and the verified sha256 where one exists. A toolchain
+package only gets a `state=` when it has a `tag`; dotf does not probe where the tool
+put the binary, so a toolchain package is never `foreign` (a distro copy reads as
+`unknown` and `--update` reinstalls it through the tool). cargo/npm and untagged
+packages stay presence-only.
 
 `dotf status` and `dotf diff` compare the receipt with what the manifest and lock pin now.
 These packages get a `state=` field in `dotf status` (every other backend's line is
@@ -188,8 +196,9 @@ unchanged), and `--json` rows carry `state`, `version` and `want_version`:
 | `foreign`  | The package is on the host, but not where dotf installs it — a package-manager copy, or a dotf install since replaced by another route.                                |
 
 `dotf install --update` acts on the state: `outdated` and `unknown` packages are
-reinstalled (which records a receipt), a pinned package or downloaded font that is
-`current` is skipped as `up-to-date` (rolling installers and git clones are always
+reinstalled (which records a receipt), a pinned package, downloaded font or tagged
+toolchain package that is `current` is skipped as `up-to-date` (rolling installers and
+git clones are always
 re-fetched), and a `foreign` one is skipped so a second copy never shadows the one
 another route owns. `--force` overrides both skips. A backend that cannot update a
 package (a `custom-script` entry that does not declare the `update` action) is skipped as

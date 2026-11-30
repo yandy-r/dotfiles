@@ -320,12 +320,14 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 }
 
 // pinnedByReceipt reports whether a current receipt means nothing can have
-// changed: a pinned-class package, or a font (its download route pins a
-// release tag; package-manager routes never read as current). A rolling
-// installer or a git-clone ref (possibly a branch) can move under the same
-// receipt, so those are always re-dispatched.
+// changed: a pinned-class package, a font (its download route pins a release
+// tag; package-manager routes never read as current), or a toolchain package
+// with a tag (go/uv/mise install that exact version; an untagged one never
+// reads as current). A rolling installer or a git-clone ref (possibly a
+// branch) can move under the same receipt, so those are always re-dispatched.
 func pinnedByReceipt(pkg manifest.Package) bool {
-	return pkg.EffectiveClass() == manifest.ClassPinned || pkg.Backend == manifest.BackendFont
+	return pkg.EffectiveClass() == manifest.ClassPinned || pkg.Backend == manifest.BackendFont ||
+		(pkg.Backend == manifest.BackendToolchain && pkg.Tag != "")
 }
 
 // updateGate is the version-aware installed-state gate for --update. It
