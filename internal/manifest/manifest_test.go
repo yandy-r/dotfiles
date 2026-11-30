@@ -533,9 +533,10 @@ func TestEmbeddedManifest_HerdrRelease(t *testing.T) {
 }
 
 // TestEmbeddedManifest_UbuntuMissingAptSiblings pins the Debian-family
-// github-release fallbacks for yazi and ruff. Official Ubuntu/Debian archives
-// do not ship those apt names, so the shared pkg entries omit apt and these
-// siblings must be the only applicable install path on a debian+apt host.
+// github-release fallback for yazi. Official Ubuntu/Debian archives do not ship
+// that apt name, so the shared pkg entry omits apt and the sibling must be the
+// only applicable install path on a debian+apt host. (ruff is a single
+// cross-platform github-release; see TestEmbeddedManifest_PythonToolsViaUV.)
 func TestEmbeddedManifest_UbuntuMissingAptSiblings(t *testing.T) {
 	m := loadEmbeddedManifest(t)
 	dev, ok := m.Intents["dev"]
@@ -543,7 +544,7 @@ func TestEmbeddedManifest_UbuntuMissingAptSiblings(t *testing.T) {
 		t.Fatal(`Intents["dev"] missing from embedded manifest`)
 	}
 
-	names := []string{"yazi", "yazi-bin", "yazi-debian-bin", "ruff", "ruff-macos", "ruff-bin"}
+	names := []string{"yazi", "yazi-bin", "yazi-debian-bin"}
 	byName := make(map[string]manifest.Package, len(m.Packages))
 	for _, pkg := range m.Packages {
 		byName[pkg.Name] = pkg
@@ -569,25 +570,8 @@ func TestEmbeddedManifest_UbuntuMissingAptSiblings(t *testing.T) {
 		t.Errorf("yazi-debian-bin checksums = %v, want linux/x86_64 and linux/arm64 pins", yaziDebian.Checksums)
 	}
 
-	ruffBin := byName["ruff-bin"]
-	if ruffBin.Backend != manifest.BackendGitHubRelease || ruffBin.OS != "debian" {
-		t.Errorf("ruff-bin backend/os = %q/%q, want github-release/debian", ruffBin.Backend, ruffBin.OS)
-	}
-	if ruffBin.Repo != "astral-sh/ruff" || ruffBin.Tag != "0.16.8" || ruffBin.Binary != "ruff" {
-		t.Errorf("ruff-bin release = repo %q tag %q binary %q", ruffBin.Repo, ruffBin.Tag, ruffBin.Binary)
-	}
-	if ruffBin.ChecksumsAsset != "sha256.sum" {
-		t.Errorf("ruff-bin checksums_asset = %q, want sha256.sum", ruffBin.ChecksumsAsset)
-	}
-	if ruffBin.Match == nil || ruffBin.Match.Libc != "gnu" {
-		t.Errorf("ruff-bin match.libc = %v, want gnu", ruffBin.Match)
-	}
-
 	if _, ok := byName["yazi"].Names["apt"]; ok {
 		t.Error("yazi pkg still declares an apt name; Ubuntu archives do not ship it")
-	}
-	if _, ok := byName["ruff"].Names["apt"]; ok {
-		t.Error("ruff pkg still declares an apt name; Ubuntu archives have no installable candidate")
 	}
 
 	engine := backend.Default(exec.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
@@ -599,17 +583,17 @@ func TestEmbeddedManifest_UbuntuMissingAptSiblings(t *testing.T) {
 		{
 			name: "debian-apt",
 			info: platform.Info{OS: platform.OSDebian, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrAPT},
-			want: []string{"yazi-debian-bin", "ruff-bin"},
+			want: []string{"yazi-debian-bin"},
 		},
 		{
 			name: "redhat-dnf",
 			info: platform.Info{OS: platform.OSRedHat, Arch: platform.ArchARM64, PkgMgr: platform.PkgMgrDNF},
-			want: []string{"yazi-bin", "ruff"},
+			want: []string{"yazi-bin"},
 		},
 		{
 			name: "arch-pacman",
 			info: platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrPacman},
-			want: []string{"yazi", "ruff"},
+			want: []string{"yazi"},
 		},
 	}
 	for _, target := range targets {
@@ -625,7 +609,7 @@ func TestEmbeddedManifest_UbuntuMissingAptSiblings(t *testing.T) {
 				}
 			}
 			if !slices.Equal(got, target.want) {
-				t.Errorf("applicable yazi/ruff packages = %v, want %v", got, target.want)
+				t.Errorf("applicable yazi packages = %v, want %v", got, target.want)
 			}
 		})
 	}
@@ -1069,8 +1053,8 @@ func TestEmbeddedManifest_GitHubMCPServer(t *testing.T) {
 // sentinels (#51): every retained custom-script entry carries an
 // explicit probe naming the real binary/binaries it installs, so status/diff
 // stop reporting a group name as a binary and apply skips a satisfied setup
-// step. As of #81/#82 there are no remaining deferrals — fabric probes an
-// any-of (fabric|fabric-ai) and gnu-utilities carries a macOS-scoped provides
+// step. As of #81/#82 there are no remaining deferrals (fabric has since moved
+// to toolchain/go) and gnu-utilities carries a macOS-scoped provides
 // sentinel behind an os gate. The trailing fence stops a future custom-script
 // entry from regressing to a lying LookPath(name) fallback.
 func TestEmbeddedManifest_RetainedCustomScriptSentinels(t *testing.T) {
@@ -1136,12 +1120,11 @@ func TestEmbeddedManifest_RetainedCustomScriptSentinels(t *testing.T) {
 	})
 
 	// Expected provides_any for the packages whose installed binary name varies
-	// by platform: fabric probes an any-of (fabric|fabric-ai); lua combines an
+	// by platform: lua combines an
 	// all-present provides=[luarocks] (asserted above) with an any-of over its
 	// interpreter names, so it appears in BOTH maps.
 	wantAny := map[string][]string{
-		"fabric": {"fabric", "fabric-ai"},
-		"lua":    {"lua", "lua5.1", "luajit"},
+		"lua": {"lua", "lua5.1", "luajit"},
 	}
 	for name, providesAny := range wantAny {
 		t.Run(name+" provides_any", func(t *testing.T) {

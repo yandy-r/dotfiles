@@ -382,3 +382,56 @@ func TestForeignArchTokens(t *testing.T) {
 		})
 	}
 }
+
+// astralUVAssets is the real astral-sh/uv 0.13.10 release page (cargo-dist
+// layout, minus the per-asset .sha256 sidecars); astral-sh/ruff publishes the
+// same shape. The manifest pins match.libc = gnu for both.
+var astralUVAssets = []string{
+	"dist-manifest.json",
+	"sha256.sum",
+	"source.tar.gz",
+	"uv-aarch64-apple-darwin.tar.gz",
+	"uv-aarch64-pc-windows-msvc.zip",
+	"uv-aarch64-unknown-linux-gnu.tar.gz",
+	"uv-aarch64-unknown-linux-musl.tar.gz",
+	"uv-arm-unknown-linux-musleabihf.tar.gz",
+	"uv-armv7-unknown-linux-gnueabihf.tar.gz",
+	"uv-armv7-unknown-linux-musleabihf.tar.gz",
+	"uv-i686-pc-windows-msvc.zip",
+	"uv-i686-unknown-linux-gnu.tar.gz",
+	"uv-i686-unknown-linux-musl.tar.gz",
+	"uv-installer.ps1",
+	"uv-installer.sh",
+	"uv-powerpc64le-unknown-linux-gnu.tar.gz",
+	"uv-riscv64gc-unknown-linux-gnu.tar.gz",
+	"uv-riscv64gc-unknown-linux-musl.tar.gz",
+	"uv-s390x-unknown-linux-gnu.tar.gz",
+	"uv-x86_64-apple-darwin.tar.gz",
+	"uv-x86_64-pc-windows-msvc.zip",
+	"uv-x86_64-unknown-linux-gnu.tar.gz",
+	"uv-x86_64-unknown-linux-musl.tar.gz",
+}
+
+// TestMatchAsset_AstralCargoDist pins that one ungated libc = gnu entry selects
+// the glibc tarball on Linux (never musl) and still resolves the libc-less
+// darwin tarball on macOS for both arches.
+func TestMatchAsset_AstralCargoDist(t *testing.T) {
+	t.Parallel()
+
+	prefs := matchPrefs{name: "uv", libc: "gnu"}
+	tests := []struct {
+		host platform.Info
+		want string
+	}{
+		{linuxAMD64, "uv-x86_64-unknown-linux-gnu.tar.gz"},
+		{linuxARM64, "uv-aarch64-unknown-linux-gnu.tar.gz"},
+		{darwinAMD, "uv-x86_64-apple-darwin.tar.gz"},
+		{darwinARM, "uv-aarch64-apple-darwin.tar.gz"},
+	}
+	for _, tt := range tests {
+		got, err := matchAsset(astralUVAssets, tt.host, prefs)
+		if err != nil || got != tt.want {
+			t.Errorf("matchAsset(%s/%s) = %q, %v; want %q", tt.host.OS, tt.host.Arch, got, err, tt.want)
+		}
+	}
+}

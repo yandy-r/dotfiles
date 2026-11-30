@@ -82,10 +82,6 @@ var unsupportedRoutes = map[string]map[routeHost]string{
 		debianX86: "absent from Debian/Ubuntu official repos",
 		debianARM: "absent from Debian/Ubuntu official repos",
 	},
-	"ruff": {
-		debianX86: "no apt package name declared; ruff is pacman/dnf/homebrew only",
-		debianARM: "no apt package name declared; ruff is pacman/dnf/homebrew only",
-	},
 	"slack": {
 		debianX86: "no Debian route declared; Fedora takes the vendor rpm, Arch the AUR",
 		debianARM: "no Debian route declared; Fedora takes the vendor rpm, Arch the AUR",
