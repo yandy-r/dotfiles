@@ -4,8 +4,12 @@ package privilege
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	osexec "os/exec"
+	"os/user"
+	"runtime"
+	"strconv"
 	"syscall"
 )
 
@@ -36,19 +40,76 @@ func (unixDropper) Run(argv []string, home string) error {
 		return err
 	}
 
+	return dropCommand(argv, home, u).Run()
+}
+
+// dropCommand builds the command that runs argv as u with u's credentials.
+func dropCommand(argv []string, home string, u User) *osexec.Cmd {
 	cmd := osexec.Command(argv[0], argv[1:]...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Credential: &syscall.Credential{
-			Uid:         u.UID,
-			Gid:         u.GID,
-			NoSetGroups: true,
-		},
-	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: dropCredential(u)}
 	cmd.Env = dropEnv(u.Name, home)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return cmd
+}
+
+// lookupGroupIDs returns the supplementary group IDs of the account with the
+// given uid. Tests may temporarily override this value.
+//
+// Release binaries are built with CGO_ENABLED=0. On Linux that makes os/user
+// read only /etc/passwd and /etc/group (no NSS: sssd, LDAP, userdb), so a
+// directory-only account fails the lookup and falls back to its primary gid.
+// On darwin os/user calls libc getgrouplist, which covers Directory Services.
+var lookupGroupIDs = func(uid uint32) ([]string, error) {
+	acct, err := user.LookupId(strconv.FormatUint(uint64(uid), 10))
+	if err != nil {
+		return nil, err
+	}
+	return acct.GroupIds()
+}
+
+// maxGroups is the most supplementary groups setgroups(2) accepts. Linux
+// allows 65536; darwin and the BSDs cap NGROUPS_MAX at 16.
+func maxGroups() int {
+	if runtime.GOOS == "linux" {
+		return 65536
+	}
+	return 16
+}
+
+// invalidGID is (gid_t)-1, which setgroups(2) rejects.
+const invalidGID = ^uint32(0)
+
+// dropCredential builds the credential for a child that runs as u: its uid,
+// primary gid, and its own supplementary groups. Groups is always set and
+// NoSetGroups stays false, so the child never inherits the elevated parent's
+// group list. When the account's groups cannot be resolved, the child gets
+// only the primary gid (least privilege) and a warning goes to stderr.
+func dropCredential(u User) *syscall.Credential {
+	groups := []uint32{u.GID}
+	ids, err := lookupGroupIDs(u.UID)
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"dotf: warning: cannot resolve supplementary groups for %s (uid %d): %v; running with primary group %d only\n",
+			u.Name, u.UID, err, u.GID)
+	}
+	limit := maxGroups()
+	seen := map[uint32]bool{u.GID: true}
+	for _, id := range ids {
+		if len(groups) >= limit {
+			break
+		}
+		gid, err := strconv.ParseUint(id, 10, 32)
+		if err != nil || uint32(gid) == invalidGID {
+			continue
+		}
+		if g := uint32(gid); !seen[g] {
+			seen[g] = true
+			groups = append(groups, g)
+		}
+	}
+	return &syscall.Credential{Uid: u.UID, Gid: u.GID, Groups: groups}
 }
 
 func runDirect(argv []string) error {
