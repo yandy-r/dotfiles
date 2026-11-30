@@ -11,6 +11,7 @@ import (
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -57,8 +58,16 @@ func runDriftWithCount(args []string, stdout, stderr io.Writer, r exec.Runner, o
 		return 1, err
 	}
 
+	// The lock decides which tag a pinned package installs, so the
+	// version-aware state compares receipts against it too. Reading it is
+	// local and read-only; a missing sibling lock is tolerated.
+	lock, err := lockfile.Resolve("", *manifestPath, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS)
+	if err != nil {
+		return 1, err
+	}
+
 	info := platform.Detect(r)
-	engine := backend.Default(r, nil, os.Getenv("DOTFILES_ROOT"), nil)
+	engine := backend.Default(r, nil, os.Getenv("DOTFILES_ROOT"), lock)
 
 	driftCount, err := driftReport(stdout, m, engine, info, onlyMissing, *jsonOut, *counts)
 	if err != nil {
@@ -113,25 +122,40 @@ func driftReport(stdout io.Writer, m *manifest.Manifest, engine *backend.Engine,
 			continue
 		}
 
-		installed, probeErr := engine.Installed(pkg, info)
+		ps, probeErr := engine.State(pkg, info)
 		if probeErr != nil {
 			return 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)
 		}
+		installed := ps.State.Present()
+		row := packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: true, Installed: &installed, Class: class, State: string(ps.State)}
+		if ps.State.Versioned() {
+			row.Version, row.WantVersion = ps.Have, ps.Want
+		}
 
 		if onlyMissing {
-			if installed {
-				continue
+			switch ps.State {
+			case backend.StateMissing:
+				driftCount++
+				lines = append(lines, fmt.Sprintf("drift=declared-not-installed package=%s backend=%s", pkg.Name, pkg.Backend))
+				row.Action = "install"
+				reports = append(reports, row)
+			case backend.StateOutdated:
+				driftCount++
+				lines = append(lines, fmt.Sprintf("drift=declared-outdated package=%s backend=%s have=%s want=%s", pkg.Name, pkg.Backend, versionToken(ps.Have), versionToken(ps.Want)))
+				row.Action = "update"
+				reports = append(reports, row)
 			}
-			driftCount++
-			lines = append(lines, fmt.Sprintf("drift=declared-not-installed package=%s backend=%s", pkg.Name, pkg.Backend))
-			notInstalled := false
-			reports = append(reports, packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: true, Installed: &notInstalled, Action: "install", Class: class})
 			continue
 		}
 
-		lines = append(lines, fmt.Sprintf("package=%s backend=%s installed=%t", pkg.Name, pkg.Backend, installed))
-		state := installed
-		reports = append(reports, packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: true, Installed: &state, Class: class})
+		line := fmt.Sprintf("package=%s backend=%s installed=%t", pkg.Name, pkg.Backend, installed)
+		if ps.State.Versioned() {
+			// Only receipt-backed packages carry a state, so every other line
+			// stays byte-identical to the presence-only output.
+			line += " state=" + string(ps.State)
+		}
+		lines = append(lines, line)
+		reports = append(reports, row)
 	}
 
 	if jsonOut {
@@ -184,4 +208,15 @@ func countLines(s classSummary) []string {
 	}
 
 	return lines
+}
+
+// versionToken renders a version for a key=value line: "unknown" for an
+// install that predates receipts (or a ref-less default branch), and the
+// version otherwise. Versions are tags, refs or URLs, none of which contain
+// whitespace, so the line stays one greppable token per field.
+func versionToken(v string) string {
+	if v == "" {
+		return "unknown"
+	}
+	return v
 }

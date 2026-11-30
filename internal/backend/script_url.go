@@ -14,8 +14,9 @@ import (
 )
 
 type scriptURLBackend struct {
-	r    exec.Runner
-	lock *lockfile.Lock
+	r        exec.Runner
+	lock     *lockfile.Lock
+	receipts receiptStore
 }
 
 // newScriptURLBackend constructs the script-url install backend. lock is
@@ -41,10 +42,7 @@ func (b *scriptURLBackend) Install(pkg manifest.Package, _ platform.Info) error 
 		return fmt.Errorf("script-url %q: missing url", pkg.Name)
 	}
 
-	wantSHA := pkg.SHA256
-	if art, ok := b.lock.Artifact(pkg.Name, "", ""); ok {
-		wantSHA = art.SHA256
-	}
+	wantSHA := b.wantSHA(pkg)
 
 	if lockfile.Pinnable(pkg) && wantSHA == "" {
 		return fmt.Errorf("script-url %q: pinned installer has no locked checksum; run `dotf lock`", pkg.Name)
@@ -73,7 +71,32 @@ func (b *scriptURLBackend) Install(pkg manifest.Package, _ platform.Info) error 
 	if err := b.r.Run("sh", args...); err != nil {
 		return fmt.Errorf("script-url %q: run installer: %w", pkg.Name, err)
 	}
-	return nil
+	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendScriptURL, Version: pkg.URL, SHA256: wantSHA})
+}
+
+// wantSHA is the checksum Install verifies: the locked one, else the inline
+// sha256. A lock row recorded for a different URL is stale (the manifest moved
+// to a new installer without `dotf lock`) and is ignored, so a pinned package
+// falls back to its inline sha256 or fails closed.
+func (b *scriptURLBackend) wantSHA(pkg manifest.Package) string {
+	if art, ok := b.lock.Artifact(pkg.Name, "", ""); ok {
+		if lp, ok := b.lock.Package(pkg.Name); !ok || lp.URL == "" || lp.URL == pkg.URL {
+			return art.SHA256
+		}
+	}
+	return pkg.SHA256
+}
+
+// state compares the install receipt with the installer URL and checksum the
+// manifest/lock pin now. A vendor installer puts its binary wherever it likes,
+// so dotf cannot tell its own receipt-less install from a package-manager
+// one: without a receipt the package is foreign.
+func (b *scriptURLBackend) state(pkg manifest.Package, _ platform.Info) (PackageState, error) {
+	installed, err := probeInstalled(b.r, pkg)
+	if err != nil || !installed {
+		return PackageState{State: StateMissing}, err
+	}
+	return b.receipts.state(pkg, pkg.URL, "", b.wantSHA(pkg), false), nil
 }
 
 // Update re-runs the installer. A script-url package is a vendor installer that
@@ -155,3 +178,9 @@ func fetchVerifyScript(url, wantSHA256 string) (string, error) {
 
 	return tmpPath, nil
 }
+
+var (
+	_ Backend     = (*scriptURLBackend)(nil)
+	_ Updater     = (*scriptURLBackend)(nil)
+	_ stateProber = (*scriptURLBackend)(nil)
+)

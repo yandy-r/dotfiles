@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
@@ -30,8 +31,9 @@ func (e *GitNotFoundError) Error() string {
 // host — so a missing git surfaces as *GitNotFoundError from Install, not a
 // not-applicable skip.
 type gitCloneBackend struct {
-	r    exec.Runner
-	home func() (string, error)
+	r        exec.Runner
+	home     func() (string, error)
+	receipts receiptStore
 }
 
 // newGitCloneBackend constructs a git-clone backend. The home seam resolves the
@@ -88,7 +90,74 @@ func (b *gitCloneBackend) Install(pkg manifest.Package, _ platform.Info) error {
 		return err
 	}
 
-	return nil
+	return b.receipts.record(gitCloneReceipt(pkg))
+}
+
+// gitCloneReceipt is the receipt for a clone of pkg at its declared ref.
+func gitCloneReceipt(pkg manifest.Package) Receipt {
+	return Receipt{Package: pkg.Name, Backend: manifest.BackendGitClone, Version: pkg.Ref, Source: pkg.URL}
+}
+
+// GitCloneDirtyError is returned by Update when the clone has uncommitted
+// changes to tracked files: updating would discard them, so dotf refuses.
+type GitCloneDirtyError struct {
+	Package string
+	Dest    string
+}
+
+// Error implements the error interface.
+func (e *GitCloneDirtyError) Error() string {
+	return fmt.Sprintf("git-clone: package %q: %s has local changes; commit or discard them before updating", e.Package, e.Dest)
+}
+
+// Update moves an existing clone to the declared url/ref: it fetches the ref
+// (the remote's default branch when unset) at depth 1 straight from pkg.URL —
+// so a changed url takes effect without rewriting the clone's remotes — resets
+// the work tree to it, and re-runs post_install. A clone with uncommitted
+// changes to tracked files is refused with *GitCloneDirtyError rather than
+// overwritten; untracked files (plugin caches and the like) are kept.
+func (b *gitCloneBackend) Update(pkg manifest.Package, _ platform.Info) error {
+	dest, err := b.resolveDest(pkg.Dest)
+	if err != nil {
+		return fmt.Errorf("git-clone: package %q: %w", pkg.Name, err)
+	}
+	if _, lookErr := b.r.LookPath("git"); lookErr != nil {
+		return &GitNotFoundError{Package: pkg.Name}
+	}
+
+	out, err := b.r.Output("git", "-C", dest, "status", "--porcelain", "--untracked-files=no")
+	if err != nil {
+		return fmt.Errorf("git-clone: package %q: %s is not a git work tree: %w", pkg.Name, dest, err)
+	}
+	if len(strings.TrimSpace(string(out))) > 0 {
+		return &GitCloneDirtyError{Package: pkg.Name, Dest: dest}
+	}
+
+	ref := pkg.Ref
+	if ref == "" {
+		ref = "HEAD"
+	}
+	if err := b.r.Run("git", "-C", dest, "fetch", "--depth", "1", pkg.URL, ref); err != nil {
+		return fmt.Errorf("git-clone: package %q: fetch %q from %q: %w", pkg.Name, ref, pkg.URL, err)
+	}
+	if err := b.r.Run("git", "-C", dest, "reset", "--hard", "FETCH_HEAD"); err != nil {
+		return fmt.Errorf("git-clone: package %q: check out fetched %q: %w", pkg.Name, ref, err)
+	}
+	if err := b.runPostInstall(pkg, dest); err != nil {
+		return err
+	}
+	return b.receipts.record(gitCloneReceipt(pkg))
+}
+
+// state compares the receipt with the declared url/ref. The dest is always
+// dotf's own location, so a receipt-less clone there is a dotf install from
+// before receipts (outdated) rather than foreign.
+func (b *gitCloneBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
+	installed, err := b.Installed(pkg, info)
+	if err != nil || !installed {
+		return PackageState{State: StateMissing}, err
+	}
+	return b.receipts.state(pkg, pkg.Ref, pkg.URL, "", true), nil
 }
 
 // Installed reports whether pkg's clone dest already exists on disk. The dest is
@@ -139,4 +208,8 @@ func (b *gitCloneBackend) runPostInstall(pkg manifest.Package, dest string) erro
 	return nil
 }
 
-var _ Backend = (*gitCloneBackend)(nil)
+var (
+	_ Backend     = (*gitCloneBackend)(nil)
+	_ Updater     = (*gitCloneBackend)(nil)
+	_ stateProber = (*gitCloneBackend)(nil)
+)

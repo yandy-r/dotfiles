@@ -16,6 +16,7 @@ type githubReleaseBackend struct {
 	r          exec.Runner
 	lock       *lockfile.Lock
 	installDir func() (string, error)
+	receipts   receiptStore
 }
 
 // newGitHubReleaseBackend constructs the github-release backend. lock is
@@ -62,13 +63,10 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 	target := binaryName(pkg)
 
 	var asset, tag, wantSHA string
-	if art, ok := b.lock.Artifact(pkg.Name, osToken, archToken); ok {
+	if art, lockedTag, ok := b.lockedArtifact(pkg, osToken, archToken); ok {
 		asset = art.Asset
 		wantSHA = art.SHA256
-		tag = pkg.Tag
-		if lp, ok := b.lock.Package(pkg.Name); ok {
-			tag = lp.Tag
-		}
+		tag = lockedTag
 	} else {
 		ra, err := b.resolveAsset(pkg, info)
 		if err != nil {
@@ -109,11 +107,11 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 	}
 
 	dest := filepath.Join(installDir, target)
-	if err := copyFile(binaryPath, dest, 0o755); err != nil {
+	if err := replaceFile(binaryPath, dest, 0o755); err != nil {
 		return fmt.Errorf("install %q: %w", target, err)
 	}
 
-	return nil
+	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: tag, SHA256: wantSHA})
 }
 
 // Update re-installs the package: it re-downloads the pinned (or locked) asset,
@@ -123,10 +121,64 @@ func (b *githubReleaseBackend) Update(pkg manifest.Package, info platform.Info) 
 	return b.Install(pkg, info)
 }
 
+// lockedArtifact returns the lock's artifact for this host and the tag it was
+// locked at. A lock row whose tag differs from the manifest tag is stale — the
+// manifest was bumped without re-running `dotf lock` — and is ignored, so the
+// bump takes effect through the manifest's own checksum sources (and a pinned
+// package with none fails closed asking for `dotf lock`) instead of silently
+// reinstalling the old locked release. A row with no recorded tag predates
+// tag tracking and is honored as before.
+func (b *githubReleaseBackend) lockedArtifact(pkg manifest.Package, osToken, archToken string) (lockfile.Artifact, string, bool) {
+	art, ok := b.lock.Artifact(pkg.Name, osToken, archToken)
+	if !ok {
+		return lockfile.Artifact{}, "", false
+	}
+	tag := pkg.Tag
+	if lp, ok := b.lock.Package(pkg.Name); ok && lp.Tag != "" {
+		if pkg.Tag != "" && lp.Tag != pkg.Tag {
+			return lockfile.Artifact{}, "", false
+		}
+		tag = lp.Tag
+	}
+	return art, tag, true
+}
+
+var (
+	_ Backend     = (*githubReleaseBackend)(nil)
+	_ Updater     = (*githubReleaseBackend)(nil)
+	_ stateProber = (*githubReleaseBackend)(nil)
+)
+
 // Installed reports whether the package is present, honoring an explicit
 // Provides/InstalledWhen probe and falling back to a PATH lookup of pkg.Name.
 func (b *githubReleaseBackend) Installed(pkg manifest.Package, _ platform.Info) (bool, error) {
 	return probeInstalled(b.r, pkg)
+}
+
+// state compares the install receipt with the tag Install would download now:
+// the locked tag when the lock carries an artifact for this host, else the
+// manifest tag. It is network-free, so the expected checksum is only the
+// locked one. A receipt-less binary at ~/.local/bin/<Binary||Name> is a dotf
+// install from before receipts (outdated); elsewhere it is foreign.
+func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
+	installed, err := probeInstalled(b.r, pkg)
+	if err != nil || !installed {
+		return PackageState{State: StateMissing}, err
+	}
+
+	osToken, archToken := releaseTokens(info)
+	tag, wantSHA := pkg.Tag, ""
+	if art, lockedTag, ok := b.lockedArtifact(pkg, osToken, archToken); ok {
+		tag, wantSHA = lockedTag, art.SHA256
+	}
+
+	owned := false
+	if dir, err := b.installDir(); err == nil {
+		if fi, err := os.Stat(filepath.Join(dir, binaryName(pkg))); err == nil && fi.Mode().IsRegular() {
+			owned = true
+		}
+	}
+	return b.receipts.state(pkg, tag, "", wantSHA, owned), nil
 }
 
 // resolvedAsset is the outcome of resolving a github-release package for one
@@ -231,6 +283,33 @@ func findReleaseBinary(root, target string) (string, error) {
 	default:
 		return "", fmt.Errorf("github-release: could not identify binary %q among %d extracted files; set `binary`", target, len(allFiles))
 	}
+}
+
+// replaceFile installs src at dest by copying it to a temp file beside dest
+// and renaming it into place. Unlike truncating dest in place, the rename
+// works while the old binary is running (an in-place write fails with
+// ETXTBSY — `dotf install --update herdr` from inside herdr) and never
+// leaves a half-written binary behind on a failed copy.
+func replaceFile(src, dest string, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(dest), "."+filepath.Base(dest)+".dotf-*")
+	if err != nil {
+		return fmt.Errorf("create temp file beside %q: %w", dest, err)
+	}
+	tmpPath := tmp.Name()
+	_ = tmp.Close()
+	if err := copyFile(src, tmpPath, mode); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Chmod(tmpPath, mode); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("chmod %q: %w", tmpPath, err)
+	}
+	if err := os.Rename(tmpPath, dest); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("rename into %q: %w", dest, err)
+	}
+	return nil
 }
 
 func copyFile(src, dest string, mode os.FileMode) error {

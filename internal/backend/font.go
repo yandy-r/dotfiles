@@ -17,6 +17,7 @@ import (
 type fontBackend struct {
 	r        exec.Runner
 	fontsDir func(platform.Info) (string, error)
+	receipts receiptStore
 }
 
 // newFontBackend constructs the font backend backed by r. fontsDir is a field
@@ -187,7 +188,45 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 	if _, err := b.r.LookPath("fc-cache"); err == nil {
 		_ = b.r.Run("fc-cache", "-f", dir)
 	}
-	return nil
+	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendFont, Version: pkg.Tag, SHA256: wantSHA})
+}
+
+// Update converges the family to the declared version through the route
+// Install would take: the package manager upgrades its own build, and the
+// download route re-extracts the pinned release over the old one (atomically,
+// as Install does).
+func (b *fontBackend) Update(pkg manifest.Package, info platform.Info) error {
+	route, name := fontRouteFor(pkg, info)
+	switch route {
+	case fontRoutePacman:
+		return b.r.Run("sudo", "pacman", "-S", "--noconfirm", "--needed", name)
+	case fontRouteBrewCask:
+		return b.r.Run("brew", "upgrade", "--cask", name)
+	default:
+		return b.Install(pkg, info)
+	}
+}
+
+// state reports a version-aware state for the download route only; the
+// package-manager routes own their version, so they report plain presence.
+// A download-route family found outside dotf's fonts directory (a system font)
+// is foreign; a receipt-less one inside it predates receipts (outdated).
+func (b *fontBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
+	installed, err := b.Installed(pkg, info)
+	if err != nil || !installed {
+		return PackageState{State: StateMissing}, err
+	}
+	route, archiveBase := fontRouteFor(pkg, info)
+	if route != fontRouteDownload {
+		return PackageState{State: StateInstalled}, nil
+	}
+	owned := false
+	if dir, err := b.fontsDir(info); err == nil {
+		if entries, err := os.ReadDir(filepath.Join(dir, archiveBase)); err == nil && len(entries) > 0 {
+			owned = true
+		}
+	}
+	return b.receipts.state(pkg, pkg.Tag, "", pkg.SHA256, owned), nil
 }
 
 // fontChecksum resolves the expected sha256 for archive: the inline sha256 when
@@ -245,4 +284,6 @@ func (b *fontBackend) installedArchive(pkg manifest.Package, info platform.Info,
 var (
 	_ Backend       = (*fontBackend)(nil)
 	_ platformGated = (*fontBackend)(nil)
+	_ Updater       = (*fontBackend)(nil)
+	_ stateProber   = (*fontBackend)(nil)
 )

@@ -1,0 +1,276 @@
+package backend
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/lockfile"
+	"github.com/yandy-r/dotfiles/internal/manifest"
+	"github.com/yandy-r/dotfiles/internal/platform"
+)
+
+// tempReceipts is a receipt store rooted in a per-test temp dir.
+func tempReceipts(t *testing.T) receiptStore {
+	t.Helper()
+	dir := t.TempDir()
+	return receiptStore{dir: func() (string, error) { return dir, nil }}
+}
+
+func TestReceiptStore_RoundTrip(t *testing.T) {
+	t.Parallel()
+
+	s := tempReceipts(t)
+	if _, ok, err := s.read("tool"); ok || err != nil {
+		t.Fatalf("read(missing) = ok %v err %v, want false nil", ok, err)
+	}
+	want := Receipt{Package: "tool", Backend: manifest.BackendGitHubRelease, Version: "v1.2.3", SHA256: strings.Repeat("a", 64)}
+	if err := s.write(want); err != nil {
+		t.Fatalf("write() error = %v", err)
+	}
+	got, ok, err := s.read("tool")
+	if err != nil || !ok {
+		t.Fatalf("read() = ok %v err %v, want true nil", ok, err)
+	}
+	if got.Version != want.Version || got.SHA256 != want.SHA256 || got.Backend != want.Backend || got.InstalledAt.IsZero() {
+		t.Errorf("read() = %+v, want %+v with a timestamp", got, want)
+	}
+}
+
+func TestReceiptStore_RejectsEscapingNames(t *testing.T) {
+	t.Parallel()
+
+	s := tempReceipts(t)
+	for _, name := range []string{"", ".", "..", "../x", "a/b", `a\b`} {
+		if err := s.write(Receipt{Package: name}); err == nil {
+			t.Errorf("write(%q) error = nil, want invalid name", name)
+		}
+	}
+}
+
+func TestReceiptStore_State(t *testing.T) {
+	t.Parallel()
+
+	pkg := manifest.Package{Name: "tool", Backend: manifest.BackendGitHubRelease}
+	sha := strings.Repeat("a", 64)
+	tests := []struct {
+		name    string
+		receipt *Receipt
+		corrupt bool
+		want    string
+		wantSHA string
+		owned   bool
+		state   InstallState
+	}{
+		{name: "matching receipt", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: sha, state: StateCurrent},
+		{name: "tag bumped", receipt: &Receipt{Version: "v1", SHA256: sha}, want: "v2", state: StateOutdated},
+		{name: "checksum moved", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: strings.Repeat("b", 64), state: StateOutdated},
+		{name: "no receipt, dotf location", want: "v2", owned: true, state: StateOutdated},
+		{name: "no receipt, elsewhere", want: "v2", state: StateForeign},
+		{name: "corrupt receipt, elsewhere", corrupt: true, want: "v2", state: StateForeign},
+		{name: "other backend's receipt", receipt: &Receipt{Version: "v2", Backend: manifest.BackendScriptURL}, want: "v2", state: StateForeign},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := tempReceipts(t)
+			if tt.receipt != nil {
+				rec := *tt.receipt
+				rec.Package = pkg.Name
+				if rec.Backend == "" {
+					rec.Backend = pkg.Backend
+				}
+				if err := s.write(rec); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.corrupt {
+				path, _ := s.path(pkg.Name)
+				_ = os.MkdirAll(filepath.Dir(path), 0o755)
+				if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := s.state(pkg, tt.want, "", tt.wantSHA, tt.owned); got.State != tt.state {
+				t.Errorf("state() = %+v, want %s", got, tt.state)
+			}
+		})
+	}
+}
+
+// ghrFixture serves one tar.gz per tag and records the requested URLs.
+type ghrFixture struct {
+	archives map[string][]byte // tag -> archive
+	urls     []string
+}
+
+func newGHRFixture(t *testing.T, tags ...string) *ghrFixture {
+	t.Helper()
+	f := &ghrFixture{archives: map[string][]byte{}}
+	for _, tag := range tags {
+		f.archives[tag] = buildTarGz(t, map[string]tarEntry{"tool": {data: []byte("#!/bin/sh\necho " + tag + "\n"), mode: 0o755}})
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(f.archives[strings.TrimPrefix(r.URL.Path, "/")])
+	}))
+	t.Cleanup(srv.Close)
+
+	orig := httpGet
+	httpGet = func(url string) (*http.Response, error) {
+		f.urls = append(f.urls, url)
+		for tag := range f.archives {
+			if strings.Contains(url, "/download/"+tag+"/") {
+				return http.Get(srv.URL + "/" + tag)
+			}
+		}
+		return http.Get(srv.URL + "/missing")
+	}
+	t.Cleanup(func() { httpGet = orig })
+	return f
+}
+
+// TestGitHubRelease_TagBumpIsOutdatedThenUpdated is the YAN-1317 acceptance
+// path at the backend level: an install records a receipt, bumping the tag
+// makes the package outdated, and Update downloads the new tag and records it.
+// Not parallel: it swaps the package-level httpGet.
+func TestGitHubRelease_TagBumpIsOutdatedThenUpdated(t *testing.T) {
+	fx := newGHRFixture(t, "v1.0.0", "v2.0.0")
+
+	home := t.TempDir()
+	binDir := filepath.Join(home, ".local", "bin")
+	fake := exec.NewFake()
+	fake.AddPath("tool", filepath.Join(binDir, "tool"))
+	b := newGitHubReleaseBackend(fake, nil)
+	b.installDir = func() (string, error) { return binDir, nil }
+	b.receipts = tempReceipts(t)
+	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
+
+	pkg := manifest.Package{
+		Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v1.0.0",
+		Asset: "tool.tar.gz", SHA256: sha256Hex(fx.archives["v1.0.0"]),
+	}
+	if err := b.Install(pkg, info); err != nil {
+		t.Fatalf("Install(v1) error = %v", err)
+	}
+	if ps, _ := b.state(pkg, info); ps.State != StateCurrent || ps.Have != "v1.0.0" {
+		t.Fatalf("state after install = %+v, want current at v1.0.0", ps)
+	}
+
+	pkg.Tag, pkg.SHA256 = "v2.0.0", sha256Hex(fx.archives["v2.0.0"])
+	ps, err := b.state(pkg, info)
+	if err != nil || ps.State != StateOutdated || ps.Have != "v1.0.0" || ps.Want != "v2.0.0" {
+		t.Fatalf("state after bump = %+v, %v; want outdated v1.0.0 -> v2.0.0", ps, err)
+	}
+
+	if err := b.Update(pkg, info); err != nil {
+		t.Fatalf("Update(v2) error = %v", err)
+	}
+	if got := fx.urls[len(fx.urls)-1]; !strings.Contains(got, "/download/v2.0.0/tool.tar.gz") {
+		t.Errorf("Update downloaded %q, want the v2.0.0 asset", got)
+	}
+	data, err := os.ReadFile(filepath.Join(binDir, "tool"))
+	if err != nil || !strings.Contains(string(data), "v2.0.0") {
+		t.Errorf("installed binary = %q, %v; want the v2.0.0 payload", data, err)
+	}
+	if ps, _ := b.state(pkg, info); ps.State != StateCurrent || ps.Have != "v2.0.0" {
+		t.Errorf("state after update = %+v, want current at v2.0.0", ps)
+	}
+}
+
+// TestGitHubRelease_StaleLockIsIgnored: a lock row for an older tag must not
+// win over a bumped manifest tag (it would silently reinstall the old
+// release); the manifest's checksum verifies the new one instead.
+func TestGitHubRelease_StaleLockIsIgnored(t *testing.T) {
+	fx := newGHRFixture(t, "v1.0.0", "v2.0.0")
+
+	binDir := filepath.Join(t.TempDir(), "bin")
+	lock := &lockfile.Lock{Version: lockfile.Version, Packages: []lockfile.LockedPackage{{
+		Name: "tool", Backend: "github-release", Tag: "v1.0.0",
+		Artifacts: []lockfile.Artifact{{OS: "arch", Arch: "amd64", Asset: "tool.tar.gz", Binary: "tool", SHA256: sha256Hex(fx.archives["v1.0.0"])}},
+	}}}
+	b := newGitHubReleaseBackend(exec.NewFake(), lock)
+	b.installDir = func() (string, error) { return binDir, nil }
+	b.receipts = tempReceipts(t)
+
+	pkg := manifest.Package{
+		Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v2.0.0",
+		Asset: "tool.tar.gz", SHA256: sha256Hex(fx.archives["v2.0.0"]),
+	}
+	if err := b.Install(pkg, platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}); err != nil {
+		t.Fatalf("Install() error = %v", err)
+	}
+	if got := fx.urls[len(fx.urls)-1]; !strings.Contains(got, "/download/v2.0.0/") {
+		t.Errorf("Install downloaded %q, want the manifest's v2.0.0 (stale lock ignored)", got)
+	}
+}
+
+func TestGitHubRelease_State_ForeignBinary(t *testing.T) {
+	t.Parallel()
+
+	fake := exec.NewFake()
+	fake.AddPath("tool", "/usr/bin/tool") // e.g. installed by pacman
+	b := newGitHubReleaseBackend(fake, nil)
+	b.installDir = func() (string, error) { return t.TempDir(), nil }
+	b.receipts = tempReceipts(t)
+
+	pkg := manifest.Package{Name: "tool", Backend: manifest.BackendGitHubRelease, Tag: "v1"}
+	if ps, err := b.state(pkg, platform.Info{}); err != nil || ps.State != StateForeign {
+		t.Errorf("state() = %+v, %v; want foreign", ps, err)
+	}
+}
+
+func TestGitClone_Update(t *testing.T) {
+	t.Parallel()
+
+	pkg := manifest.Package{Name: "tpm", Backend: manifest.BackendGitClone, URL: "https://github.com/tmux-plugins/tpm", Ref: "v3.1.0", Dest: ".tmux/plugins/tpm"}
+
+	t.Run("clean clone fetches the ref and records it", func(t *testing.T) {
+		t.Parallel()
+		b, fake, home := newGitCloneTest(t)
+		b.receipts = tempReceipts(t)
+		dest := filepath.Join(home, ".tmux", "plugins", "tpm")
+		fake.AddCommand("git", []string{"-C", dest, "status", "--porcelain", "--untracked-files=no"}, nil, nil)
+
+		if err := b.Update(pkg, platform.Info{}); err != nil {
+			t.Fatalf("Update() error = %v", err)
+		}
+		var argvs [][]string
+		for _, c := range fake.CallsSnapshot() {
+			if c.Name == "git" {
+				argvs = append(argvs, c.Args)
+			}
+		}
+		wantFetch := []string{"-C", dest, "fetch", "--depth", "1", pkg.URL, "v3.1.0"}
+		wantReset := []string{"-C", dest, "reset", "--hard", "FETCH_HEAD"}
+		if !slices.ContainsFunc(argvs, func(a []string) bool { return slices.Equal(a, wantFetch) }) ||
+			!slices.ContainsFunc(argvs, func(a []string) bool { return slices.Equal(a, wantReset) }) {
+			t.Errorf("git calls = %v, want fetch %v and reset %v", argvs, wantFetch, wantReset)
+		}
+		if rec, ok, _ := b.receipts.read("tpm"); !ok || rec.Version != "v3.1.0" || rec.Source != pkg.URL {
+			t.Errorf("receipt = %+v (ok %v), want v3.1.0 from %s", rec, ok, pkg.URL)
+		}
+	})
+
+	t.Run("dirty clone is refused", func(t *testing.T) {
+		t.Parallel()
+		b, fake, home := newGitCloneTest(t)
+		b.receipts = tempReceipts(t)
+		dest := filepath.Join(home, ".tmux", "plugins", "tpm")
+		fake.AddCommand("git", []string{"-C", dest, "status", "--porcelain", "--untracked-files=no"}, []byte(" M tpm\n"), nil)
+
+		err := b.Update(pkg, platform.Info{})
+		if _, ok := err.(*GitCloneDirtyError); !ok {
+			t.Fatalf("Update() error = %v, want *GitCloneDirtyError", err)
+		}
+		for _, c := range fake.CallsSnapshot() {
+			if c.Name == "git" && slices.Contains(c.Args, "reset") {
+				t.Errorf("dirty clone was reset: %v", c.Args)
+			}
+		}
+	})
+}
