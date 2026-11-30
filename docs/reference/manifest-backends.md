@@ -129,9 +129,15 @@ Try these in order; the first that fits is the right one:
    without writing config. On a first `dotf apply` the packages phase runs before
    `~/.config/mise` is linked, so instead dotf reads the `go`/`node` pin from the
    repo's `mise/config.toml`, runs `mise install --yes go@<pin>`, and runs the
-   command as `mise exec go@<pin> -- go …`. `~/.config/mise` is a
-   whole-directory link into this repo, so the mise fragment physically lands at
-   `mise/conf.d/dotf-managed.toml`, which is gitignored by exact name.
+   command as `mise exec go@<pin> -- go …` (for go with `MISE_GO_SET_GOBIN=false`, so
+   the binary lands in `$GOBIN`/`$(go env GOPATH)/bin` where remove looks, not in the
+   go version's own bin dir). `~/.config/mise` is a whole-directory link into this
+   repo, so the mise fragment physically lands at `mise/conf.d/dotf-managed.toml`,
+   which is gitignored by exact name. When `~/.config/mise` does not exist yet (first
+   apply), dotf writes the fragment straight to that repo path, and the link makes it
+   live. When `~/.config/mise` is a real directory, the fragment is written there, and
+   the link phase later moves that directory, fragment included, into its backup —
+   re-run the install after linking (or link first) to keep the selection.
 
 5. **`github-release`** — a GitHub release ships a checksummed binary/asset. Supports
    asset auto-detection and a shared `checksums.txt` sidecar (`checksums_asset`).

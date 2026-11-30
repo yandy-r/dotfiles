@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -468,7 +469,7 @@ func TestToolchain_RepoRuntimePin(t *testing.T) {
 			} else {
 				want = []exec.FakeCall{
 					{Dir: home, Name: "mise", Args: []string{"install", "--yes", "go@1.26"}},
-					{Dir: home, Name: "mise", Args: append([]string{"exec", "go@1.26", "--", "go"}, goArgs...)},
+					{Dir: home, Name: "env", Args: append([]string{"MISE_GO_SET_GOBIN=false", "mise", "exec", "go@1.26", "--", "go"}, goArgs...)},
 					{Name: "mise", Args: []string{"reshim"}},
 				}
 			}
@@ -550,5 +551,129 @@ func TestToolchain_ReceiptsAndState(t *testing.T) {
 	}
 	if got := stateOf(manifest.Package{Name: "absent", Backend: manifest.BackendToolchain, Tool: "uv", Tag: "1.0"}).State; got != StateMissing {
 		t.Errorf("absent state = %q, want missing", got)
+	}
+}
+
+// TestToolchain_RepoRuntimePin_GoInstallRemoveAgree: on the unlinked first-run
+// path, go install and go remove's `go env` run through the same
+// `env MISE_GO_SET_GOBIN=false mise exec go@<pin> --` prefix, so mise never
+// points GOBIN at its version dir for one and not the other: remove looks in
+// the directory install used.
+func TestToolchain_RepoRuntimePin_GoInstallRemoveAgree(t *testing.T) {
+	t.Parallel()
+
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, "mise"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "mise", "config.toml"), []byte("[tools]\ngo = \"1.26\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gobin := filepath.Join(t.TempDir(), "go", "bin")
+	if err := os.MkdirAll(gobin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prefix := []string{"MISE_GO_SET_GOBIN=false", "mise", "exec", "go@1.26", "--", "go"}
+	fake := exec.NewFake()
+	fake.AddPath("mise", "/usr/bin/mise")
+	fake.AddCommand("env", append(append([]string(nil), prefix...), "env", "GOBIN", "GOPATH", "GOEXE"), []byte("\n"+filepath.Dir(gobin)+"\n\n"), nil)
+	b := newTestToolchainBackend(t, fake)
+	b.repoRoot = repo
+	b.receipts = tempReceipts(t)
+
+	if err := b.Install(fabricPkg(""), platform.Info{}); err != nil {
+		t.Fatalf("Install() error = %v", err)
+	}
+	// Simulate what `go install` did with mise's GOBIN override disabled.
+	if err := os.WriteFile(filepath.Join(gobin, "fabric"), []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Remove(fabricPkg(""), platform.Info{}); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(gobin, "fabric")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("fabric still in %s after remove (err %v)", gobin, err)
+	}
+
+	var installPrefix, envPrefix []string
+	for _, c := range fake.CallsSnapshot() {
+		if c.Name != "env" {
+			continue
+		}
+		switch {
+		case slices.Contains(c.Args, "install"):
+			installPrefix = c.Args[:len(prefix)]
+		case slices.Contains(c.Args, "GOBIN"):
+			envPrefix = c.Args[:len(prefix)]
+		}
+	}
+	if !stringSliceEqual(installPrefix, prefix) || !stringSliceEqual(envPrefix, prefix) {
+		t.Errorf("install prefix %v, go env prefix %v; both want %v", installPrefix, envPrefix, prefix)
+	}
+}
+
+// TestToolchain_MiseFragmentPath_FirstApply: with no ~/.config/mise yet (the
+// link phase has not run), the fragment goes into the repo's mise dir, which
+// the link makes live; an existing dir — the repo link or a real directory —
+// and an explicit MISE_CONFIG_DIR are used as is.
+func TestToolchain_MiseFragmentPath_FirstApply(t *testing.T) {
+	t.Parallel()
+
+	setup := func(t *testing.T) (home, repo string) {
+		t.Helper()
+		home, repo = t.TempDir(), t.TempDir()
+		if err := os.MkdirAll(filepath.Join(repo, "mise"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(home, ".config"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return home, repo
+	}
+	frag := func(dir string) string { return filepath.Join(dir, "conf.d", miseFragmentName) }
+
+	tests := []struct {
+		name    string
+		prepare func(t *testing.T, home, repo string)
+		env     func(home string) map[string]string
+		noRepo  bool
+		want    func(home, repo string) string
+	}{
+		{"absent goes to repo", nil, nil, false, func(_, repo string) string { return frag(filepath.Join(repo, "mise")) }},
+		{"absent without repo root stays home", nil, nil, true, func(home, _ string) string { return frag(filepath.Join(home, ".config", "mise")) }},
+		{"real dir kept", func(t *testing.T, home, _ string) {
+			if err := os.Mkdir(filepath.Join(home, ".config", "mise"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, nil, false, func(home, _ string) string { return frag(filepath.Join(home, ".config", "mise")) }},
+		{"repo link kept", func(t *testing.T, home, repo string) {
+			if err := os.Symlink(filepath.Join(repo, "mise"), filepath.Join(home, ".config", "mise")); err != nil {
+				t.Fatal(err)
+			}
+		}, nil, false, func(home, _ string) string { return frag(filepath.Join(home, ".config", "mise")) }},
+		{"explicit MISE_CONFIG_DIR kept", nil, func(home string) map[string]string {
+			return map[string]string{"MISE_CONFIG_DIR": filepath.Join(home, "custom")}
+		}, false, func(home, _ string) string { return frag(filepath.Join(home, "custom")) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			home, repo := setup(t)
+			if tt.prepare != nil {
+				tt.prepare(t, home, repo)
+			}
+			env := map[string]string{}
+			if tt.env != nil {
+				env = tt.env(home)
+			}
+			b := &toolchainBackend{getenv: func(k string) string { return env[k] }, repoRoot: repo}
+			if tt.noRepo {
+				b.repoRoot = ""
+			}
+			got, err := b.miseFragmentPath(home)
+			if err != nil || got != tt.want(home, repo) {
+				t.Errorf("miseFragmentPath() = %q, %v; want %q", got, err, tt.want(home, repo))
+			}
+		})
 	}
 }

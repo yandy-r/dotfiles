@@ -204,10 +204,10 @@ func (b *toolchainBackend) miseCommand(action Action, pkg manifest.Package, id s
 	return toolchainCmd{dir: home, cmd: "mise", args: []string{"use", "--yes", "--path", fragment, id + "@" + versionOr(pkg.Tag, "latest")}}, nil
 }
 
-// miseFragmentPath returns <mise config dir>/conf.d/dotf-managed.toml, where the
-// config dir is $MISE_CONFIG_DIR, else $XDG_CONFIG_HOME/mise, else
-// $HOME/.config/mise. Relative env values are ignored.
-func (b *toolchainBackend) miseFragmentPath(home string) (string, error) {
+// miseConfigDir returns the mise config dir: $MISE_CONFIG_DIR, else
+// $XDG_CONFIG_HOME/mise, else $HOME/.config/mise. Relative env values are
+// ignored.
+func (b *toolchainBackend) miseConfigDir(home string) (string, error) {
 	dir := filepath.Join(home, ".config", "mise")
 	if v := b.getenv("XDG_CONFIG_HOME"); filepath.IsAbs(v) {
 		dir = filepath.Join(v, "mise")
@@ -218,7 +218,31 @@ func (b *toolchainBackend) miseFragmentPath(home string) (string, error) {
 	if !filepath.IsAbs(dir) {
 		return "", fmt.Errorf("mise config dir %q is not absolute", dir)
 	}
-	return filepath.Join(filepath.Clean(dir), "conf.d", miseFragmentName), nil
+	return filepath.Clean(dir), nil
+}
+
+// miseFragmentPath returns <dir>/conf.d/dotf-managed.toml for the mise config
+// dir, except when that dir is $HOME/.config/mise and does not exist yet: the
+// symlink phase (which runs after packages on a first `dotf apply`) will link
+// it to <repoRoot>/mise, and would otherwise move a freshly created real
+// directory — and the fragment with it — into a backup. The fragment is then
+// written to <repoRoot>/mise/conf.d/dotf-managed.toml (gitignored), which is
+// live once the link exists. An existing dir (the repo link, or a real
+// directory the link phase will back up) is used as is.
+func (b *toolchainBackend) miseFragmentPath(home string) (string, error) {
+	dir, err := b.miseConfigDir(home)
+	if err != nil {
+		return "", err
+	}
+	if b.repoRoot != "" && dir == filepath.Join(filepath.Clean(home), ".config", "mise") {
+		if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+			repoMise := filepath.Join(b.repoRoot, "mise")
+			if fi, err := os.Stat(repoMise); err == nil && fi.IsDir() {
+				dir = repoMise
+			}
+		}
+	}
+	return filepath.Join(dir, "conf.d", miseFragmentName), nil
 }
 
 // versionOr returns tag, or fallback when it is empty.
@@ -269,7 +293,7 @@ func (b *toolchainBackend) removeGoBinary(pkg manifest.Package, via []string) er
 	goEnv := []string{"env", "GOBIN", "GOPATH", "GOEXE"}
 	var out []byte
 	if via != nil {
-		out, err = b.r.Output("mise", append(append(append([]string(nil), via...), "go"), goEnv...)...)
+		out, err = b.r.Output(via[0], append(append(append([]string(nil), via[1:]...), "go"), goEnv...)...)
 	} else {
 		out, err = b.r.Output("go", goEnv...)
 	}
@@ -311,8 +335,9 @@ func (b *toolchainBackend) removeGoBinary(pkg manifest.Package, via []string) er
 }
 
 // prepareRuntime makes a mise-provided toolchain executable (npm -> node,
-// go -> go) usable before the command runs, and returns the argv prefix to run
-// it through mise, or nil to run it directly.
+// go -> go) usable before the command runs, and returns the full argv prefix
+// to run it through mise (the prefix's first element is the command), or nil
+// to run it directly.
 //
 // When the user's mise config (<mise config dir>/config.toml) does not exist
 // yet — a first `dotf apply` provisions packages before the symlink phase
@@ -320,7 +345,8 @@ func (b *toolchainBackend) removeGoBinary(pkg manifest.Package, via []string) er
 // an unpinned latest, and the go/npm shim would still fail with "No version is
 // set". So the runtime is pinned from the repo's mise/config.toml instead:
 // `mise install --yes go@<pin>`, then the command runs as
-// `mise exec go@<pin> -- go …`. Nothing writes mise config.
+// `[env MISE_GO_SET_GOBIN=false] mise exec go@<pin> -- go …`. Nothing writes
+// mise config.
 //
 // Otherwise, a runtime missing from PATH is installed at the version the mise
 // config requests (`mise install --yes go|node`, never writing config), which
@@ -340,7 +366,16 @@ func (b *toolchainBackend) prepareRuntime(tool string) []string {
 	}
 	if spec, ok := b.repoRuntimePin(home, runtime); ok {
 		_ = b.r.RunDir(home, "mise", "install", "--yes", spec)
-		return []string{"exec", spec, "--"}
+		via := []string{"mise", "exec", spec, "--"}
+		if runtime == "go" {
+			// The repo config's `go_set_gobin = false` is not loaded yet, and
+			// mise would otherwise point GOBIN at the go version's own bin dir:
+			// `go install` would land there and `go env` (for remove) would
+			// agree on it, but it is off PATH and lost on the next Go upgrade.
+			// Without it go uses $GOBIN or $(go env GOPATH)/bin, as linked.
+			via = append([]string{"env", "MISE_GO_SET_GOBIN=false"}, via...)
+		}
+		return via
 	}
 	if _, err := b.r.LookPath(tool); err == nil {
 		return nil
@@ -358,11 +393,11 @@ func (b *toolchainBackend) repoRuntimePin(home, runtime string) (string, bool) {
 	if b.repoRoot == "" {
 		return "", false
 	}
-	fragment, err := b.miseFragmentPath(home)
+	dir, err := b.miseConfigDir(home)
 	if err != nil {
 		return "", false
 	}
-	userConfig := filepath.Join(filepath.Dir(filepath.Dir(fragment)), "config.toml")
+	userConfig := filepath.Join(dir, "config.toml")
 	if _, err := os.Stat(userConfig); err == nil {
 		return "", false
 	}
@@ -427,7 +462,7 @@ func (b *toolchainBackend) perform(action Action, pkg manifest.Package) error {
 	tool := c.cmd
 	if via != nil {
 		home, _ := b.home()
-		c = toolchainCmd{dir: home, cmd: "mise", args: append(append(append([]string(nil), via...), c.cmd), c.args...)}
+		c = toolchainCmd{dir: home, cmd: via[0], args: append(append(append([]string(nil), via[1:]...), c.cmd), c.args...)}
 	}
 	if c.dir != "" {
 		err = b.r.RunDir(c.dir, c.cmd, c.args...)
