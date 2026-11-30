@@ -15,7 +15,8 @@ type t3Report struct {
 	Command         string            `json:"command"`
 	Verb            string            `json:"verb"`
 	DryRun          bool              `json:"dry_run"`
-	Running         t3config.AppState `json:"running,omitempty"`
+	App             t3config.AppState `json:"app,omitempty"`
+	Exported        bool              `json:"exported"`
 	Version         string            `json:"version,omitempty"`
 	ExportedVersion string            `json:"exported_version,omitempty"`
 	Files           []t3FileReport    `json:"files"`
@@ -44,9 +45,10 @@ type t3Change struct {
 }
 
 type t3ActionReport struct {
-	Path   string `json:"path"`
-	Kind   string `json:"kind"`
-	Reason string `json:"reason,omitempty"`
+	Path    string   `json:"path"`
+	Kind    string   `json:"kind"`
+	Reason  string   `json:"reason,omitempty"`
+	Removed []string `json:"removed,omitempty"`
 }
 
 func (r *t3Report) addFile(st *t3config.FileState) {
@@ -64,7 +66,7 @@ func (r *t3Report) addFile(st *t3config.FileState) {
 
 func (r *t3Report) setActions(acts []t3config.Action) {
 	for _, a := range acts {
-		r.Actions = append(r.Actions, t3ActionReport{Path: a.Path, Kind: a.Kind, Reason: a.Reason})
+		r.Actions = append(r.Actions, t3ActionReport{Path: a.Path, Kind: a.Kind, Reason: a.Reason, Removed: a.Removed})
 	}
 }
 
@@ -81,7 +83,7 @@ func t3HeaderLines(r *t3Report) []string {
 	if r.DryRun {
 		lines = append(lines, "dry-run=true")
 	}
-	lines = append(lines, "t3.verb="+r.Verb, "t3.running="+string(r.Running))
+	lines = append(lines, "t3.verb="+r.Verb, "t3.app="+string(r.App), fmt.Sprintf("t3.exported=%t", r.Exported))
 	if r.Version != "" {
 		lines = append(lines, "t3.version="+r.Version)
 	}
@@ -95,21 +97,28 @@ func t3HeaderLines(r *t3Report) []string {
 // apply writes. Shared by `dotf t3` and `dotf apply`.
 func t3ActionLines(acts []t3config.Action) []string {
 	buckets := map[string][]string{}
-	var changes []string
+	var changes, removed []string
 	for _, a := range acts {
 		buckets[a.Kind] = append(buckets[a.Kind], plasmaToken(a.Path))
 		for _, c := range a.Changes {
 			changes = append(changes, t3KeyRef(a.Path, t3config.Name(c.Path)))
 		}
 	}
+	for _, a := range acts {
+		for _, n := range a.Removed {
+			removed = append(removed, t3KeyRef(a.Path, n))
+		}
+	}
 	var lines []string
 	for _, kind := range []string{"export", "create", "merge", "skip"} {
 		lines = appendList(lines, "t3."+kind, buckets[kind])
 	}
-	return appendList(lines, "t3.change", changes)
+	lines = appendList(lines, "t3.change", changes)
+	return appendList(lines, "t3.removed", removed)
 }
 
-func t3KeyRef(file, name string) string { return plasmaToken(file) + ":" + plasmaToken(name) }
+// t3KeyRef takes a t3config.Name, which is already one encoded token.
+func t3KeyRef(file, name string) string { return plasmaToken(file) + ":" + name }
 
 func appendList(lines []string, key string, values []string) []string {
 	if len(values) == 0 {
@@ -131,11 +140,12 @@ func t3DiffLines(states []*t3config.FileState) []string {
 				t3KeyRef(st.Spec.Path, t3config.Name(c.Path)), t3Value(c.Present, st.Shown(c)), t3Value(true, c.Want)))
 		}
 	}
-	return append(lines, t3KeyLines(states)...)
+	return append(lines, t3KeyLines(states, true)...)
 }
 
-// t3KeyLines lists the live keys that stay on this machine and why.
-func t3KeyLines(states []*t3config.FileState) []string {
+// t3KeyLines lists the live keys that stay on this machine and why. Export
+// leaves live-only out: it has just captured those.
+func t3KeyLines(states []*t3config.FileState, withLiveOnly bool) []string {
 	var liveOnly, unmanaged, rejected []string
 	for _, st := range states {
 		for _, n := range st.LiveOnly {
@@ -148,7 +158,10 @@ func t3KeyLines(states []*t3config.FileState) []string {
 			rejected = append(rejected, t3KeyRef(st.Spec.Path, n))
 		}
 	}
-	lines := appendList(nil, "t3.live-only", liveOnly)
+	var lines []string
+	if withLiveOnly {
+		lines = appendList(lines, "t3.live-only", liveOnly)
+	}
 	lines = appendList(lines, "t3.unmanaged", unmanaged)
 	return appendList(lines, "t3.rejected", rejected)
 }
@@ -171,7 +184,7 @@ func t3StatusLines(states []*t3config.FileState) []string {
 	lines = appendList(lines, "t3.live", live)
 	lines = appendList(lines, "t3.repo", repo)
 	lines = append(lines, fmt.Sprintf("t3.drift.files=%d", files), fmt.Sprintf("t3.drift.keys=%d", keys))
-	return append(lines, t3KeyLines(states)...)
+	return append(lines, t3KeyLines(states, true)...)
 }
 
 // t3Value renders a value as one line of JSON.

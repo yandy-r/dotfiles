@@ -22,6 +22,8 @@ const (
 	ClassPortable
 	// ClassHomePath values are portable only when written as "~" or "~/…".
 	ClassHomePath
+	// ClassURL values are portable only as a public, parameterless http(s) URL.
+	ClassURL
 	// ClassLocal values are machine state or widen access to this machine.
 	ClassLocal
 	// ClassSensitive values hold, or may hold, credentials.
@@ -118,8 +120,10 @@ func serverFile() FileSpec {
 				"providerInstances.*.config.idleCompaction",
 				"providerInstances.*.config.registryIconUrl",
 				"textGenerators.*.kind", "textGenerators.*.label",
-				"textGenerators.*.baseUrl", "textGenerators.*.enabled",
+				"textGenerators.*.enabled",
 			),
+			// A private endpoint is this machine's infrastructure.
+			rules(ClassURL, "textGenerators.*.baseUrl"),
 			rules(ClassHomePath,
 				"providerInstances.*.config.homePath",
 				"providerInstances.*.config.shadowHomePath",

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
+	"net/url"
 	"reflect"
 	"regexp"
 	"slices"
@@ -19,13 +21,20 @@ type Entry struct {
 	Value any
 }
 
-// Name is the display form of a path: segments joined with ".", with "." and
-// "%" inside a segment percent-encoded so the form is unambiguous.
+// Name is the display form of a path: segments joined with ".", with the
+// bytes that delimit it or a key=value line percent-encoded inside a segment.
 func Name(path []string) string {
-	esc := strings.NewReplacer("%", "%25", ".", "%2E")
 	parts := make([]string, len(path))
 	for i, s := range path {
-		parts[i] = esc.Replace(s)
+		var b strings.Builder
+		for _, c := range []byte(s) {
+			if c < 0x20 || c == 0x7f || strings.IndexByte("%.,=:", c) >= 0 {
+				fmt.Fprintf(&b, "%%%02X", c)
+			} else {
+				b.WriteByte(c)
+			}
+		}
+		parts[i] = b.String()
 	}
 	return strings.Join(parts, ".")
 }
@@ -68,7 +77,8 @@ type Extraction struct {
 	Portable []Entry
 	// Unmanaged are the names no rule covers, sorted.
 	Unmanaged []string
-	// Rejected are portable paths whose VALUE failed a content guard, sorted.
+	// Rejected are portable paths that failed a content guard, or whose map
+	// entry lacks a required child, sorted.
 	Rejected []string
 }
 
@@ -81,7 +91,11 @@ func Extract(spec FileSpec, doc map[string]any) Extraction {
 	// Filtered against a copy: DeleteFunc shifts the slice it is walking.
 	all := slices.Clone(out.Portable)
 	out.Portable = slices.DeleteFunc(out.Portable, func(e Entry) bool {
-		return !spec.complete(e.Path, all)
+		if spec.complete(e.Path, all) {
+			return false
+		}
+		out.Rejected = append(out.Rejected, Name(e.Path))
+		return true
 	})
 	slices.Sort(out.Unmanaged)
 	slices.Sort(out.Rejected)
@@ -94,8 +108,8 @@ func walk(spec FileSpec, prefix []string, node map[string]any, out *Extraction) 
 		value := node[key]
 		class, inner := spec.classify(path)
 		switch {
-		case class == ClassPortable || class == ClassHomePath:
-			if safeKeys(path) && safeValue(value) && (class != ClassHomePath || portableHome(value)) {
+		case class == ClassPortable || class == ClassHomePath || class == ClassURL:
+			if safeKeys(path) && safeValue(value) && fits(class, value) {
 				out.Portable = append(out.Portable, Entry{Path: path, Value: value})
 			} else {
 				out.Rejected = append(out.Rejected, Name(path))
@@ -161,16 +175,16 @@ var (
 	// backs the table up inside values the table carries whole.
 	secretKeyRE = regexp.MustCompile(`(?i)(api[-_]?key|secret|password|passwd|token$|access[-_]?token|credential|managementkey|redacted|^sensitive$|^authorization$)`)
 	// tokenRE matches well-known credential shapes inside any string.
-	tokenRE = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})`)
+	tokenRE = regexp.MustCompile(`\b(sk[-_][A-Za-z0-9_-]{16,}|glpat-[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})`)
 	// urlUserRE matches a URL carrying userinfo.
 	urlUserRE = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^/\s@]+@`)
 	// homeRE matches an absolute path into a home directory, which names the
 	// local user.
-	homeRE = regexp.MustCompile(`(^|[\s"'=:])(/home/|/Users/|/root/|[A-Za-z]:\\Users\\)`)
+	homeRE = regexp.MustCompile(`(^|[^A-Za-z0-9_~.-])(/var)?(/mnt/[a-z])?(/home/|/Users/|/root/)|[A-Za-z]:[\\/]+Users[\\/]`)
 )
 
 func safeKeys(path []string) bool {
-	return !slices.ContainsFunc(path, func(s string) bool { return uuidRE.MatchString(s) })
+	return !slices.ContainsFunc(path, func(s string) bool { return !safeString(s) })
 }
 
 // safeValue reports whether v is free of redaction placeholders, credential
@@ -179,8 +193,7 @@ func safeKeys(path []string) bool {
 func safeValue(v any) bool {
 	switch t := v.(type) {
 	case string:
-		return !strings.ContainsRune(t, '•') && !uuidRE.MatchString(t) &&
-			!tokenRE.MatchString(t) && !urlUserRE.MatchString(t) && !homeRE.MatchString(t)
+		return safeString(t)
 	case []any:
 		return !slices.ContainsFunc(t, func(e any) bool { return !safeValue(e) })
 	case map[string]any:
@@ -193,9 +206,40 @@ func safeValue(v any) bool {
 	return true
 }
 
-func portableHome(v any) bool {
+func safeString(s string) bool {
+	return !strings.ContainsRune(s, '•') && !uuidRE.MatchString(s) &&
+		!tokenRE.MatchString(s) && !urlUserRE.MatchString(s) && !homeRE.MatchString(s)
+}
+
+// fits applies the class's own condition on top of the guards.
+func fits(class Class, v any) bool {
 	s, ok := v.(string)
-	return ok && (s == "~" || strings.HasPrefix(s, "~/"))
+	switch class {
+	case ClassHomePath:
+		return ok && (s == "~" || strings.HasPrefix(s, "~/"))
+	case ClassURL:
+		return ok && publicURL(s)
+	default:
+		return true
+	}
+}
+
+func publicURL(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if !strings.Contains(host, ".") || net.ParseIP(host) != nil {
+		return false
+	}
+	for _, suffix := range []string{".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".home.arpa", ".ts.net"} {
+		if strings.HasSuffix(host, suffix) {
+			return false
+		}
+	}
+	return true
 }
 
 // Build renders entries as a nested document.

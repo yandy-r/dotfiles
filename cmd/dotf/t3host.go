@@ -1,11 +1,11 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/failure"
@@ -46,8 +46,11 @@ func applyT3Phase(r exec.Runner, opts applyOptions, repoRoot, home string, stder
 	if eng == nil {
 		return nil
 	}
-	if eng.App() != t3config.AppStopped {
-		coll.Record("t3", errors.New("the T3 Code desktop app is running; quit it, or run dotf t3 apply --force"))
+	if have, want := eng.Version(), eng.RepoVersion(); t3config.VersionMismatch(have, want) {
+		_, _ = fmt.Fprintf(stderr, "%s: t3: installed version %s differs from the exported %s\n", progName, have, want)
+	}
+	if slices.ContainsFunc(states, (*t3config.FileState).Drifted) && eng.App() != t3config.AppStopped {
+		coll.Record("t3", fmt.Errorf("%w to dotf t3 apply", errT3AppRunning))
 		return nil
 	}
 	res, err := eng.Apply(states, !opts.NoBackup)

@@ -470,7 +470,8 @@ var helpRegistry = []commandHelp{
 			"overwriting anything else; diff reports the values apply would change and exits\n" +
 			"1 when there are any; status summarises presence, drift, and unmanaged keys.\n" +
 			"\n" +
-			"apply refuses while the T3 Code desktop app is running, because the app writes\n" +
+			"apply refuses to write while the T3 Code desktop app is running (or the process\n" +
+			"list is unreadable), because the app writes\n" +
 			"its own copy of the client settings back; --force overrides. A running server\n" +
 			"picks up settings.json by itself. apply confirms before writing unless --yes,\n" +
 			"and backs up every file it changes into ~/.config/dotfiles_backup_<epoch>\n" +

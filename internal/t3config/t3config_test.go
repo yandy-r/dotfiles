@@ -71,7 +71,7 @@ func TestExtract_ServerFixture(t *testing.T) {
 	if w := []string{"futureKey", "providerInstances.codex.config.novel"}; !reflect.DeepEqual(got.Unmanaged, w) {
 		t.Errorf("unmanaged = %v, want %v", got.Unmanaged, w)
 	}
-	if w := []string{"providerInstances.codex.config.homePath"}; !reflect.DeepEqual(got.Rejected, w) {
+	if w := []string{"providerInstances.codex.config.homePath", "providerInstances.partial.displayName", "textGenerators.broken.label"}; !reflect.DeepEqual(got.Rejected, w) {
 		t.Errorf("rejected = %v, want %v", got.Rejected, w)
 	}
 }
@@ -95,7 +95,9 @@ func TestExtract_ValueGuards(t *testing.T) {
 		`"••••••"`, `{"apiKey": "x"}`, `{"a": {"valueRedacted": true}}`, `[{"client_secret": "x"}]`,
 		`"0e8dfa1c-2b7e-4c3e-9a51-0a4f8f1f2b3c"`, `{"0e8dfa1c-2b7e-4c3e-9a51-0a4f8f1f2b3c": 1}`,
 		`"sk-` + strings.Repeat("a", 24) + `"`, `"use ghp_` + strings.Repeat("a", 30) + `"`,
-		`"https://user:pw@host/x"`, `"/home/me/x"`, `"see /Users/me/x"`,
+		`"file:///home/me/x"`, `"(/Users/me/x)"`, `"a,/home/me"`, `"/mnt/c/Users/me"`, `"C:/Users/me"`,
+		`"C:\\\\Users\\\\me"`, `"/var/home/me"`, `"glpat-` + strings.Repeat("a", 20) + `"`,
+		`{"/home/me": 1}`, `{"sk-` + strings.Repeat("a", 24) + `": 1}`, `"https://user:pw@host/x"`, `"/home/me/x"`, `"see /Users/me/x"`,
 	} {
 		got := Extract(server(), mustDecode(t, `{"reviewGuideInstructions": `+value+`}`))
 		if len(got.Portable) != 0 || len(got.Rejected) != 1 {
@@ -106,6 +108,27 @@ func TestExtract_ValueGuards(t *testing.T) {
 		if got := Extract(server(), mustDecode(t, `{"reviewGuideInstructions": `+value+`}`)); len(got.Portable) != 1 {
 			t.Errorf("%s was rejected", value)
 		}
+	}
+}
+
+func TestExtract_BaseURLMustBePublic(t *testing.T) {
+	for url, ok := range map[string]bool{
+		"https://llm.example/v1": true, "http://api.example.com:8080": true,
+		"http://localhost:11434": false, "http://10.0.0.5:11434": false, "http://[::1]/": false,
+		"https://llm.corp.internal": false, "http://nas.local": false, "https://box.tail1.ts.net": false,
+		"http://nas": false, "https://llm.example/v1?api_key=abc": false, "https://llm.example/#k": false,
+		"ftp://llm.example": false, "": false,
+	} {
+		got := Extract(server(), mustDecode(t, `{"textGenerators":{"g":{"kind":"k","baseUrl":"`+url+`"}}}`))
+		if (len(got.Portable) == 2) != ok {
+			t.Errorf("%q: portable = %v, want ok=%v", url, names(got.Portable), ok)
+		}
+	}
+}
+
+func TestName_IsOneUnambiguousToken(t *testing.T) {
+	if got, want := Name([]string{"m", "gpt-5.1:a,b=c%\n"}), "m.gpt-5%2E1%3Aa%2Cb%3Dc%25%0A"; got != want {
+		t.Errorf("Name = %q, want %q", got, want)
 	}
 }
 
@@ -360,6 +383,67 @@ func TestApply_Symlinks(t *testing.T) {
 	}
 }
 
+// Exporting through a live link into the repo would replace the live file with
+// its filtered subset.
+func TestExport_RefusesLiveLinkIntoRepo(t *testing.T) {
+	h := newHost(t)
+	write(t, h.file("settings.json"), liveSettings, 0o644)
+	write(t, h.live("environment-id"), "x", 0o600)
+	if err := os.Symlink(h.file("settings.json"), h.live("settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.eng.Export(h.inspect(t), false); err == nil {
+		t.Error("export accepted a live file inside the repo")
+	}
+	if read(t, h.file("settings.json")) != liveSettings {
+		t.Error("export destroyed the live settings")
+	}
+}
+
+func TestExport_ReportsRemovedKeys(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("settings.json"), `{}`, 0o600)
+	write(t, h.file("settings.json"), `{"defaultAutoPull":true}`, 0o644)
+	acts, err := h.eng.Export(h.inspect(t), true)
+	if err != nil || !reflect.DeepEqual(acts[0].Removed, []string{"defaultAutoPull"}) {
+		t.Errorf("acts = %+v, %v", acts, err)
+	}
+}
+
+func TestApply_BackupFailureReportsNothingWritten(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("settings.json"), `{}`, 0o600)
+	write(t, h.file("settings.json"), `{"defaultAutoPull":true}`, 0o644)
+	// A backup root inside the repo would put live settings in the worktree.
+	if err := os.Symlink(h.repo, filepath.Join(h.home, ".config")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := h.eng.Apply(h.inspect(t), true)
+	if err == nil || read(t, h.live("settings.json")) != `{}` {
+		t.Fatalf("applied without a safe backup: %v", err)
+	}
+	if a := res.Actions[0]; a.Kind != "skip" || a.Changes != nil {
+		t.Errorf("action = %+v, want a skip", a)
+	}
+	if left, _ := filepath.Glob(filepath.Join(h.repo, "dotfiles_backup_*")); len(left) != 0 {
+		t.Errorf("backup written into the repo: %v", left)
+	}
+}
+
+func TestApply_BacksUpWhenHomeIsSpelledDifferently(t *testing.T) {
+	h := newHost(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(h.home, alias); err != nil {
+		t.Fatal(err)
+	}
+	write(t, h.live("settings.json"), `{}`, 0o600)
+	write(t, h.file("settings.json"), `{"defaultAutoPull":true}`, 0o644)
+	h.eng = NewEngine(h.repo, alias, h.base, h.r)
+	if res, err := h.eng.Apply(h.inspect(t), true); err != nil || res.BackupDir == "" {
+		t.Errorf("apply = %+v, %v", res, err)
+	}
+}
+
 func TestApply_OutsideHomeNeedsNoBackup(t *testing.T) {
 	h := newHost(t)
 	h.base = t.TempDir()
@@ -401,6 +485,7 @@ func TestApp(t *testing.T) {
 		"t3code\n":            AppRunning,
 		"/Applications/T3 Code.app/Contents/MacOS/T3 Code\n": AppRunning,
 		"T3-Code-0.1.14-\n": AppRunning,
+		"T3_Code-x86_64\n":  AppRunning,
 	} {
 		h := newHost(t)
 		h.r.AddCommand("ps", []string{"-axo", "comm="}, []byte(out), nil)

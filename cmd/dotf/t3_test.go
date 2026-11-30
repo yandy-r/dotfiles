@@ -81,6 +81,53 @@ func TestRunT3_Apply(t *testing.T) {
 	}
 }
 
+func TestRunT3_ConvergedApplyIgnoresRunningApp(t *testing.T) {
+	_, r := t3Env(t, `{"defaultAutoPull":true}`, `{"defaultAutoPull":true}`, "t3code\n")
+	var out, errb bytes.Buffer
+	if code := runT3([]string{"apply"}, &out, &errb, nil, r); code != 0 {
+		t.Errorf("exit = %d, stderr = %s", code, errb.String())
+	}
+}
+
+func TestRunT3_Export(t *testing.T) {
+	_, r := t3Env(t, `{}`, `{"defaultAutoPull":true,"branchNameInstructions":"see /home/me/x"}`, "t3\n")
+	file := filepath.Join(os.Getenv("DOTFILES_ROOT"), "t3/files/settings.json")
+	var out, errb bytes.Buffer
+	if code := runT3([]string{"export", "--dry-run"}, &out, &errb, nil, r); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	if data, _ := os.ReadFile(file); string(data) != `{}` {
+		t.Errorf("dry run wrote %s", data)
+	}
+	if code := runT3([]string{"export"}, &out, &errb, nil, r); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	if data, _ := os.ReadFile(file); string(data) != "{\n  \"defaultAutoPull\": true\n}\n" {
+		t.Errorf("export = %s", data)
+	}
+	if !strings.Contains(errb.String(), "branchNameInstructions") || !strings.Contains(out.String(), "t3.rejected=settings.json:branchNameInstructions") {
+		t.Errorf("rejected key not reported: %s%s", out.String(), errb.String())
+	}
+}
+
+func TestRunT3_FailureIsAJSONDocument(t *testing.T) {
+	for name, live := range map[string]string{"corrupt": `{`, "unsafe": `{"branchNameInstructions":"see /home/me/x"}`} {
+		_, r := t3Env(t, `{"branchNameInstructions":"a"}`, live, "t3\n")
+		var out bytes.Buffer
+		// A non-interactive apply without --yes fails in both cases.
+		if code := runT3([]string{"apply", "--json"}, &out, &bytes.Buffer{}, nil, r); code != 1 {
+			t.Errorf("%s: exit = %d", name, code)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil || doc["error"] == "" || doc["files"] == nil {
+			t.Errorf("%s: document = %s (%v)", name, out.String(), err)
+		}
+		if strings.Contains(out.String(), "/home/me") {
+			t.Errorf("%s: guarded live value printed: %s", name, out.String())
+		}
+	}
+}
+
 func TestRunT3_DiffExitAndJSON(t *testing.T) {
 	_, r := t3Env(t, `{"defaultAutoPull":true}`, `{"futureKey":1}`, "t3\n")
 	var out, errb bytes.Buffer

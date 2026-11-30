@@ -167,6 +167,8 @@ type Action struct {
 	Reason string
 	// Changes are the values apply writes.
 	Changes []Change
+	// Removed are the repo keys export drops because this machine lacks them.
+	Removed []string
 }
 
 // Export captures the live files into t3/files. With dryRun it writes nothing.
@@ -179,6 +181,9 @@ func (e *Engine) Export(states []*FileState, dryRun bool) ([]Action, error) {
 		act := Action{Path: st.Spec.Path, Kind: "skip", Reason: "live file absent"}
 		if st.LivePresent {
 			captured = true
+			if _, err := e.writeTarget(e.livePath(st.Spec)); err != nil {
+				return acts, err
+			}
 			doc, err := Build(st.portable)
 			if err != nil {
 				return acts, fmt.Errorf("t3: export %s: %w", st.Spec.Path, err)
@@ -189,6 +194,11 @@ func (e *Engine) Export(states []*FileState, dryRun bool) ([]Action, error) {
 			}
 			if act, err = exportFile(st.Spec.Path, e.repoPath(st.Spec), content, dryRun); err != nil {
 				return acts, err
+			}
+			for _, s := range st.source {
+				if _, kept := lookup(doc, s.Path); !kept {
+					act.Removed = append(act.Removed, Name(s.Path))
+				}
 			}
 		}
 		acts = append(acts, act)
@@ -256,23 +266,13 @@ type ApplyResult struct {
 func (e *Engine) Apply(states []*FileState, backup bool) (*ApplyResult, error) {
 	res := &ApplyResult{Actions: PlanApply(states)}
 	if backup {
-		var dests []string
-		for _, st := range states {
-			if !st.Drifted() || !st.LivePresent {
-				continue
+		dir, err := e.backup(states)
+		res.BackupDir = dir
+		if err != nil {
+			for i := range res.Actions {
+				res.Actions[i] = Action{Path: res.Actions[i].Path, Kind: "skip", Reason: "backup failed"}
 			}
-			dest, err := e.backupDest(st.Spec)
-			if err != nil {
-				return res, err
-			}
-			dests = append(dests, dest)
-		}
-		if len(dests) > 0 {
-			dir, err := symlink.BackupFiles(e.home, dests)
-			res.BackupDir = dir
-			if err != nil {
-				return res, fmt.Errorf("t3: backup failed, nothing written: %w", err)
-			}
+			return res, fmt.Errorf("t3: backup failed, nothing written: %w", err)
 		}
 	}
 
@@ -294,14 +294,61 @@ func (e *Engine) Apply(states []*FileState, backup bool) (*ApplyResult, error) {
 	return res, errors.Join(errs...)
 }
 
+// backup copies every existing file Apply will write into one backup set.
+func (e *Engine) backup(states []*FileState) (string, error) {
+	var dests []string
+	for _, st := range states {
+		if !st.Drifted() || !st.LivePresent {
+			continue
+		}
+		dest, err := e.backupDest(st.Spec)
+		if err != nil {
+			return "", err
+		}
+		dests = append(dests, dest)
+	}
+	if len(dests) == 0 {
+		return "", nil
+	}
+	root := symlink.BackupRoot(e.home)
+	if in, err := e.inRepo(root); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	} else if in {
+		return "", fmt.Errorf("the backup root %s resolves into the dotfiles repo", root)
+	}
+	return symlink.BackupFiles(e.home, dests)
+}
+
 // backupDest is the live path in the backup manifest's $HOME-relative form.
+// Both directories are resolved first, so two spellings of one home agree.
 func (e *Engine) backupDest(spec FileSpec) (string, error) {
-	rel, err := filepath.Rel(e.home, e.livePath(spec))
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("t3: %s is outside the home directory and cannot be backed up; pass --no-backup to apply anyway",
-			e.livePath(spec))
+	home, err := filepath.EvalSymlinks(e.home)
+	if err != nil {
+		return "", err
+	}
+	dir, err := filepath.EvalSymlinks(e.UserData())
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(home, filepath.Join(dir, spec.Path))
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("%s is outside the home directory; pass --no-backup to apply anyway", e.livePath(spec))
 	}
 	return filepath.ToSlash(rel), nil
+}
+
+// inRepo reports whether path resolves into the dotfiles repo.
+func (e *Engine) inRepo(path string) (bool, error) {
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false, err
+	}
+	root, err := filepath.EvalSymlinks(e.repoRoot)
+	if err != nil {
+		return false, err
+	}
+	rel, err := filepath.Rel(root, target)
+	return err == nil && filepath.IsLocal(rel), nil
 }
 
 // mergeFile re-reads the live file and merges into THAT, so a setting the
@@ -351,11 +398,11 @@ func (e *Engine) writeTarget(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("t3: resolve %s: %w", path, err)
 	}
-	root, err := filepath.EvalSymlinks(e.repoRoot)
+	in, err := e.inRepo(path)
 	if err != nil {
-		return "", fmt.Errorf("t3: resolve %s: %w", e.repoRoot, err)
+		return "", fmt.Errorf("t3: resolve %s: %w", path, err)
 	}
-	if rel, err := filepath.Rel(root, target); err == nil && filepath.IsLocal(rel) {
+	if in {
 		return "", fmt.Errorf("t3: %s resolves into the dotfiles repo; replace the link with a real file first", path)
 	}
 	return target, nil
@@ -434,8 +481,8 @@ type AppState string
 
 // App states.
 const (
-	AppStopped AppState = "false"
-	AppRunning AppState = "true"
+	AppStopped AppState = "stopped"
+	AppRunning AppState = "running"
 	// AppUnknown means the process list could not be read. Apply treats it as
 	// running: the app would overwrite an applied client file.
 	AppUnknown AppState = "unknown"
@@ -451,10 +498,9 @@ func (e *Engine) App() AppState {
 	for line := range strings.Lines(string(out)) {
 		// Linux prints a truncated name, macOS the executable's path.
 		name := strings.ToLower(filepath.Base(strings.TrimSpace(line)))
-		for _, p := range []string{"t3code", "t3 code", "t3-code"} {
-			if strings.HasPrefix(name, p) {
-				return AppRunning
-			}
+		name = strings.NewReplacer(" ", "", "-", "", "_", "").Replace(name)
+		if strings.HasPrefix(name, "t3code") {
+			return AppRunning
 		}
 	}
 	return AppStopped

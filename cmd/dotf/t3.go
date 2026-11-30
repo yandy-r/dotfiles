@@ -39,7 +39,7 @@ type t3Opts struct {
 // setT3Flags registers t3's flags; shared with help and completion.
 func setT3Flags(fs *flag.FlagSet) *t3Opts {
 	o := &t3Opts{}
-	fs.StringVar(&o.baseDir, "base-dir", "", "T3 Code home (default $T3CODE_HOME, else ~/.t3)")
+	fs.StringVar(&o.baseDir, "base-dir", "", "T3 Code home path (default $T3CODE_HOME, else ~/.t3)")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the plan without writing")
 	fs.BoolVar(&o.backup, "backup", false, "back up every live file apply modifies (the default)")
 	fs.BoolVar(&o.noBackup, "no-backup", false, "apply without backing up the live files first")
@@ -81,7 +81,7 @@ func runT3(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec.Runn
 		return 2
 	}
 
-	t := &t3Run{stdout: stdout, stderr: stderr, stdin: stdin, o: o, rep: t3Report{Command: "t3", Verb: verbs[0], DryRun: o.dryRun}}
+	t := &t3Run{stdout: stdout, stderr: stderr, stdin: stdin, o: o, rep: t3Report{Command: "t3", Verb: verbs[0], DryRun: o.dryRun, Files: []t3FileReport{}}}
 	if err := t.open(r); err != nil {
 		return t.fail(err)
 	}
@@ -128,11 +128,12 @@ func (t *t3Run) open(r exec.Runner) error {
 	if t.states, err = t.eng.InspectAll(); err != nil {
 		return err
 	}
-	t.rep.Running = t.eng.App()
+	t.rep.App = t.eng.App()
 	t.rep.Version, t.rep.ExportedVersion = t.eng.Version(), t.eng.RepoVersion()
 	for _, st := range t.states {
 		t.rep.addFile(st)
 	}
+	t.rep.Exported = t.eng.Exported()
 	return nil
 }
 
@@ -171,7 +172,7 @@ func (t *t3Run) export() int {
 				progName, st.Spec.Path, strings.Join(st.Rejected, ", "))
 		}
 	}
-	if err := t.emit(t3ActionLines(acts)); err != nil {
+	if err := t.emit(append(t3ActionLines(acts), t3KeyLines(t.states, false)...)); err != nil {
 		return reportErr(t.stderr, err)
 	}
 	return 0
@@ -190,14 +191,19 @@ func (t *t3Run) apply() int {
 		}
 		return 0
 	}
-	if t.rep.Running != t3config.AppStopped && !t.o.force {
+	if t.blocked() {
 		return t.fail(errT3AppRunning)
 	}
 	if code, ok := t.confirm(); !ok {
 		return code
 	}
-	// Asked again: the app may have been started while the prompt was open.
-	if t.rep.Running = t.eng.App(); t.rep.Running != t3config.AppStopped && !t.o.force {
+	// Both asked again: the app may have started, and T3 may have created or
+	// saved a file, while the prompt was open.
+	var err error
+	if t.states, err = t.eng.InspectAll(); err != nil {
+		return t.fail(err)
+	}
+	if t.rep.App = t.eng.App(); t.blocked() {
 		return t.fail(errT3AppRunning)
 	}
 
@@ -220,12 +226,23 @@ func (t *t3Run) apply() int {
 	return 0
 }
 
+func (t *t3Run) drifted() bool {
+	return slices.ContainsFunc(t.states, (*t3config.FileState).Drifted)
+}
+
+// blocked reports whether the desktop app stands in the way of a write. An
+// apply with nothing to write never conflicts with it.
+func (t *t3Run) blocked() bool {
+	return t.drifted() && !t.o.force && t.rep.App != t3config.AppStopped
+}
+
 // confirm gates the writing apply, unless nothing would be written.
 func (t *t3Run) confirm() (int, bool) {
-	if t.o.yes || !slices.ContainsFunc(t.states, (*t3config.FileState).Drifted) {
+	if t.o.yes || !t.drifted() {
 		return 0, true
 	}
-	if !stdoutIsTTY(t.stdout) {
+	// Under --json the prompt would corrupt the document.
+	if t.o.jsonOut || !stdoutIsTTY(t.stdout) {
 		return t.fail(errors.New("refusing to run t3 apply without --yes (non-interactive)")), false
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -246,7 +263,7 @@ func (t *t3Run) diff() int {
 	if err := t.emit(t3DiffLines(t.states)); err != nil {
 		return reportErr(t.stderr, err)
 	}
-	if slices.ContainsFunc(t.states, (*t3config.FileState).Drifted) {
+	if t.drifted() {
 		return 1
 	}
 	return 0
