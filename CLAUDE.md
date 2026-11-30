@@ -201,8 +201,12 @@ dotf plasma export                       # live -> plasma/files/
 dotf plasma apply --backup               # plasma/files/ -> live, merged per key
 dotf plasma apply --recommended --backup # also layer plasma/recommended/
 
-# The same merge as one opt-in phase of a full provisioning pass
+# Sync the portable T3 Code settings (docs/reference/t3-code.md)
+dotf t3 status                           # also: diff, export, apply
+
+# The same merges as opt-in phases of a full provisioning pass
 dotf apply --plasma
+dotf apply --t3
 
 # Debug platform detection
 source common/platform.sh && echo "OS: $DOTFILES_OS, Arch: $DOTFILES_ARCH, PKG: $DOTFILES_PKG_MGR"
@@ -444,6 +448,8 @@ dotf link
 - `internal/debtap` + `cmd/dotf/deb.go`: verified `.deb` → pacman conversion (`dotf deb`), wrapping the AUR `debtap` tool
 - `internal/omarchy` + `cmd/dotf/omarchy.go`: replace Omarchy built-in tools (`dotf omarchy`; first: Satty screenshots) and manage capture folders; `internal/omarchy/assets/dotf-capture-satty.sh` is the embedded capture script
 - `plasma/files/`: `dotf plasma export` snapshot of the live desktop, minus stripped state — written by `export`, never by hand
+- `internal/t3config` + `cmd/dotf/t3.go`: T3 Code settings sync (`dotf t3`) — `internal/t3config/table.go` is the governed key allowlist; unlisted keys never leave the machine
+- `t3/files/`: `dotf t3 export` snapshot — written by `export`, never by hand. `t3/keybindings.json`, `t3/keybindings-migrations` and `t3/themes/` are symlinked by `dotf link` when `~/.t3/userdata` exists (`LinkSpec.RequiresDir`)
 - `plasma/recommended/`: hand-authored opt-in overlay applied only with `--recommended` — written by hand, never by `export`
 
 ### Architecture Overview
@@ -765,7 +771,7 @@ platform env cache `${XDG_CACHE_HOME:-~/.cache}/dotfiles/platform.env` that `com
 loads instead of re-detecting; `apply`/`link` refresh it after a successful run), `plan`, `install`,
 `status`, `diff`, `doctor`, `link`, `backup` (list/restore/prune symlink backup dirs),
 `sysconfig`, `apply`, `lock`, `self-update`, `setup`,
-`plasma` (KDE Plasma 6 config set), `deb` (.deb → pacman conversion), `rc` (per-repo Claude
+`plasma` (KDE Plasma 6 config set), `t3` (portable T3 Code settings), `deb` (.deb → pacman conversion), `rc` (per-repo Claude
 Code Remote Control servers in Herdr, with an optional systemd user unit), `omarchy` (replace
 Omarchy built-in tools in per-feature groups — first `screenshot|ss`, Satty — and manage capture folders), `completion` (generate
 bash/zsh/fish completion scripts, with `--install`/`--force`/`--dry-run`), and `help` (rich
@@ -786,7 +792,7 @@ always-in-sync completion or if the subcommand set grows substantially.
 | Layer               | Technology              | Notes                                                           |
 | ------------------- | ----------------------- | --------------------------------------------------------------- |
 | Primary language    | **mixed** (shell-first) | Bash + Zsh configurations, helper scripts                       |
-| Go (provisioning)   | Go 1.26                 | `dotf` CLI: `cmd/dotf` entrypoint + `internal/*`; subcommands `version`/`platform`/`plan`/`install`/`status`/`diff`/`doctor`/`link` (native symlink engine)/`backup` (list/restore/prune symlink backup dirs)/`sysconfig` (per-OS system config)/`apply` (headless orchestration + flag/env parity, snapper, plasma phase, failure summary)/`lock`/`self-update`/`setup`/`plasma` (curated KDE Plasma 6 config set, native KConfig codec)/`deb` (verified .deb → pacman conversion via debtap)/`rc` (per-repo Claude Code Remote Control servers in Herdr + `dotf-rc.service` user unit)/`omarchy` (replace Omarchy built-in tools, e.g. Satty screenshots, + capture folders)/`completion` (bash/zsh/fish completion scripts, `--install`/`--force`/`--dry-run`)/`help` (rich global + per-command help, also `--help`/`-h`); canonical platform detection |
+| Go (provisioning)   | Go 1.26                 | `dotf` CLI: `cmd/dotf` entrypoint + `internal/*`; subcommands `version`/`platform`/`plan`/`install`/`status`/`diff`/`doctor`/`link` (native symlink engine)/`backup` (list/restore/prune symlink backup dirs)/`sysconfig` (per-OS system config)/`apply` (headless orchestration + flag/env parity, snapper, plasma phase, failure summary)/`lock`/`self-update`/`setup`/`plasma` (curated KDE Plasma 6 config set, native KConfig codec)/`t3` (portable T3 Code settings sync)/`deb` (verified .deb → pacman conversion via debtap)/`rc` (per-repo Claude Code Remote Control servers in Herdr + `dotf-rc.service` user unit)/`omarchy` (replace Omarchy built-in tools, e.g. Satty screenshots, + capture folders)/`completion` (bash/zsh/fish completion scripts, `--install`/`--force`/`--dry-run`)/`help` (rich global + per-command help, also `--help`/`-h`); canonical platform detection |
 | Secondary languages | JavaScript              | dev tooling (commitlint), utility scripts                       |
 | Package manager     | npm                     | dev-only: linters, commit hooks                                 |
 | CI                  | GitHub Actions          | `.github/workflows/go.yml` (Go test/vet/golangci-lint)          |

@@ -14,13 +14,13 @@ import (
 // excluded here.
 var dispatchableCommands = []string{
 	"version", "platform", "plan", "install", "status",
-	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "deb", "rc", "omarchy", "completion",
+	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "t3", "deb", "rc", "omarchy", "completion",
 }
 
 // allRegistryNames is the full ordered set the registry must expose.
 var allRegistryNames = []string{
 	"version", "platform", "plan", "install", "status",
-	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "deb", "rc", "omarchy", "completion", "help",
+	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "t3", "deb", "rc", "omarchy", "completion", "help",
 }
 
 func TestIsHelpToken(t *testing.T) {
@@ -724,7 +724,7 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		// apply registers --no-user-config inside setApplyFlags (its own env-twin
 		// path), so this case does not wrap and just expects the name.
 		{"apply", func(fs *flag.FlagSet) { setApplyFlags(fs) },
-			[]string{"desktop", "dry-run", "force", "gaming", "headless", "homebrew", "hyprland", "intent", "linux-desktop", "manifest", "no-backup", "no-user-config", "only", "plasma", "skip", "snapper"}},
+			[]string{"desktop", "dry-run", "force", "gaming", "headless", "homebrew", "hyprland", "intent", "linux-desktop", "manifest", "no-backup", "no-user-config", "only", "plasma", "skip", "snapper", "t3"}},
 		{"lock", func(fs *flag.FlagSet) { setLockFlags(fs); setNoUserConfigFlag(fs) },
 			[]string{"check", "dry-run", "json", "lock", "manifest", "no-user-config", "only", "platform", "skip"}},
 		// self-update is flag-only: four booleans, and deliberately NO
@@ -741,6 +741,8 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		{"plasma", func(fs *flag.FlagSet) { setPlasmaFlags(fs) },
 			[]string{"backup", "dry-run", "json", "link", "only", "recommended", "reload",
 				"show-volatile", "unlink", "yes"}},
+		{"t3", func(fs *flag.FlagSet) { setT3Flags(fs) },
+			[]string{"backup", "base-dir", "dry-run", "force", "json", "no-backup", "yes"}},
 		// backup is flag-only like link: it reads the backup dirs under
 		// $HOME, never the manifest.
 		{"backup", func(fs *flag.FlagSet) { setBackupFlags(fs) },

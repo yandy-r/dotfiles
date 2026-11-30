@@ -1,0 +1,136 @@
+{
+  "agentFeedback": {
+    "mode": "on-request"
+  },
+  "autoResumeLimitedThreads": true,
+  "automaticGitFetchInterval": 15000,
+  "backgroundActivity": {
+    "overrides": {},
+    "profile": "performance",
+    "schemaVersion": 1
+  },
+  "backgroundActivityProfile": "performance",
+  "defaultAutoPull": true,
+  "defaultModelSelection": {
+    "instanceId": "claudeAgent_claude_ry",
+    "model": "claude-opus-5-5"
+  },
+  "fallbackModelSelection": {
+    "instanceId": "antigravity",
+    "model": "gemini-4-neon"
+  },
+  "idleCompaction": "onReturn",
+  "promptSuggestionsEnabled": true,
+  "providerHealthRefreshInterval": 60000,
+  "providerInstances": {
+    "acpRegistry_glm_agent": {
+      "config": {
+        "agentId": "glm-acp-agent",
+        "distribution": "auto",
+        "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/glm-acp-agent.svg"
+      },
+      "displayName": "GLM Agent",
+      "driver": "acpRegistry",
+      "enabled": true
+    },
+    "acpRegistry_kimi_code": {
+      "config": {
+        "agentId": "kimi-code",
+        "distribution": "auto",
+        "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/kimi-code.svg"
+      },
+      "displayName": "Kimi Code",
+      "driver": "acpRegistry",
+      "enabled": true
+    },
+    "antigravity": {
+      "displayName": "Antigravity",
+      "driver": "antigravity",
+      "enabled": true
+    },
+    "claudeAgent_claude_itcn": {
+      "config": {
+        "homePath": "~/.config/claude-itcn"
+      },
+      "displayName": "Claude-ITCN",
+      "driver": "claudeAgent",
+      "enabled": true
+    },
+    "claudeAgent_claude_ry": {
+      "config": {
+        "homePath": "~/.config/claude-ry"
+      },
+      "displayName": "Claude-RY",
+      "driver": "claudeAgent",
+      "enabled": true
+    },
+    "cursor": {
+      "displayName": "Cursor",
+      "driver": "cursor",
+      "enabled": true
+    },
+    "muse": {
+      "displayName": "Muse Code",
+      "driver": "muse",
+      "enabled": true
+    },
+    "opencode": {
+      "displayName": "OpenCode",
+      "driver": "opencode",
+      "enabled": true
+    }
+  },
+  "providerModelPreferences": {
+    "muse": {
+      "hiddenModels": [
+        "muse-wonder-full-1.0-contributor"
+      ],
+      "modelOrder": []
+    },
+    "opencode": {
+      "hiddenModels": [
+        "opencode/beam-free",
+        "opencode/big-pickle",
+        "opencode/deepseek-v4.1-flash-free",
+        "opencode/flint-40b-free",
+        "opencode/hy4-flash-free",
+        "opencode/iceman-free",
+        "opencode/mimo-v2.6-flash-free",
+        "opencode/nemotron-3.5-lightning-free",
+        "opencode/nemotron-3.5-super-vl-free",
+        "opencode/tidepool-alpha-free"
+      ],
+      "modelOrder": []
+    }
+  },
+  "removeAgentCreditsOnMerge": true,
+  "reviewGuideModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6.1-terra",
+    "options": [
+      {
+        "id": "reasoningEffort",
+        "value": "low"
+      },
+      {
+        "id": "cyberAccessProgram",
+        "value": "standard"
+      }
+    ]
+  },
+  "reviewGuidesEnabled": true,
+  "sidebarAutoSettleKeepPullRequests": true,
+  "snoozeLimitedThreads": true,
+  "storageCleanup": {
+    "worktreeAfterDays": 8,
+    "worktreeOnDelete": true,
+    "worktreeOnMerge": true,
+    "worktreeSettledAfterDays": 8,
+    "worktreeUnchanged": true
+  },
+  "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+  },
+  "workflowsEnabled": true
+}

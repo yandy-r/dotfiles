@@ -39,7 +39,8 @@ const envHelp = "DOTF_MANIFEST   default manifest path (--manifest overrides)\n"
 	"ACCESSIBLE      set to force plan/apply into accessible (non-TUI) mode\n" +
 	"apply env twins NON_INTERACTIVE, FORCE_INSTALL, ENABLE_GAMING,\n" +
 	"                HYPRLAND (LINUX_DESKTOP is its deprecated alias), SNAPPER,\n" +
-	"                PLASMA (each =true mirrors its flag)"
+	"                PLASMA, T3 (each =true mirrors its flag)\n" +
+	"T3CODE_HOME     T3 Code home for dotf t3 (--base-dir overrides; default ~/.t3)"
 
 // helpRegistry is the ordered command catalog: display order in global help,
 // documentation order here, and the drift guard's expected set. Every
@@ -190,6 +191,9 @@ var helpRegistry = []commandHelp{
 			"Plasma drift plus whether plasma/files/ has been exported\n" +
 			"(both omitted entirely on an OS plasma does not target), and on an Omarchy\n" +
 			"host omarchy.capture: drift from the `dotf omarchy screenshot` state (warn only).\n" +
+			"t3.drift and t3.version warn when T3 Code settings differ from t3/files/, or the\n" +
+			"installed T3 version differs from the exported one in major or minor (omitted\n" +
+			"when T3 Code is not installed or nothing is exported).\n" +
 			"dotf.path warns when the first `dotf` on PATH is not the running binary (a\n" +
 			"stale copy shadowing a fresh install, whose completions go stale with it).\n" +
 			"Applies nothing. The symlink checks use the built-in link table, so\n" +
@@ -331,11 +335,12 @@ var helpRegistry = []commandHelp{
 		summary: "Run the full provisioning pipeline end to end",
 		usage:   "dotf apply [flags]",
 		long: "Run the full provisioning pipeline end to end in PRD order: identity\n" +
-			"sysconfig, packages, symlinks, plasma, then firewall and ssh server. The plasma\n" +
-			"phase is opt-in via --plasma and is a no-op off Linux. Boolean flags mirror\n" +
+			"sysconfig, packages, symlinks, plasma, t3, then firewall and ssh server. The plasma\n" +
+			"phase is opt-in via --plasma and is a no-op off Linux; the t3 phase is opt-in\n" +
+			"via --t3 and is a no-op when T3 Code is not installed. Boolean flags mirror\n" +
 			"bootstrap.sh environment twins (NON_INTERACTIVE, FORCE_INSTALL, ENABLE_GAMING,\n" +
 			"HYPRLAND with LINUX_DESKTOP as its deprecated alias, SNAPPER,\n" +
-			"PLASMA). Without --headless/--force on a terminal it drops into the guided\n" +
+			"PLASMA, T3). Without --headless/--force on a terminal it drops into the guided\n" +
 			"wizard; non-interactively it refuses unless headless. --dry-run composes the\n" +
 			"plan and never primes sudo. The symlink phase backs up every real file it\n" +
 			"replaces into ~/.config/dotfiles_backup_<epoch> (flag-only --no-backup opts\n" +
@@ -452,6 +457,36 @@ var helpRegistry = []commandHelp{
 			"dotf plasma apply --recommended --reload --yes",
 		},
 		setFlags: func(fs *flag.FlagSet) { setPlasmaFlags(fs) },
+	},
+	{
+		name:    "t3",
+		summary: "Sync T3 Code settings between machines",
+		usage:   "dotf t3 <export|apply|diff|status> [flags]",
+		long: "Sync the portable part of T3 Code's settings.json and client-settings.json as\n" +
+			"repo-tracked data. A built-in allowlist decides which keys travel: machine state,\n" +
+			"credentials, switches that widen access to this machine, and every key the\n" +
+			"table does not know stay where they are. export writes t3/files/ from the live\n" +
+			"files; apply merges the repo's values into them per key, never deleting or\n" +
+			"overwriting anything else; diff reports the values apply would change and exits\n" +
+			"1 when there are any; status summarises presence, drift, and unmanaged keys.\n" +
+			"\n" +
+			"apply refuses to write while the T3 Code desktop app is running (or the process\n" +
+			"list is unreadable), because the app writes\n" +
+			"its own copy of the client settings back; --force overrides. A running server\n" +
+			"picks up settings.json by itself. apply confirms before writing unless --yes,\n" +
+			"and backs up every file it changes into ~/.config/dotfiles_backup_<epoch>\n" +
+			"(--no-backup opts out; recover with dotf backup restore <id>).\n" +
+			"\n" +
+			"keybindings.json, keybindings-migrations and themes/ are symlinked by dotf link\n" +
+			"when ~/.t3/userdata exists.",
+		examples: []string{
+			"dotf t3 status",
+			"dotf t3 diff --json",
+			"dotf t3 export --dry-run",
+			"dotf t3 apply --dry-run",
+			"dotf t3 apply --yes",
+		},
+		setFlags: func(fs *flag.FlagSet) { setT3Flags(fs) },
 	},
 	{
 		name:    "deb",

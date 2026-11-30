@@ -23,7 +23,7 @@ func (e *Engine) Validate(specs []LinkSpec, info platform.Info, opts Options) ([
 	var broken []string
 
 	for _, spec := range specs {
-		if !applies(spec, info, opts) || spec.Copy {
+		if !e.applies(spec, info, opts) || spec.Copy {
 			continue
 		}
 

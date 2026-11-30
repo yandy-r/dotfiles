@@ -259,6 +259,7 @@ func positionalCommands(m completionModel) []positionalCommand {
 		{Command: "plasma", Label: "verb", Candidates: completionPlasmaVerbs},
 		{Command: "rc", Label: "verb", Candidates: completionRcVerbs},
 		{Command: "setup", Label: "domain", Candidates: completionModules},
+		{Command: "t3", Label: "verb", Candidates: t3Verbs},
 	}
 }
 

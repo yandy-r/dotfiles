@@ -66,6 +66,7 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	checks = append(checks, checkSELinux(r, info)...)
 	checks = append(checks, checkMultilib(pacmanConfPath, info)...)
 	checks = append(checks, checkPlasma(repoRoot, xdgConfigHome(home), xdgDataHome(home), info, r)...)
+	checks = append(checks, checkT3(repoRoot, home, r)...)
 	checks = append(checks, checkOmarchy(info,
 		omarchy.NewPaths(home, xdgConfigHome(home), xdgDataHome(home)), omarchyInstalled(r))...)
 
@@ -542,7 +543,7 @@ func doctorItemLine(it doctorItem) string {
 		return fmt.Sprintf("%s (backend=%s)", it.Name, it.Backend)
 	case "symlink":
 		return fmt.Sprintf("%s ~/%s", it.Action, it.Dest)
-	case "plasma":
+	case "plasma", "t3":
 		return fmt.Sprintf("%s %s", it.Action, it.Dest)
 	case "omarchy":
 		return fmt.Sprintf("%s %s: %s", it.Name, it.Dest, it.Action)

@@ -14,7 +14,12 @@
 // drive it hermetically against t.TempDir().
 package symlink
 
-import "github.com/yandy-r/dotfiles/internal/platform"
+import (
+	"os"
+	"path/filepath"
+
+	"github.com/yandy-r/dotfiles/internal/platform"
+)
 
 // Facet gates a LinkSpec to the OS families / flags on which it applies.
 type Facet int
@@ -66,6 +71,10 @@ type LinkSpec struct {
 	Copy bool
 	// Facet is the OS/flag gate controlling when this entry applies.
 	Facet Facet
+	// RequiresDir, when set, is a $HOME-relative directory that must exist for
+	// the entry to apply: an app that creates it on first run, so a host
+	// without the app gets no stray link.
+	RequiresDir string
 }
 
 // DefaultTable returns the static link table, plus the Zed settings copy
@@ -117,6 +126,12 @@ func DefaultTable() []LinkSpec {
 		{Src: "herdr-app/mods/prefix", Dest: ".config/herdr-app/mods/prefix", IsDir: true, Facet: FacetUnix},
 		{Src: "herdr-app/mods/broadcast", Dest: ".config/herdr-app/mods/broadcast", IsDir: true, Facet: FacetUnix},
 		{Src: "espanso", Dest: ".config/espanso", IsDir: true, Facet: FacetUnix},
+		// T3 Code: the files it writes through symlinks whole. keybindings.json
+		// and keybindings-migrations travel together, or T3 re-adds defaults.
+		// The JSON settings files hold machine state and are dotf t3's job.
+		{Src: "t3/keybindings.json", Dest: ".t3/userdata/keybindings.json", Facet: FacetUnix, RequiresDir: ".t3/userdata"},
+		{Src: "t3/keybindings-migrations", Dest: ".t3/userdata/keybindings-migrations", Facet: FacetUnix, RequiresDir: ".t3/userdata"},
+		{Src: "t3/themes", Dest: ".t3/userdata/themes", IsDir: true, Facet: FacetUnix, RequiresDir: ".t3/userdata"},
 
 		// generic_linux_desktop_configs (Linux family, opt-in; directories —
 		// LinuxDesktopGuardError refuses to write this set with backups off)
@@ -183,6 +198,19 @@ func isLinuxFamily(os platform.OS) bool {
 	default:
 		return false
 	}
+}
+
+// applies reports whether spec is active on the host: the Facet gates plus the
+// spec's RequiresDir, when it names one.
+func (e *Engine) applies(spec LinkSpec, info platform.Info, opts Options) bool {
+	if !applies(spec, info, opts) {
+		return false
+	}
+	if spec.RequiresDir == "" {
+		return true
+	}
+	fi, err := os.Stat(filepath.Join(e.home, spec.RequiresDir))
+	return err == nil && fi.IsDir()
 }
 
 // applies reports whether spec is active on the host described by info under

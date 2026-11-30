@@ -19,6 +19,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/snapper"
 	"github.com/yandy-r/dotfiles/internal/symlink"
 	"github.com/yandy-r/dotfiles/internal/sysconfig"
+	"github.com/yandy-r/dotfiles/internal/t3config"
 )
 
 // applySnapshot takes a best-effort pre-apply snapper snapshot. It writes a
@@ -439,7 +440,9 @@ func applyDryRun(stdout, stderr io.Writer, r exec.Runner, m *manifest.Manifest, 
 	// an un-exported repo previews nothing rather than erroring.
 	plasmaPlan := applyPlasmaDryRunPlan(stderr, r, info, opts, repoRoot, home)
 
-	if err := printApplyDryRun(stdout, intents, pkgs, notApplicable, idPlan, fwPlan, sshPlan, linkPlan, plasmaPlan); err != nil {
+	t3Plan := applyT3DryRunPlan(stderr, r, opts, repoRoot, home)
+
+	if err := printApplyDryRun(stdout, intents, pkgs, notApplicable, idPlan, fwPlan, sshPlan, linkPlan, plasmaPlan, t3Plan); err != nil {
 		return reportErr(stderr, err)
 	}
 	return 0
@@ -497,7 +500,7 @@ func partitionApplicableForPreview(stderr io.Writer, engine *backend.Engine, pkg
 // write so a broken stdout surfaces rather than being silently dropped. pkgs is
 // already applicability-filtered, and the names excluded by that filter are
 // reported on the single plan.not-applicable= line.
-func printApplyDryRun(stdout io.Writer, intents []string, pkgs []manifest.Package, notApplicable []string, idPlan, fwPlan, sshPlan sysconfig.Plan, linkPlan *symlink.Plan, plasmaPlan *plasma.Plan) error {
+func printApplyDryRun(stdout io.Writer, intents []string, pkgs []manifest.Package, notApplicable []string, idPlan, fwPlan, sshPlan sysconfig.Plan, linkPlan *symlink.Plan, plasmaPlan *plasma.Plan, t3Plan []t3config.Action) error {
 	names := make([]string, len(pkgs))
 	for i, pkg := range pkgs {
 		names[i] = pkg.Name
@@ -533,6 +536,8 @@ func printApplyDryRun(stdout io.Writer, intents []string, pkgs []manifest.Packag
 		// deliberately no second plasma renderer to drift from.
 		lines = append(lines, plasmaActionLines("plasma", plasmaPlan.Files)...)
 	}
+
+	lines = append(lines, t3ActionLines(t3Plan)...)
 
 	_, err := io.WriteString(stdout, strings.Join(lines, "\n")+"\n")
 	return err

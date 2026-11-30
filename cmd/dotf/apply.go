@@ -18,6 +18,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/privilege"
 	"github.com/yandy-r/dotfiles/internal/symlink"
 	"github.com/yandy-r/dotfiles/internal/sysconfig"
+	"github.com/yandy-r/dotfiles/internal/t3config"
 	"github.com/yandy-r/dotfiles/internal/tui"
 )
 
@@ -212,11 +213,18 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 		plasmaReport = applyPlasmaPhase(r, info, opts, repoRoot, home, stderr, &coll)
 	}
 
+	// P5c: the opt-in T3 Code merge, unprivileged $HOME work like plasma. It
+	// reuses nothing from the symlink phase: the two own different files.
+	var t3Result *t3config.ApplyResult
+	if opts.T3 {
+		t3Result = applyT3Phase(r, opts, repoRoot, home, stderr, &coll)
+	}
+
 	fwRes := applyFirewall(eng, fwMode, info, &coll)
 	sshRes := applySSHServer(eng, sshMode, info, &coll)
 
 	// P6: greppable stdout results, then the single stderr summary + exit code.
-	code = applySummary(stdout, stderr, mergeSysconfigResults(idRes, fwRes, sshRes), results, report, plasmaReport, &coll, sudo)
+	code = applySummary(stdout, stderr, mergeSysconfigResults(idRes, fwRes, sshRes), results, report, plasmaReport, t3Result, &coll, sudo)
 	// P7: a clean run refreshes the shell's platform env cache from the final
 	// (post-brew-bootstrap) detection; a write failure is only a warning.
 	if code == 0 {
@@ -228,7 +236,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 // applySummary writes the per-phase greppable result lines to stdout, then the
 // run's aggregate summary (plus any advisory keep-alive failure) to stderr, and
 // returns the collector's exit code (0 or 1).
-func applySummary(stdout, stderr io.Writer, syscfg sysconfig.Result, results []installResult, report *symlink.Report, plasmaReport *plasma.Report, coll *failure.Collector, sudo *privilege.Sudo) int {
+func applySummary(stdout, stderr io.Writer, syscfg sysconfig.Result, results []installResult, report *symlink.Report, plasmaReport *plasma.Report, t3Result *t3config.ApplyResult, coll *failure.Collector, sudo *privilege.Sudo) int {
 	if err := printSysconfigResults(stdout, syscfg); err != nil {
 		return reportErr(stderr, err)
 	}
@@ -244,6 +252,12 @@ func applySummary(stdout, stderr io.Writer, syscfg sysconfig.Result, results []i
 	}
 	if plasmaReport != nil {
 		if err := writePlasmaLines(stdout, plasmaActionLines("plasma", plasmaReport.Applied)); err != nil {
+			return reportErr(stderr, err)
+		}
+	}
+
+	if t3Result != nil {
+		if err := writeLines(stdout, t3ActionLines(t3Result.Actions)); err != nil {
 			return reportErr(stderr, err)
 		}
 	}
