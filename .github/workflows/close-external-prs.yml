@@ -1,0 +1,45 @@
+name: Close external PRs
+
+# dotfiles is a personal setup: pull requests from anyone but the owner are
+# closed with a pointer to forking (YAN-2620). Bots (Dependabot and other
+# [bot] users) are left alone, and so is a PR the owner reopens by hand.
+#
+# pull_request_target runs in the base repo with a write token, so this job
+# never checks out or runs PR code, and no PR-controlled text (title, body,
+# branch) reaches the shell: only the PR number and repo name, via env.
+
+on:
+  # The trigger is the point: it needs a write token on fork PRs. Safe here
+  # because nothing from the PR is checked out, run or interpolated.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types:
+      - opened
+      - reopened
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  close:
+    if: >-
+      github.event.pull_request.user.login != 'yandy-r' &&
+      github.event.pull_request.user.type != 'Bot' &&
+      !endsWith(github.event.pull_request.user.login, '[bot]') &&
+      !(github.event.action == 'reopened' && github.actor == 'yandy-r')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Close with a note
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MESSAGE: |
+            Thanks for taking the time to open this!
+
+            This repository is my personal setup, so I don't accept pull requests here and this one has been closed automatically.
+
+            You're very welcome to fork it and change it however you like.
+        run: gh pr close "$PR_NUMBER" --repo "$REPO" --comment "$MESSAGE"
