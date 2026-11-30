@@ -10,6 +10,7 @@ import (
 	"os/user"
 	"runtime"
 	"strconv"
+	"sync"
 	"syscall"
 )
 
@@ -81,6 +82,17 @@ func maxGroups() int {
 // invalidGID is (gid_t)-1, which setgroups(2) rejects.
 const invalidGID = ^uint32(0)
 
+// groupWarned records the uids already warned about, so a run that drops
+// privilege for many commands warns once instead of once per command.
+var groupWarned sync.Map
+
+func warnGroupsOnce(uid uint32, format string, args ...any) {
+	if _, dup := groupWarned.LoadOrStore(uid, true); dup {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "dotf: warning: "+format+"\n", args...)
+}
+
 // dropCredential builds the credential for a child that runs as u: its uid,
 // primary gid, and its own supplementary groups. Groups is always set and
 // NoSetGroups stays false, so the child never inherits the elevated parent's
@@ -90,24 +102,33 @@ func dropCredential(u User) *syscall.Credential {
 	groups := []uint32{u.GID}
 	ids, err := lookupGroupIDs(u.UID)
 	if err != nil {
-		fmt.Fprintf(os.Stderr,
-			"dotf: warning: cannot resolve supplementary groups for %s (uid %d): %v; running with primary group %d only\n",
+		warnGroupsOnce(u.UID,
+			"cannot resolve supplementary groups for %s (uid %d): %v; running with primary group %d only",
 			u.Name, u.UID, err, u.GID)
 	}
 	limit := maxGroups()
 	seen := map[uint32]bool{u.GID: true}
+	dropped := 0
 	for _, id := range ids {
-		if len(groups) >= limit {
-			break
-		}
 		gid, err := strconv.ParseUint(id, 10, 32)
 		if err != nil || uint32(gid) == invalidGID {
 			continue
 		}
-		if g := uint32(gid); !seen[g] {
-			seen[g] = true
-			groups = append(groups, g)
+		g := uint32(gid)
+		if seen[g] {
+			continue
 		}
+		seen[g] = true
+		if len(groups) >= limit {
+			dropped++
+			continue
+		}
+		groups = append(groups, g)
+	}
+	if dropped > 0 {
+		warnGroupsOnce(u.UID,
+			"%s (uid %d) has more supplementary groups than this platform allows (%d); %d dropped",
+			u.Name, u.UID, limit, dropped)
 	}
 	return &syscall.Credential{Uid: u.UID, Gid: u.GID, Groups: groups}
 }

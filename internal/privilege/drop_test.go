@@ -5,6 +5,7 @@ package privilege
 import (
 	"errors"
 	"os"
+	"os/user"
 	"slices"
 	"strconv"
 	"testing"
@@ -132,12 +133,16 @@ func TestDropCommand_setsExplicitGroupsCredential(t *testing.T) {
 	}
 }
 
-func TestLookupGroupIDs_currentUserIncludesPrimaryGID(t *testing.T) {
-	ids, err := lookupGroupIDs(uint32(os.Getuid()))
+func TestLookupGroupIDs_currentUserIncludesPasswdGID(t *testing.T) {
+	acct, err := user.LookupId(strconv.Itoa(os.Getuid()))
 	if err != nil {
 		t.Skipf("current account not resolvable by os/user: %v", err)
 	}
-	if !slices.Contains(ids, strconv.Itoa(os.Getgid())) {
-		t.Errorf("lookupGroupIDs(%d) = %v, want it to contain primary gid %d", os.Getuid(), ids, os.Getgid())
+	ids, err := lookupGroupIDs(uint32(os.Getuid()))
+	if err != nil {
+		t.Skipf("groups of current account not resolvable by os/user: %v", err)
+	}
+	if !slices.Contains(ids, acct.Gid) {
+		t.Errorf("lookupGroupIDs(%d) = %v, want it to contain passwd gid %s", os.Getuid(), ids, acct.Gid)
 	}
 }
