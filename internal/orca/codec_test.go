@@ -184,3 +184,23 @@ func TestContainsHomePath(t *testing.T) {
 		}
 	}
 }
+
+// TestMerge_KeepsLiteralTildePath is the YAN-2525 regression: Orca can store
+// a path key as a literal "~". Export keeps it as "~", so apply must treat
+// the repo's "~" as equal to it and leave the live value alone, instead of
+// rewriting it to the expanded $HOME.
+func TestMerge_KeepsLiteralTildePath(t *testing.T) {
+	d := settingsDomain()
+	live := mustDoc(t, `{"floatingTerminalCwd":"~","workspaceDir":"/home/u/ws"}`)
+	repo := mustDoc(t, `{"floatingTerminalCwd":"~","workspaceDir":"~/ws"}`)
+	merged, changed, err := d.Merge(live, repo, "/home/u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changed) != 0 {
+		t.Errorf("changed = %v, want none", changed)
+	}
+	if got := mustJSON(t, merged); got != `{"floatingTerminalCwd":"~","workspaceDir":"/home/u/ws"}` {
+		t.Errorf("merged = %s", got)
+	}
+}

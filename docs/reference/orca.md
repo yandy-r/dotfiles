@@ -36,7 +36,7 @@ The DB holds one JSON document per domain. `dotf orca` reads and writes only the
 | `orca/files/meta.json` | `export` | `domain_version` of each exported domain |
 | `orca/keybindings.json` | `export` | Verbatim copy of `~/.orca/keybindings.json` |
 
-Path-valued keys (`workspaceDir`, `floatingTerminalCwd`) are stored with `$HOME` rewritten to `~` and expanded again on apply. You can edit the repo files by hand. `apply` refuses any key that isn't a managed preference.
+Path-valued keys (`workspaceDir`, `floatingTerminalCwd`) are stored with `$HOME` rewritten to `~` and expanded again on apply. A live value that already matches (Orca may itself store a literal `~`) is left exactly as Orca wrote it. You can edit the repo files by hand. `apply` refuses any key that isn't a managed preference.
 
 ## What syncs
 
@@ -57,6 +57,8 @@ Some synced keys relax a safety prompt or a trust boundary: `agentPermission*`, 
 `workspaceCleanupPolicy` is local on purpose: a policy that deletes workspaces, synced to a machine with different repos, would remove work there. `agentDefaultEnv`, `agentDefaultArgs`, `agentCmdOverrides` and `nativeChatShellEnvironmentVariables` can carry tokens, so they never sync.
 
 As a second line of defense, export checks every managed value. It withholds and reports any key whose value or map key embeds URL credentials, looks like a token (`ghp_`, `sk-…`, `AKIA…`, JWTs, private keys, `KEY=value` assignments), or, for sync keys, contains a path under `$HOME`. Path keys whose value is outside `$HOME` are withheld too, because they aren't portable. Export also refuses to copy a keybindings file that fails the same check. Export plans every domain before it writes any, so a failure never leaves a half-updated export.
+
+Right after Orca starts, it can rewrite its settings for a few seconds (defaults and migrations), so a `diff` in that window may show differences that disappear on the next run. Re-run `diff` once Orca has settled before acting on it.
 
 `diff` and `status` read a private copy of the DB and its WAL in `$XDG_RUNTIME_DIR`. The copy is used only if neither file changed during the copy and `quick_check` passes. dotf never opens the live DB to read it, so a running Orca's WAL is never locked or checkpointed, and no sidecar files are created.
 

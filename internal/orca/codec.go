@@ -243,10 +243,16 @@ func (d Domain) Merge(live, repo Doc, home string) (Doc, []string, error) {
 			return nil, nil, &UnmanagedKeyError{Domain: d.Name, Key: e.Path, Class: e.Class}
 		}
 		v := e.Value
+		cur, present := getPath(merged, e.Path)
 		if e.Class == ClassPath {
+			// Compare in export form: a live "~" and a live "/home/u" both
+			// export as "~", so either already matches a repo "~" and is kept
+			// as Orca wrote it.
+			if present && equalJSON(collapseHome(cur, home), v) {
+				continue
+			}
 			v = expandHome(v, home)
 		}
-		cur, present := getPath(merged, e.Path)
 		if present && equalJSON(cur, v) {
 			continue
 		}
