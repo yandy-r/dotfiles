@@ -39,6 +39,12 @@ for file in "$OVERLAY"/*.lua; do
     links_ok=0
   fi
 done
+# Shared window rules and keybindings, loaded as hypr.lib.common.
+shared_lib="$(cd "$SCRIPT_DIR/../hypr/lib" && pwd -P)"
+if [[ "$(readlink -f "$HYPR_DIR/lib" 2>/dev/null)" != "$shared_lib" ]]; then
+  echo "not linked: $HYPR_DIR/lib (run: dotf link --hyprland)"
+  links_ok=0
+fi
 PLUGINS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
 for plugin in "$SCRIPT_DIR"/plugins/*/; do
   plugin="${plugin%/}"

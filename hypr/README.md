@@ -63,6 +63,7 @@ Hyprland may auto-generate a stub `hyprland.conf` in a live session. It is gitig
 - `record-screen.sh`: repo-owned wf-recorder toggle helper with codec selection and failure notifications (kept as shell — process lifecycle)
 - `looknfeel.lua`: shared Hyprland palette, window chrome, and group styling defaults; palette is duplicated manually in `hyprlock.conf`
 - `windows.lua`: repo-owned window behavior extension point
+- `lib/common.lua`: window rules and keybindings shared with the Omarchy overlay (`apply_floats()` / `apply_bindings()`), loaded by `windows.lua` and `bindings.lua` as `lib.common`; on Omarchy, `dotf link --hyprland` links this directory to `~/.config/hypr/lib`
 - `autostart.lua`: session startup commands, currently including Waybar, Mako, and SwayOSD
   - also exports the session environment to D-Bus activation so Nautilus/Sushi and other D-Bus-launched Wayland apps inherit the correct Hypr/NVIDIA variables
 - `../swayosd/style.css`: repo-owned transient OSD theme for volume and brightness feedback

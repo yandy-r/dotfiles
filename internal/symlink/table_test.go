@@ -7,7 +7,7 @@ import (
 )
 
 func TestTable_Count(t *testing.T) {
-	if got, want := len(DefaultTable()), 62; got != want {
+	if got, want := len(DefaultTable()), 63; got != want {
 		t.Errorf("len(DefaultTable()) = %d, want %d", got, want)
 	}
 }
@@ -25,7 +25,7 @@ func TestTable_FacetCounts(t *testing.T) {
 		FacetUnix:        10,
 		FacetHyprland:    10,
 		FacetArchDesktop: 1,
-		FacetOmarchy:     9,
+		FacetOmarchy:     10,
 	}
 	for facet, wantN := range want {
 		if got := counts[facet]; got != wantN {
@@ -84,6 +84,7 @@ func TestTable_Golden(t *testing.T) {
 		{Src: "omarchy/hypr/envs.lua", Dest: ".config/hypr/envs.lua", Facet: FacetOmarchy},
 		{Src: "omarchy/hypr/windows.lua", Dest: ".config/hypr/windows.lua", Facet: FacetOmarchy},
 		{Src: "omarchy/hypr/autostart.lua", Dest: ".config/hypr/autostart.lua", Facet: FacetOmarchy},
+		{Src: "hypr/lib", Dest: ".config/hypr/lib", IsDir: true, Facet: FacetOmarchy},
 		{Src: "omarchy/plugins/disk-activity", Dest: ".config/omarchy/plugins/dotfiles.disk-activity", IsDir: true, Facet: FacetOmarchy},
 		{Src: "omarchy/plugins/net-activity", Dest: ".config/omarchy/plugins/dotfiles.net-activity", IsDir: true, Facet: FacetOmarchy},
 		{Src: "launchers/applications/alacritty-float.desktop", Dest: ".local/share/applications/alacritty-float.desktop", Facet: FacetHyprland},

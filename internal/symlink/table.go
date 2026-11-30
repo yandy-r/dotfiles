@@ -152,6 +152,9 @@ func DefaultTable() []LinkSpec {
 		{Src: "omarchy/hypr/envs.lua", Dest: ".config/hypr/envs.lua", Facet: FacetOmarchy},
 		{Src: "omarchy/hypr/windows.lua", Dest: ".config/hypr/windows.lua", Facet: FacetOmarchy},
 		{Src: "omarchy/hypr/autostart.lua", Dest: ".config/hypr/autostart.lua", Facet: FacetOmarchy},
+		// Shared window rules and keybindings, also loaded by the standalone
+		// hypr/ set through its own dir link (hypr/lib/common.lua).
+		{Src: "hypr/lib", Dest: ".config/hypr/lib", IsDir: true, Facet: FacetOmarchy},
 		// Quickshell bar widgets (ports of the waybar disk/net scripts); the
 		// shell discovers them here, omarchy/setup.sh enables and places them.
 		{Src: "omarchy/plugins/disk-activity", Dest: ".config/omarchy/plugins/dotfiles.disk-activity", IsDir: true, Facet: FacetOmarchy},
