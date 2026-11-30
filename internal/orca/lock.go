@@ -52,28 +52,38 @@ func LockInUse(dataDir, procRoot string) InUseFunc {
 			}
 			return nil, nil
 		}
-		if !lockLiveOnLinux(procRoot, l) {
+		live, err := lockLiveOnLinux(procRoot, l)
+		if err != nil {
+			return nil, err
+		}
+		if !live {
 			return nil, nil
 		}
 		return []Holder{{PID: l.PID, Name: name}}, nil
 	}
 }
 
-func lockLiveOnLinux(procRoot string, l orcadLock) bool {
+// lockLiveOnLinux fails closed: only a missing pid, another boot's lock, or
+// start ticks that prove the pid was reused count as stale.
+func lockLiveOnLinux(procRoot string, l orcadLock) (bool, error) {
 	stat, err := os.ReadFile(filepath.Join(procRoot, fmt.Sprint(l.PID), "stat"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
 	if err != nil {
-		return false
+		return false, fmt.Errorf("orca: check orcad.lock pid %d: %w", l.PID, err)
 	}
 	if l.BootID != "" {
 		if boot, err := os.ReadFile(filepath.Join(procRoot, "sys", "kernel", "random", "boot_id")); err == nil &&
 			strings.TrimSpace(string(boot)) != l.BootID {
-			return false
+			return false, nil
 		}
 	}
-	if l.LinuxStartTicks == "" {
-		return true
+	ticks := startTicks(string(stat))
+	if l.LinuxStartTicks == "" || ticks == "" {
+		return true, nil
 	}
-	return startTicks(string(stat)) == l.LinuxStartTicks
+	return ticks == l.LinuxStartTicks, nil
 }
 
 // startTicks returns field 22 (starttime) of /proc/<pid>/stat. The comm field

@@ -170,7 +170,7 @@ func (e *Engine) diffDomain(d Domain, snap *Snapshot) (DomainDiff, error) {
 		return dd, nil
 	}
 
-	want := d.Filter(live, e.Paths.Home)
+	want, _ := d.Filter(live, e.Paths.Home)
 	repoKeys := map[string]bool{}
 	for _, en := range d.Flatten(repo) {
 		repoKeys[en.Path] = true
@@ -201,6 +201,9 @@ type ExportResult struct {
 	Keys    int
 	Changed bool
 	Skipped string // non-empty when the domain was not written, and why
+	// Withheld are managed keys left out because their value looks unsafe.
+	Withheld []Withheld
+	data     []byte
 }
 
 // ExportReport is what Export wrote (or would write, under dry run).
@@ -242,6 +245,8 @@ func (e *Engine) Export(dryRun bool) (*ExportReport, error) {
 func (e *Engine) exportDomains(snap *Snapshot, dryRun bool) ([]ExportResult, error) {
 	meta := Meta{Schema: metaSchema, Domains: map[string]DomainMeta{}}
 	var out []ExportResult
+	// Plan every domain before writing any, so a version mismatch or a bad
+	// payload in a later domain never leaves a half-updated export.
 	for _, d := range e.Domains {
 		res := ExportResult{Domain: d.Name, File: e.Paths.RepoFile(d.Name)}
 		row, ok := snap.Rows[d.Name]
@@ -257,24 +262,26 @@ func (e *Engine) exportDomains(snap *Snapshot, dryRun bool) ([]ExportResult, err
 		if err != nil {
 			return nil, fmt.Errorf("orca: live %s payload: %w", d.Name, err)
 		}
-		filtered := d.Filter(live, e.Paths.Home)
-		data, err := EncodeIndented(filtered)
-		if err != nil {
+		filtered, withheld := d.Filter(live, e.Paths.Home)
+		if res.data, err = EncodeIndented(filtered); err != nil {
 			return nil, err
 		}
+		res.Withheld = withheld
 		res.Keys = len(d.Flatten(filtered))
 		prev, readErr := os.ReadFile(res.File)
-		res.Changed = readErr != nil || string(prev) != string(data)
+		res.Changed = readErr != nil || string(prev) != string(res.data)
 		meta.Domains[d.Name] = DomainMeta{DomainVersion: row.DomainVersion}
-		if !dryRun && res.Changed {
-			if err := writeFileAtomic(res.File, data); err != nil {
-				return nil, err
-			}
-		}
 		out = append(out, res)
 	}
 	if dryRun || len(meta.Domains) == 0 {
 		return out, nil
+	}
+	for _, res := range out {
+		if res.Skipped == "" && res.Changed {
+			if err := writeFileAtomic(res.File, res.data); err != nil {
+				return nil, err
+			}
+		}
 	}
 	data, err := json.MarshalIndent(meta, "", "  ")
 	if err != nil {
@@ -422,24 +429,40 @@ func (e *Engine) Apply(plan *ApplyPlan, backup bool) (ApplyResult, error) {
 	if plan.Empty() {
 		return res, nil
 	}
-	writesProfile := plan.Seed != nil || len(plan.Updates) > 0
-	if writesProfile {
+	notInUse := func() error {
 		holders, err := e.InUse(e.Paths.DB)
 		if err != nil {
-			return res, err
+			return err
 		}
 		if len(holders) > 0 {
-			return res, &InUseError{DB: e.Paths.DB, Holders: holders}
+			return &InUseError{DB: e.Paths.DB, Holders: holders}
 		}
+		return nil
+	}
+	if plan.Seed != nil || len(plan.Updates) > 0 {
+		if err := notInUse(); err != nil {
+			return res, err
+		}
+	}
+	// Fold the WAL into the DB first, so the backup is one self-contained
+	// file rather than a DB/WAL pair that must be restored together.
+	if len(plan.Updates) > 0 {
+		if err := Checkpoint(e.Paths.DB); err != nil {
+			return res, err
+		}
+	}
+	kbTarget := e.Paths.Keybindings
+	if resolved, err := filepath.EvalSymlinks(kbTarget); err == nil {
+		kbTarget = resolved
 	}
 	now := e.Now()
 	if backup {
 		var targets []string
 		if len(plan.Updates) > 0 {
-			targets = append(targets, dbFiles(e.Paths.DB)...)
+			targets = append(targets, e.Paths.DB)
 		}
 		if plan.Keybindings {
-			targets = append(targets, e.Paths.Keybindings)
+			targets = append(targets, kbTarget)
 		}
 		dests, err := homeRelative(e.Paths.Home, targets)
 		if err != nil {
@@ -451,27 +474,30 @@ func (e *Engine) Apply(plan *ApplyPlan, backup bool) (ApplyResult, error) {
 			}
 		}
 	}
-	if plan.Keybindings {
-		if err := copyKeybindings(e.Paths.RepoKeybindings, e.Paths.Keybindings, 0o600); err != nil {
+	// The profile first, keybindings last: a refused or failed DB write then
+	// leaves nothing half-applied.
+	switch {
+	case plan.Seed != nil:
+		if err := writeSeed(plan.Seed); err != nil {
 			return res, err
 		}
+	case len(plan.Updates) > 0:
+		if err := WriteRows(e.Paths.DB, e.Paths.ProfileID, plan.Updates, now, notInUse); err != nil {
+			return res, err
+		}
+		after, err := ReadSnapshot(e.Paths.DB, e.domainNames())
+		if err != nil {
+			return res, fmt.Errorf("orca: verify write: %w", err)
+		}
+		for _, u := range plan.Updates {
+			if after.Rows[u.Domain].Payload != u.Payload {
+				return res, fmt.Errorf("orca: verify write: %s row does not hold the applied payload", u.Domain)
+			}
+		}
 	}
-	if plan.Seed != nil {
-		return res, writeSeed(plan.Seed)
-	}
-	if len(plan.Updates) == 0 {
-		return res, nil
-	}
-	if err := WriteRows(e.Paths.DB, e.Paths.ProfileID, plan.Updates, now); err != nil {
-		return res, err
-	}
-	after, err := ReadSnapshot(e.Paths.DB, e.domainNames())
-	if err != nil {
-		return res, fmt.Errorf("orca: verify write: %w", err)
-	}
-	for _, u := range plan.Updates {
-		if after.Rows[u.Domain].Payload != u.Payload {
-			return res, fmt.Errorf("orca: verify write: %s row does not hold the applied payload", u.Domain)
+	if plan.Keybindings {
+		if err := copyKeybindings(e.Paths.RepoKeybindings, kbTarget, 0o600); err != nil {
+			return res, err
 		}
 	}
 	return res, nil

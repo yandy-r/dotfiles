@@ -52,47 +52,86 @@ func (e *CorruptRowError) Error() string {
 
 // ReadSnapshot reads the named domains without ever opening the live DB: it
 // copies the DB and its WAL into a private temp dir and reads the copy, so a
-// running Orca's WAL is never checkpointed or locked by dotf. A copy torn by a
-// concurrent write is caught by the content_hash check and retried.
+// running Orca's WAL is never checkpointed, locked, or given new sidecar files
+// by dotf. A copy is accepted only when neither file changed (size, mtime)
+// while it was taken and the copy passes quick_check; any failure retries, and
+// content_hash is still verified per row.
 func ReadSnapshot(db string, domains []string) (*Snapshot, error) {
+	if _, err := os.Stat(db); err != nil {
+		return nil, fmt.Errorf("orca: profile DB %s: %w", db, err)
+	}
 	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < 5; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 100 * time.Millisecond)
+		}
 		snap, err := readCopy(db, domains)
-		var corrupt *CorruptRowError
-		if err == nil || !errors.As(err, &corrupt) {
-			return snap, err
+		if err == nil {
+			return snap, nil
 		}
 		lastErr = err
-		time.Sleep(100 * time.Millisecond)
 	}
-	return nil, lastErr
+	return nil, fmt.Errorf("orca: no consistent snapshot of %s after 5 attempts: %w", db, lastErr)
+}
+
+// fileStamp identifies a file version cheaply; a missing file stamps empty.
+type fileStamp struct {
+	size  int64
+	mtime time.Time
+	ok    bool
+}
+
+func stamp(path string) fileStamp {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{}
+	}
+	return fileStamp{size: fi.Size(), mtime: fi.ModTime(), ok: true}
+}
+
+// snapshotTempDir keeps the private copy (which holds the whole profile,
+// secrets included) on the per-user tmpfs when there is one.
+func snapshotTempDir() string {
+	if d := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(d) {
+		if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+			return d
+		}
+	}
+	return ""
 }
 
 func readCopy(db string, domains []string) (*Snapshot, error) {
-	tmp, err := os.MkdirTemp("", "dotf-orca-*")
+	tmp, err := os.MkdirTemp(snapshotTempDir(), "dotf-orca-*")
 	if err != nil {
 		return nil, fmt.Errorf("orca: create snapshot dir: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 
 	cp := filepath.Join(tmp, "profile-state.db")
-	// WAL first: frames appended between the two copies then belong to a
-	// transaction the DB copy cannot reference yet, which SQLite ignores.
+	beforeDB, beforeWAL := stamp(db), stamp(db+"-wal")
 	if err := copyIfExists(db+"-wal", cp+"-wal"); err != nil {
 		return nil, err
 	}
 	if err := copyIfExists(db, cp); err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(cp); err != nil {
-		return nil, fmt.Errorf("orca: profile DB %s: %w", db, err)
+	if stamp(db) != beforeDB || stamp(db+"-wal") != beforeWAL {
+		return nil, errors.New("orca: profile DB changed while it was copied")
 	}
-	conn, err := open(cp, false)
+	conn, err := open(cp, "rw")
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = conn.Close() }()
-	return querySnapshot(context.Background(), conn, domains)
+	ctx := context.Background()
+	var qc string
+	if err := conn.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&qc); err != nil {
+		return nil, fmt.Errorf("orca: quick_check snapshot: %w", err)
+	}
+	if qc != "ok" {
+		return nil, fmt.Errorf("orca: snapshot quick_check returned %q", qc)
+	}
+	return querySnapshot(ctx, conn, domains)
 }
 
 func copyIfExists(src, dst string) error {
@@ -115,13 +154,13 @@ func copyIfExists(src, dst string) error {
 	return out.Close()
 }
 
-// open opens a DB through the pure-Go driver. readOnly opens with mode=ro.
-func open(path string, readOnly bool) (*sql.DB, error) {
+// open opens a DB through the pure-Go driver with an SQLite open mode: "rw"
+// for every real write (a DB that vanished must never be recreated empty, which
+// would also block seeding), "rwc" only to create test fixtures.
+func open(path, mode string) (*sql.DB, error) {
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(5000)")
-	if readOnly {
-		q.Set("mode", "ro")
-	}
+	q.Set("mode", mode)
 	conn, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?"+q.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("orca: open %s: %w", path, err)
@@ -231,8 +270,13 @@ func (e *StaleRowError) Error() string {
 //
 // The caller must have verified no process holds the DB (Orca overwrites an
 // external change from memory).
-func WriteRows(db, profileID string, updates []Update, now time.Time) error {
-	conn, err := open(db, false)
+//
+// precommit runs inside the transaction, after every check and update and just
+// before COMMIT; an error aborts the write. Apply re-runs the in-use check
+// there, closing the window in which Orca could start between the first check
+// and the write and load the pre-write rows into memory.
+func WriteRows(db, profileID string, updates []Update, now time.Time, precommit func() error) error {
+	conn, err := open(db, "rw")
 	if err != nil {
 		return err
 	}
@@ -272,25 +316,62 @@ func WriteRows(db, profileID string, updates []Update, now time.Time) error {
 	}
 	rev := cur.MetaRevision + 1
 	ms := now.UnixMilli()
+	exec1 := func(what, query string, args ...any) error {
+		res, err := c.ExecContext(ctx, query, args...)
+		if err != nil {
+			return fmt.Errorf("orca: write %s: %w", what, err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return fmt.Errorf("orca: write %s: updated %d rows, want 1", what, n)
+		}
+		return nil
+	}
 	for _, u := range updates {
-		if _, err := c.ExecContext(ctx,
+		if err := exec1(u.Domain+" row",
 			`UPDATE profile_state_documents
 			    SET payload = ?, content_hash = ?, revision = ?, updated_at = ?
 			  WHERE domain = ?`,
 			u.Payload, Hash(u.Payload), rev, ms, u.Domain); err != nil {
-			return fmt.Errorf("orca: write %s row: %w", u.Domain, err)
+			return err
 		}
 	}
-	if _, err := c.ExecContext(ctx,
+	// Exactly one meta row: without it the written rows would outrank meta,
+	// which Orca rejects on open.
+	if err := exec1("profile_state_meta revision",
 		`UPDATE profile_state_meta SET value = ? WHERE key = 'revision'`, strconv.FormatInt(rev, 10)); err != nil {
-		return fmt.Errorf("orca: write profile_state_meta revision: %w", err)
+		return err
+	}
+	if precommit != nil {
+		if err := precommit(); err != nil {
+			return err
+		}
 	}
 	if _, err := c.ExecContext(ctx, "COMMIT"); err != nil {
 		return fmt.Errorf("orca: commit: %w", err)
 	}
 	committed = true
-	if _, err := c.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
-		return fmt.Errorf("orca: checkpoint WAL: %w", err)
+	// Best effort: the commit is durable in the WAL either way, and SQLite (or
+	// Orca on open) checkpoints it later. Failing here would report a
+	// successful write as failed.
+	_, _ = c.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+	return nil
+}
+
+// Checkpoint folds the WAL into the main DB file and truncates it, so a
+// backup of the DB file alone is complete. The caller must have verified no
+// process holds the DB.
+func Checkpoint(db string) error {
+	conn, err := open(db, "rw")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	var busy, logFrames, done int
+	if err := conn.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &done); err != nil {
+		return fmt.Errorf("orca: checkpoint %s: %w", db, err)
+	}
+	if busy != 0 {
+		return fmt.Errorf("orca: checkpoint %s: database busy", db)
 	}
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -115,11 +116,24 @@ func (d Domain) Classify(keyPath string) Class {
 	return ClassUnmanaged
 }
 
+// Withheld is a managed key export left out because its value looks unsafe
+// to commit.
+type Withheld struct {
+	Path   string
+	Reason string
+}
+
 // Filter returns the managed subset of a live document in export form: only
 // ClassSync and ClassPath entries, path values with $HOME rewritten to "~".
 // Split parents are rebuilt as objects holding just their managed children.
-func (d Domain) Filter(live Doc, home string) Doc {
+//
+// A value-level guard backs up the key table, whose sync rules are prefix
+// globs a future Orca key can fall under: any managed entry holding a string
+// that embeds URL credentials or looks like a token, or (for sync keys) an
+// absolute path under $HOME, is withheld and reported instead of exported.
+func (d Domain) Filter(live Doc, home string) (Doc, []Withheld) {
 	out := Doc{}
+	var withheld []Withheld
 	for _, e := range d.Flatten(live) {
 		if !e.Class.Managed() {
 			continue
@@ -128,9 +142,48 @@ func (d Domain) Filter(live Doc, home string) Doc {
 		if e.Class == ClassPath {
 			v = collapseHome(v, home)
 		}
+		if reason := unsafeValue(v, home, e.Class == ClassSync); reason != "" {
+			withheld = append(withheld, Withheld{Path: e.Path, Reason: reason})
+			continue
+		}
 		setPath(out, e.Path, v)
 	}
-	return out
+	return out, withheld
+}
+
+var (
+	urlUserinfoRE = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@`)
+	tokenRE       = regexp.MustCompile(`(ghp_|gho_|ghs_|github_pat_|glpat-|xox[abprs]-|sk-[A-Za-z0-9_-]{16,}|` +
+		`AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY)`)
+)
+
+// unsafeValue returns why a value must not be committed, or "".
+func unsafeValue(v any, home string, checkHome bool) string {
+	switch t := v.(type) {
+	case string:
+		switch {
+		case urlUserinfoRE.MatchString(t):
+			return "embeds URL credentials"
+		case tokenRE.MatchString(t):
+			return "looks like a credential"
+		case checkHome && home != "" && home != "/" &&
+			(t == home || strings.Contains(t, strings.TrimSuffix(home, "/")+"/")):
+			return "contains a $HOME path (classify the key as path or local)"
+		}
+	case map[string]any:
+		for _, cv := range t {
+			if r := unsafeValue(cv, home, checkHome); r != "" {
+				return r
+			}
+		}
+	case []any:
+		for _, cv := range t {
+			if r := unsafeValue(cv, home, checkHome); r != "" {
+				return r
+			}
+		}
+	}
+	return ""
 }
 
 // Merge applies a repo document onto a live one per key and returns the

@@ -3,6 +3,7 @@ package orca
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -42,7 +43,11 @@ func TestFilter(t *testing.T) {
 		"telemetry":{"installId":"abc","optedIn":false},
 		"agentYoloDefaultsMigrated":true,"brandNewKey":1,"odd.key":true
 	}`)
-	got := mustJSON(t, d.Filter(live, "/home/u"))
+	filtered, withheld := d.Filter(live, "/home/u")
+	if len(withheld) != 0 {
+		t.Errorf("withheld = %v", withheld)
+	}
+	got := mustJSON(t, filtered)
 	want := `{"floatingTerminalCwd":"/srv/x","notifications":{"enabled":true},` +
 		`"terminalFontSize":14,"terminalScrollSensitivity":1.25,"theme":"dark",` +
 		`"workspaceDir":"~/orca/workspaces"}`
@@ -138,5 +143,28 @@ func TestNumbersRoundTrip(t *testing.T) {
 	in := `{"a":1.10,"b":12345678901234567890,"c":-0.5e3}`
 	if got := mustJSON(t, mustDoc(t, in)); got != `{"a":1.10,"b":12345678901234567890,"c":-0.5e3}` {
 		t.Errorf("numbers changed: %s", got)
+	}
+}
+
+func TestFilter_WithholdsUnsafeValues(t *testing.T) {
+	d := settingsDomain()
+	live := mustDoc(t, `{
+		"terminalFontFamily":"JetBrains Mono",
+		"terminalQuickCommands":[{"cmd":"curl https://bob:hunter2@example.com"}],
+		"editorFontFamily":"ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+		"openInApplications":[{"command":"/home/u/bin/code"}],
+		"workspaceDir":"/home/u/ws"
+	}`)
+	filtered, withheld := d.Filter(live, "/home/u")
+	if got := mustJSON(t, filtered); got != `{"terminalFontFamily":"JetBrains Mono","workspaceDir":"~/ws"}` {
+		t.Errorf("filtered = %s", got)
+	}
+	got := map[string]string{}
+	for _, w := range withheld {
+		got[w.Path] = w.Reason
+	}
+	if len(got) != 3 || got["terminalQuickCommands"] != "embeds URL credentials" ||
+		got["editorFontFamily"] != "looks like a credential" || !strings.Contains(got["openInApplications"], "$HOME") {
+		t.Errorf("withheld = %v", withheld)
 	}
 }

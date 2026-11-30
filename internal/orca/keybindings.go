@@ -97,11 +97,8 @@ func copyKeybindings(src, dst string, perm fs.FileMode) error {
 	if err := validKeybindings(data, src); err != nil {
 		return err
 	}
-	// Replace through a symlink's target when the live path is one (a
-	// pre-existing user link), the same way Orca's own writer resolves links.
-	if resolved, err := filepath.EvalSymlinks(dst); err == nil {
-		dst = resolved
-	}
+	// Callers pass a symlink-resolved dst (a pre-existing user link is written
+	// through, the way Orca's own writer resolves links).
 	if err := writeFileAtomic(dst, data); err != nil {
 		return err
 	}

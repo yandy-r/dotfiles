@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yandy-r/dotfiles/internal/symlink"
 )
 
 const fixtureSchema = `
@@ -37,7 +39,7 @@ func newFixture(t *testing.T, payloads map[string]string) *fixture {
 	if err := os.MkdirAll(filepath.Dir(db), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	conn, err := open(db, false)
+	conn, err := open(db, "rwc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +120,7 @@ func TestExport_FiltersSortsAndRewrites(t *testing.T) {
 	// The fixture home is only known now; rewrite the placeholder in place.
 	row := f.row("settings")
 	payload := strings.ReplaceAll(row.Payload, "HOME", f.home)
-	if err := WriteRows(f.eng.Paths.DB, "local-default", []Update{{Domain: "settings", Payload: payload, Expect: row}}, time.Now()); err != nil {
+	if err := WriteRows(f.eng.Paths.DB, "local-default", []Update{{Domain: "settings", Payload: payload, Expect: row}}, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -213,11 +215,6 @@ func TestApply_MergesAndKeepsInvariants(t *testing.T) {
 	if f.row("ui").Revision != 6 || f.row("projects") != projectsBefore {
 		t.Error("apply touched an unchanged or unmanaged row")
 	}
-	if _, err := os.Stat(f.eng.Paths.DB + "-wal"); err == nil {
-		if fi, _ := os.Stat(f.eng.Paths.DB + "-wal"); fi.Size() != 0 {
-			t.Error("WAL not truncated after apply")
-		}
-	}
 
 	// Round trip: nothing left to apply, and diff is clean.
 	plan, err = f.eng.PlanApply()
@@ -259,7 +256,7 @@ func TestApply_RefusesVersionMismatchAndSecrets(t *testing.T) {
 	}
 
 	f.writeRepo("settings", `{"theme":"light"}`)
-	conn, err := open(f.eng.Paths.DB, false)
+	conn, err := open(f.eng.Paths.DB, "rw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +274,7 @@ func TestWriteRows_StaleRow(t *testing.T) {
 	f := newFixture(t, map[string]string{"settings": `{"theme":"dark"}`})
 	stale := f.row("settings")
 	stale.Revision--
-	err := WriteRows(f.eng.Paths.DB, "local-default", []Update{{Domain: "settings", Payload: `{}`, Expect: stale}}, time.Now())
+	err := WriteRows(f.eng.Paths.DB, "local-default", []Update{{Domain: "settings", Payload: `{}`, Expect: stale}}, time.Now(), nil)
 	var se *StaleRowError
 	if !errors.As(err, &se) || f.row("settings").Payload != `{"theme":"dark"}` {
 		t.Errorf("err = %v", err)
@@ -286,7 +283,7 @@ func TestWriteRows_StaleRow(t *testing.T) {
 
 func TestReadSnapshot_RejectsBadHash(t *testing.T) {
 	f := newFixture(t, map[string]string{"settings": `{"theme":"dark"}`})
-	conn, err := open(f.eng.Paths.DB, false)
+	conn, err := open(f.eng.Paths.DB, "rw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,7 +464,7 @@ func TestApply_RefusesWrongSchema(t *testing.T) {
 		t.Errorf("profile mismatch: %v", err)
 	}
 	f.eng.Paths.ProfileID = DefaultProfileID
-	conn, _ := open(f.eng.Paths.DB, false)
+	conn, _ := open(f.eng.Paths.DB, "rw")
 	_, _ = conn.Exec("PRAGMA user_version=4")
 	_ = conn.Close()
 	if _, err := f.eng.Apply(plan, false); !errors.As(err, &se) {
@@ -492,12 +489,121 @@ func TestLockInUse(t *testing.T) {
 		}
 	}
 	check(`{"pid":77,"role":"orcad","bootId":"boot-1","linuxStartTicks":"1401"}`, 1)
-	check(`{"pid":77,"role":"orcad","bootId":"boot-1","linuxStartTicks":"9"}`, 0)  // pid reused
+	check(`{"pid":77,"role":"orcad","bootId":"boot-1","linuxStartTicks":"9"}`, 0)    // pid reused
 	check(`{"pid":77,"role":"orcad","bootId":"boot-0","linuxStartTicks":"1401"}`, 0) // previous boot
 	check(`{"pid":78,"role":"desktop"}`, 0)                                          // dead pid
-	check(`not json`, 1)                                                              // fail closed
+	check(`not json`, 1)                                                             // fail closed
 	_ = os.Remove(filepath.Join(data, "orcad.lock"))
 	if hs, err := LockInUse(data, proc)(""); err != nil || len(hs) != 0 {
 		t.Errorf("no lock: %v %v", hs, err)
+	}
+}
+
+// TestApply_BackupRestoresViaDotfBackup runs the real backup helper and the
+// real `dotf backup restore` engine: the set must hold one self-contained DB
+// file (the WAL is checkpointed first) that restores the pre-apply rows.
+func TestApply_BackupRestoresViaDotfBackup(t *testing.T) {
+	f := newFixture(t, map[string]string{"settings": `{"theme":"dark"}`})
+	f.writeRepo("settings", `{"theme":"light"}`)
+	f.eng.Backup = symlink.BackupFiles
+	plan, err := f.eng.PlanApply()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.eng.Apply(plan, true)
+	if err != nil || res.BackupDir == "" {
+		t.Fatalf("apply: %+v %v", res, err)
+	}
+	sets, err := symlink.ListBackups(f.home)
+	if err != nil || len(sets) != 1 || len(sets[0].Entries) != 1 ||
+		!strings.HasSuffix(sets[0].Entries[0].Dest, "profile-state.db") {
+		t.Fatalf("backup sets = %+v, %v", sets, err)
+	}
+	if mustDoc(t, f.row("settings").Payload)["theme"] != "light" {
+		t.Fatal("apply did not write")
+	}
+	rep, err := symlink.NewEngine(filepath.Join(f.home, "dotfiles"), f.home).
+		Restore(sets[0].ID, symlink.RestoreOptions{Force: true})
+	if err != nil {
+		t.Fatalf("restore: %+v %v", rep, err)
+	}
+	row := f.row("settings")
+	if row.Payload != `{"theme":"dark"}` || row.Revision != 5 || f.meta() != 9 {
+		t.Errorf("restored row = %+v meta=%d", row, f.meta())
+	}
+}
+
+// TestApply_AbortsWhenOrcaStartsMidWrite covers the window between the first
+// in-use check and the commit: the re-check inside the transaction rolls back.
+func TestApply_AbortsWhenOrcaStartsMidWrite(t *testing.T) {
+	f := newFixture(t, map[string]string{"settings": `{"theme":"dark"}`})
+	f.writeRepo("settings", `{"theme":"light"}`)
+	calls := 0
+	f.eng.InUse = func(string) ([]Holder, error) {
+		calls++
+		if calls > 1 {
+			return []Holder{{PID: 9, Name: "orca desktop"}}, nil
+		}
+		return nil, nil
+	}
+	plan, err := f.eng.PlanApply()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inUse *InUseError
+	if _, err := f.eng.Apply(plan, false); !errors.As(err, &inUse) || calls != 2 {
+		t.Fatalf("err = %v calls = %d", err, calls)
+	}
+	if row := f.row("settings"); row.Payload != `{"theme":"dark"}` || f.meta() != 9 {
+		t.Errorf("write not rolled back: %+v", row)
+	}
+}
+
+func TestExport_NoPartialWriteOnLaterFailure(t *testing.T) {
+	f := newFixture(t, map[string]string{"settings": `{"theme":"dark"}`, "ui": `{"sidebarWidth":1}`})
+	conn, err := open(f.eng.Paths.DB, "rw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`UPDATE profile_state_documents SET domain_version=2 WHERE domain='ui'`); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	var ve *VersionError
+	if _, err := f.eng.Export(false); !errors.As(err, &ve) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(f.eng.Paths.RepoFile("settings")); err == nil {
+		t.Error("settings.json written before the ui domain failed")
+	}
+}
+
+func TestKeybindings_WritesThroughUserSymlink(t *testing.T) {
+	f := newFixture(t, map[string]string{"settings": `{}`})
+	target := filepath.Join(f.home, "elsewhere", "kb.json")
+	_ = os.MkdirAll(filepath.Dir(target), 0o700)
+	_ = os.WriteFile(target, []byte(`{"commonOverrides":{"a":"b"}}`), 0o600)
+	_ = os.MkdirAll(filepath.Dir(f.eng.Paths.Keybindings), 0o700)
+	if err := os.Symlink(target, f.eng.Paths.Keybindings); err != nil {
+		t.Fatal(err)
+	}
+	_ = writeFileAtomic(f.eng.Paths.RepoKeybindings, []byte(`{"commonOverrides":{}}`))
+	f.eng.Backup = symlink.BackupFiles
+	plan, err := f.eng.PlanApply()
+	if err != nil || !plan.Keybindings {
+		t.Fatalf("plan = %+v, %v", plan, err)
+	}
+	res, err := f.eng.Apply(plan, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Lstat(f.eng.Paths.Keybindings); fi.Mode()&os.ModeSymlink == 0 {
+		t.Error("user symlink replaced by a file")
+	}
+	if got, _ := os.ReadFile(target); string(got) != `{"commonOverrides":{}}` {
+		t.Errorf("target = %s", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(res.BackupDir, "elsewhere", "kb.json")); string(got) != `{"commonOverrides":{"a":"b"}}` {
+		t.Errorf("backup of the link target = %q", got)
 	}
 }

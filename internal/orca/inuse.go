@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -99,8 +100,14 @@ func LsofInUse(lookPath func(string) (string, error), out Output) InUseFunc {
 		}
 		args := append([]string{"-F", "pc", "--"}, existing...)
 		data, err := out("lsof", args...)
-		if err != nil && len(strings.TrimSpace(string(data))) == 0 {
-			return nil, nil
+		if err != nil {
+			// lsof exits 1 with no output when no process has the files open;
+			// any other failure fails closed.
+			var exitErr *osexec.ExitError
+			if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 && len(strings.TrimSpace(string(data))) == 0 {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("orca: lsof failed; cannot verify that Orca is not using the profile: %w", err)
 		}
 		return parseLsof(string(data)), nil
 	}

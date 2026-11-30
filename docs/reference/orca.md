@@ -10,7 +10,7 @@ dotf orca apply --dry-run     # preview the per-key merge
 dotf orca apply --yes         # repo -> live (quit Orca first)
 ```
 
-`diff` and `status` never write and are safe while Orca runs. `export` and `apply` take `--dry-run`. `apply` asks for confirmation on a terminal; use `--yes` without one. `--profile <id>` picks a profile other than the active one, and `--json` replaces the `key=value` output.
+`diff` and `status` never write and are safe while Orca runs. `export` and `apply` take `--dry-run`. `apply` asks for confirmation on a terminal; use `--yes` without one, and with `--json`. `--profile <id>` picks a profile other than the active one, and `--json` replaces the `key=value` output.
 
 ## Where Orca keeps settings
 
@@ -52,6 +52,10 @@ The governed table in `internal/orca/table.go` classifies every key path. Rules 
 
 `workspaceCleanupPolicy` is local on purpose: a policy that deletes workspaces, synced to a machine with different repos, would remove work there. `agentDefaultEnv`, `agentDefaultArgs`, `agentCmdOverrides` and `nativeChatShellEnvironmentVariables` can carry tokens, so they never sync.
 
+As a second line of defense, export checks every managed value. It withholds and reports any key whose value embeds URL credentials, looks like a token (`ghp_`, `sk-…`, `AKIA…`, JWTs, private keys), or, for sync keys, contains an absolute path under `$HOME`. Export plans every domain before it writes any, so a failure never leaves a half-updated export.
+
+`diff` and `status` read a private copy of the DB and its WAL in `$XDG_RUNTIME_DIR`. The copy is used only if neither file changed during the copy and `quick_check` passes. dotf never opens the live DB to read it, so a running Orca's WAL is never locked or checkpointed, and no sidecar files are created.
+
 When a new Orca release adds keys, `dotf orca status`, `dotf orca diff` and `dotf doctor` (`orca.unmanaged`) list them. Classify them in the table, and add a golden case to `TestDefaultDomains_Golden`.
 
 ## How apply writes
@@ -60,8 +64,8 @@ Orca keeps settings in memory and never re-reads the DB. If you change the DB wh
 
 1. **Refuses while Orca is using the profile.** It checks for a live `<data dir>/orcad.lock` (desktop app or headless server, with pid, boot id and start ticks verified), then for any process holding the DB, WAL or SHM open (`/proc` on Linux, `lsof` on macOS). Quit Orca, stop the server (`systemctl --user stop orca-serve.service`), then re-run apply.
 2. **Merges per key.** Repo keys overwrite their live values. Live keys the repo doesn't name are kept, local and secret keys included.
-3. **Backs up first.** The DB and its `-wal`/`-shm` go into a `~/.config/dotfiles_backup_<epoch>` set (manifest included), which `dotf backup list|restore` manage. `--no-backup` skips this. If you restore, quit Orca first.
-4. **Keeps Orca's invariants.** In one `BEGIN IMMEDIATE` transaction it checks `quick_check`, `user_version` (3) and `profile_id`, sets each changed row's `content_hash` to sha256(payload), and gives the row and `profile_state_meta.revision` the next revision. It then truncates the WAL and re-reads to verify the write.
+3. **Backs up first.** It folds the WAL into the DB (`wal_checkpoint(TRUNCATE)`), then copies the one self-contained `profile-state.db` into a `~/.config/dotfiles_backup_<epoch>` set (manifest included), which `dotf backup list|restore` manage. `--no-backup` skips this. Before you restore, quit Orca and delete any leftover `profile-state.db-wal` and `-shm`: a WAL from a later session doesn't belong to the restored DB.
+4. **Keeps Orca's invariants.** In one `BEGIN IMMEDIATE` transaction it checks `quick_check`, `user_version` (3) and `profile_id`, sets each changed row's `content_hash` to sha256(payload), and gives the row and `profile_state_meta.revision` the next revision. Just before `COMMIT` it repeats the in-use check, so if Orca started during the backup the write is rolled back. It then truncates the WAL and re-reads to verify the write. The keybindings file is written last, so a refused DB write leaves nothing half-applied.
 5. **Refuses on a version mismatch.** If a row's `domain_version` differs from the table's or the export's (today `1`), apply stops, because the payload's shape may have changed.
 
 ### Fresh machines

@@ -80,6 +80,10 @@ func runOrca(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec.Ru
 		_, _ = fmt.Fprintf(stderr, "%s: --yes and --no-backup apply only to \"dotf orca apply\"\n", progName)
 		return 2
 	}
+	if verb == "apply" && o.jsonOut && !o.dryRun && !o.yes {
+		_, _ = fmt.Fprintf(stderr, "%s: orca apply --json needs --yes (or --dry-run): the prompt would corrupt the JSON\n", progName)
+		return 2
+	}
 	if (verb == "diff" || verb == "status") && o.dryRun {
 		_, _ = fmt.Fprintf(stderr, "%s: --dry-run applies only to export and apply (%s never writes)\n", progName, verb)
 		return 2
@@ -158,6 +162,7 @@ type orcaReport struct {
 	Seed        string            `json:"seed,omitempty"`
 	BackupDir   string            `json:"backup_dir,omitempty"`
 	Skipped     map[string]string `json:"skipped,omitempty"`
+	Withheld    []string          `json:"withheld,omitempty"`
 	Drifted     bool              `json:"drifted"`
 	Error       string            `json:"error,omitempty"`
 }
@@ -315,6 +320,11 @@ func (p *orcaRun) export() int {
 		default:
 			lines = append(lines, fmt.Sprintf("orca.export.%s=unchanged keys=%d", r.Domain, r.Keys))
 		}
+		for _, w := range r.Withheld {
+			doc.Withheld = append(doc.Withheld, r.Domain+"."+w.Path+": "+w.Reason)
+			lines = append(lines, fmt.Sprintf("orca.export.%s.withheld=%s", r.Domain, w.Path))
+			_, _ = fmt.Fprintf(p.stderr, "%s: orca: withheld %s.%s from export: %s\n", progName, r.Domain, w.Path, w.Reason)
+		}
 	}
 	kb := "unchanged"
 	if rep.Keybindings {
@@ -360,6 +370,15 @@ func (p *orcaRun) apply() int {
 	if plan.Keybindings {
 		doc.Keybindings = "copy"
 		lines = append(lines, "orca.apply.keybindings=copy")
+	}
+	if p.o.dryRun && (plan.Seed != nil || len(plan.Updates) > 0) {
+		if holders, err := p.eng.InUse(p.eng.Paths.DB); err == nil && len(holders) > 0 {
+			lines = append(lines, "orca.running=true")
+			for _, h := range holders {
+				doc.Running = append(doc.Running, h.String())
+				lines = append(lines, "orca.running.by="+h.String())
+			}
+		}
 	}
 	if plan.Empty() {
 		lines = append(lines, "orca.apply=in-sync")

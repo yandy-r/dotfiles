@@ -91,7 +91,7 @@ func settingsDomain() Domain {
 		// telemetry.installId identifies the install; the whole block stays.
 		"telemetry.*",
 		// Defensive name globs for keys a future release adds.
-		"*[Cc]ookie*", "*[Tt]oken*", "*[Ss]ecret*", "*[Pp]assword*", "*ApiKey",
+		"*SessionLink*", "*[Cc]redential*", "*[Cc]ookie*", "*[Tt]oken*", "*[Ss]ecret*", "*[Pp]assword*", "*ApiKey",
 		"*ApiKey?*",
 	)
 	local := globs(ClassLocal,
@@ -171,7 +171,7 @@ func settingsDomain() Domain {
 func uiDomain() Domain {
 	secret := globs(ClassSecret,
 		// Hook trust is a per-machine security decision.
-		"trustedOrcaHooks", "browserKagiSessionLink",
+		"trustedOrcaHooks", "*SessionLink*", "*[Cc]redential*",
 		"*[Cc]ookie*", "*[Tt]oken*", "*[Ss]ecret*", "*[Pp]assword*",
 	)
 	local := globs(ClassLocal,

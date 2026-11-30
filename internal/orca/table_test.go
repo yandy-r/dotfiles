@@ -29,6 +29,7 @@ func TestDefaultDomains_Golden(t *testing.T) {
 		{settings, "voice.openAiApiKeyConfigured", ClassSecret},
 		{settings, "someFutureAuthToken", ClassSecret},
 		{settings, "newProviderApiKey", ClassSecret},
+		{settings, "browserKagiSessionLink", ClassSecret},
 		// settings: machine-local state and migration markers.
 		{settings, "machineName", ClassLocal},
 		{settings, "workspaceDirHistory", ClassLocal},

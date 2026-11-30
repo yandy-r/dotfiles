@@ -93,20 +93,34 @@ func (e *Engine) planSeed() (*SeedPlan, error) {
 	return plan, nil
 }
 
-// writeSeed writes the seed exclusively (O_EXCL), so a seed file that appeared
-// since planning is never overwritten.
+// writeSeed writes the seed atomically and exclusively: the payload goes to a
+// temp file that is then hard-linked into place, which fails if a seed
+// appeared since planning. A crash never leaves a truncated orca-data.json
+// that Orca would reject and that would block every retry.
 func writeSeed(plan *SeedPlan) error {
-	if err := os.MkdirAll(filepath.Dir(plan.File), 0o700); err != nil {
-		return fmt.Errorf("orca: create %s: %w", filepath.Dir(plan.File), err)
+	dir := filepath.Dir(plan.File)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("orca: create %s: %w", dir, err)
 	}
-	f, err := os.OpenFile(plan.File, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	tmp, err := os.CreateTemp(dir, ".dotf-seed-*.tmp")
 	if err != nil {
-		return fmt.Errorf("orca: write seed %s: %w", plan.File, err)
+		return fmt.Errorf("orca: write seed in %s: %w", dir, err)
 	}
-	if _, err := f.Write(plan.Payload); err != nil {
-		_ = f.Close()
-		_ = os.Remove(plan.File)
-		return fmt.Errorf("orca: write seed %s: %w", plan.File, err)
+	name := tmp.Name()
+	defer func() { _ = os.Remove(name) }()
+	if _, err := tmp.Write(plan.Payload); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("orca: write seed %s: %w", name, err)
 	}
-	return f.Close()
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("orca: sync seed %s: %w", name, err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("orca: write seed %s: %w", name, err)
+	}
+	if err := os.Link(name, plan.File); err != nil {
+		return fmt.Errorf("orca: install seed %s: %w", plan.File, err)
+	}
+	return nil
 }
