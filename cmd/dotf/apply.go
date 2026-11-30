@@ -123,7 +123,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 		pkgs = packagesForInstall(m, resolveIntents(m, opts))
 	case stdoutIsTTY(stdout):
 		accessible := os.Getenv("ACCESSIBLE") != ""
-		sel, serr := tui.Run(m, info, accessible)
+		sel, serr := tui.Run(m, info, wizardApplies(r), accessible)
 		if serr != nil {
 			return wizardExit(stderr, serr)
 		}

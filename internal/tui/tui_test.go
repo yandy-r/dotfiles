@@ -2,14 +2,20 @@ package tui
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"charm.land/huh/v2"
 
+	"github.com/yandy-r/dotfiles"
+	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/manifest"
+	"github.com/yandy-r/dotfiles/internal/platform"
+	"github.com/yandy-r/dotfiles/internal/privilege"
 )
 
 // TestAbortKeyMap asserts the wizard's form-level Quit binding fires on both
@@ -305,7 +311,7 @@ func TestPackageOptions(t *testing.T) {
 				offered[name] = struct{}{}
 			}
 
-			options := PackageOptions(m, tt.intents, offered, tt.selected)
+			options := PackageOptions(m, tt.intents, platform.Info{}, nil, offered, tt.selected)
 
 			gotValues := make([]string, 0, len(options))
 			for _, opt := range options {
@@ -373,6 +379,189 @@ func TestPackagesForIntents(t *testing.T) {
 			got := PackagesForIntents(m, tt.selected)
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("PackagesForIntents(%v) = %v, want %v", tt.selected, got, tt.want)
+			}
+		})
+	}
+}
+
+// siblingManifest models an app with one manifest entry per install base, as
+// the real manifest does for teams-for-linux: an x86_64 and an arm64 RPM on
+// redhat, a Homebrew cask on macOS and an AUR package on Arch, all listed in
+// the same intent.
+// engineApplies is the production applicability check (cmd/dotf's
+// wizardApplies) without a runner: Engine.Applicable only reads the manifest
+// entry and host info.
+func engineApplies() Applies {
+	engine := backend.Default(nil, privilege.NewDropper(), "", nil)
+	return func(pkg manifest.Package, info platform.Info) bool {
+		ok, err := engine.Applicable(pkg, info)
+		return err != nil || ok
+	}
+}
+
+func siblingManifest() *manifest.Manifest {
+	return &manifest.Manifest{
+		Intents: map[string]manifest.Intent{
+			"desktop": {Packages: []string{
+				"teams", "teams-arm64", "teams-macos", "teams-arch", "ghostty", "unlisted",
+			}},
+		},
+		Packages: []manifest.Package{
+			{Name: "teams", Backend: manifest.BackendPkgURL, Format: "rpm", OS: "redhat", Arch: []string{"x86_64"}, RequiresDesktop: true},
+			{Name: "teams-arm64", Backend: manifest.BackendPkgURL, Format: "rpm", OS: "redhat", Arch: []string{"arm64"}, RequiresDesktop: true},
+			{Name: "teams-macos", Backend: manifest.BackendPkg, OS: "macos", RequiresDesktop: true, Names: map[string]string{"homebrew": "microsoft-teams"}},
+			{Name: "teams-arch", Backend: manifest.BackendAUR, OS: "arch", RequiresDesktop: true},
+			{Name: "ghostty", Backend: manifest.BackendPkg, RequiresDesktop: true, Names: map[string]string{
+				"pacman": "ghostty", "dnf": "ghostty", "homebrew": "ghostty",
+			}},
+		},
+	}
+}
+
+func TestPackagesForHost(t *testing.T) {
+	m := siblingManifest()
+
+	tests := []struct {
+		name string
+		info platform.Info
+		want []string
+	}{
+		{
+			name: "arch x86_64 shows only the AUR variant",
+			info: platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrPacman, Desktop: true},
+			want: []string{"ghostty", "teams-arch", "unlisted"},
+		},
+		{
+			name: "macos arm64 shows only the cask",
+			info: platform.Info{OS: platform.OSMacOS, Arch: platform.ArchARM64, Desktop: true, PkgMgr: platform.PkgMgrHomebrew},
+			want: []string{"ghostty", "teams-macos", "unlisted"},
+		},
+		{
+			name: "fedora x86_64 shows only the x86_64 RPM",
+			info: platform.Info{OS: platform.OSRedHat, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrDNF, Desktop: true},
+			want: []string{"ghostty", "teams", "unlisted"},
+		},
+		{
+			name: "fedora arm64 shows only the arm64 RPM",
+			info: platform.Info{OS: platform.OSRedHat, Arch: platform.ArchARM64, Desktop: true, PkgMgr: platform.PkgMgrDNF},
+			want: []string{"ghostty", "teams-arm64", "unlisted"},
+		},
+		{
+			name: "no desktop session hides desktop-only packages",
+			info: platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrPacman},
+			want: []string{"unlisted"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := PackagesForHost(m, []string{"desktop"}, tt.info, engineApplies())
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("PackagesForHost() = %v, want %v", got, tt.want)
+			}
+
+			options := PackageOptions(m, []string{"desktop"}, tt.info, engineApplies(), map[string]struct{}{}, nil)
+			values := make([]string, 0, len(options))
+			for _, opt := range options {
+				values = append(values, opt.Value)
+			}
+			if !reflect.DeepEqual(values, tt.want) {
+				t.Errorf("PackageOptions() values = %v, want %v", values, tt.want)
+			}
+		})
+	}
+}
+
+// TestPackagesForHost_EmbeddedManifestShowsOneVariantPerApp is the regression
+// for the guided apply wizard listing an app once per install base (e.g.
+// teams-for-linux, -arm64, -macos, -arch): on every representative desktop host
+// the offered list across all intents holds at most one entry per
+// base-plus-platform-sibling group.
+func TestWizardHost(t *testing.T) {
+	detected := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrPacman, Desktop: true}
+
+	tests := []struct {
+		name    string
+		info    platform.Info
+		os      platform.OS
+		wantOS  platform.OS
+		wantMgr platform.PkgMgr
+	}{
+		{name: "confirmed OS keeps the probed manager", info: detected, os: platform.OSArch, wantOS: platform.OSArch, wantMgr: platform.PkgMgrPacman},
+		{name: "overridden OS takes its native manager", info: detected, os: platform.OSRedHat, wantOS: platform.OSRedHat, wantMgr: platform.PkgMgrDNF},
+		{name: "override to macOS uses Homebrew", info: detected, os: platform.OSMacOS, wantOS: platform.OSMacOS, wantMgr: platform.PkgMgrHomebrew},
+		{
+			name:    "macOS before the brew bootstrap still models Homebrew",
+			info:    platform.Info{OS: platform.OSMacOS, Arch: platform.ArchARM64, PkgMgr: platform.PkgMgrUnknown},
+			os:      platform.OSMacOS,
+			wantOS:  platform.OSMacOS,
+			wantMgr: platform.PkgMgrHomebrew,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := WizardHost(tt.info, tt.os)
+			if got.OS != tt.wantOS || got.PkgMgr != tt.wantMgr {
+				t.Errorf("WizardHost() = %s/%s, want %s/%s", got.OS, got.PkgMgr, tt.wantOS, tt.wantMgr)
+			}
+			if got.Arch != tt.info.Arch || got.Desktop != tt.info.Desktop {
+				t.Errorf("WizardHost() changed arch/desktop: got %s/%v", got.Arch, got.Desktop)
+			}
+		})
+	}
+}
+
+func TestPackagesForHost_EmbeddedManifestShowsOneVariantPerApp(t *testing.T) {
+	sub, err := fs.Sub(dotfiles.ManifestFS, "manifest")
+	if err != nil {
+		t.Fatalf("fs.Sub() error = %v", err)
+	}
+	m, err := manifest.LoadFS(sub, "packages.toml")
+	if err != nil {
+		t.Fatalf("LoadFS(embedded) error = %v", err)
+	}
+
+	intents := make([]string, 0, len(m.Intents))
+	for name := range m.Intents {
+		intents = append(intents, name)
+	}
+
+	// baseOf maps a package name to its app: the name minus a platform
+	// sibling suffix when the unsuffixed base is itself a manifest package.
+	known := make(map[string]bool, len(m.Packages))
+	for _, pkg := range m.Packages {
+		known[pkg.Name] = true
+	}
+	baseOf := func(name string) string {
+		for _, suffix := range manifest.PlatformSiblingSuffixes {
+			if base, ok := strings.CutSuffix(name, suffix); ok && known[base] {
+				return base
+			}
+		}
+		return name
+	}
+
+	applies := engineApplies()
+	hosts := []platform.Info{
+		{OS: platform.OSArch, Arch: platform.ArchX86_64, Desktop: true, PkgMgr: platform.PkgMgrPacman},
+		{OS: platform.OSArch, Arch: platform.ArchARM64, Desktop: true, PkgMgr: platform.PkgMgrPacman},
+		{OS: platform.OSRedHat, Arch: platform.ArchX86_64, Desktop: true, PkgMgr: platform.PkgMgrDNF},
+		{OS: platform.OSRedHat, Arch: platform.ArchARM64, Desktop: true, PkgMgr: platform.PkgMgrDNF},
+		{OS: platform.OSDebian, Arch: platform.ArchX86_64, Desktop: true, PkgMgr: platform.PkgMgrAPT},
+		{OS: platform.OSDebian, Arch: platform.ArchARM64, Desktop: true, PkgMgr: platform.PkgMgrAPT},
+		{OS: platform.OSMacOS, Arch: platform.ArchARM64, Desktop: true, PkgMgr: platform.PkgMgrHomebrew},
+		{OS: platform.OSMacOS, Arch: platform.ArchX86_64, Desktop: true, PkgMgr: platform.PkgMgrHomebrew},
+	}
+	for _, host := range hosts {
+		t.Run(string(host.OS)+"/"+string(host.Arch), func(t *testing.T) {
+			seen := make(map[string]string)
+			for _, name := range PackagesForHost(m, intents, WizardHost(host, host.OS), applies) {
+				base := baseOf(name)
+				if prev, dup := seen[base]; dup {
+					t.Errorf("app %q offered twice: %q and %q", base, prev, name)
+				}
+				seen[base] = name
 			}
 		})
 	}

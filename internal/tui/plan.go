@@ -108,14 +108,23 @@ func abortKeyMap() *huh.KeyMap {
 	return km
 }
 
+// packageBindings is the Packages multiselect's OptionsFunc binding: huh
+// re-evaluates the options whenever the hash of this value changes, so both
+// the OS override and the intent selection must be part of it.
+type packageBindings struct {
+	OS      *platform.OS
+	Intents *[]string
+}
+
 // Run drives the interactive multi-step wizard: OS confirmation/override,
 // intent selection, package selection (derived live from the currently
 // selected intents), and a final confirmation. accessible runs the form in
-// huh's screen-reader-friendly mode (no redrawing).
+// huh's screen-reader-friendly mode (no redrawing). applies narrows the
+// Packages step to what can install on the host (see PackagesForHost).
 //
 // Run requires a TTY and must not be called from unit tests; it is covered
 // only via cmd/dotf dispatch and manual validation.
-func Run(m *manifest.Manifest, info platform.Info, accessible bool) (Selection, error) {
+func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible bool) (Selection, error) {
 	osValue := info.OS
 	osSelect := huh.NewSelect[platform.OS]().
 		Title("Operating System").
@@ -141,8 +150,11 @@ func Run(m *manifest.Manifest, info platform.Info, accessible bool) (Selection, 
 		Title("Packages").
 		Description("Packages resolved from the selected intents.").
 		OptionsFunc(func() []huh.Option[string] {
-			return PackageOptions(m, selectedIntents, offered, selectedPackages)
-		}, &selectedIntents).
+			// Offer only what can install on the confirmed (possibly
+			// overridden) OS, so a per-platform app shows once.
+			host := WizardHost(info, osValue)
+			return PackageOptions(m, selectedIntents, host, applies, offered, selectedPackages)
+		}, &packageBindings{OS: &osValue, Intents: &selectedIntents}).
 		Height(packageSelectHeight(m)).
 		Value(&selectedPackages)
 

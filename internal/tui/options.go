@@ -13,6 +13,7 @@ import (
 	"charm.land/huh/v2"
 
 	"github.com/yandy-r/dotfiles/internal/manifest"
+	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
 // IntentOptions builds one huh.Option per manifest intent, keyed by the
@@ -69,8 +70,77 @@ func PackagesForIntents(m *manifest.Manifest, selected []string) []string {
 	return dedupeSorted(packages)
 }
 
+// Applies reports whether pkg can install on the host described by info. The
+// wizard takes it from the caller (cmd/dotf wraps backend.Engine.Applicable),
+// so this package stays free of backend wiring and tests can stub it.
+type Applies func(pkg manifest.Package, info platform.Info) bool
+
+// PackagesForHost returns PackagesForIntents narrowed to the packages applies
+// admits on info. An app with one manifest entry per install base (e.g.
+// teams-for-linux, -arm64, -macos, -arch) lists every sibling in its intent,
+// but only one of them can install on a given host; without this filter the
+// wizard offered all of them, so the app appeared once per base even though
+// the rest would only report as not applicable. A name with no manifest
+// package entry has nothing to evaluate and is kept, as is everything when
+// applies is nil.
+func PackagesForHost(m *manifest.Manifest, selected []string, info platform.Info, applies Applies) []string {
+	names := PackagesForIntents(m, selected)
+	if applies == nil {
+		return names
+	}
+
+	byName := make(map[string]manifest.Package, len(m.Packages))
+	for _, pkg := range m.Packages {
+		byName[pkg.Name] = pkg
+	}
+
+	return slices.DeleteFunc(names, func(name string) bool {
+		pkg, ok := byName[name]
+		return ok && !applies(pkg, info)
+	})
+}
+
+// WizardHost returns the host the Packages step evaluates applicability
+// against: detected with the OS the user confirmed in the first step. The
+// packages phase installs through the package manager it detects after the
+// Homebrew bootstrap, so the wizard models that manager rather than trusting a
+// pre-bootstrap probe: on an overridden OS it is that OS's native manager, and
+// on macOS it is Homebrew even before brew is installed (apply always
+// bootstraps it there).
+func WizardHost(detected platform.Info, os platform.OS) platform.Info {
+	host := detected
+	if os != detected.OS {
+		host.OS = os
+		host.PkgMgr = nativePkgMgr(os)
+	}
+	if host.OS == platform.OSMacOS {
+		host.PkgMgr = platform.PkgMgrHomebrew
+	}
+	return host
+}
+
+// nativePkgMgr is the primary package manager of an OS family, used when the
+// user overrides the detected OS and the probed manager no longer describes it.
+func nativePkgMgr(os platform.OS) platform.PkgMgr {
+	switch os {
+	case platform.OSMacOS:
+		return platform.PkgMgrHomebrew
+	case platform.OSDebian:
+		return platform.PkgMgrAPT
+	case platform.OSRedHat:
+		return platform.PkgMgrDNF
+	case platform.OSArch:
+		return platform.PkgMgrPacman
+	case platform.OSSUSE:
+		return platform.PkgMgrZypper
+	default:
+		return platform.PkgMgrUnknown
+	}
+}
+
 // PackageOptions builds the Packages multiselect's options for the given
-// selected intents, preserving the user's per-package check state across
+// selected intents that applies admits on info (see PackagesForHost),
+// preserving the user's per-package check state across
 // re-evaluations. huh v2 re-runs the field's OptionsFunc whenever the bound
 // intent selection changes and then overwrites the bound value with every
 // option marked selected, so pre-checking all options unconditionally would
@@ -82,8 +152,8 @@ func PackagesForIntents(m *manifest.Manifest, selected []string) []string {
 // offered before arrives checked (the first visit checks everything, and a
 // newly added intent's packages default to checked); a previously offered
 // package keeps the user's state from selected.
-func PackageOptions(m *manifest.Manifest, intents []string, offered map[string]struct{}, selected []string) []huh.Option[string] {
-	names := PackagesForIntents(m, intents)
+func PackageOptions(m *manifest.Manifest, intents []string, info platform.Info, applies Applies, offered map[string]struct{}, selected []string) []huh.Option[string] {
+	names := PackagesForHost(m, intents, info, applies)
 
 	options := make([]huh.Option[string], 0, len(names))
 	for _, name := range names {

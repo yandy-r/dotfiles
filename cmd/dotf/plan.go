@@ -9,9 +9,11 @@ import (
 	"strings"
 
 	dotfiles "github.com/yandy-r/dotfiles"
+	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
+	"github.com/yandy-r/dotfiles/internal/privilege"
 	"github.com/yandy-r/dotfiles/internal/tui"
 )
 
@@ -44,7 +46,7 @@ func runPlan(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	}
 	accessible := !isTTY(tty) || os.Getenv("ACCESSIBLE") != ""
 
-	sel, err := tui.Run(m, info, accessible)
+	sel, err := tui.Run(m, info, wizardApplies(r), accessible)
 	if err != nil {
 		return wizardExit(stderr, err)
 	}
@@ -190,4 +192,17 @@ func sortedBackendKeys(groups map[string][]string) []string {
 	sort.Strings(keys)
 
 	return keys
+}
+
+// wizardApplies is the guided wizard's package applicability check: the same
+// backend gates (os/arch/desktop, the host's package manager, backend platform
+// support) that later report a package as not applicable, so a per-platform
+// app is offered once, as the variant that installs here. A probe error keeps
+// the package visible: hiding planned work is the dangerous direction.
+func wizardApplies(r exec.Runner) tui.Applies {
+	engine := backend.Default(r, privilege.NewDropper(), "", nil)
+	return func(pkg manifest.Package, info platform.Info) bool {
+		ok, err := engine.Applicable(pkg, info)
+		return err != nil || ok
+	}
 }
