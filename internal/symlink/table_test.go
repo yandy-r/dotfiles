@@ -21,7 +21,7 @@ func TestTable_FacetCounts(t *testing.T) {
 	want := map[Facet]int{
 		FacetAll:         29,
 		FacetMacOS:       1,
-		FacetLinux:       2,
+		FacetLinux:       3,
 		FacetUnix:        10,
 		FacetHyprland:    10,
 		FacetArchDesktop: 1,
@@ -93,6 +93,7 @@ func TestTable_Golden(t *testing.T) {
 		{Src: "launchers/applications/wifi-tui.desktop", Dest: ".local/share/applications/wifi-tui.desktop", Facet: FacetHyprland},
 		{Src: "common/systemd/user/tmux.service", Dest: ".config/systemd/user/tmux.service", Facet: FacetLinux},
 		{Src: "claude-desktop/claude-desktop-flags.conf", Dest: ".config/claude-desktop-flags.conf", Facet: FacetLinux},
+		{Src: "launchers/applications/securecrt-url.desktop", Dest: ".local/share/applications/securecrt-url.desktop", Facet: FacetLinux},
 		{Src: "bin", Dest: ".bin", IsDir: true, Facet: FacetAll},
 		{Src: "ssh/config", Dest: ".ssh/config", Facet: FacetAll},
 		{Src: "dotenv", Dest: ".config/direnv", IsDir: true, Facet: FacetAll},

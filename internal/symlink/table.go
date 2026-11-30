@@ -169,6 +169,7 @@ func DefaultTable() []LinkSpec {
 		// linux_configs (Linux family — ADR-12: the unit is not Arch-specific)
 		{Src: "common/systemd/user/tmux.service", Dest: ".config/systemd/user/tmux.service", Facet: FacetLinux},
 		{Src: "claude-desktop/claude-desktop-flags.conf", Dest: ".config/claude-desktop-flags.conf", Facet: FacetLinux},
+		{Src: "launchers/applications/securecrt-url.desktop", Dest: ".local/share/applications/securecrt-url.desktop", Facet: FacetLinux},
 
 		// utility_dirs (directory)
 		{Src: "bin", Dest: ".bin", IsDir: true, Facet: FacetAll},

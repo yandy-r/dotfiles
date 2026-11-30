@@ -9,6 +9,9 @@
 # Run it after `dotf link --hyprland` so `omarchy install terminal` finds the
 # repo's ~/.config/ghostty link and does not copy Omarchy's default over it.
 # Override any choice with DOTF_OMARCHY_TERMINAL / _BROWSER / _EDITOR / _AGENT.
+# Also makes SecureCRT the telnet:// / ssh:// handler (EVE-NG node links) when
+# `dotf link` has placed securecrt-url.desktop; DOTF_OMARCHY_PORTAL_APPS lists
+# the portal app ids (default: the Chrome browser) that skip "Open With...".
 set -euo pipefail
 
 TERMINAL_CHOICE="${DOTF_OMARCHY_TERMINAL:-ghostty}"
@@ -90,4 +93,39 @@ if [[ -f "$agent_file" ]] && [[ "$(tr -d '[:space:]' <"$agent_file")" == "$AGENT
   echo "agent: $AGENT_CHOICE already default"
 else
   echo "agent: run 'omarchy default agent $AGENT_CHOICE' once (it opens the agent in a terminal)"
+fi
+
+# SecureCRT as the telnet:// / ssh:// handler, so EVE-NG node links open as
+# SecureCRT tabs. Needs the launcher `dotf link` places and SecureCRT itself.
+SCRT_DESKTOP=securecrt-url.desktop
+PORTAL_APPS="${DOTF_OMARCHY_PORTAL_APPS:-com.google.Chrome}"
+if [[ ! -e "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$SCRT_DESKTOP" ]]; then
+  echo "securecrt: $SCRT_DESKTOP not linked (run: dotf link); skipping"
+elif ! command -v SecureCRT >/dev/null 2>&1; then
+  echo "securecrt: SecureCRT not installed; skipping"
+else
+  for scheme in telnet ssh; do
+    if [[ "$(xdg-mime query default "x-scheme-handler/$scheme" 2>/dev/null)" == "$SCRT_DESKTOP" ]]; then
+      echo "securecrt: already default for $scheme://"
+    else
+      run xdg-mime default "$SCRT_DESKTOP" "x-scheme-handler/$scheme"
+    fi
+  done
+  # Browsers open links through xdg-desktop-portal, which shows "Open With..."
+  # whenever several apps can open a link until one app has been picked
+  # 3 times. Record SecureCRT as already picked 3 times for each listed app.
+  if command -v gdbus >/dev/null 2>&1; then
+    for app in $PORTAL_APPS; do
+      for scheme in telnet ssh; do
+        run gdbus call --session \
+          --dest org.freedesktop.impl.portal.PermissionStore \
+          --object-path /org/freedesktop/impl/portal/PermissionStore \
+          --method org.freedesktop.impl.portal.PermissionStore.SetPermission \
+          desktop-used-apps true "x-scheme-handler/$scheme" "$app" \
+          "['${SCRT_DESKTOP%.desktop}', '3', '3']"
+      done
+    done
+  else
+    echo "securecrt: gdbus missing; the portal will ask until SecureCRT is picked 3 times"
+  fi
 fi

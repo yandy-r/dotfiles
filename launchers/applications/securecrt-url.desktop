@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=SecureCRT (URL handler)
+Comment=Open telnet:// and ssh:// links (e.g. EVE-NG nodes) as SecureCRT tabs
+TryExec=SecureCRT
+Exec=SecureCRT /T %u
+Icon=/usr/share/vandyke/data/securecrt_64.png
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+StartupWMClass=SecureCRT
+MimeType=x-scheme-handler/telnet;x-scheme-handler/ssh;
+Categories=Network;
