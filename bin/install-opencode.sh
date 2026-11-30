@@ -245,13 +245,72 @@ legacy_v1_installed() {
 		pacman_package_installed "opencode-bin"
 }
 
+# Prints "<manager> <package>" when pacman, dpkg or rpm owns the path. Also
+# checks the path with its directory resolved, so a usrmerge alias such as
+# /bin/opencode still matches the /usr/bin/opencode the package database lists.
+system_package_owner() {
+	local path="$1" name dir candidate owner line
+	local -a candidates=("$path")
+
+	name="$(basename -- "$path")"
+	dir="$(cd -P -- "$(dirname -- "$path")" 2>/dev/null && pwd)" || dir=""
+	if [[ -n "$dir" && "$dir/$name" != "$path" ]]; then
+		candidates+=("$dir/$name")
+	fi
+
+	for candidate in "${candidates[@]}"; do
+		if command -v pacman >/dev/null 2>&1 &&
+			owner="$(pacman -Qqo "$candidate" 2>/dev/null)" && [[ -n "$owner" ]]; then
+			printf 'pacman %s\n' "${owner%%$'\n'*}"
+			return 0
+		fi
+		if command -v dpkg-query >/dev/null 2>&1 &&
+			owner="$(dpkg-query -S "$candidate" 2>/dev/null)"; then
+			# "pkg[, pkg...]: path"; skip "diversion by ..." lines.
+			while IFS= read -r line; do
+				[[ "$line" == diversion* || "$line" == "local diversion"* || "$line" != *": "* ]] && continue
+				line="${line%%: *}"
+				printf 'dpkg %s\n' "${line%%,*}"
+				return 0
+			done <<<"$owner"
+		fi
+		if command -v rpm >/dev/null 2>&1 &&
+			owner="$(rpm -qf --queryformat '%{NAME}\n' "$candidate" 2>/dev/null)" && [[ -n "$owner" ]]; then
+			printf 'rpm %s\n' "${owner%%$'\n'*}"
+			return 0
+		fi
+	done
+	return 1
+}
+
+package_removal_hint() {
+	local manager="$1" package="$2"
+	case "$manager" in
+	pacman) printf 'sudo pacman -R %s' "$package" ;;
+	dpkg) printf 'sudo apt remove %s' "$package" ;;
+	rpm) printf 'sudo dnf remove %s (or zypper remove %s)' "$package" "$package" ;;
+	*) printf 'your package manager' ;;
+	esac
+}
+
+# Returns 0 after removing the path, 2 when a system package owns it (the
+# file is left alone so the package database stays consistent), 1 otherwise.
 remove_with_privilege() {
-	local path="$1"
+	local path="$1" owner
 
 	[[ -n "$path" && "$path" != "/" ]] || error_exit "Refusing to remove unsafe path: $path"
 	[[ ! -d "$path" || -L "$path" ]] || error_exit "Refusing to remove directory: $path"
 
-	if [[ -w "$path" || ( ! -e "$path" && -w "$(dirname "$path")" ) ]]; then
+	if owner="$(system_package_owner "$path")"; then
+		log "Not removing $path: owned by ${owner%% *} package ${owner#* }."
+		log "Remove it with: $(package_removal_hint "${owner%% *}" "${owner#* }")"
+		return 2
+	fi
+
+	# Unlinking needs write access to the parent directory. For a symlink,
+	# `-w` would test the target, so a user link into /usr/bin would go via sudo.
+	if [[ -L "$path" && -w "$(dirname -- "$path")" ]] ||
+		[[ -w "$path" || ( ! -e "$path" && -w "$(dirname "$path")" ) ]]; then
 		rm -f -- "$path"
 		return
 	fi
@@ -298,19 +357,32 @@ remove_v1_packages() {
 }
 
 remove_remaining_v1_binaries() {
-	local binary
-	local attempts=0
+	local binary rc
+	local -a binaries=() kept=() failed=()
 
 	hash -r
-	while binary="$(first_v1_binary)"; do
-		if ((attempts >= 10)); then
-			error_exit "Too many legacy OpenCode binaries remain on PATH"
-		fi
+	# Collect first: remove_with_privilege may prompt, and must read the
+	# user's stdin, not this list.
+	while IFS= read -r binary; do binaries+=("$binary"); done < <(opencode_binaries)
+	for binary in ${binaries[@]+"${binaries[@]}"}; do
+		[[ -n "$binary" && "$(binary_generation "$binary")" == "v1" ]] || continue
 		log "Removing legacy OpenCode 1 binary: $binary"
-		remove_with_privilege "$binary"
-		attempts=$((attempts + 1))
-		hash -r
+		rc=0
+		remove_with_privilege "$binary" || rc=$?
+		case "$rc" in
+		0) ;;
+		2) kept+=("$binary") ;;
+		*) failed+=("$binary") ;;
+		esac
 	done
+	hash -r
+
+	if ((${#failed[@]} > 0)); then
+		error_exit "Could not remove legacy OpenCode 1 binaries: ${failed[*]}"
+	fi
+	if ((${#kept[@]} > 0)); then
+		error_exit "OpenCode 1 is installed by a system package (${kept[*]}); remove that package, then rerun"
+	fi
 }
 
 migrate_from_v1_if_needed() {
@@ -662,21 +734,32 @@ uninstall_opencode() {
 	fi
 
 	hash -r
-	local binary attempts=0
-	while command -v opencode >/dev/null 2>&1; do
-		if ((attempts >= 10)); then
-			error_exit "Too many OpenCode binaries remain on PATH"
-		fi
-		binary="$(command -v opencode)"
+	local binary rc
+	local -a binaries=() kept=() failed=()
+	while IFS= read -r binary; do binaries+=("$binary"); done < <(opencode_binaries)
+	for binary in ${binaries[@]+"${binaries[@]}"}; do
+		[[ -n "$binary" ]] || continue
 		log "Removing remaining OpenCode binary: $binary"
-		remove_with_privilege "$binary"
-		attempts=$((attempts + 1))
-		hash -r
+		rc=0
+		remove_with_privilege "$binary" || rc=$?
+		case "$rc" in
+		0) ;;
+		2) kept+=("$binary") ;;
+		*) failed+=("$binary") ;;
+		esac
 	done
+	hash -r
 
 	# V2's curl installer creates this compatibility shim beside its binary.
 	rm -f -- "$HOME/.opencode/bin/opencode2" "$HOME/.opencode/bin/opencode2.cmd"
 	rm -f -- "$OPENCODE_V2_MARKER"
+
+	if ((${#failed[@]} > 0)); then
+		error_exit "Could not remove OpenCode binaries: ${failed[*]}"
+	fi
+	if ((${#kept[@]} > 0)); then
+		error_exit "OpenCode is still installed by a system package (${kept[*]}); remove that package to finish uninstalling"
+	fi
 	log "OpenCode binaries removed. Configuration and data were not changed."
 }
 

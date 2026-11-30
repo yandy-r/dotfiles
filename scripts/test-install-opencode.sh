@@ -296,6 +296,123 @@ test_uninstall_removes_all_binaries_and_keeps_config() {
 	assert_contains '"model":"keep"' "$HOME/.config/opencode/opencode.json"
 }
 
+# A pacman stand-in that owns "$PKG_DIR/opencode", as `extra/opencode` would
+# own /usr/bin/opencode. Records every call so a test can assert no rm ran.
+write_pacman_owner() {
+	export PKG_DIR="$TMP_DIR/pkg-bin"
+	mkdir -p "$PKG_DIR"
+	cat >"$TEST_BIN/pacman" <<'EOF'
+#!/usr/bin/env bash
+printf 'pacman %s\n' "$*" >>"$TEST_LOG"
+case "$1" in
+  -Qqo) [[ "$2" == "$PKG_DIR/opencode" ]] && { echo opencode; exit 0; }; exit 1 ;;
+  *) exit 1 ;;
+esac
+EOF
+	chmod +x "$TEST_BIN/pacman"
+	cat >"$TEST_BIN/sudo" <<'EOF'
+#!/usr/bin/env bash
+printf 'sudo %s\n' "$*" >>"$TEST_LOG"
+exit 1
+EOF
+	chmod +x "$TEST_BIN/sudo"
+}
+
+test_uninstall_keeps_package_owned_binary() {
+	setup_case
+	write_pacman_owner
+	export PATH="$TEST_BIN:$PKG_DIR:/usr/bin:/bin"
+	write_opencode "2.0.6"
+	cp "$TEST_BIN/opencode" "$PKG_DIR/opencode"
+
+	# shellcheck source=../bin/install-opencode.sh
+	source "$INSTALLER"
+	NON_INTERACTIVE=true
+	local out="$TMP_DIR/uninstall.out"
+	if (uninstall_opencode) >"$out" 2>&1; then
+		fail "uninstall reported success while a package-owned binary remains"
+	fi
+
+	[[ ! -e "$TEST_BIN/opencode" ]] || fail "user-owned binary not removed"
+	[[ -e "$PKG_DIR/opencode" ]] || fail "package-owned binary was deleted"
+	assert_contains "owned by pacman package opencode" "$out"
+	assert_contains "sudo pacman -R opencode" "$out"
+	if grep -q '^sudo ' "$TEST_LOG"; then
+		fail "sudo was invoked: $(grep '^sudo ' "$TEST_LOG")"
+	fi
+}
+
+test_v1_migration_keeps_package_owned_binary() {
+	setup_case
+	write_pacman_owner
+	export PATH="$TEST_BIN:$PKG_DIR:/usr/bin:/bin"
+	cat >"$PKG_DIR/opencode" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '1.18.31'
+EOF
+	chmod +x "$PKG_DIR/opencode"
+
+	# shellcheck source=../bin/install-opencode.sh
+	source "$INSTALLER"
+	NON_INTERACTIVE=true
+	local out="$TMP_DIR/migrate.out"
+	if (migrate_from_v1_if_needed) >"$out" 2>&1; then
+		fail "migration succeeded while a package-owned V1 binary remains"
+	fi
+
+	[[ -e "$PKG_DIR/opencode" ]] || fail "package-owned V1 binary was deleted"
+	assert_contains "owned by pacman package opencode" "$out"
+	if grep -q '^sudo ' "$TEST_LOG"; then
+		fail "sudo was invoked: $(grep '^sudo ' "$TEST_LOG")"
+	fi
+}
+
+test_uninstall_unlinks_user_symlink_to_package_file() {
+	setup_case
+	write_pacman_owner
+	write_opencode "2.0.6"
+	mv "$TEST_BIN/opencode" "$PKG_DIR/opencode"
+	chmod 0555 "$PKG_DIR/opencode"
+	ln -s "$PKG_DIR/opencode" "$TEST_BIN/opencode"
+	# PKG_DIR is off PATH: only the user's link is visible.
+	export PATH="$TEST_BIN:/usr/bin:/bin"
+
+	# shellcheck source=../bin/install-opencode.sh
+	source "$INSTALLER"
+	NON_INTERACTIVE=true
+	uninstall_opencode >"$TMP_DIR/uninstall.out" 2>&1 || fail "uninstall failed: $(cat "$TMP_DIR/uninstall.out")"
+
+	[[ ! -L "$TEST_BIN/opencode" ]] || fail "user symlink not removed"
+	[[ -e "$PKG_DIR/opencode" ]] || fail "package-owned target was deleted"
+	if grep -q '^sudo ' "$TEST_LOG"; then
+		fail "sudo was invoked for a user-owned symlink"
+	fi
+}
+
+test_dpkg_owner_parsing() {
+	setup_case
+	cat >"$TEST_BIN/dpkg-query" <<'EOF'
+#!/usr/bin/env bash
+case "$2" in
+  /owned/opencode) printf '%s\n' 'diversion by foo from: /owned/opencode' 'local diversion to: /owned/opencode.real' 'opencode:amd64, other: /owned/opencode' ;;
+  *) echo "dpkg-query: no path found matching pattern $2" >&2; exit 1 ;;
+esac
+EOF
+	chmod +x "$TEST_BIN/dpkg-query"
+	# shellcheck source=../bin/install-opencode.sh
+	source "$INSTALLER"
+	# Stubs are called indirectly by system_package_owner.
+	# shellcheck disable=SC2317
+	pacman() { return 1; }
+	# shellcheck disable=SC2317
+	rpm() { return 1; }
+
+	assert_eq "dpkg opencode:amd64" "$(system_package_owner /owned/opencode)"
+	if system_package_owner "$TMP_DIR/home/opencode" >/dev/null; then
+		fail "unowned path reported as owned"
+	fi
+}
+
 test_platform_method_order() {
 	setup_case
 	# shellcheck source=../bin/install-opencode.sh
@@ -332,6 +449,10 @@ test_platform_method_order() {
 (test_postinstall_stub_is_repaired)
 (test_verification_writes_v2_marker)
 (test_uninstall_removes_all_binaries_and_keeps_config)
+(test_uninstall_keeps_package_owned_binary)
+(test_v1_migration_keeps_package_owned_binary)
+(test_uninstall_unlinks_user_symlink_to_package_file)
+(test_dpkg_owner_parsing)
 (test_platform_method_order)
 
 echo "PASS: install-opencode V2 tests"
