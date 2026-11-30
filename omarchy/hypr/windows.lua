@@ -18,10 +18,22 @@ end
 shared("apply_floats")
 
 -- Steam: Omarchy floats the main window at a fixed 1100x700, which is tiny on
--- large/high-res monitors. Same match, later rule wins: size it by monitor %.
+-- large/high-res monitors. Same match, later rule wins: size it by monitor %
+-- and pin it to the top-left corner (20px gap; the bar reserves the top 26px).
 o.window({ class = "steam", title = "Steam" }, {
-  center = true,
+  center = false,
   size = "(monitor_w*0.7) (monitor_h*0.75)",
+  move = "20 46",
+})
+
+-- CrossHook (flatpak dev.crosshook.CrossHook, class crosshook-native): float it
+-- at Steam's size in the bottom-right corner, 20px from the edges. The offset
+-- is derived from the monitor, not window_w/window_h: those evaluate against
+-- the app's pre-rule size and push the window off the bottom of the screen.
+o.window({ class = "^(crosshook-native|CrossHook|dev\\.crosshook\\.CrossHook)$" }, {
+  float = true,
+  size = "(monitor_w*0.7) (monitor_h*0.75)",
+  move = "(monitor_w*0.3-20) (monitor_h*0.25-20)",
 })
 
 -- 1Password: Omarchy's generic floating-window tag sizes it at a fixed 875x600
