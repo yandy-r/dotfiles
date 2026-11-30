@@ -406,9 +406,12 @@ func TestApply_SeedsFreshProfile(t *testing.T) {
 		f.home+`/ws"},"ui":{"sidebarWidth":300}}` {
 		t.Errorf("seed = %s", got)
 	}
-	// Re-running before Orca's first launch is a no-op...
+	// Re-running before Orca's first launch is a no-op, and diff agrees...
 	if plan, err := f.eng.PlanApply(); err != nil || !plan.Empty() {
 		t.Errorf("identical re-seed: %+v, %v", plan, err)
+	}
+	if rep, err := f.eng.Diff(); err != nil || rep.Drifted() {
+		t.Errorf("pending seed reported as drift: %+v %v", rep, err)
 	}
 	// ...but a different seed over an existing one refuses.
 	f.writeRepo("ui", `{"sidebarWidth":301}`)
@@ -653,6 +656,20 @@ func TestDiff_MatchesApplyDecisions(t *testing.T) {
 	var ve *VersionError
 	if _, err := f.eng.Diff(); !errors.As(err, &ve) {
 		t.Errorf("diff version mismatch: %v", err)
+	}
+}
+
+func TestPlanApply_SeedFlagsReviewKeys(t *testing.T) {
+	f := newFixture(t, map[string]string{"settings": `{}`})
+	f.writeRepo("settings", `{"agentPermissionDefault":"full-access","theme":"x"}`)
+	fresh, err := ResolvePaths(f.home, filepath.Join(f.home, "fresh"), filepath.Join(f.home, "dotfiles"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.eng.Paths = fresh
+	plan, err := f.eng.PlanApply()
+	if err != nil || plan.Seed == nil || !slices.Equal(plan.Review, []string{"settings.agentPermissionDefault"}) {
+		t.Errorf("seed review = %+v, %v", plan, err)
 	}
 }
 

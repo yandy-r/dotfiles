@@ -142,6 +142,16 @@ func (e *Engine) Diff() (*Report, error) {
 		}
 		rep.Domains = append(rep.Domains, dd)
 	}
+	// A fresh profile whose seed is already on disk (applied, Orca not yet
+	// launched) has nothing left for apply to do: report it in sync, exactly
+	// as PlanApply does.
+	if rep.Fresh {
+		if seed, err := e.planSeed(meta); err == nil && seed == nil {
+			for i := range rep.Domains {
+				rep.Domains[i].RepoOnly = nil
+			}
+		}
+	}
 	kb, err := e.keybindingsState()
 	if err != nil {
 		return nil, err
@@ -403,6 +413,9 @@ func (e *Engine) PlanApply() (*ApplyPlan, error) {
 	if !e.Paths.HasDB() {
 		if plan.Seed, err = e.planSeed(meta); err != nil {
 			return nil, err
+		}
+		if plan.Seed != nil {
+			plan.Review = append(plan.Review, plan.Seed.Review...)
 		}
 		return plan, nil
 	}

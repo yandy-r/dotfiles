@@ -17,8 +17,11 @@ const SeedFile = "orca-data.json"
 type SeedPlan struct {
 	File    string
 	Payload []byte
-	// Domains lists the seeded domains with their key counts.
+	// Keys maps each seeded domain to its key count.
 	Keys map[string]int
+	// Review lists seeded "domain.key" paths that relax a safety prompt or
+	// trust boundary, exactly as a DB apply reports them.
+	Review []string
 }
 
 // SeedBlockedError refuses to seed a profile that already holds state Orca
@@ -82,6 +85,11 @@ func (e *Engine) planSeed(meta Meta) (*SeedPlan, error) {
 		}
 		seed[d.Name] = merged
 		plan.Keys[d.Name] = len(changed)
+		for _, k := range changed {
+			if d.NeedsReview(k) {
+				plan.Review = append(plan.Review, d.Name+"."+k)
+			}
+		}
 	}
 	if len(seed) == 0 {
 		return nil, nil
