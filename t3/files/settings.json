@@ -1,8 +1,15 @@
 {
   "agentFeedback": {
-    "mode": "on-request"
+    "mode": "auto"
   },
   "autoResumeLimitedThreads": true,
+  "automaticGitFetchInterval": 15000,
+  "backgroundActivity": {
+    "overrides": {},
+    "profile": "performance",
+    "schemaVersion": 1
+  },
+  "backgroundActivityProfile": "performance",
   "defaultAutoPull": true,
   "defaultModelSelection": {
     "instanceId": "claudeAgent_claude_ry",
@@ -14,6 +21,7 @@
   },
   "idleCompaction": "onReturn",
   "promptSuggestionsEnabled": true,
+  "providerHealthRefreshInterval": 60000,
   "providerInstances": {
     "antigravity": {
       "displayName": "Antigravity",
@@ -79,25 +87,22 @@
       "modelOrder": []
     }
   },
+  "pullRequestMergeMethod": "squash",
   "removeAgentCreditsOnMerge": true,
   "reviewGuideModelSelection": {
     "instanceId": "codex",
-    "model": "gpt-6.1-terra",
-    "options": [
-      {
-        "id": "reasoningEffort",
-        "value": "low"
-      },
-      {
-        "id": "cyberAccessProgram",
-        "value": "standard"
-      }
-    ]
+    "model": "gpt-6-luna"
   },
   "reviewGuidesEnabled": true,
   "sidebarAutoSettleKeepPullRequests": true,
   "snoozeLimitedThreads": true,
+  "sourceControlWriterModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna"
+  },
   "storageCleanup": {
+    "browserArtifactsAfterDays": 8,
+    "logsAfterDays": 8,
     "worktreeAfterDays": 8,
     "worktreeOnDelete": true,
     "worktreeOnMerge": true,

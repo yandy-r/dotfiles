@@ -1,14 +1,14 @@
 {
   "appearanceContrast": 100,
-  "boringSidebarEnabled": false,
-  "boringSidebarMultilineRows": false,
+  "boringSidebarEnabled": true,
+  "boringSidebarMultilineRows": true,
   "browserAutoShowFloatingPreview": true,
   "browserDefaultAppearance": "system",
   "browserDefaultViewport": {
     "_tag": "fill"
   },
   "browserDefaultZoomFactor": 1,
-  "browserLinkTarget": "system",
+  "browserLinkTarget": "app",
   "browserRecordingFrameRate": 30,
   "browserRecordingShowKeyPresses": true,
   "browserRecordingShowMousePresses": true,
@@ -80,6 +80,7 @@
     "context": true,
     "usage": true
   },
+  "threadDetailsOrder": [],
   "threadDetailsUsageEnabled": false,
   "timestampFormat": "locale",
   "toolCallVisibility": "showAll",
