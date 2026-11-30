@@ -197,6 +197,7 @@ func TestToolchain_Install_ReshimsWhenMisePresent(t *testing.T) {
 
 	fake := exec.NewFake()
 	fake.AddPath("mise", "/home/u/.local/bin/mise")
+	fake.AddPath("npm", "/home/u/.local/share/mise/shims/npm")
 	b := newToolchainBackend(fake)
 	pkg := manifest.Package{
 		Name:    "lefthook",
@@ -311,14 +312,18 @@ func TestToolchain_Installed_UsesPackageNameForBinary(t *testing.T) {
 	}
 }
 
-func TestToolchainInstallArgs_CoversManifestTools(t *testing.T) {
+func TestToolchain_CoversManifestTools(t *testing.T) {
 	t.Parallel()
 
 	// manifest validation and this backend must agree on the supported tool
 	// set: every tool the manifest accepts has to be executable here.
 	for _, tool := range manifest.ToolchainTools() {
-		if _, err := toolchainInstallArgs(tool, "example"); err != nil {
-			t.Errorf("toolchainInstallArgs(%q) error = %v, want nil for manifest-valid tool", tool, err)
+		fake := exec.NewFake()
+		fake.AddPath("uv", "/usr/bin/uv")
+		b := newTestToolchainBackend(t, fake)
+		pkg := manifest.Package{Name: "example", Backend: manifest.BackendToolchain, Tool: tool, Names: map[string]string{"go": "example.com/x/example"}}
+		if err := b.Install(pkg, platform.Info{}); err != nil {
+			t.Errorf("Install(tool %q) error = %v, want nil for manifest-valid tool", tool, err)
 		}
 	}
 }
