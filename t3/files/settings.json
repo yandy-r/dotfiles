@@ -3,13 +3,6 @@
     "mode": "on-request"
   },
   "autoResumeLimitedThreads": true,
-  "automaticGitFetchInterval": 15000,
-  "backgroundActivity": {
-    "overrides": {},
-    "profile": "performance",
-    "schemaVersion": 1
-  },
-  "backgroundActivityProfile": "performance",
   "defaultAutoPull": true,
   "defaultModelSelection": {
     "instanceId": "claudeAgent_claude_ry",
@@ -21,28 +14,7 @@
   },
   "idleCompaction": "onReturn",
   "promptSuggestionsEnabled": true,
-  "providerHealthRefreshInterval": 60000,
   "providerInstances": {
-    "acpRegistry_glm_agent": {
-      "config": {
-        "agentId": "glm-acp-agent",
-        "distribution": "auto",
-        "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/glm-acp-agent.svg"
-      },
-      "displayName": "GLM Agent",
-      "driver": "acpRegistry",
-      "enabled": true
-    },
-    "acpRegistry_kimi_code": {
-      "config": {
-        "agentId": "kimi-code",
-        "distribution": "auto",
-        "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/kimi-code.svg"
-      },
-      "displayName": "Kimi Code",
-      "driver": "acpRegistry",
-      "enabled": true
-    },
     "antigravity": {
       "displayName": "Antigravity",
       "driver": "antigravity",
@@ -64,9 +36,18 @@
       "driver": "claudeAgent",
       "enabled": true
     },
+    "codex": {
+      "driver": "codex",
+      "enabled": true
+    },
     "cursor": {
       "displayName": "Cursor",
       "driver": "cursor",
+      "enabled": true
+    },
+    "grok": {
+      "displayName": "Grok",
+      "driver": "grok",
       "enabled": true
     },
     "muse": {
@@ -81,12 +62,6 @@
     }
   },
   "providerModelPreferences": {
-    "muse": {
-      "hiddenModels": [
-        "muse-wonder-full-1.0-contributor"
-      ],
-      "modelOrder": []
-    },
     "opencode": {
       "hiddenModels": [
         "opencode/beam-free",
@@ -98,6 +73,7 @@
         "opencode/mimo-v2.6-flash-free",
         "opencode/nemotron-3.5-lightning-free",
         "opencode/nemotron-3.5-super-vl-free",
+        "opencode/seaglass-alpha-free",
         "opencode/tidepool-alpha-free"
       ],
       "modelOrder": []

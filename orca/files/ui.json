@@ -34,12 +34,12 @@
   "showActiveOnly": false,
   "showAgentModels": true,
   "showSleepingWorkspaces": true,
+  "sidebarProjectsFirst": false,
   "sidebarWidth": 280,
   "sortBy": "smart",
   "statusBarItems": [
     "claude",
     "codex",
-    "antigravity",
     "opencode-go",
     "kimi",
     "minimax",
