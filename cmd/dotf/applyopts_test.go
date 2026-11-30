@@ -2,8 +2,10 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
+	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
@@ -250,5 +252,25 @@ func TestResolveIntents(t *testing.T) {
 				t.Errorf("resolveIntents() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestResolveIntents_EmbeddedOptInExcluded: against the real embedded manifest,
+// the headless default set (no --intent) must never pull in the opt-in tool
+// bundles. resolveIntents reads optInIntents, not the manifest's `default`, so
+// dropping a map entry would silently install that intent on every host.
+func TestResolveIntents_EmbeddedOptInExcluded(t *testing.T) {
+	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
+	if err != nil {
+		t.Fatalf("load embedded manifest: %v", err)
+	}
+	got := resolveIntents(m, applyOptions{})
+	for _, name := range []string{"k8s", "cloud", "ai", "runtimes", "git-tools", "system", "desktop", "gaming"} {
+		if _, ok := m.Intents[name]; !ok {
+			t.Fatalf("intent %q missing from embedded manifest", name)
+		}
+		if slices.Contains(got, name) {
+			t.Errorf("headless default intents = %v, want opt-in %q excluded", got, name)
+		}
 	}
 }

@@ -101,7 +101,11 @@ Try these in order; the first that fits is the right one:
    overrides the install identifier (default: `name`). Prefer `uv` for PyPI CLIs and
    `go` for `go install`-able CLIs over `custom-script`; prefer `github-release` instead
    when a checksummed binary exists and supply-chain pinning matters (ruff and uv
-   themselves are github-releases for that reason).
+   themselves are github-releases for that reason). Exception: `tool = "mise"` with an
+   explicit `aqua:` id and an exact `tag` is acceptable for CLIs that mise's aqua
+   registry covers (terraform, tflint, skaffold, hadolint, kubectl, helm, k9s). mise
+   then verifies the checksums and attestations that aqua's registry declares for the
+   package; dotf itself pins no `sha256` or lock entry for them.
 
    | `tool`  | provider (implicit `requires`) | install / update / remove                                                                                                  | version                                   | notes                                                                                                                             |
    | ------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |

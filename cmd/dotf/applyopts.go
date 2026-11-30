@@ -85,7 +85,7 @@ func envTrue(v string) bool { return v == "true" }
 
 // optInIntents are intents excluded from the headless default set. gaming is
 // added by its feature flag (--gaming); the
-// provisioning-parity bundles (runtimes/ai/cloud/git-tools), the system-setup
+// provisioning-parity bundles (runtimes/ai/cloud/git-tools), the k8s CLIs, the system-setup
 // bundle, and desktop-fonts (the extra Nerd Font families only the Hyprland
 // desktop set pins) have no dedicated flag and are opted into explicitly with
 // `--intent <name>` (#31). The `fonts` intent is deliberately absent: the
@@ -96,6 +96,7 @@ var optInIntents = map[string]bool{
 	"ai":            true,
 	"cloud":         true,
 	"git-tools":     true,
+	"k8s":           true, // Kubernetes CLIs (kubectl/helm/k9s) via the mise toolchain
 	"system":        true,
 	"desktop-fonts": true,
 	"windows-apps":  true, // Wine/Proton runtime for non-game Windows apps; opt in with --intent

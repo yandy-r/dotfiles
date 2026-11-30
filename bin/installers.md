@@ -6,8 +6,7 @@ Comprehensive collection of installer scripts for cloud tools, CLI utilities, an
 
 - [AWS Tools](#aws-tools)
 - [Azure CLI](#azure-cli)
-- [HashiCorp Tools](#hashicorp-tools)
-- [Container/K8s Tools](#containerk8s-tools)
+- [IaC, Container and Kubernetes CLIs](#iac-container-and-kubernetes-clis)
 - [Common Features](#common-features)
 
 ---
@@ -105,102 +104,37 @@ Install Azure CLI using Microsoft's official installation method.
 
 ---
 
-## HashiCorp Tools
+## IaC, Container and Kubernetes CLIs
 
-**Script:** `install-hashicorp-tools.sh`
+These no longer have installer scripts. They are exact-version `tool = "mise"`
+toolchain packages in `manifest/packages.toml`, installed from upstream's
+release artifacts through mise's aqua backend, which verifies the checksums
+and attestations the aqua registry declares for each tool (dotf pins no hash itself):
 
-Install HashiCorp tools using official HashiCorp repositories and releases.
-
-### Tools Included
-
-| Tool        | Description            | Source                        |
-| ----------- | ---------------------- | ----------------------------- |
-| `terraform` | Infrastructure as Code | Official HashiCorp repository |
-| `tflint`    | Terraform linter       | GitHub releases               |
-
-### Usage
-
-```bash
-# Install all HashiCorp tools
-./bin/install-hashicorp-tools.sh
-
-# Install specific tools
-./bin/install-hashicorp-tools.sh terraform
-
-# Check versions
-./bin/install-hashicorp-tools.sh --check
-
-# Preview installation
-./bin/install-hashicorp-tools.sh --dry-run
-
-# Custom installation directory
-./bin/install-hashicorp-tools.sh --dir /usr/local/bin
-```
-
-### Installation Methods
-
-- **Terraform:**
-  - macOS: Homebrew tap (hashicorp/tap)
-  - Debian/Ubuntu: HashiCorp APT repository
-  - RHEL/Fedora: HashiCorp Yum repository
-  - Arch: pacman (community repository)
-  - Fallback: Binary from releases.hashicorp.com
-- **TFLint:** Binary from GitHub releases
-
-### Notes
-
-- Automatically adds HashiCorp official repositories
-- GPG keys verified for Debian/Ubuntu installations
-- Supports all architectures (amd64, arm64)
-- TFLint supports multiple Terraform versions
-
----
-
-## Container/K8s Tools
-
-**Script:** `install-container-tools.sh`
-
-Install container and Kubernetes development tools.
-
-### Tools Included
-
-| Tool       | Description              | Source                        |
-| ---------- | ------------------------ | ----------------------------- |
-| `skaffold` | K8s development workflow | Official Google Cloud storage |
-| `hadolint` | Dockerfile linter        | GitHub releases               |
-
-### Usage
+| Tool        | Intent  | mise id                              |
+| ----------- | ------- | ------------------------------------ |
+| `terraform` | `cloud` | `aqua:hashicorp/terraform`           |
+| `tflint`    | `cloud` | `aqua:terraform-linters/tflint`      |
+| `skaffold`  | `cloud` | `aqua:GoogleContainerTools/skaffold` |
+| `hadolint`  | `cloud` | `aqua:hadolint/hadolint`             |
+| `kubectl`   | `k8s`   | `aqua:kubernetes/kubernetes/kubectl` |
+| `helm`      | `k8s`   | `aqua:helm/helm`                     |
+| `k9s`       | `k8s`   | `aqua:derailed/k9s`                  |
 
 ```bash
-# Install all container tools
-./bin/install-container-tools.sh
-
-# Install specific tools
-./bin/install-container-tools.sh skaffold hadolint
-
-# Check versions
-./bin/install-container-tools.sh --check
-
-# Preview installation
-./bin/install-container-tools.sh --dry-run
-
-# Custom installation directory
-./bin/install-container-tools.sh --dir ~/.local/bin
+dotf install --intent cloud                   # or --intent k8s
+dotf install --only terraform --only tflint   # specific tools
+dotf status | grep -E 'package=(kubectl|helm|k9s) '   # state=current|outdated
+dotf install --update --only helm             # move to the manifest's pinned version
 ```
 
-### Installation Methods
-
-- **Skaffold:**
-  - macOS: Homebrew
-  - Linux: Official installer from storage.googleapis.com
-- **Hadolint:** Binary from GitHub releases
-
-### Notes
-
-- Skaffold supports live development workflow with K8s
-- Hadolint validates Dockerfile best practices
-- Both tools support amd64 and arm64 architectures
-- Works with Docker, Podman, and containerd
+A copy already on PATH from another source (the HashiCorp apt repo, Homebrew,
+pacman, or the retired installer scripts' `/usr/local/bin` binaries) satisfies
+the probe, so a plain `dotf install` leaves it alone and `dotf status` reports
+`state=unknown`. `dotf install --update --only <tool>` installs the pinned mise
+copy, but it only takes effect where the mise shims directory comes first on PATH
+(the repo's shell config prepends it). Check with `command -v <tool>`, and remove
+the old copy to avoid running two versions.
 
 ---
 
@@ -215,7 +149,7 @@ Check installed versions without installing:
 ```bash
 ./bin/install-aws-tools.sh --check
 ./bin/install-azure-cli.sh --check
-./bin/install-hashicorp-tools.sh --check
+./bin/install-1password-cli.sh --check
 ```
 
 ### ✅ Dry Run Mode
@@ -224,7 +158,7 @@ Preview what would be done without making changes:
 
 ```bash
 ./bin/install-aws-tools.sh --dry-run
-./bin/install-container-tools.sh --dry-run
+./bin/install-azure-cli.sh --dry-run
 ```
 
 ### ✅ Selective Installation
@@ -233,7 +167,6 @@ Install only specific tools:
 
 ```bash
 ./bin/install-aws-tools.sh aws sam          # Only AWS CLI and SAM
-./bin/install-hashicorp-tools.sh terraform  # Only Terraform
 ```
 
 ### ✅ Custom Installation Directory
@@ -242,7 +175,6 @@ Specify where to install binaries:
 
 ```bash
 ./bin/install-aws-tools.sh --dir ~/.local/bin
-./bin/install-hashicorp-tools.sh --dir /usr/local/bin
 ```
 
 ### ✅ Multiple Architecture Support
