@@ -63,6 +63,9 @@ A portable value that looks like a credential, a UUID, or a home directory path 
 a text generator whose base URL is private. `export`, `diff` and `status` name these as `t3.rejected`.
 `export` also lists the repo keys it drops because this machine no longer sets them (`t3.removed`).
 
+A refused value on the live side is never replaced either: an absolute `homePath` or a custom search
+engine stays as that machine set it.
+
 `apply` only adds and replaces values. Resetting a setting to its default removes it from T3's sparse
 `settings.json`, so the reset does not reach other machines; change it there too.
 

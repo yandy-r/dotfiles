@@ -24,6 +24,8 @@ const (
 	ClassHomePath
 	// ClassURL values are portable only as a public, parameterless http(s) URL.
 	ClassURL
+	// ClassSearchEngine is portable unless "custom", which needs the local URL.
+	ClassSearchEngine
 	// ClassLocal values are machine state or widen access to this machine.
 	ClassLocal
 	// ClassSensitive values hold, or may hold, credentials.
@@ -165,7 +167,7 @@ func clientFile() FileSpec {
 				"browserAutoShowFloatingPreview", "browserDefaultAppearance",
 				"browserDefaultViewport", "browserDefaultZoomFactor", "browserLinkTarget",
 				"browserRecordingFrameRate", "browserRecordingShowKeyPresses",
-				"browserRecordingShowMousePresses", "browserSearchEngine", "chatWidth",
+				"browserRecordingShowMousePresses", "chatWidth",
 				"composerRichTextEnabled", "confirmQuit", "confirmTerminalClose",
 				"confirmThreadArchive", "confirmThreadDelete", "confirmThreadUnpin",
 				"diffColorScheme", "diffFilesCollapsed", "diffIgnoreWhitespace", "diffLayout",
@@ -194,6 +196,7 @@ func clientFile() FileSpec {
 				"sidebarProjectGroupingOverrides", "speechCustomWords", "voiceMicrophone",
 				"voiceMicrophones",
 			),
+			rules(ClassSearchEngine, "browserSearchEngine"),
 			// Search URLs can carry a session token (Kagi's private link does).
 			rules(ClassSensitive, "browserCustomSearchUrl"),
 		),

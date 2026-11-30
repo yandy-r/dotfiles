@@ -132,12 +132,22 @@ func TestName_IsOneUnambiguousToken(t *testing.T) {
 	}
 }
 
+// overlap reports whether one path can match a and, as a prefix, b.
+func overlap(a, b []string) bool {
+	for i := range a {
+		if a[i] != b[i] && a[i] != "*" && b[i] != "*" {
+			return false
+		}
+	}
+	return true
+}
+
 // A path classified twice would make the outcome depend on rule order.
 func TestTable_NoDuplicateOrShadowedRules(t *testing.T) {
 	for _, spec := range DefaultFiles() {
 		for i, a := range spec.Rules {
 			for j, b := range spec.Rules {
-				if i != j && len(a.Path) <= len(b.Path) && matches(a.Path, b.Path[:len(a.Path)]) {
+				if i != j && len(a.Path) <= len(b.Path) && overlap(a.Path, b.Path) {
 					t.Errorf("%s: rule %v covers rule %v", spec.Path, a.Path, b.Path)
 				}
 			}
@@ -181,12 +191,15 @@ func TestMerge(t *testing.T) {
 		{"a hand-edited repo file cannot write a local key", `{"guestSharingEnabled":true,"mcpServers":{"x":{}}}`, `{}`, `{}`, 0},
 		{"null parent counts as absent", `{"storageCleanup":{"worktreeOnMerge":true}}`,
 			`{"storageCleanup":null}`, `{"storageCleanup":{"worktreeOnMerge":true}}`, 1},
+		{"an absolute homePath is this machine's own", `{"providerInstances":{"c":{"driver":"x","config":{"homePath":"~/.c"}}}}`,
+			`{"providerInstances":{"c":{"driver":"x","config":{"homePath":"/srv/c"}}}}`,
+			`{"providerInstances":{"c":{"driver":"x","config":{"homePath":"/srv/c"}}}}`, 0},
 		{"converged", `{"defaultAutoPull":true}`, `{"defaultAutoPull":true}`, `{"defaultAutoPull":true}`, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			live := mustDecode(t, tc.live)
-			changes, err := Merge(live, Extract(server(), mustDecode(t, tc.repo)).Portable)
+			changes, err := Merge(server(), live, Extract(server(), mustDecode(t, tc.repo)).Portable)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -202,7 +215,7 @@ func TestMerge(t *testing.T) {
 
 func TestMerge_RefusesUnknownShape(t *testing.T) {
 	src := Extract(server(), mustDecode(t, `{"storageCleanup":{"worktreeOnMerge":true}}`)).Portable
-	if _, err := Merge(mustDecode(t, `{"storageCleanup":"off"}`), src); err == nil {
+	if _, err := Merge(server(), mustDecode(t, `{"storageCleanup":"off"}`), src); err == nil {
 		t.Error("merge replaced a non-object parent")
 	}
 }
@@ -341,7 +354,7 @@ func TestApply_CreatesMissingServerFileOnly(t *testing.T) {
 	}
 }
 
-// The live file may be saved by the server between Inspect and Apply.
+// Without backups nothing pins the bytes, so a concurrent save is merged into.
 func TestApply_KeepsConcurrentLiveEdit(t *testing.T) {
 	h := newHost(t)
 	write(t, h.live("settings.json"), `{}`, 0o600)
@@ -502,17 +515,89 @@ func TestInspect_CorruptLiveFileIsAnError(t *testing.T) {
 	}
 }
 
-func TestShown_HidesGuardedValues(t *testing.T) {
+// A value this machine guards is neither replaced nor shown.
+func TestInspect_KeepsGuardedLiveValue(t *testing.T) {
 	h := newHost(t)
-	write(t, h.live("settings.json"), `{"reviewGuideInstructions":"sk-`+strings.Repeat("a", 24)+`","branchNamePrefix":"a"}`, 0o600)
-	write(t, h.file("settings.json"), `{"reviewGuideInstructions":"x","branchNamePrefix":"b"}`, 0o644)
-	st := h.inspect(t)[0]
-	for _, c := range st.Changes {
-		shown := st.Shown(c)
-		if guarded := slices.Equal(c.Path, []string{"reviewGuideInstructions"}); guarded != (shown == nil) {
-			t.Errorf("%v shown = %v", c.Path, shown)
-		}
+	write(t, h.live("settings.json"), `{"reviewGuideInstructions":"see /home/me/x"}`, 0o600)
+	write(t, h.file("settings.json"), `{"reviewGuideInstructions":"x"}`, 0o644)
+	if st := h.inspect(t)[0]; st.Drifted() {
+		t.Errorf("changes = %+v", st.Changes)
 	}
+}
+
+func TestSearchEngine_CustomStaysLocalBothWays(t *testing.T) {
+	custom, named := mustDecode(t, `{"browserSearchEngine":"custom"}`), mustDecode(t, `{"browserSearchEngine":"kagi"}`)
+	if got := Extract(client(), custom).Portable; got != nil {
+		t.Errorf("custom exported: %v", got)
+	}
+	if got := Compare(client(), Extract(client(), named).Portable, custom); got != nil {
+		t.Errorf("custom replaced: %v", got)
+	}
+	if got := Extract(client(), named).Portable; len(got) != 1 {
+		t.Error("a named engine did not travel")
+	}
+}
+
+func TestExport_RefusesLinkedFilesDir(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("settings.json"), liveSettings, 0o600)
+	if err := os.MkdirAll(filepath.Join(h.repo, "t3"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(h.eng.UserData(), filepath.Join(h.repo, "t3", "files")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.eng.Export(h.inspect(t), false); err == nil || read(t, h.live("settings.json")) != liveSettings {
+		t.Errorf("export destroyed the live settings (err=%v)", err)
+	}
+}
+
+// Everything that can happen to a live file between Inspect and Apply.
+func TestApply_LiveFileMovesUnderneath(t *testing.T) {
+	const repo = `{"defaultAutoPull":true}`
+	t.Run("appears: not replaced without a backup", func(t *testing.T) {
+		h := newHost(t)
+		write(t, h.live("environment-id"), "x", 0o600)
+		write(t, h.file("settings.json"), repo, 0o644)
+		states := h.inspect(t)
+		write(t, h.live("settings.json"), `{"deviceHosts":[]}`, 0o600)
+		if _, err := h.eng.Apply(states, true); err == nil || read(t, h.live("settings.json")) != `{"deviceHosts":[]}` {
+			t.Errorf("replaced an unbacked file (err=%v)", err)
+		}
+	})
+	t.Run("disappears: the client file is not created", func(t *testing.T) {
+		h := newHost(t)
+		write(t, h.live("client-settings.json"), `{}`, 0o600)
+		write(t, h.file("client-settings.json"), `{"fontSizeCode":13}`, 0o644)
+		states := h.inspect(t)
+		_ = os.Remove(h.live("client-settings.json"))
+		_, err := h.eng.Apply(states, false)
+		if _, serr := os.Stat(h.live("client-settings.json")); err == nil || serr == nil {
+			t.Errorf("created a client file (err=%v)", err)
+		}
+	})
+	t.Run("converges: not rewritten", func(t *testing.T) {
+		h := newHost(t)
+		write(t, h.live("settings.json"), `{}`, 0o600)
+		write(t, h.file("settings.json"), repo, 0o644)
+		states := h.inspect(t)
+		write(t, h.live("settings.json"), repo, 0o600)
+		res, err := h.eng.Apply(states, true)
+		if err != nil || res.Applied != 0 || res.Actions[0].Kind != "skip" || read(t, h.live("settings.json")) != repo {
+			t.Errorf("apply = %+v, %v", res, err)
+		}
+	})
+	t.Run("userdata inside the repo: nothing created", func(t *testing.T) {
+		h := newHost(t)
+		dir := filepath.Join(h.repo, "userdata")
+		if err := errors.Join(os.MkdirAll(dir, 0o755), os.MkdirAll(h.base, 0o755), os.Symlink(dir, h.eng.UserData())); err != nil {
+			t.Fatal(err)
+		}
+		write(t, h.file("settings.json"), repo, 0o644)
+		if _, err := h.eng.Apply(h.inspect(t), true); err == nil {
+			t.Error("created live settings inside the repo")
+		}
+	})
 }
 
 func TestApp(t *testing.T) {

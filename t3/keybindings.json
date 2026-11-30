@@ -14,16 +14,6 @@
     "when": "terminalFocus && !isMac"
   },
   {
-    "key": "cmd+shift+[",
-    "command": "terminal.previous",
-    "when": "terminalFocus && isMac"
-  },
-  {
-    "key": "cmd+shift+]",
-    "command": "terminal.next",
-    "when": "terminalFocus && isMac"
-  },
-  {
     "key": "mod+b",
     "command": "sidebar.toggle"
   },
@@ -304,6 +294,16 @@
   {
     "key": "mod+shift+]",
     "command": "thread.next"
+  },
+  {
+    "key": "cmd+shift+[",
+    "command": "terminal.previous",
+    "when": "terminalFocus && isMac"
+  },
+  {
+    "key": "cmd+shift+]",
+    "command": "terminal.next",
+    "when": "terminalFocus && isMac"
   },
   {
     "key": "mod+shift+c",

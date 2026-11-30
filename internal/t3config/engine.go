@@ -118,7 +118,7 @@ func (e *Engine) Inspect(spec FileSpec) (*FileState, error) {
 		return nil, err
 	}
 	st.source = Extract(spec, repo).Portable
-	st.Changes = Compare(st.source, st.live)
+	st.Changes = Compare(spec, st.source, st.live)
 	for _, p := range st.portable {
 		if _, ok := lookup(repo, p.Path); !ok {
 			st.LiveOnly = append(st.LiveOnly, Name(p.Path))
@@ -179,6 +179,14 @@ func (e *Engine) Export(states []*FileState, dryRun bool) ([]Action, error) {
 	captured := false
 	// Checked for every file before the first write, so a refusal never leaves
 	// half an export.
+	if err := e.checkFilesDir(); err != nil {
+		return nil, err
+	}
+	if !dryRun {
+		if err := os.MkdirAll(e.filesDir(), dirPerm); err != nil {
+			return nil, fmt.Errorf("t3: %w", err)
+		}
+	}
 	for _, st := range states {
 		if !st.LivePresent {
 			continue
@@ -220,6 +228,33 @@ func (e *Engine) Export(states []*FileState, dryRun bool) ([]Action, error) {
 	return acts, nil
 }
 
+// checkFilesDir refuses an export directory that is not plainly inside the
+// repo: one linked to the live userdata would have export replace the live
+// files with their filtered subset.
+func (e *Engine) checkFilesDir() error {
+	root, err := filepath.EvalSymlinks(e.repoRoot)
+	if err != nil {
+		return fmt.Errorf("t3: %w", err)
+	}
+	dir, err := filepath.EvalSymlinks(e.filesDir())
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, lerr := os.Lstat(e.filesDir()); errors.Is(lerr, fs.ErrNotExist) {
+			dir, err = filepath.EvalSymlinks(filepath.Dir(e.filesDir()))
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			dir = filepath.Join(dir, "files")
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("t3: %w", err)
+	}
+	if dir != filepath.Join(root, "t3", "files") {
+		return fmt.Errorf("t3: %s must be a real directory, but resolves to %s", e.filesDir(), dir)
+	}
+	return nil
+}
+
 func exportFile(name, path string, content []byte, dryRun bool) (Action, error) {
 	act := Action{Path: name, Kind: "skip", Reason: "already exported"}
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, content) { //nolint:gosec // table-derived path
@@ -228,9 +263,6 @@ func exportFile(name, path string, content []byte, dryRun bool) (Action, error) 
 	act.Kind, act.Reason = "export", ""
 	if dryRun {
 		return act, nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
-		return act, fmt.Errorf("t3: %w", err)
 	}
 	return act, writeAtomic(path, content, repoPerm)
 }
@@ -272,8 +304,11 @@ type ApplyResult struct {
 // others.
 func (e *Engine) Apply(states []*FileState, backup bool) (*ApplyResult, error) {
 	res := &ApplyResult{Actions: PlanApply(states)}
+	// With backups on, only the exact bytes backed up may be replaced.
+	var saved map[string][]byte
 	if backup {
-		dir, err := e.backup(states)
+		dir, pre, err := e.backup(states)
+		saved = pre
 		res.BackupDir = dir
 		if err != nil {
 			for i := range res.Actions {
@@ -288,11 +323,15 @@ func (e *Engine) Apply(states []*FileState, backup bool) (*ApplyResult, error) {
 		if !st.Drifted() {
 			continue
 		}
-		changes, err := e.mergeFile(st)
+		changes, err := e.mergeFile(st, saved)
 		if err != nil {
 			errs = append(errs, err)
 			res.Actions[i].Kind, res.Actions[i].Reason = "skip", "failed: "+err.Error()
 			res.Actions[i].Changes = nil
+			continue
+		}
+		if len(changes) == 0 {
+			res.Actions[i] = Action{Path: st.Spec.Path, Kind: "skip", Reason: "already converged"}
 			continue
 		}
 		res.Actions[i].Changes = changes
@@ -301,29 +340,42 @@ func (e *Engine) Apply(states []*FileState, backup bool) (*ApplyResult, error) {
 	return res, errors.Join(errs...)
 }
 
-// backup copies every existing file Apply will write into one backup set.
-func (e *Engine) backup(states []*FileState) (string, error) {
-	var dests []string
+// backup copies every existing file Apply will write into one backup set, and
+// returns the copies' contents by managed path.
+func (e *Engine) backup(states []*FileState) (string, map[string][]byte, error) {
+	saved := map[string][]byte{}
+	var dests, paths []string
 	for _, st := range states {
 		if !st.Drifted() || !st.LivePresent {
 			continue
 		}
 		dest, err := e.backupDest(st.Spec)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
-		dests = append(dests, dest)
+		dests, paths = append(dests, dest), append(paths, st.Spec.Path)
 	}
 	if len(dests) == 0 {
-		return "", nil
+		return "", saved, nil
 	}
 	root := symlink.BackupRoot(e.home)
 	if in, err := e.inRepo(root); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
+		return "", nil, err
 	} else if in {
-		return "", fmt.Errorf("the backup root %s resolves into the dotfiles repo", root)
+		return "", nil, fmt.Errorf("the backup root %s resolves into the dotfiles repo", root)
 	}
-	return symlink.BackupFiles(e.home, dests)
+	dir, err := symlink.BackupFiles(e.home, dests)
+	if err != nil {
+		return dir, nil, err
+	}
+	for i, dest := range dests {
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(dest))) //nolint:gosec // the copy just written
+		if err != nil {
+			return dir, nil, err
+		}
+		saved[paths[i]] = data
+	}
+	return dir, saved, nil
 }
 
 // backupDest is the live path in the backup manifest's $HOME-relative form.
@@ -364,8 +416,10 @@ func (e *Engine) inRepo(path string) (bool, error) {
 
 // mergeFile re-reads the live file and merges into THAT, so a setting the
 // server or the user saved while a prompt was open survives. It re-checks the
-// bytes just before the rename and retries when they moved.
-func (e *Engine) mergeFile(st *FileState) ([]Change, error) {
+// bytes just before the rename and retries when they moved. A non-nil saved is
+// the set of backed-up contents: a file that no longer matches its copy (or
+// appeared without one) is left alone rather than replaced unrecoverably.
+func (e *Engine) mergeFile(st *FileState, saved map[string][]byte) ([]Change, error) {
 	path := e.livePath(st.Spec)
 	target, err := e.writeTarget(path)
 	if err != nil {
@@ -377,9 +431,20 @@ func (e *Engine) mergeFile(st *FileState) ([]Change, error) {
 		if err != nil {
 			return nil, err
 		}
-		changes, err := Merge(doc, st.source)
+		if !present && !st.Spec.CreateMissing {
+			return nil, fmt.Errorf("t3: %s disappeared while it was being applied", st.Spec.Path)
+		}
+		if saved != nil {
+			if old, ok := saved[st.Spec.Path]; present != ok || !bytes.Equal(old, raw) {
+				return nil, fmt.Errorf("t3: %s changed after it was backed up; try again", st.Spec.Path)
+			}
+		}
+		changes, err := Merge(st.Spec, doc, st.source)
 		if err != nil {
 			return nil, fmt.Errorf("t3: merge %s: %w", st.Spec.Path, err)
+		}
+		if len(changes) == 0 {
+			return nil, nil
 		}
 		content, err := Encode(doc)
 		if err != nil {
@@ -403,6 +468,14 @@ func (e *Engine) mergeFile(st *FileState) ([]Change, error) {
 // machine-local values.
 func (e *Engine) writeTarget(path string) (string, error) {
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		// Nothing to resolve yet, but the directory decides where it lands.
+		in, err := e.inRepo(filepath.Dir(path))
+		if err != nil {
+			return "", fmt.Errorf("t3: resolve %s: %w", filepath.Dir(path), err)
+		}
+		if in {
+			return "", fmt.Errorf("t3: %s resolves into the dotfiles repo", filepath.Dir(path))
+		}
 		return path, nil
 	}
 	target, err := filepath.EvalSymlinks(path)

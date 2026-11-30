@@ -80,6 +80,9 @@ type Extraction struct {
 	// Rejected are portable paths that failed a content guard, or whose map
 	// entry lacks a required child, sorted.
 	Rejected []string
+
+	// guarded are the paths behind Rejected whose value failed a guard.
+	guarded [][]string
 }
 
 // Extract splits doc into what may travel and what may not. It is the only
@@ -108,11 +111,12 @@ func walk(spec FileSpec, prefix []string, node map[string]any, out *Extraction) 
 		value := node[key]
 		class, inner := spec.classify(path)
 		switch {
-		case class == ClassPortable || class == ClassHomePath || class == ClassURL:
+		case class.travels():
 			if safeKeys(path) && safeValue(value) && fits(class, value) {
 				out.Portable = append(out.Portable, Entry{Path: path, Value: value})
 			} else {
 				out.Rejected = append(out.Rejected, Name(hideUnsafe(path)))
+				out.guarded = append(out.guarded, path)
 			}
 		case class != ClassUnmanaged:
 			// Local or sensitive: stays here, by design.
@@ -222,12 +226,24 @@ func safeString(s string) bool {
 		!tokenRE.MatchString(s) && !urlUserRE.MatchString(s) && !homeRE.MatchString(s)
 }
 
+// travels reports whether values of the class may leave the machine at all.
+func (c Class) travels() bool {
+	switch c {
+	case ClassPortable, ClassHomePath, ClassURL, ClassSearchEngine:
+		return true
+	default:
+		return false
+	}
+}
+
 // fits applies the class's own condition on top of the guards.
 func fits(class Class, v any) bool {
 	s, ok := v.(string)
 	switch class {
 	case ClassHomePath:
 		return ok && (s == "~" || strings.HasPrefix(s, "~/"))
+	case ClassSearchEngine:
+		return ok && s != "custom"
 	case ClassURL:
 		return ok && publicURL(s)
 	default:
@@ -266,8 +282,8 @@ func Build(entries []Entry) (map[string]any, error) {
 
 // Merge writes source's entries into live in place. Every other live value is
 // left as it was; nothing is ever deleted.
-func Merge(live map[string]any, source []Entry) ([]Change, error) {
-	changes := Compare(source, live)
+func Merge(spec FileSpec, live map[string]any, source []Entry) ([]Change, error) {
+	changes := Compare(spec, source, live)
 	for _, c := range changes {
 		if err := set(live, Entry{Path: c.Path, Value: c.Want}); err != nil {
 			return nil, err
@@ -319,10 +335,16 @@ type Change struct {
 	Present bool
 }
 
-// Compare lists the entries whose live value differs, in source order.
-func Compare(source []Entry, live map[string]any) []Change {
+// Compare lists the entries whose live value differs, in source order. A live
+// value that fails the guards is this machine's own (an absolute homePath, a
+// private URL) and is never replaced.
+func Compare(spec FileSpec, source []Entry, live map[string]any) []Change {
+	guarded := Extract(spec, live).guarded
 	var out []Change
 	for _, e := range source {
+		if slices.ContainsFunc(guarded, func(p []string) bool { return slices.Equal(p, e.Path) }) {
+			continue
+		}
 		have, ok := lookup(live, e.Path)
 		if ok && reflect.DeepEqual(have, e.Value) {
 			continue

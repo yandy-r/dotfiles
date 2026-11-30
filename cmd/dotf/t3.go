@@ -164,6 +164,10 @@ func (t *t3Run) export() int {
 	acts, err := t.eng.Export(t.states, t.o.dryRun)
 	t.rep.setActions(acts)
 	if err != nil {
+		// What did land is named, so the caller knows the worktree changed.
+		if !t.o.jsonOut {
+			_ = writeLines(t.stdout, t3ActionLines(acts))
+		}
 		return t.fail(err)
 	}
 	for _, st := range t.states {
@@ -194,6 +198,7 @@ func (t *t3Run) apply() int {
 	if t.blocked() {
 		return t.fail(errT3AppRunning)
 	}
+	authorized := t.o.yes || t.drifted()
 	if code, ok := t.confirm(); !ok {
 		return code
 	}
@@ -209,6 +214,10 @@ func (t *t3Run) apply() int {
 	}
 	if t.rep.App = t.eng.App(); t.blocked() {
 		return t.fail(errT3AppRunning)
+	}
+
+	if t.drifted() && !authorized {
+		return t.fail(errors.New("t3: the settings changed while apply was starting; run it again"))
 	}
 
 	res, applyErr := t.eng.Apply(t.states, !t.o.noBackup)

@@ -112,7 +112,7 @@ func TestRunT3_Export(t *testing.T) {
 
 func TestRunT3_FailureIsAJSONDocument(t *testing.T) {
 	for name, live := range map[string]string{"corrupt": `{`, "unsafe": `{"branchNameInstructions":"see /home/me/x"}`} {
-		_, r := t3Env(t, `{"branchNameInstructions":"a"}`, live, "t3\n")
+		_, r := t3Env(t, `{"branchNameInstructions":"a","defaultAutoPull":true}`, live, "t3\n")
 		var out bytes.Buffer
 		// A non-interactive apply without --yes fails in both cases.
 		if code := runT3([]string{"apply", "--json"}, &out, &bytes.Buffer{}, nil, r); code != 1 {
