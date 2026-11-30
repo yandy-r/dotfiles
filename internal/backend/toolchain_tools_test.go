@@ -612,53 +612,61 @@ func TestToolchain_RepoRuntimePin_GoInstallRemoveAgree(t *testing.T) {
 	}
 }
 
-// TestToolchain_MiseFragmentPath_FirstApply: with no ~/.config/mise yet (the
-// link phase has not run), the fragment goes into the repo's mise dir, which
-// the link makes live; an existing dir — the repo link or a real directory —
-// and an explicit MISE_CONFIG_DIR are used as is.
+// TestToolchain_MiseFragmentPath_FirstApply: during `dotf apply` (link
+// pending) a missing or dangling ~/.config/mise sends the fragment into the
+// repo's mise dir, which the link phase makes live. A standalone install (no
+// link pending) writes under ~/.config/mise, and refuses a dangling link. An
+// existing dir and an explicit MISE_CONFIG_DIR are used as is.
 func TestToolchain_MiseFragmentPath_FirstApply(t *testing.T) {
 	t.Parallel()
 
-	setup := func(t *testing.T) (home, repo string) {
-		t.Helper()
-		home, repo = t.TempDir(), t.TempDir()
-		if err := os.MkdirAll(filepath.Join(repo, "mise"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.MkdirAll(filepath.Join(home, ".config"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		return home, repo
-	}
 	frag := func(dir string) string { return filepath.Join(dir, "conf.d", miseFragmentName) }
+	homeFrag := func(home, _ string) string { return frag(filepath.Join(home, ".config", "mise")) }
+	repoFrag := func(_, repo string) string { return frag(filepath.Join(repo, "mise")) }
+	mkdir := func(t *testing.T, home, _ string) {
+		if err := os.Mkdir(filepath.Join(home, ".config", "mise"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linkTo := func(target func(home, repo string) string) func(t *testing.T, home, repo string) {
+		return func(t *testing.T, home, repo string) {
+			if err := os.Symlink(target(home, repo), filepath.Join(home, ".config", "mise")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	repoLink := linkTo(func(_, repo string) string { return filepath.Join(repo, "mise") })
+	dangling := linkTo(func(home, _ string) string { return filepath.Join(home, "gone") })
 
 	tests := []struct {
 		name    string
 		prepare func(t *testing.T, home, repo string)
 		env     func(home string) map[string]string
+		pending bool
 		noRepo  bool
-		want    func(home, repo string) string
+		want    func(home, repo string) string // nil = error expected
 	}{
-		{"absent goes to repo", nil, nil, false, func(_, repo string) string { return frag(filepath.Join(repo, "mise")) }},
-		{"absent without repo root stays home", nil, nil, true, func(home, _ string) string { return frag(filepath.Join(home, ".config", "mise")) }},
-		{"real dir kept", func(t *testing.T, home, _ string) {
-			if err := os.Mkdir(filepath.Join(home, ".config", "mise"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-		}, nil, false, func(home, _ string) string { return frag(filepath.Join(home, ".config", "mise")) }},
-		{"repo link kept", func(t *testing.T, home, repo string) {
-			if err := os.Symlink(filepath.Join(repo, "mise"), filepath.Join(home, ".config", "mise")); err != nil {
-				t.Fatal(err)
-			}
-		}, nil, false, func(home, _ string) string { return frag(filepath.Join(home, ".config", "mise")) }},
+		{"apply: absent goes to repo", nil, nil, true, false, repoFrag},
+		{"apply: dangling goes to repo", dangling, nil, true, false, repoFrag},
+		{"apply: absent without repo root stays home", nil, nil, true, true, homeFrag},
+		{"apply: real dir kept", mkdir, nil, true, false, homeFrag},
+		{"apply: repo link kept", repoLink, nil, true, false, homeFrag},
+		{"install: absent stays home", nil, nil, false, false, homeFrag},
+		{"install: dangling is an error", dangling, nil, false, false, nil},
 		{"explicit MISE_CONFIG_DIR kept", nil, func(home string) map[string]string {
 			return map[string]string{"MISE_CONFIG_DIR": filepath.Join(home, "custom")}
-		}, false, func(home, _ string) string { return frag(filepath.Join(home, "custom")) }},
+		}, true, false, func(home, _ string) string { return frag(filepath.Join(home, "custom")) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			home, repo := setup(t)
+			home, repo := t.TempDir(), t.TempDir()
+			if err := os.MkdirAll(filepath.Join(repo, "mise"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(home, ".config"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			if tt.prepare != nil {
 				tt.prepare(t, home, repo)
 			}
@@ -666,15 +674,104 @@ func TestToolchain_MiseFragmentPath_FirstApply(t *testing.T) {
 			if tt.env != nil {
 				env = tt.env(home)
 			}
-			b := &toolchainBackend{getenv: func(k string) string { return env[k] }, repoRoot: repo}
+			b := &toolchainBackend{getenv: func(k string) string { return env[k] }, repoRoot: repo, miseLinkPending: tt.pending}
 			if tt.noRepo {
 				b.repoRoot = ""
 			}
 			got, err := b.miseFragmentPath(home)
+			if tt.want == nil {
+				if err == nil || !strings.Contains(err.Error(), "dangling symlink") {
+					t.Errorf("miseFragmentPath() = %q, %v; want a dangling-symlink error", got, err)
+				}
+				return
+			}
 			if err != nil || got != tt.want(home, repo) {
 				t.Errorf("miseFragmentPath() = %q, %v; want %q", got, err, tt.want(home, repo))
 			}
 		})
+	}
+}
+
+// TestToolchain_StandaloneMiseInstall_WritesGlobalFragment: `dotf install` of
+// a tool = "mise" package with no ~/.config/mise writes the fragment under
+// ~/.config/mise (creating conf.d), never into the repo; `dotf apply`'s
+// ExpectMiseLink redirects the same install into the repo.
+func TestToolchain_StandaloneMiseInstall_WritesGlobalFragment(t *testing.T) {
+	t.Parallel()
+
+	for _, apply := range []bool{false, true} {
+		home, repo := t.TempDir(), t.TempDir()
+		if err := os.MkdirAll(filepath.Join(repo, "mise"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		fake := exec.NewFake()
+		fake.AddPath("mise", "/usr/bin/mise")
+		tb := newToolchainBackend(fake, repo).(*toolchainBackend)
+		tb.home = func() (string, error) { return home, nil }
+		tb.getenv = func(string) string { return "" }
+		tb.receipts = tempReceipts(t)
+		if apply {
+			NewEngine(map[manifest.Backend]Backend{manifest.BackendToolchain: tb}).ExpectMiseLink()
+		}
+		if err := tb.Install(misePkg("0.10.0"), platform.Info{}); err != nil {
+			t.Fatalf("Install(apply=%v) error = %v", apply, err)
+		}
+		wantDir := filepath.Join(home, ".config", "mise", "conf.d")
+		if apply {
+			wantDir = filepath.Join(repo, "mise", "conf.d")
+		}
+		c, _ := firstNonReshim(fake.CallsSnapshot())
+		if want := filepath.Join(wantDir, miseFragmentName); !slices.Contains(c.Args, want) {
+			t.Errorf("apply=%v: mise call %v, want fragment %s", apply, c.Args, want)
+		}
+		if fi, err := os.Stat(wantDir); err != nil || !fi.IsDir() {
+			t.Errorf("apply=%v: %s not created (%v)", apply, wantDir, err)
+		}
+	}
+}
+
+// TestToolchain_RelativeRepoRootResolved: a relative repo root is made
+// absolute, so it never resolves against $HOME.
+func TestToolchain_RelativeRepoRootResolved(t *testing.T) {
+	t.Parallel()
+	tb := newToolchainBackend(exec.NewFake(), "rel/repo").(*toolchainBackend)
+	if !filepath.IsAbs(tb.repoRoot) || !strings.HasSuffix(tb.repoRoot, filepath.Join("rel", "repo")) {
+		t.Errorf("repoRoot = %q, want an absolute path ending in rel/repo", tb.repoRoot)
+	}
+	tb.repoRoot = "rel/repo" // a relative root that slipped through is ignored
+	if _, ok := tb.repoRuntimePin(t.TempDir(), "go"); ok {
+		t.Error("repoRuntimePin() ok with a relative repo root, want ignored")
+	}
+}
+
+// TestToolchain_RemoveForgetsReceipt: removing a versioned package deletes its
+// receipt, so a later foreign copy is no longer read as current.
+func TestToolchain_RemoveForgetsReceipt(t *testing.T) {
+	t.Parallel()
+	fake := exec.NewFake()
+	fake.AddPath("uv", "/usr/bin/uv")
+	fake.AddPath("black", "/usr/bin/black") // e.g. a later distro copy
+	b := newTestToolchainBackend(t, fake)
+	b.receipts = tempReceipts(t)
+	pkg := uvPkg("26.10.1")
+
+	if err := b.Install(pkg, platform.Info{}); err != nil {
+		t.Fatal(err)
+	}
+	if ps, _ := b.state(pkg, platform.Info{}); ps.State != StateCurrent {
+		t.Fatalf("after install state = %q, want current", ps.State)
+	}
+	if err := b.Remove(pkg, platform.Info{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := b.receipts.read(pkg.Name); ok {
+		t.Error("receipt still present after remove")
+	}
+	if ps, _ := b.state(pkg, platform.Info{}); ps.State == StateCurrent {
+		t.Errorf("after remove state = %q, want not current", ps.State)
+	}
+	if err := b.Remove(pkg, platform.Info{}); err != nil { // missing receipt is fine
+		t.Errorf("second Remove() error = %v", err)
 	}
 }
 

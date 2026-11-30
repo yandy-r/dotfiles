@@ -8,6 +8,7 @@ import (
 
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/manifest"
+	"github.com/yandy-r/dotfiles/internal/symlink"
 )
 
 // packagesLine returns the comma-split value of the stdout `packages=` line.
@@ -198,5 +199,16 @@ func TestUpdateRemove_FailedProviderDoesNotBlockDependent(t *testing.T) {
 				t.Errorf("npm %s never ran: %+v", tt.wantArgs, f.CallsSnapshot())
 			}
 		})
+	}
+}
+
+// TestLinksMiseDir: apply redirects a not-yet-linked mise fragment only
+// because the default table links ~/.config/mise to the repo's mise dir.
+func TestLinksMiseDir(t *testing.T) {
+	if !linksMiseDir(symlink.DefaultTable()) {
+		t.Fatal("DefaultTable() no longer links ~/.config/mise; ExpectMiseLink would be wrong")
+	}
+	if linksMiseDir(nil) {
+		t.Error("linksMiseDir(nil) = true, want false")
 	}
 }

@@ -32,11 +32,35 @@ type toolchainBackend struct {
 	// receipts records the installed version of go/uv/mise packages (the
 	// manifest tag), so status/diff/--update can tell current from outdated.
 	receipts receiptStore
+	// miseLinkPending is set by `dotf apply` (Engine.ExpectMiseLink) when its
+	// symlink phase, which runs after packages, will link ~/.config/mise to
+	// <repoRoot>/mise. Off by default: a standalone `dotf install` never links.
+	miseLinkPending bool
+}
+
+// ExpectMiseLink tells the toolchain backend that this run's symlink phase
+// will create the ~/.config/mise -> <repoRoot>/mise link after the packages
+// phase, so a tool = "mise" fragment written while ~/.config/mise does not
+// exist yet goes into the repo's mise dir, where the link makes it live. Only
+// `dotf apply` calls it; without it the fragment goes into ~/.config/mise.
+func (e *Engine) ExpectMiseLink() {
+	if tb, ok := e.backends[manifest.BackendToolchain].(*toolchainBackend); ok {
+		tb.miseLinkPending = true
+	}
 }
 
 // newToolchainBackend returns a Backend that provisions toolchain packages via
 // r. repoRoot may be empty (no repo mise pin fallback).
 func newToolchainBackend(r exec.Runner, repoRoot string) Backend {
+	// A relative root (e.g. DOTFILES_ROOT=.) would send the mise fragment and
+	// pin lookups relative to $HOME; resolve it, or drop it if that fails.
+	if repoRoot != "" {
+		if abs, err := filepath.Abs(repoRoot); err == nil {
+			repoRoot = abs
+		} else {
+			repoRoot = ""
+		}
+	}
 	return &toolchainBackend{r: r, home: os.UserHomeDir, getenv: os.Getenv, repoRoot: repoRoot}
 }
 
@@ -191,9 +215,12 @@ func (b *toolchainBackend) miseCommand(action Action, pkg manifest.Package, id s
 	if err != nil {
 		return toolchainCmd{}, fmt.Errorf("resolve home directory: %w", err)
 	}
-	fragment, err := b.miseFragmentPath(home)
+	fragment, redirected, err := b.miseFragment(home)
 	if err != nil {
 		return toolchainCmd{}, err
+	}
+	if redirected && action != ActionRemove {
+		_, _ = fmt.Fprintf(os.Stderr, "dotf: note: ~/.config/mise is not linked yet; writing %s, which the link phase makes live\n", fragment)
 	}
 	if action == ActionRemove {
 		return toolchainCmd{dir: home, cmd: "mise", args: []string{"unuse", "--yes", "--path", fragment, id}}, nil
@@ -222,27 +249,47 @@ func (b *toolchainBackend) miseConfigDir(home string) (string, error) {
 }
 
 // miseFragmentPath returns <dir>/conf.d/dotf-managed.toml for the mise config
-// dir, except when that dir is $HOME/.config/mise and does not exist yet: the
-// symlink phase (which runs after packages on a first `dotf apply`) will link
-// it to <repoRoot>/mise, and would otherwise move a freshly created real
-// directory — and the fragment with it — into a backup. The fragment is then
-// written to <repoRoot>/mise/conf.d/dotf-managed.toml (gitignored), which is
-// live once the link exists. An existing dir (the repo link, or a real
-// directory the link phase will back up) is used as is.
+// dir. One exception, only during `dotf apply` (miseLinkPending): when that
+// dir is $HOME/.config/mise and does not exist yet, the apply's symlink phase
+// (which runs after packages) will link it to <repoRoot>/mise, and would
+// otherwise move a freshly created real directory — and the fragment with it —
+// into a backup. The fragment is then written to
+// <repoRoot>/mise/conf.d/dotf-managed.toml (gitignored), which is live once
+// the link exists. A standalone `dotf install` never links, so it always
+// writes under the real mise config dir (created as needed), which mise loads
+// as global config. An existing dir is used as is.
 func (b *toolchainBackend) miseFragmentPath(home string) (string, error) {
+	path, _, err := b.miseFragment(home)
+	return path, err
+}
+
+// miseFragment is miseFragmentPath plus whether the fragment was redirected
+// into the repo. A dangling ~/.config/mise symlink is treated like an absent
+// dir (the apply link phase replaces it); outside apply it is an error, since
+// mise could not load a fragment under it and MkdirAll would fail obscurely.
+func (b *toolchainBackend) miseFragment(home string) (string, bool, error) {
 	dir, err := b.miseConfigDir(home)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	if b.repoRoot != "" && dir == filepath.Join(filepath.Clean(home), ".config", "mise") {
-		if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
-			repoMise := filepath.Join(b.repoRoot, "mise")
-			if fi, err := os.Stat(repoMise); err == nil && fi.IsDir() {
-				dir = repoMise
+	if dir == filepath.Join(filepath.Clean(home), ".config", "mise") {
+		_, lerr := os.Lstat(dir)
+		_, serr := os.Stat(dir)
+		absent := errors.Is(lerr, os.ErrNotExist)
+		dangling := lerr == nil && serr != nil
+		if absent || dangling {
+			if b.miseLinkPending && filepath.IsAbs(b.repoRoot) {
+				repoMise := filepath.Join(b.repoRoot, "mise")
+				if fi, err := os.Stat(repoMise); err == nil && fi.IsDir() {
+					return filepath.Join(repoMise, "conf.d", miseFragmentName), true, nil
+				}
+			}
+			if dangling {
+				return "", false, fmt.Errorf("mise config dir %s is a dangling symlink; run `dotf link` or remove it", dir)
 			}
 		}
 	}
-	return filepath.Join(dir, "conf.d", miseFragmentName), nil
+	return filepath.Join(dir, "conf.d", miseFragmentName), false, nil
 }
 
 // versionOr returns tag, or fallback when it is empty.
@@ -390,7 +437,7 @@ func (b *toolchainBackend) prepareRuntime(tool string) []string {
 // false when the user config exists, there is no repo root, or the repo does
 // not pin runtime to a plain version string.
 func (b *toolchainBackend) repoRuntimePin(home, runtime string) (string, bool) {
-	if b.repoRoot == "" {
+	if !filepath.IsAbs(b.repoRoot) {
 		return "", false
 	}
 	dir, err := b.miseConfigDir(home)
@@ -452,7 +499,7 @@ func (b *toolchainBackend) perform(action Action, pkg manifest.Package) error {
 			return fmt.Errorf("toolchain remove %q via go: %w", installName(pkg), err)
 		}
 		b.reshim()
-		return nil
+		return b.receipts.forget(pkg.Name)
 	}
 
 	c, err := b.command(action, pkg)
@@ -473,6 +520,10 @@ func (b *toolchainBackend) perform(action Action, pkg manifest.Package) error {
 		return fmt.Errorf("toolchain %s %q via %s: %w", action, installName(pkg), tool, err)
 	}
 	b.reshim()
+	if action == ActionRemove && versionedToolchainTools[pkg.Tool] {
+		// A later distro/brew copy must not read as current off a stale receipt.
+		return b.receipts.forget(pkg.Name)
+	}
 	if action != ActionRemove && versionedToolchainTools[pkg.Tool] {
 		// Version "" records an unpinned (latest) install, so a pin added
 		// later reads as outdated rather than current.

@@ -133,11 +133,16 @@ Try these in order; the first that fits is the right one:
    the binary lands in `$GOBIN`/`$(go env GOPATH)/bin` where remove looks, not in the
    go version's own bin dir). `~/.config/mise` is a whole-directory link into this
    repo, so the mise fragment physically lands at `mise/conf.d/dotf-managed.toml`,
-   which is gitignored by exact name. When `~/.config/mise` does not exist yet (first
-   apply), dotf writes the fragment straight to that repo path, and the link makes it
-   live. When `~/.config/mise` is a real directory, the fragment is written there, and
-   the link phase later moves that directory, fragment included, into its backup —
-   re-run the install after linking (or link first) to keep the selection.
+   which is gitignored by exact name. During `dotf apply`, whose symlink phase links
+   `~/.config/mise` after packages, a missing (or dangling) `~/.config/mise` makes dotf
+   write the fragment straight to that repo path (with a one-line stderr note), and the
+   link makes it live. A standalone `dotf install` never links, so it writes
+   `~/.config/mise/conf.d/dotf-managed.toml` (creating the directory), which mise loads
+   as global config; a dangling `~/.config/mise` link is an error there. When
+   `~/.config/mise` is a real directory, the fragment is written there, and the link
+   phase later moves that directory, fragment included, into its backup — re-run the
+   install after linking (or link first) to keep the selection. Removing a go/uv/mise
+   package also deletes its install receipt.
 
 5. **`github-release`** — a GitHub release ships a checksummed binary/asset. Supports
    asset auto-detection and a shared `checksums.txt` sidecar (`checksums_asset`).
