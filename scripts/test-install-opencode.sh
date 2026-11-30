@@ -398,6 +398,7 @@ test_dpkg_owner_parsing() {
 #!/usr/bin/env bash
 case "$2" in
   /owned/opencode) printf '%s\n' 'diversion by foo from: /owned/opencode' 'local diversion to: /owned/opencode.real' 'opencode:amd64, other: /owned/opencode' ;;
+  /bin/opencode-usrmerge-test) echo 'legacy-pkg: /bin/opencode-usrmerge-test' ;;
   *) echo "dpkg-query: no path found matching pattern $2" >&2; exit 1 ;;
 esac
 EOF
@@ -413,6 +414,10 @@ EOF
 	assert_eq "dpkg opencode:amd64" "$(system_package_owner /owned/opencode)"
 	if system_package_owner "$TMP_DIR/home/opencode" >/dev/null; then
 		fail "unowned path reported as owned"
+	fi
+	# usrmerge: the package records /bin, PATH reaches it through /usr/bin.
+	if [[ "$(cd -P /bin 2>/dev/null && pwd)" == /usr/bin ]]; then
+		assert_eq "dpkg legacy-pkg" "$(system_package_owner /usr/bin/opencode-usrmerge-test)"
 	fi
 }
 

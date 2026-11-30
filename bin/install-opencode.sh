@@ -256,16 +256,26 @@ legacy_v1_installed() {
 }
 
 # Prints "<manager> <package>" when pacman, dpkg or rpm owns the path. Also
-# checks the path with its directory resolved, so a usrmerge alias such as
-# /bin/opencode still matches the /usr/bin/opencode the package database lists.
+# checks the path with its directory resolved and, on usrmerge hosts, the other
+# /bin <-> /usr/bin spelling, because package databases record only one of them.
+# The final path component is never resolved, so user symlinks stay removable.
 system_package_owner() {
-	local path="$1" name dir candidate owner line
+	local path="$1" name dir alt candidate owner line
 	local -a candidates=("$path")
 
 	name="$(basename -- "$path")"
 	dir="$(cd -P -- "$(dirname -- "$path")" 2>/dev/null && pwd)" || dir=""
 	if [[ -n "$dir" && "$dir/$name" != "$path" ]]; then
 		candidates+=("$dir/$name")
+	fi
+	alt=""
+	case "$dir" in
+	/usr/bin | /usr/sbin) alt="${dir#/usr}" ;;
+	/bin | /sbin) alt="/usr$dir" ;;
+	esac
+	if [[ -n "$alt" && "$alt/$name" != "$path" ]] &&
+		[[ "$(cd -P -- "$alt" 2>/dev/null && pwd)" == "$dir" ]]; then
+		candidates+=("$alt/$name")
 	fi
 
 	for candidate in "${candidates[@]}"; do
@@ -275,8 +285,9 @@ system_package_owner() {
 			return 0
 		fi
 		if command -v dpkg-query >/dev/null 2>&1 &&
-			owner="$(dpkg-query -S "$candidate" 2>/dev/null)"; then
-			# "pkg[, pkg...]: path"; skip "diversion by ..." lines.
+			owner="$(LC_ALL=C dpkg-query -S "$candidate" 2>/dev/null)"; then
+			# "pkg[, pkg...]: path"; skip diversion lines (LC_ALL=C keeps them
+			# in English so this filter matches).
 			while IFS= read -r line; do
 				[[ "$line" == diversion* || "$line" == "local diversion"* || "$line" != *": "* ]] && continue
 				line="${line%%: *}"
