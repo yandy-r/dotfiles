@@ -10,7 +10,6 @@ repository. All scripts are designed to be cross-platform and follow consistent 
 | Setup            | `bootstrap.sh`                                                                       | Shim: downloads `dotf`, runs `dotf apply` |
 | Package Managers | `install-brew.sh`, `up-brew.sh`, `un-brew.sh`                                        | Homebrew management         |
 | Cloud Tools      | `install-aws-tools.sh`, `install-azure-cli.sh`, `install-1password-cli.sh`           | Cloud CLI tools             |
-| DevOps           | `install-hashicorp-tools.sh`                                                         | Infrastructure tools        |
 | Modern CLI       | `install-espanso.sh`, `install-blesh.sh`                                             | Modern command-line tools   |
 | AI/Development   | `install-claude.sh`, `install-codex.sh`, `install-opencode.sh`, `install-omp.sh`, `install-agy.sh`, `install-muse-code.sh`, `install-playwright-cli.sh`, `install-fabric.sh`, `install-graphify.sh`, `install-neovim.sh` | Development tools           |
 | Utilities        | `sync-configs.sh`, `cursor-export-secrets.sh`, `cleanup-*.sh`                        | System utilities            |
@@ -131,32 +130,9 @@ All installer scripts share common features:
 
 ### DevOps Tools
 
-#### install-hashicorp-tools.sh
-
-```bash
-# Install all HashiCorp tools
-./bin/install-hashicorp-tools.sh
-
-# Install specific tools
-./bin/install-hashicorp-tools.sh terraform tflint
-
-# Check versions
-./bin/install-hashicorp-tools.sh --check
-```
-
-**Tools:** Terraform, TFLint
-
-#### install-container-tools.sh
-
-```bash
-# Install container tools
-./bin/install-container-tools.sh
-
-# Install specific tools
-./bin/install-container-tools.sh skaffold hadolint
-```
-
-**Tools:** Skaffold, Hadolint
+Terraform, TFLint, Skaffold, Hadolint (`cloud` intent) and kubectl, Helm, k9s
+(`k8s` intent) are exact-version mise toolchain packages in the manifest, not
+scripts: `dotf install --intent cloud` or `dotf install --intent k8s`.
 
 ### Development Tools
 

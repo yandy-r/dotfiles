@@ -4,7 +4,7 @@
 # The manifest embedded into the dotf CLI binary via embed.go
 # (//go:embed manifest/*.toml). It provisions the daily-driver toolset by
 # default (base + dev) and the full legacy bootstrap.sh tool set through opt-in
-# intents (runtimes, ai, cloud, git-tools) — see #31. It defines:
+# intents (runtimes, ai, cloud, k8s, git-tools) — see #31. It defines:
 #   - [intents.<name>]   named, user-selectable bundles of packages
 #   - [[package]]         installable units, one entry per supported backend
 #
@@ -265,8 +265,10 @@ default = false
 packages = [
     "aws-tools",
     "azure-cli",
-    "hashicorp-tools",
-    "container-tools",
+    "terraform",
+    "tflint",
+    "skaffold",
+    "hadolint",
     "turso",
     "vercel",
     "railway",
@@ -274,6 +276,11 @@ packages = [
     "neon",
     "1password-cli",
 ]
+
+[intents.k8s]
+description = "Kubernetes CLIs (kubectl, helm, k9s)"
+default = false
+packages = ["kubectl", "helm", "k9s"]
 
 [intents.git-tools]
 description = "Git and forge tooling (tea, lefthook)"
@@ -1616,23 +1623,43 @@ provides = ["az"]
 class = "managed"
 justification = "installed via the host package manager (pacman/apt), which owns versioning"
 
-# Bundle: the installer provisions terraform and tflint; all-present.
+# IaC and container CLIs through the native toolchain/mise backend (YAN-2533).
+# Each id names mise's aqua backend explicitly, so the install is the upstream
+# release artifact verified against the checksums (and, where the aqua registry
+# declares them, cosign/SLSA attestations) the aqua registry pins. `tag` is an
+# exact version, so `dotf status` reports outdated against it and
+# `dotf install --update` moves the pin in ~/.config/mise/conf.d/dotf-managed.toml.
+# toolchain infers class = managed and an implicit `requires = ["mise"]`.
+# These replace the former hashicorp-tools / container-tools custom-script
+# bundles (bin/install-hashicorp-tools.sh, bin/install-container-tools.sh),
+# which fetched `latest` binaries, some with no checksum check.
 [[package]]
-name = "hashicorp-tools"
-backend = "custom-script"
-script = "bin/install-hashicorp-tools.sh"
-provides = ["terraform", "tflint"]
-class = "managed"
-justification = "installed from the HashiCorp apt repository, which owns versioning"
+name = "terraform"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "aqua:hashicorp/terraform" }
+tag = "1.17.2"
 
-# Bundle: the installer provisions skaffold and hadolint; all-present.
 [[package]]
-name = "container-tools"
-backend = "custom-script"
-script = "bin/install-container-tools.sh"
-provides = ["skaffold", "hadolint"]
-class = "rolling"
-justification = "skaffold/hadolint download the latest release binary directly (only skaffold on macOS uses brew)"
+name = "tflint"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "aqua:terraform-linters/tflint" }
+tag = "0.66.0"
+
+[[package]]
+name = "skaffold"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "aqua:GoogleContainerTools/skaffold" }
+tag = "2.25.0"
+
+[[package]]
+name = "hadolint"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "aqua:hadolint/hadolint" }
+tag = "2.15.1"
 
 # turso ships per-target tar.gz archives plus a combined checksums.txt sidecar;
 # the native github-release backend auto-detects the host asset and verifies its
@@ -1695,6 +1722,8 @@ class = "rolling"
 justification = "official 1Password CDN release (GPG-verified) tracks latest; brew cask / winget on macOS / Windows"
 
 # git-tools intent
+# tea stays custom-script: it is published on gitea.com, which mise's registry,
+# aqua and ubi backends do not cover, so there is no `tool = "mise"` route.
 [[package]]
 name = "tea"
 backend = "custom-script"
@@ -1702,6 +1731,29 @@ script = "bin/install-tea.sh"
 provides = ["tea"]
 class = "rolling"
 justification = "installs the latest published tea release resolved via the Gitea API"
+
+# k8s intent — Kubernetes CLIs through the native toolchain/mise backend, same
+# aqua-backed exact-version pattern as terraform/tflint above (YAN-2533).
+[[package]]
+name = "kubectl"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "aqua:kubernetes/kubernetes/kubectl" }
+tag = "1.37.3"
+
+[[package]]
+name = "helm"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "aqua:helm/helm" }
+tag = "4.3.2"
+
+[[package]]
+name = "k9s"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "aqua:derailed/k9s" }
+tag = "0.51.0"
 
 # lefthook ships the `lefthook` binary as the npm package of the same name (its
 # primary cross-platform path), installed by the native toolchain/npm backend.

@@ -678,8 +678,6 @@ installation methods. All scripts support:
 | `install-aws-tools.sh`       | AWS CLI v2, SAM CLI, ECS CLI                        | Official AWS installers               |
 | `install-azure-cli.sh`       | Azure CLI                                           | Microsoft official repository         |
 | `install-1password-cli.sh`   | 1Password CLI (`op`)                                | brew cask / GPG-verified zip / winget |
-| `install-hashicorp-tools.sh` | Terraform, TFLint                                   | HashiCorp repository + GitHub         |
-| `install-container-tools.sh` | Skaffold, Hadolint                                  | Official installers + GitHub          |
 
 ### Quick Examples
 
@@ -694,11 +692,15 @@ installation methods. All scripts support:
 ./bin/install-aws-tools.sh --dry-run
 
 # Install specific tools
-./bin/install-hashicorp-tools.sh terraform
+./bin/install-aws-tools.sh aws sam
 
 # Custom installation directory
 ./bin/install-aws-tools.sh --dir ~/.local/bin
 ```
+
+Terraform, TFLint, Skaffold and Hadolint (`cloud` intent) and kubectl, Helm and
+k9s (`k8s` intent) are exact-version mise toolchain packages, not scripts:
+`dotf install --intent cloud` / `dotf install --intent k8s`.
 
 See [bin/installers.md](bin/installers.md) for complete documentation.
 

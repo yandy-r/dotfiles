@@ -55,7 +55,19 @@ func TestInstallDryRun_CloudIntent_MiseBeforeNpm(t *testing.T) {
 	if code := runInstall([]string{"--dry-run", "--intent", "cloud"}, &stdout, &stderr, newApplyFake(t)); code != 0 {
 		t.Fatalf("code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	assertProviderFirst(t, packagesLine(t, stdout.String()), "mise", "vercel", "railway", "stripe", "neon")
+	assertProviderFirst(t, packagesLine(t, stdout.String()), "mise", "vercel", "railway", "stripe", "neon",
+		"terraform", "tflint", "skaffold", "hadolint")
+}
+
+// TestInstallDryRun_K8sIntent_MiseFirst: the k8s intent's mise-tool packages
+// implicitly require mise, which is selected and ordered ahead of them.
+func TestInstallDryRun_K8sIntent_MiseFirst(t *testing.T) {
+	isolateEmbedded(t)
+	var stdout, stderr bytes.Buffer
+	if code := runInstall([]string{"--dry-run", "--intent", "k8s"}, &stdout, &stderr, newApplyFake(t)); code != 0 {
+		t.Fatalf("code = %d, want 0; stderr=%q", code, stderr.String())
+	}
+	assertProviderFirst(t, packagesLine(t, stdout.String()), "mise", "kubectl", "helm", "k9s")
 }
 
 // TestApplyDryRun_CloudIntent_MiseBeforeNpm is the same ordering check through

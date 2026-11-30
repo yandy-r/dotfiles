@@ -913,9 +913,46 @@ func TestEmbeddedManifest_Phase3Migrations(t *testing.T) {
 		})
 	}
 
+	// The former hashicorp-tools / container-tools bundles and the k8s CLIs are
+	// exact-version aqua-backed mise toolchain packages (YAN-2533): the aqua id
+	// keeps the install on upstream's checksum-verified release artifact, and the
+	// exact tag is what lets status report outdated against the manifest.
+	for _, tc := range []struct{ name, id string }{
+		{name: "terraform", id: "aqua:hashicorp/terraform"},
+		{name: "tflint", id: "aqua:terraform-linters/tflint"},
+		{name: "skaffold", id: "aqua:GoogleContainerTools/skaffold"},
+		{name: "hadolint", id: "aqua:hadolint/hadolint"},
+		{name: "kubectl", id: "aqua:kubernetes/kubernetes/kubectl"},
+		{name: "helm", id: "aqua:helm/helm"},
+		{name: "k9s", id: "aqua:derailed/k9s"},
+	} {
+		t.Run(tc.name+" is an exact-version aqua mise package", func(t *testing.T) {
+			p, ok := byName[tc.name]
+			if !ok {
+				t.Fatalf("%s package missing from embedded manifest", tc.name)
+			}
+			if p.Backend != manifest.BackendToolchain || p.Tool != "mise" {
+				t.Fatalf("%s backend/tool = %q/%q, want toolchain/mise", tc.name, p.Backend, p.Tool)
+			}
+			if got := p.Names["mise"]; got != tc.id {
+				t.Errorf("%s mise id = %q, want %q", tc.name, got, tc.id)
+			}
+			if !manifest.IsExactToolchainVersion("mise", p.Tag) {
+				t.Errorf("%s tag = %q, want an exact mise version", tc.name, p.Tag)
+			}
+		})
+	}
+
 	// A migration changes the backend, not the intent: each tool must stay in the
 	// same opt-in intent it belonged to as a custom-script entry.
 	for _, tc := range []struct{ pkg, intent string }{
+		{pkg: "terraform", intent: "cloud"},
+		{pkg: "tflint", intent: "cloud"},
+		{pkg: "skaffold", intent: "cloud"},
+		{pkg: "hadolint", intent: "cloud"},
+		{pkg: "kubectl", intent: "k8s"},
+		{pkg: "helm", intent: "k8s"},
+		{pkg: "k9s", intent: "k8s"},
 		{pkg: "turso", intent: "cloud"},
 		{pkg: "vercel", intent: "cloud"},
 		{pkg: "railway", intent: "cloud"},
@@ -941,6 +978,8 @@ func TestEmbeddedManifest_Phase3Migrations(t *testing.T) {
 	for _, script := range []string{
 		"bin/install-turso.sh",
 		"bin/install-lefthook.sh",
+		"bin/install-hashicorp-tools.sh",
+		"bin/install-container-tools.sh",
 	} {
 		t.Run("retired "+script, func(t *testing.T) {
 			for _, pkg := range m.Packages {
@@ -1068,7 +1107,7 @@ func TestEmbeddedManifest_RetainedCustomScriptSentinels(t *testing.T) {
 	// Expected provides for every sentineled retained custom-script package.
 	// name==binary entries still declare it explicitly; the load-bearing cases
 	// are name!=binary (azure-cli->az, tmux-sessionizer->tms) and the all-present
-	// bundles (aws-tools, hashicorp-tools, container-tools).
+	// bundle (aws-tools).
 	want := map[string][]string{
 		"neovim":           {"nvim"},
 		"atuin":            {"atuin"},
@@ -1081,8 +1120,6 @@ func TestEmbeddedManifest_RetainedCustomScriptSentinels(t *testing.T) {
 		"1password-cli":    {"op"},
 		"aws-tools":        {"aws", "sam", "ecs-cli"},
 		"azure-cli":        {"az"},
-		"hashicorp-tools":  {"terraform", "tflint"},
-		"container-tools":  {"skaffold", "hadolint"},
 		"tea":              {"tea"},
 		"tmux-sessionizer": {"tms"},
 		"gnu-utilities":    {"gls", "gsed", "gtar", "ggrep"},
