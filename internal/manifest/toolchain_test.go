@@ -399,3 +399,32 @@ func TestMiseToolPackages_NotShadowedByRepoConfig(t *testing.T) {
 		t.Errorf("mise-tool packages %v are also pinned in mise/config.toml [tools]; the repo pin would shadow them", got)
 	}
 }
+
+func TestIsExactToolchainVersion(t *testing.T) {
+	tests := []struct {
+		tool, tag string
+		want      bool
+	}{
+		{"go", "v1.4.585", true},
+		{"go", "v2.0.0-rc.1", true},
+		{"go", "latest", false},
+		{"go", "v1", false},
+		{"go", "v1.4", false},
+		{"go", "master", false},
+		{"go", "", false},
+		{"mise", "0.10.0", true},
+		{"mise", "v1.2.3-rc1", true},
+		{"mise", "latest", false},
+		{"mise", "20", false},
+		{"mise", "1.2", false},
+		{"uv", "26.10.1", true},
+		{"uv", "26.10", true}, // ==26.10 is an exact PEP 440 match
+		{"uv", "", false},
+		{"cargo", "1.0.0", false},
+	}
+	for _, tt := range tests {
+		if got := manifest.IsExactToolchainVersion(tt.tool, tt.tag); got != tt.want {
+			t.Errorf("IsExactToolchainVersion(%q, %q) = %v, want %v", tt.tool, tt.tag, got, tt.want)
+		}
+	}
+}

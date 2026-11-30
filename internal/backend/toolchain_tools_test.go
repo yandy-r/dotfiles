@@ -677,3 +677,36 @@ func TestToolchain_MiseFragmentPath_FirstApply(t *testing.T) {
 		})
 	}
 }
+
+// TestToolchain_State_MovingSelectors: a receipt matching a moving selector
+// ("latest", a mise prefix like "20") is never "current" — the state stays
+// presence-only so --update always dispatches; an exact pin is current.
+func TestToolchain_State_MovingSelectors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		pkg  manifest.Package
+		want InstallState
+	}{
+		{misePkg("latest"), StateInstalled},
+		{misePkg("20"), StateInstalled},
+		{fabricPkg("latest"), StateInstalled},
+		{misePkg("0.10.0"), StateCurrent},
+		{fabricPkg("v1.4.585"), StateCurrent},
+	}
+	for _, tt := range tests {
+		fake := exec.NewFake()
+		for _, exe := range []string{"go", "mise", tt.pkg.Name} {
+			fake.AddPath(exe, "/usr/bin/"+exe)
+		}
+		b := newTestToolchainBackend(t, fake)
+		b.receipts = tempReceipts(t)
+		if err := b.Install(tt.pkg, platform.Info{}); err != nil {
+			t.Fatalf("Install(%s@%s) error = %v", tt.pkg.Name, tt.pkg.Tag, err)
+		}
+		ps, err := b.state(tt.pkg, platform.Info{})
+		if err != nil || ps.State != tt.want {
+			t.Errorf("state(%s tag %q) = %+v, %v; want %q", tt.pkg.Name, tt.pkg.Tag, ps, err, tt.want)
+		}
+	}
+}

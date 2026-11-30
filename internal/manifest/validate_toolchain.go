@@ -143,3 +143,34 @@ func derivedGoBinary(importPath string) string {
 	}
 	return name
 }
+
+var (
+	// goExactVersion is a full semantic version as `go install` resolves it
+	// exactly: vMAJOR.MINOR.PATCH with optional pre-release/build suffixes.
+	goExactVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
+
+	// miseExactVersion is a three-component version (optional leading v and a
+	// suffix such as -rc1); shorter ones ("20", "1.2") are mise prefix
+	// selectors that resolve to the newest match.
+	miseExactVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$`)
+)
+
+// IsExactToolchainVersion reports whether tag pins one exact version for tool,
+// so an install receipt of it can be compared for current/outdated and an
+// update skipped as up-to-date. Anything else is a moving selector — empty,
+// "latest", a go module query like "v1" or a branch, a mise prefix like "20"
+// or "1.2" — which is always eligible for update. uv tags are always exact:
+// they become `<pkg>==<tag>` (and "latest" is rejected by validation). cargo
+// and npm take no tag.
+func IsExactToolchainVersion(tool, tag string) bool {
+	switch tool {
+	case "uv":
+		return tag != "" && tag != "latest"
+	case "go":
+		return goExactVersion.MatchString(tag)
+	case "mise":
+		return miseExactVersion.MatchString(tag)
+	default:
+		return false
+	}
+}

@@ -481,19 +481,22 @@ func (b *toolchainBackend) perform(action Action, pkg manifest.Package) error {
 	return nil
 }
 
-// state is the version-aware installed state. A pinned go/uv/mise package
-// compares its install receipt with the manifest tag (current/outdated; a
-// receipt-less install from before receipts is unknown). Where the tool put
+// state is the version-aware installed state. A go/uv/mise package pinned to
+// an exact version (manifest.IsExactToolchainVersion) compares its install
+// receipt with the manifest tag (current/outdated; a receipt-less install from
+// before receipts is unknown). Where the tool put
 // the binary is not probed (GOBIN, uv's tool bin dir and mise shims are
 // tool-owned), so the location is unknown and no copy reads as foreign.
-// cargo/npm and unpinned packages have no version to compare: installed or
-// missing, as before receipts.
+// cargo/npm, unpinned packages and moving selectors have no version to
+// compare: installed or missing, as before receipts.
 func (b *toolchainBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
 	installed, err := b.Installed(pkg, info)
 	if err != nil || !installed {
 		return PackageState{State: StateMissing}, err
 	}
-	if !versionedToolchainTools[pkg.Tool] || pkg.Tag == "" {
+	if !manifest.IsExactToolchainVersion(pkg.Tool, pkg.Tag) {
+		// No tag, or a moving selector ("latest", a go query, a mise prefix
+		// like "20"): the receipt cannot say whether a newer match exists.
 		return PackageState{State: StateInstalled}, nil
 	}
 	return b.receipts.state(pkg, pkg.Tag, "", "", locUnknown), nil

@@ -185,10 +185,14 @@ receipt after every successful install or update, at
 `~/.local/state/dotf/receipts/`). It records the backend, the version (release tag,
 installer URL, git ref, or the toolchain `tag` — empty for an unpinned install), the
 clone URL for `git-clone`, and the verified sha256 where one exists. A toolchain
-package only gets a `state=` when it has a `tag`; dotf does not probe where the tool
-put the binary, so a toolchain package is never `foreign` (a distro copy reads as
-`unknown` and `--update` reinstalls it through the tool). cargo/npm and untagged
-packages stay presence-only.
+package only gets a `state=` when its `tag` is one exact version: a full
+`vX.Y.Z` for go, a three-part version for mise, any uv tag (it becomes `==tag`).
+A moving selector — `latest`, a go query such as `v1` or a branch, a mise prefix
+such as `20` or `1.2` — stays presence-only and `--update` always dispatches it,
+since a matching receipt cannot say whether a newer match exists. dotf does not
+probe where the tool put the binary, so a toolchain package is never `foreign` (a
+distro copy reads as `unknown` and `--update` reinstalls it through the tool).
+cargo/npm and untagged packages stay presence-only.
 
 `dotf status` and `dotf diff` compare the receipt with what the manifest and lock pin now.
 These packages get a `state=` field in `dotf status` (every other backend's line is
