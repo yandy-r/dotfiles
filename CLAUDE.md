@@ -446,6 +446,8 @@ dotf link
 - `internal/sysconfig` + `cmd/dotf/sysconfig.go`: per-OS system config (`dotf sysconfig`) — hostname/timezone/locale/shell/firewall/ssh-server
 - `internal/plasma` + `cmd/dotf/plasma.go`: native KConfig codec and KDE Plasma 6 sync engine (`dotf plasma`) — `internal/plasma/table.go` is the governed managed-file/strip table
 - `internal/debtap` + `cmd/dotf/deb.go`: verified `.deb` → pacman conversion (`dotf deb`), wrapping the AUR `debtap` tool
+- `internal/orca` + `cmd/dotf/orca.go`: back up and sync Orca IDE settings (`dotf orca export|apply|diff|status`) — reads the `settings`/`ui` rows of Orca's SQLite profile DB through a private copy, filters them through the governed key table `internal/orca/table.go`, writes back per key only while Orca is quit (or seeds a never-launched profile via `orca-data.json`), and copies `~/.orca/keybindings.json` verbatim; see `docs/reference/orca.md`
+- `orca/files/`: `dotf orca export` snapshot of the portable Orca preferences (`settings.json`, `ui.json`, `meta.json`) — written by `export`, hand-editable; `orca/keybindings.json` is the keybinding overrides copy
 - `internal/omarchy` + `cmd/dotf/omarchy.go`: replace Omarchy built-in tools (`dotf omarchy`; first: Satty screenshots) and manage capture folders; `internal/omarchy/assets/dotf-capture-satty.sh` is the embedded capture script
 - `plasma/files/`: `dotf plasma export` snapshot of the live desktop, minus stripped state — written by `export`, never by hand
 - `internal/t3config` + `cmd/dotf/t3.go`: T3 Code settings sync (`dotf t3`) — `internal/t3config/table.go` is the governed key allowlist; unlisted keys never leave the machine
@@ -773,7 +775,8 @@ loads instead of re-detecting; `apply`/`link` refresh it after a successful run)
 `sysconfig`, `apply`, `lock`, `self-update`, `setup`,
 `plasma` (KDE Plasma 6 config set), `t3` (portable T3 Code settings), `deb` (.deb → pacman conversion), `rc` (per-repo Claude
 Code Remote Control servers in Herdr, with an optional systemd user unit), `omarchy` (replace
-Omarchy built-in tools in per-feature groups — first `screenshot|ss`, Satty — and manage capture folders), `completion` (generate
+Omarchy built-in tools in per-feature groups — first `screenshot|ss`, Satty — and manage capture folders), `orca` (back up and sync
+Orca IDE settings through the repo), `completion` (generate
 bash/zsh/fish completion scripts, with `--install`/`--force`/`--dry-run`), and `help` (rich
 global/per-command help, also via `--help`/`-h` on any command).
 
@@ -792,7 +795,7 @@ always-in-sync completion or if the subcommand set grows substantially.
 | Layer               | Technology              | Notes                                                           |
 | ------------------- | ----------------------- | --------------------------------------------------------------- |
 | Primary language    | **mixed** (shell-first) | Bash + Zsh configurations, helper scripts                       |
-| Go (provisioning)   | Go 1.26                 | `dotf` CLI: `cmd/dotf` entrypoint + `internal/*`; subcommands `version`/`platform`/`plan`/`install`/`status`/`diff`/`doctor`/`link` (native symlink engine)/`backup` (list/restore/prune symlink backup dirs)/`sysconfig` (per-OS system config)/`apply` (headless orchestration + flag/env parity, snapper, plasma phase, failure summary)/`lock`/`self-update`/`setup`/`plasma` (curated KDE Plasma 6 config set, native KConfig codec)/`t3` (portable T3 Code settings sync)/`deb` (verified .deb → pacman conversion via debtap)/`rc` (per-repo Claude Code Remote Control servers in Herdr + `dotf-rc.service` user unit)/`omarchy` (replace Omarchy built-in tools, e.g. Satty screenshots, + capture folders)/`completion` (bash/zsh/fish completion scripts, `--install`/`--force`/`--dry-run`)/`help` (rich global + per-command help, also `--help`/`-h`); canonical platform detection |
+| Go (provisioning)   | Go 1.26                 | `dotf` CLI: `cmd/dotf` entrypoint + `internal/*`; subcommands `version`/`platform`/`plan`/`install`/`status`/`diff`/`doctor`/`link` (native symlink engine)/`backup` (list/restore/prune symlink backup dirs)/`sysconfig` (per-OS system config)/`apply` (headless orchestration + flag/env parity, snapper, plasma phase, failure summary)/`lock`/`self-update`/`setup`/`plasma` (curated KDE Plasma 6 config set, native KConfig codec)/`t3` (portable T3 Code settings sync)/`deb` (verified .deb → pacman conversion via debtap)/`rc` (per-repo Claude Code Remote Control servers in Herdr + `dotf-rc.service` user unit)/`omarchy` (replace Omarchy built-in tools, e.g. Satty screenshots, + capture folders)/`orca` (Orca IDE settings sync over its SQLite profile DB)/`completion` (bash/zsh/fish completion scripts, `--install`/`--force`/`--dry-run`)/`help` (rich global + per-command help, also `--help`/`-h`); canonical platform detection |
 | Secondary languages | JavaScript              | dev tooling (commitlint), utility scripts                       |
 | Package manager     | npm                     | dev-only: linters, commit hooks                                 |
 | CI                  | GitHub Actions          | `.github/workflows/go.yml` (Go test/vet/golangci-lint)          |
