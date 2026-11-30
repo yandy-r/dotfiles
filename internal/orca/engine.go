@@ -18,7 +18,7 @@ type Engine struct {
 	InUse InUseFunc
 	// Backup copies $HOME-relative files into a dotf backup set
 	// (symlink.BackupFiles) and returns its dir.
-	Backup func(home string, dests []string, now time.Time) (string, error)
+	Backup func(home string, dests []string) (string, error)
 	Now    func() time.Time
 }
 
@@ -517,7 +517,8 @@ func (e *Engine) Apply(plan *ApplyPlan, backup bool) (ApplyResult, error) {
 		if len(plan.Updates) > 0 {
 			targets = append(targets, e.Paths.DB)
 		}
-		if plan.Keybindings {
+		// A keybindings file apply is about to create has nothing to back up.
+		if _, err := os.Stat(kbTarget); plan.Keybindings && err == nil {
 			targets = append(targets, kbTarget)
 		}
 		dests, err := homeRelative(e.Paths.Home, targets)
@@ -525,7 +526,7 @@ func (e *Engine) Apply(plan *ApplyPlan, backup bool) (ApplyResult, error) {
 			return res, err
 		}
 		if len(dests) > 0 {
-			if res.BackupDir, err = e.Backup(e.Paths.Home, dests, now); err != nil {
+			if res.BackupDir, err = e.Backup(e.Paths.Home, dests); err != nil {
 				return res, fmt.Errorf("orca: back up before apply: %w", err)
 			}
 		}

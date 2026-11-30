@@ -80,7 +80,7 @@ func newFixture(t *testing.T, payloads map[string]string) *fixture {
 		Paths:   paths,
 		Domains: DefaultDomains(),
 		InUse:   func(string) ([]Holder, error) { return nil, nil },
-		Backup: func(home string, _ []string, _ time.Time) (string, error) {
+		Backup: func(home string, _ []string) (string, error) {
 			return filepath.Join(home, "backup"), nil
 		},
 		Now: func() time.Time { return clock },
@@ -234,7 +234,7 @@ func TestApply_RefusesWhileInUse(t *testing.T) {
 	f.writeRepo("settings", `{"theme":"light"}`)
 	f.eng.InUse = func(string) ([]Holder, error) { return []Holder{{PID: 42, Name: "orca-ide"}}, nil }
 	backedUp := false
-	f.eng.Backup = func(string, []string, time.Time) (string, error) { backedUp = true; return "", nil }
+	f.eng.Backup = func(string, []string) (string, error) { backedUp = true; return "", nil }
 	plan, err := f.eng.PlanApply()
 	if err != nil {
 		t.Fatal(err)
@@ -454,7 +454,7 @@ func TestKeybindings_ExportAndApply(t *testing.T) {
 	_ = os.WriteFile(f.eng.Paths.RepoKeybindings, []byte(`{"commonOverrides":{}}`), 0o644)
 	f.eng.InUse = func(string) ([]Holder, error) { return []Holder{{PID: 1, Name: "orca"}}, nil }
 	var backedUp []string
-	f.eng.Backup = func(_ string, dests []string, _ time.Time) (string, error) { backedUp = dests; return "b", nil }
+	f.eng.Backup = func(_ string, dests []string) (string, error) { backedUp = dests; return "b", nil }
 	plan, err := f.eng.PlanApply()
 	if err != nil || !plan.Keybindings || len(plan.Updates) != 0 {
 		t.Fatalf("plan = %+v, %v", plan, err)
