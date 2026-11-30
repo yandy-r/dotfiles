@@ -20,7 +20,7 @@ window-show-tab-bar = always
 
 # Font configuration (matches WezTerm JetBrainsMono setup)
 font-family = "JetBrainsMono Nerd Font"
-font-size = 9
+font-size = 14
 font-style = regular
 font-feature = -calt
 
