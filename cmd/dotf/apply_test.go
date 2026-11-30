@@ -114,8 +114,8 @@ func TestRunApply_DryRunNoSudoNoMutation(t *testing.T) {
 	if !strings.HasPrefix(stdout.String(), "dry-run=true\n") {
 		t.Errorf("stdout = %q, want dry-run=true header", stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "packages=rg,fd") {
-		t.Errorf("stdout = %q, want packages=rg,fd", stdout.String())
+	if !strings.Contains(stdout.String(), "packages=rust,rg,fd") {
+		t.Errorf("stdout = %q, want packages=rust,rg,fd", stdout.String())
 	}
 
 	for _, call := range f.CallsSnapshot() {
@@ -220,8 +220,8 @@ func TestRunApply_KnownIntentStillResolves(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("runApply(--intent base) code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "packages=rg\n") {
-		t.Errorf("stdout = %q, want packages=rg (base intent only)", stdout.String())
+	if !strings.Contains(stdout.String(), "packages=rust,rg\n") {
+		t.Errorf("stdout = %q, want packages=rust,rg (base intent only, plus its cargo provider)", stdout.String())
 	}
 }
 

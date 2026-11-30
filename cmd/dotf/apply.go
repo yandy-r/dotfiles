@@ -195,11 +195,16 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// selected for the packages phase; a bootstrap failure is non-fatal.
 	info = applyBrew(r, stderr, info, opts, &coll)
 
+	specs := symlink.DefaultTable()
 	engine := backend.Default(r, privilege.NewDropper(), repoRoot, lock)
+	if linksMiseDir(specs) {
+		// The symlink phase below links ~/.config/mise to the repo after
+		// packages; a mise fragment written first must land in the repo.
+		engine.ExpectMiseLink()
+	}
 	results := applyPackages(ctx, engine, pkgs, info, opts.Force, &coll)
 
 	se := symlink.NewEngine(repoRoot, home)
-	specs := symlink.DefaultTable()
 	sopts := applySymlinkOptions(opts)
 	report := applySymlinks(se, specs, info, sopts, &coll)
 
@@ -263,6 +268,7 @@ func applySummary(stdout, stderr io.Writer, syscfg sysconfig.Result, results []i
 	}
 
 	coll.WriteSummary(stderr, progName)
+	printNotApplicableReasons(stderr, results)
 	printLinkBackupDir(stderr, report)
 	if err := sudo.KeepAliveErr(); err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: sudo keep-alive: %v\n", progName, err)
@@ -307,4 +313,16 @@ func manifestSSHServerMode(m *manifest.Manifest) sysconfig.SSHServerMode {
 		return sysconfig.SSHServerUnset
 	}
 	return sysconfig.SSHServerMode(m.Sysconfig.SSHServer)
+}
+
+// linksMiseDir reports whether the symlink table links the whole
+// ~/.config/mise directory to the repo's mise dir (an all-hosts entry), which
+// is what makes a fragment written into <repo>/mise/conf.d live.
+func linksMiseDir(specs []symlink.LinkSpec) bool {
+	for _, s := range specs {
+		if s.Src == "mise" && s.Dest == ".config/mise" && s.IsDir && s.Facet == symlink.FacetAll {
+			return true
+		}
+	}
+	return false
 }

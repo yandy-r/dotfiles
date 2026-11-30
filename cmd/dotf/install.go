@@ -26,6 +26,9 @@ type installResult struct {
 	backend manifest.Backend
 	status  string
 	err     error
+	// reason explains a not-applicable status that is not the package's own
+	// host gate (a not-applicable prerequisite); printed on stderr only.
+	reason string
 }
 
 // runInstall resolves the manifest, detects the host platform, and installs
@@ -159,8 +162,7 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 			// (if any) has already unwound and cleaned its temp files.
 			break
 		}
-		if dep := failedPrerequisite(pkg, statuses); dep != "" {
-			res := installResult{name: pkg.Name, backend: pkg.Backend, status: "failed", err: fmt.Errorf("prerequisite %q failed", dep)}
+		if res, blocked := blockedPrerequisite(action, pkg, statuses); blocked {
 			results = append(results, res)
 			statuses[pkg.Name] = res.status
 			continue
@@ -178,14 +180,50 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 	return installExitCode(results)
 }
 
-// failedPrerequisite returns the first selected prerequisite that failed.
-func failedPrerequisite(pkg manifest.Package, statuses map[string]string) string {
+// blockedPrerequisite reports whether pkg must not run because a selected
+// prerequisite already resolved to a blocking status, and the result to record
+// for it. A not-applicable prerequisite (the provider cannot run on this host)
+// makes the dependent not-applicable too, with a reason and no error, for every
+// action. Only an install also fails the dependent of a failed prerequisite
+// (failure wins over not-applicable there): an update or remove of a
+// prerequisite can fail on its own terms (e.g. a backend without --update)
+// without saying anything about whether its dependents can be updated or
+// removed, so those keep the per-package outcome.
+func blockedPrerequisite(action backend.Action, pkg manifest.Package, statuses map[string]string) (installResult, bool) {
+	notApplicable := ""
 	for _, dep := range pkg.Requires {
-		if statuses[dep] == "failed" {
-			return dep
+		switch statuses[dep] {
+		case "failed":
+			if action != backend.ActionInstall {
+				continue
+			}
+			return installResult{name: pkg.Name, backend: pkg.Backend, status: "failed", err: fmt.Errorf("prerequisite %q failed", dep)}, true
+		case "not-applicable":
+			if notApplicable == "" {
+				notApplicable = dep
+			}
 		}
 	}
-	return ""
+	if notApplicable != "" {
+		return installResult{
+			name:    pkg.Name,
+			backend: pkg.Backend,
+			status:  "not-applicable",
+			reason:  fmt.Sprintf("prerequisite %q is not applicable on this host", notApplicable),
+		}, true
+	}
+	return installResult{}, false
+}
+
+// printNotApplicableReasons writes one stderr line per not-applicable result
+// that carries a reason (a not-applicable prerequisite). The stdout
+// result.<backend>= contract is unchanged.
+func printNotApplicableReasons(stderr io.Writer, results []installResult) {
+	for _, res := range results {
+		if res.status == "not-applicable" && res.reason != "" {
+			_, _ = fmt.Fprintf(stderr, "%s: %s: not-applicable: %s\n", progName, res.name, res.reason)
+		}
+	}
 }
 
 // resolveAction maps the --update/--remove booleans to a backend.Action. At most
@@ -282,12 +320,15 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 }
 
 // pinnedByReceipt reports whether a current receipt means nothing can have
-// changed: a pinned-class package, or a font (its download route pins a
-// release tag; package-manager routes never read as current). A rolling
-// installer or a git-clone ref (possibly a branch) can move under the same
+// changed: a pinned-class package, a font (its download route pins a release
+// tag; package-manager routes never read as current), or a toolchain package
+// whose tag is one exact version (manifest.IsExactToolchainVersion). A rolling
+// installer, a git-clone ref (possibly a branch) or a moving toolchain
+// selector ("latest", a mise prefix like "20") can move under the same
 // receipt, so those are always re-dispatched.
 func pinnedByReceipt(pkg manifest.Package) bool {
-	return pkg.EffectiveClass() == manifest.ClassPinned || pkg.Backend == manifest.BackendFont
+	return pkg.EffectiveClass() == manifest.ClassPinned || pkg.Backend == manifest.BackendFont ||
+		(pkg.Backend == manifest.BackendToolchain && manifest.IsExactToolchainVersion(pkg.Tool, pkg.Tag))
 }
 
 // updateGate is the version-aware installed-state gate for --update. It
@@ -780,6 +821,7 @@ func printInstallSummary(stderr io.Writer, results []installResult) {
 	for _, res := range notes {
 		_, _ = fmt.Fprintf(stderr, "%s: %s: skipped (%s): %v\n", progName, res.name, res.status, res.err)
 	}
+	printNotApplicableReasons(stderr, results)
 }
 
 func installExitCode(results []installResult) int {

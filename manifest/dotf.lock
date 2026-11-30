@@ -41,44 +41,44 @@ version = 1
     sha256 = '8b7ca3b344e60340ad1f89f29b9868ee39bcaba5bb92ee818bbe65476bb8b6e7'
 
 [[package]]
-  name = 'ruff-bin'
+  name = 'ruff'
   backend = 'github-release'
-  tag = '0.16.8'
+  tag = '0.17.6'
 
   [[package.artifact]]
     os = 'arch'
     arch = 'amd64'
     asset = 'ruff-x86_64-unknown-linux-gnu.tar.gz'
     binary = 'ruff'
-    sha256 = 'c4a8c7c152532bcb7e7ede4bd6ccd440dcacddffcdcdd79b90090ac6021f41c2'
+    sha256 = '94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3'
 
   [[package.artifact]]
     os = 'debian'
     arch = 'amd64'
     asset = 'ruff-x86_64-unknown-linux-gnu.tar.gz'
     binary = 'ruff'
-    sha256 = 'c4a8c7c152532bcb7e7ede4bd6ccd440dcacddffcdcdd79b90090ac6021f41c2'
+    sha256 = '94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3'
 
   [[package.artifact]]
     os = 'debian'
     arch = 'arm64'
     asset = 'ruff-aarch64-unknown-linux-gnu.tar.gz'
     binary = 'ruff'
-    sha256 = '8ff18ee07d6ed3cfbd05fdc9012646a79482c00045dbcbf32416ef8f14ab1f7e'
+    sha256 = 'd4eea36ee6228f6c6bbcf0aea4ebf66fe0e595eedc6cffe628d7b8ba3623390f'
 
   [[package.artifact]]
     os = 'redhat'
     arch = 'amd64'
     asset = 'ruff-x86_64-unknown-linux-gnu.tar.gz'
     binary = 'ruff'
-    sha256 = 'c4a8c7c152532bcb7e7ede4bd6ccd440dcacddffcdcdd79b90090ac6021f41c2'
+    sha256 = '94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3'
 
   [[package.artifact]]
     os = 'redhat'
     arch = 'arm64'
     asset = 'ruff-aarch64-unknown-linux-gnu.tar.gz'
     binary = 'ruff'
-    sha256 = '8ff18ee07d6ed3cfbd05fdc9012646a79482c00045dbcbf32416ef8f14ab1f7e'
+    sha256 = 'd4eea36ee6228f6c6bbcf0aea4ebf66fe0e595eedc6cffe628d7b8ba3623390f'
 
 [[package]]
   name = 'turso'
@@ -119,6 +119,46 @@ version = 1
     asset = 'turso-cli_Linux_arm64.tar.gz'
     binary = 'turso'
     sha256 = 'f94fafc61a093f97a609e3ff65313734f2abf3659eed43e4872c52ba3fb82bc5'
+
+[[package]]
+  name = 'uv'
+  backend = 'github-release'
+  tag = '0.13.10'
+
+  [[package.artifact]]
+    os = 'arch'
+    arch = 'amd64'
+    asset = 'uv-x86_64-unknown-linux-gnu.tar.gz'
+    binary = 'uv'
+    sha256 = 'bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c'
+
+  [[package.artifact]]
+    os = 'debian'
+    arch = 'amd64'
+    asset = 'uv-x86_64-unknown-linux-gnu.tar.gz'
+    binary = 'uv'
+    sha256 = 'bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c'
+
+  [[package.artifact]]
+    os = 'debian'
+    arch = 'arm64'
+    asset = 'uv-aarch64-unknown-linux-gnu.tar.gz'
+    binary = 'uv'
+    sha256 = '14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2'
+
+  [[package.artifact]]
+    os = 'redhat'
+    arch = 'amd64'
+    asset = 'uv-x86_64-unknown-linux-gnu.tar.gz'
+    binary = 'uv'
+    sha256 = 'bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c'
+
+  [[package.artifact]]
+    os = 'redhat'
+    arch = 'arm64'
+    asset = 'uv-aarch64-unknown-linux-gnu.tar.gz'
+    binary = 'uv'
+    sha256 = '14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2'
 
 [[package]]
   name = 'yazi-bin'

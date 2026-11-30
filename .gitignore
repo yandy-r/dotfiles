@@ -46,6 +46,10 @@ wallpapers/
 # mise (prevent accidental repo-root configs; managed config is in mise/config.toml)
 mise.toml
 .mise.toml
+# Machine-local fragment `dotf install` writes for tool = "mise" packages
+# (~/.config/mise is a whole-dir symlink into this repo). Exact name only, so
+# tracked conf.d fragments stay possible.
+mise/conf.d/dotf-managed.toml
 
 # NODE
 node_modules

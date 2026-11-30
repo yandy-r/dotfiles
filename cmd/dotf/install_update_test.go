@@ -151,3 +151,69 @@ func TestDriftReport_DiffShowsOutdated(t *testing.T) {
 		t.Errorf("diff --json rows = %+v, want one outdated eza row with action update", cr.Packages)
 	}
 }
+
+// TestPerformPackage_UpdateSkipsUpToDateToolchain: a tagged toolchain package
+// whose receipt matches the tag is up-to-date; a bumped tag dispatches, and an
+// untagged one is always dispatched (no version to compare).
+func TestPerformPackage_UpdateSkipsUpToDateToolchain(t *testing.T) {
+	stateHome := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", stateHome)
+	writeTestReceipt(t, stateHome, "black", manifest.BackendToolchain, "26.10.1")
+	fake := exec.NewFake()
+	fake.AddPath("black", "/home/u/.local/bin/black")
+	fake.AddPath("uv", "/home/u/.local/bin/uv")
+	engine := testDriftEngine(t, fake)
+	pkg := manifest.Package{Name: "black", Backend: manifest.BackendToolchain, Tool: "uv", Tag: "26.10.1"}
+
+	if res := performPackage(engine, backend.ActionUpdate, pkg, archInfo(), false); res.status != "up-to-date" {
+		t.Errorf("status = %q (%v), want up-to-date", res.status, res.err)
+	}
+	bumped := pkg
+	bumped.Tag = "26.11.0"
+	if skip := updateGate(engine, bumped, archInfo(), false); skip != nil {
+		t.Errorf("updateGate(bumped) = %+v, want dispatch (outdated)", skip)
+	}
+	unpinned := pkg
+	unpinned.Tag = ""
+	if skip := updateGate(engine, unpinned, archInfo(), false); skip != nil {
+		t.Errorf("updateGate(unpinned) = %+v, want dispatch", skip)
+	}
+	if skip := updateGate(engine, pkg, archInfo(), true); skip != nil {
+		t.Errorf("updateGate(force) = %+v, want dispatch", skip)
+	}
+}
+
+// TestUpdateGate_ToolchainMovingSelectorAlwaysDispatches: a receipt that
+// equals a moving selector ("latest", mise "20") never makes the update
+// up-to-date; an exact pin with a matching receipt does.
+func TestUpdateGate_ToolchainMovingSelectorAlwaysDispatches(t *testing.T) {
+	tests := []struct {
+		tool, tag string
+		wantSkip  bool
+	}{
+		{"mise", "latest", false},
+		{"mise", "20", false},
+		{"go", "latest", false},
+		{"mise", "0.10.0", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.tool+"@"+tt.tag, func(t *testing.T) {
+			stateHome := t.TempDir()
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("XDG_STATE_HOME", stateHome)
+			writeTestReceipt(t, stateHome, "sc", manifest.BackendToolchain, tt.tag)
+			fake := exec.NewFake()
+			fake.AddPath("sc", "/home/u/.local/share/mise/shims/sc")
+			engine := testDriftEngine(t, fake)
+			pkg := manifest.Package{Name: "sc", Backend: manifest.BackendToolchain, Tool: tt.tool, Tag: tt.tag}
+			if tt.tool == "go" {
+				pkg.Names = map[string]string{"go": "example.com/x/sc"}
+			}
+			skip := updateGate(engine, pkg, archInfo(), false)
+			if gotSkip := skip != nil && skip.status == "up-to-date"; gotSkip != tt.wantSkip {
+				t.Errorf("updateGate() = %+v, want up-to-date skip %v", skip, tt.wantSkip)
+			}
+		})
+	}
+}

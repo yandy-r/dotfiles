@@ -18,8 +18,9 @@
 # (internal/platform/types.go) to the package name used by that manager.
 # Only "pacman", "apt", "dnf", "homebrew", "yum", and "zypper" are valid
 # keys — except for toolchain packages, which instead key the install
-# identifier by tool ("cargo", "npm"), e.g. names = { cargo = "ripgrep" }
-# when the crate name differs from the binary name.
+# identifier by tool ("cargo", "npm", "go", "uv", "mise"), e.g.
+# names = { cargo = "ripgrep" } when the crate name differs from the binary
+# name, or names = { go = "<import path>" } (required for tool = "go").
 
 # ================================================================
 # INTENTS
@@ -68,12 +69,13 @@ packages = [
     "zsh-autosuggestions-macos",
     "zsh-syntax-highlighting",
     "zsh-syntax-highlighting-macos",
-    "black",
-    "black-macos",
     "kate",
+    # Python tooling: uv is the checksum-verified github-release that the
+    # uv-tool packages (black) implicitly require; ruff is its own
+    # checksum-verified github-release.
+    "uv",
+    "black",
     "ruff",
-    "ruff-macos",
-    "ruff-bin",
 ]
 
 [intents.fonts]
@@ -404,9 +406,8 @@ names = { pacman = "direnv", apt = "direnv", dnf = "direnv", homebrew = "direnv"
 # ruby-dev package), so those managers map ruby-devel to `ruby` — idempotent
 # with --needed / brew install when the ruby entry already ran.
 #
-# openSUSE Tumbleweed OSS has no zsh-autosuggestions / zsh-syntax-highlighting
-# and only version-suffixed python3XX-{black,ruff} (no stable metapackage), so
-# those tools use linux + macos sibling entries instead of inventing a zypper
+# openSUSE Tumbleweed OSS has no zsh-autosuggestions / zsh-syntax-highlighting,
+# so those tools use linux + macos sibling entries instead of inventing a zypper
 # name. kate/ruby/ruby-devel are fully cross-platform including zypper.
 [[package]]
 name = "ruby"
@@ -443,33 +444,9 @@ os = "macos"
 names = { homebrew = "zsh-syntax-highlighting" }
 
 [[package]]
-name = "black"
-backend = "pkg"
-os = "linux"
-names = { pacman = "python-black", apt = "black", dnf = "black" }
-
-[[package]]
-name = "black-macos"
-backend = "pkg"
-os = "macos"
-names = { homebrew = "black" }
-
-[[package]]
 name = "kate"
 backend = "pkg"
 names = { pacman = "kate", apt = "kate", dnf = "kate", homebrew = "kate", zypper = "kate" }
-
-[[package]]
-name = "ruff"
-backend = "pkg"
-os = "linux"
-names = { pacman = "ruff", dnf = "ruff" }
-
-[[package]]
-name = "ruff-macos"
-backend = "pkg"
-os = "macos"
-names = { homebrew = "ruff" }
 
 # --- github-release: binary downloaded from a GitHub release ----------
 # Reference examples (commented out — nothing in the default set uses this
@@ -563,17 +540,29 @@ tag = "v26.8.15"
 binary = "yazi"
 checksums = { "linux/arm64" = "f5a85771f06bb0e8c488136ae0aedaec8d341a7cee995549df391d7d852fe8d1", "linux/x86_64" = "cc67eb7991550c2f9407cda52d3f5af0937627aa6884e7de99a04fcf059807e0" }
 
-# Official Ubuntu/Debian archives have no installable `ruff` binary (referred
-# to by another package, but no candidate). Arch/Fedora keep the distro package;
-# macOS stays on Homebrew via ruff-macos. match.libc = gnu prefers the glibc
-# tarball over musl when auto-detecting. The release sha256.sum sidecar uses
-# `sha256 *filename` lines; checksumFor already strips the `*`.
+# Astral's uv and ruff: one checksum-verified github-release each for every
+# Linux and macOS host (no os gate). Both releases are cargo-dist builds with the
+# same layout: <tool>-<target-triple>.tar.gz plus a sha256.sum sidecar whose
+# `sha256 *filename` lines checksumFor reads (it strips the `*`). match.libc =
+# gnu prefers the glibc tarball over musl on Linux; darwin assets carry no libc
+# token, so it never affects macOS selection. The archives also ship `uvx`; the
+# single-binary github-release backend installs only `uv` (`uv tool run` is the
+# equivalent). uv is the provider every tool = "uv" toolchain package
+# implicitly requires.
 [[package]]
-name = "ruff-bin"
+name = "uv"
 backend = "github-release"
-os = "debian"
+repo = "astral-sh/uv"
+tag = "0.13.10"
+binary = "uv"
+checksums_asset = "sha256.sum"
+match = { libc = "gnu" }
+
+[[package]]
+name = "ruff"
+backend = "github-release"
 repo = "astral-sh/ruff"
-tag = "0.16.8"
+tag = "0.17.6"
 binary = "ruff"
 checksums_asset = "sha256.sum"
 match = { libc = "gnu" }
@@ -825,14 +814,23 @@ backend = "aur"
 names = { pacman = "vkbasalt" }
 
 # --- toolchain: installed via a language toolchain manager -------------
-# Reference example (commented out — nothing in the default set uses this
-# backend, so a fresh machine needs no cargo/npm toolchain). `tool` must be
-# a supported toolchain manager ("cargo" or "npm"); the package name doubles
-# as the installed binary probed on PATH.
+# `tool` is one of cargo, npm, go, uv, mise; the package name doubles as the
+# installed binary probed on PATH. Each tool implicitly requires the package
+# that provides it (cargo -> rust, uv -> uv, npm/go/mise -> mise), so the
+# provider is selected and ordered first. go/uv/mise read `tag` as the version
+# (empty = latest); cargo/npm reject it. See docs/reference/manifest-backends.md.
 # [[package]]
 # name = "some-crate"
 # backend = "toolchain"
 # tool = "cargo"
+
+# black from PyPI via `uv tool install black==<tag>` (pipx fallback when uv is
+# absent). The uv package above is pulled in first.
+[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+tag = "26.10.1"
 
 # --- repo: adds a third-party OS repository before installing ------------
 # The repo_line's placeholders are templated from the host at apply time:
@@ -1547,19 +1545,17 @@ backend = "pkg"
 os = "macos"
 names = { homebrew = "muse-code" }
 
-# fabric installs a binary whose name varies by platform: `fabric` via the
-# official installer / `go install .../cmd/fabric`, or `fabric-ai` via Homebrew
-# (macOS) and the AUR (Arch). The all-present `provides` model can't express
-# that, so an any-of `provides_any` names both candidates — installed when
-# EITHER resolves on PATH.
+# fabric via `go install <import path>@<tag>` (module checksums verified by the
+# Go checksum database); Go comes from mise, which the go tool implicitly
+# requires. Remove deletes only the go-installed binary from $GOBIN (or
+# $(go env GOPATH)/bin). bin/install-fabric.sh stays for the shell
+# `install_tool fabric` helper. Run `fabric --setup` once after install.
 [[package]]
 name = "fabric"
-backend = "custom-script"
-script = "bin/install-fabric.sh"
-provides_any = ["fabric", "fabric-ai"]
-actions = ["update", "remove"]
-class = "rolling"
-justification = "go install of the latest package version"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/danielmiessler/fabric/cmd/fabric" }
+tag = "v1.4.585"
 
 [[package]]
 name = "coderabbit"

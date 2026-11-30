@@ -161,6 +161,27 @@ func (s receiptStore) record(rec Receipt) error {
 	return nil
 }
 
+// remove deletes the receipt for name; a missing one is not an error.
+func (s receiptStore) remove(name string) error {
+	path, err := s.path(name)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove receipt %q: %w", path, err)
+	}
+	return nil
+}
+
+// forget removes the receipt after a successful remove. Like record, a
+// failure only warns: the package is already gone.
+func (s receiptStore) forget(name string) error {
+	if err := s.remove(name); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "dotf: warning: removed %q but could not delete its receipt: %v\n", name, err)
+	}
+	return nil
+}
+
 // location is what a backend knows about where an installed package lives.
 type location int
 

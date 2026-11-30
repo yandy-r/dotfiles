@@ -16,7 +16,20 @@ import (
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
-const testToolchainManifest = `
+// testRustProvider is the "rust" package every cargo toolchain fixture needs:
+// toolchain packages implicitly require their tool's provider (cargo -> rust).
+// provides = ["cargo"] lets a fake with cargo on PATH report it installed.
+const testRustProvider = `
+[[package]]
+name = "rust"
+backend = "custom-script"
+script = "bin/install-rust.sh"
+provides = ["cargo"]
+class = "rolling"
+justification = "test cargo provider"
+`
+
+const testToolchainManifest = testRustProvider + `
 [[package]]
 name = "rg"
 backend = "toolchain"
@@ -28,7 +41,7 @@ backend = "toolchain"
 tool = "cargo"
 `
 
-const testIntentManifest = `
+const testIntentManifest = testRustProvider + `
 [intents.base]
 description = "base"
 default = true
@@ -85,7 +98,7 @@ func TestRunInstall_DryRun(t *testing.T) {
 	for _, want := range []string{
 		"action=install",
 		"dry-run=true",
-		"packages=rg,fd",
+		"packages=rust,rg,fd",
 		"plan.toolchain=rg,fd",
 	} {
 		if !strings.Contains(out, want) {
@@ -230,7 +243,7 @@ func TestValidateIntents(t *testing.T) {
 // excludes after selection, the two compose, an empty result is valid, and an
 // unknown name in either flag is a clear error listing the valid packages.
 func TestFilterPackages(t *testing.T) {
-	m := parseManifestString(t, testIntentManifest) // packages in manifest order: rg, fd
+	m := parseManifestString(t, testIntentManifest) // manifest order: rust, rg, fd (rust is the implicit cargo provider)
 	all := m.Packages
 	// Simulate an intent-derived base set (as `--intent dev` would produce).
 	fromIntent := packagesByName(m, []string{"fd"})
@@ -251,14 +264,14 @@ func TestFilterPackages(t *testing.T) {
 		want    []string
 		wantErr string
 	}{
-		{"no filters pass through", all, nil, nil, []string{"rg", "fd"}, ""},
-		{"only selects named independent of intent", fromIntent, []string{"rg"}, nil, []string{"rg"}, ""},
-		{"only is manifest-ordered and deduped", all, []string{"fd", "rg", "fd"}, nil, []string{"rg", "fd"}, ""},
-		{"skip excludes from base", all, nil, []string{"fd"}, []string{"rg"}, ""},
-		{"only and skip compose", all, []string{"rg", "fd"}, []string{"fd"}, []string{"rg"}, ""},
+		{"no filters pass through", all, nil, nil, []string{"rust", "rg", "fd"}, ""},
+		{"only selects named independent of intent", fromIntent, []string{"rg"}, nil, []string{"rust", "rg"}, ""},
+		{"only is manifest-ordered and deduped", all, []string{"fd", "rg", "fd"}, nil, []string{"rust", "rg", "fd"}, ""},
+		{"skip excludes from base", all, nil, []string{"fd"}, []string{"rust", "rg"}, ""},
+		{"only and skip compose", all, []string{"rg", "fd"}, []string{"fd"}, []string{"rust", "rg"}, ""},
 		{"empty result is valid", all, []string{"rg"}, []string{"rg"}, []string{}, ""},
-		{"unknown only name errors", all, []string{"nope"}, nil, nil, `unknown package "nope"; manifest defines: fd, rg`},
-		{"unknown skip name errors", all, nil, []string{"nope"}, nil, `unknown package "nope"; manifest defines: fd, rg`},
+		{"unknown only name errors", all, []string{"nope"}, nil, nil, `unknown package "nope"; manifest defines: fd, rg, rust`},
+		{"unknown skip name errors", all, nil, []string{"nope"}, nil, `unknown package "nope"; manifest defines: fd, rg, rust`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -314,8 +327,8 @@ func TestRunInstall_OnlyDryRun(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("runInstall(--dry-run --only rg) code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "packages=rg\n") {
-		t.Errorf("stdout = %q, want packages=rg (only rg planned)", stdout.String())
+	if !strings.Contains(stdout.String(), "packages=rust,rg\n") {
+		t.Errorf("stdout = %q, want packages=rust,rg (only rg planned, plus its cargo provider)", stdout.String())
 	}
 }
 
@@ -374,7 +387,7 @@ func TestRunInstall_UnknownFilterName(t *testing.T) {
 }
 
 func TestRunInstall_FailureSummaryNonZeroExit(t *testing.T) {
-	manifestPath := writeTestManifest(t, `[[package]]
+	manifestPath := writeTestManifest(t, testRustProvider+`[[package]]
 name = "rg"
 backend = "toolchain"
 tool = "cargo"
@@ -984,48 +997,39 @@ func TestFilterPackages_DesktopApps(t *testing.T) {
 const testSiblingManifest = `
 [[package]]
 name = "tool"
-backend = "toolchain"
-tool = "cargo"
+backend = "aur"
 
 [[package]]
 name = "tool-arch"
-backend = "toolchain"
-tool = "cargo"
+backend = "aur"
 
 [[package]]
 name = "tool-debian"
-backend = "toolchain"
-tool = "cargo"
+backend = "aur"
 
 [[package]]
 name = "tool-linux"
-backend = "toolchain"
-tool = "cargo"
+backend = "aur"
 
 [[package]]
 name = "tool-macos"
-backend = "toolchain"
-tool = "cargo"
+backend = "aur"
 
 [[package]]
 name = "tool-fedora"
-backend = "toolchain"
-tool = "cargo"
+backend = "aur"
 
 [[package]]
 name = "tool-arm64"
-backend = "toolchain"
-tool = "cargo"
+backend = "aur"
 
 [[package]]
 name = "tool-desktop"
-backend = "toolchain"
-tool = "cargo"
+backend = "aur"
 
 [[package]]
 name = "other"
-backend = "toolchain"
-tool = "cargo"
+backend = "aur"
 `
 
 // TestFilterPackages_PlatformSiblings: a bare name selects/skips its exact

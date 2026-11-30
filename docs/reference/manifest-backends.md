@@ -97,7 +97,53 @@ Try these in order; the first that fits is the right one:
    is rejected (the ID is the identifier), and the backend refuses to run as root.
    Applicable on Linux only.
 
-4. **`toolchain`** — installable via a language toolchain (`cargo`, `npm`). Set `tool`.
+4. **`toolchain`** — installable via a language toolchain. Set `tool`; `names.<tool>`
+   overrides the install identifier (default: `name`). Prefer `uv` for PyPI CLIs and
+   `go` for `go install`-able CLIs over `custom-script`; prefer `github-release` instead
+   when a checksummed binary exists and supply-chain pinning matters (ruff and uv
+   themselves are github-releases for that reason).
+
+   | `tool`  | provider (implicit `requires`) | install / update / remove                                                                                                  | version                                   | notes                                                                                                                             |
+   | ------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+   | `cargo` | `rust`                         | `cargo install` / `cargo install --force` / `cargo uninstall`                                                              | n/a (`tag` rejected)                      |                                                                                                                                   |
+   | `npm`   | `mise`                         | `npm install -g` / `npm update -g` / `npm uninstall -g`                                                                    | n/a (`tag` rejected)                      |                                                                                                                                   |
+   | `go`    | `mise`                         | `go install <names.go>@<tag\|latest>` / the same again / delete the binary from `$GOBIN` or `$(go env GOPATH)/bin`         | `tag` (empty = latest)                    | `names.go` (import path) required; `binary` overrides the removed name; a copy found elsewhere on PATH is reported, never removed |
+   | `uv`    | `uv`                           | `uv tool install <pkg>[==tag]` / `uv tool install --force <pkg>[==tag]` / `uv tool uninstall`; pipx equivalents if no `uv` | `tag` (empty = latest; `latest` rejected) | uv on PATH, else pipx, else a typed error; no hash pinning (PyPI only)                                                            |
+   | `mise`  | `mise`                         | `mise use --path ~/.config/mise/conf.d/dotf-managed.toml <id>@<tag\|latest>` / the same again / `mise unuse --path …`      | `tag` (empty = latest)                    | never writes `config.toml`; repo pins win; run from `$HOME`                                                                       |
+
+   Every toolchain package implicitly requires its tool's provider package, added at
+   manifest load (so it is expanded, ordered first, and cycle-checked like an explicit
+   `requires`). A manifest or overlay that defines a toolchain package but not its
+   provider fails validation. Consequences: `--skip mise` (or `--skip rust`/`--skip uv`)
+   fails closed with exit 2 while a selected package needs it — skip the dependents too,
+   or use `--only`; and when the provider is not applicable on the host, its dependents
+   are reported `not-applicable` with a reason on stderr instead of running. Commands are
+   literal argv run as the user — never `sudo`. An update is a reinstall: a pinned
+   `tag` reinstalls the pin, an empty one moves to latest (for uv via `--force`,
+   for mise by rewriting the fragment entry as `@latest`). dotf's own `--force` only
+   decides which packages are dispatched (it overrides the already-installed,
+   `up-to-date` and `foreign` skips); it is not passed through to uv/pipx/mise as a
+   tool flag.
+   When `go`/`npm` is missing but mise is present, dotf first runs
+   `mise install --yes go|node`, which installs the version the mise config requests
+   without writing config. On a first `dotf apply` the packages phase runs before
+   `~/.config/mise` is linked, so instead dotf reads the `go`/`node` pin from the
+   repo's `mise/config.toml`, runs `mise install --yes go@<pin>`, and runs the
+   command as `mise exec go@<pin> -- go …` (for go with `MISE_GO_SET_GOBIN=false`, so
+   the binary lands in `$GOBIN`/`$(go env GOPATH)/bin` where remove looks, not in the
+   go version's own bin dir). `~/.config/mise` is a whole-directory link into this
+   repo, so the mise fragment physically lands at `mise/conf.d/dotf-managed.toml`,
+   which is gitignored by exact name. During `dotf apply`, whose symlink phase links
+   `~/.config/mise` after packages, a missing (or dangling) `~/.config/mise` makes dotf
+   write the fragment straight to that repo path (with a one-line stderr note), and the
+   link makes it live. A standalone `dotf install` never links, so it writes
+   `~/.config/mise/conf.d/dotf-managed.toml` (creating the directory), which mise loads
+   as global config; a dangling `~/.config/mise` link is an error there. When
+   `~/.config/mise` is a real directory, the fragment is written there, and the link
+   phase later moves that directory, fragment included, into its backup — re-run the
+   install after linking (or link first) to keep the selection. Removing a go/uv/mise
+   package also deletes its install receipt.
+
 5. **`github-release`** — a GitHub release ships a checksummed binary/asset. Supports
    asset auto-detection and a shared `checksums.txt` sidecar (`checksums_asset`).
    `dotf install --update` re-installs that pinned or locked asset into
@@ -137,11 +183,21 @@ for an X11 desktop reached from a shell without its session variables.
 
 ## Install receipts and version-aware updates
 
-The `github-release`, `script-url`, `git-clone` and `font` (download route) backends
-write an install receipt after every successful install or update, at
+The `github-release`, `script-url`, `git-clone` and `font` (download route) backends,
+and `toolchain` packages with `tool = "go"`, `"uv"` or `"mise"`, write an install
+receipt after every successful install or update, at
 `$XDG_STATE_HOME/dotf/receipts/<package>.json` (default
 `~/.local/state/dotf/receipts/`). It records the backend, the version (release tag,
-installer URL or git ref), the clone URL for `git-clone`, and the verified sha256.
+installer URL, git ref, or the toolchain `tag` — empty for an unpinned install), the
+clone URL for `git-clone`, and the verified sha256 where one exists. A toolchain
+package only gets a `state=` when its `tag` is one exact version: a full
+`vX.Y.Z` for go, a three-part version for mise, any uv tag (it becomes `==tag`).
+A moving selector — `latest`, a go query such as `v1` or a branch, a mise prefix
+such as `20` or `1.2` — stays presence-only and `--update` always dispatches it,
+since a matching receipt cannot say whether a newer match exists. dotf does not
+probe where the tool put the binary, so a toolchain package is never `foreign` (a
+distro copy reads as `unknown` and `--update` reinstalls it through the tool).
+cargo/npm and untagged packages stay presence-only.
 
 `dotf status` and `dotf diff` compare the receipt with what the manifest and lock pin now.
 These packages get a `state=` field in `dotf status` (every other backend's line is
@@ -155,8 +211,9 @@ unchanged), and `--json` rows carry `state`, `version` and `want_version`:
 | `foreign`  | The package is on the host, but not where dotf installs it — a package-manager copy, or a dotf install since replaced by another route.                                |
 
 `dotf install --update` acts on the state: `outdated` and `unknown` packages are
-reinstalled (which records a receipt), a pinned package or downloaded font that is
-`current` is skipped as `up-to-date` (rolling installers and git clones are always
+reinstalled (which records a receipt), a pinned package, downloaded font or tagged
+toolchain package that is `current` is skipped as `up-to-date` (rolling installers and
+git clones are always
 re-fetched), and a `foreign` one is skipped so a second copy never shadows the one
 another route owns. `--force` overrides both skips. A backend that cannot update a
 package (a `custom-script` entry that does not declare the `update` action) is skipped as
@@ -195,11 +252,26 @@ names = { apt = "docker-ce", dnf = "docker-ce" }
 apt_repo = { key_url = "…/gpg", key_fingerprint = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88", keyring = "/etc/apt/keyrings/docker.gpg", repo_line = "deb [arch={{.Arch}} signed-by=/etc/apt/keyrings/docker.gpg] …/{{.BaseDistro}} {{.BaseCodename}} stable", sources_path = "/etc/apt/sources.list.d/docker.list" }
 dnf_repo = { id = "docker-ce", repofile = "https://download.docker.com/linux/fedora/docker-ce.repo" }
 
-# 4. toolchain — a cargo/npm-installed tool
+# 4. toolchain — a cargo/npm-installed tool (cargo implicitly requires `rust`)
 [[package]]
 name = "eza"
 backend = "toolchain"
 tool = "cargo"
+
+# 4b. toolchain/go — go install of a pinned import path (implicitly requires `mise`)
+[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/danielmiessler/fabric/cmd/fabric" }
+tag = "v1.4.585"
+
+# 4c. toolchain/uv — a PyPI CLI via uv tool (implicitly requires `uv`)
+[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+tag = "26.10.1"
 
 # 5. github-release — checksummed release asset (auto-detected when `asset` is empty)
 [[package]]

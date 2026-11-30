@@ -189,8 +189,8 @@ func applyPackages(ctx context.Context, engine *backend.Engine, pkgs []manifest.
 			break
 		}
 		var res installResult
-		if dep := failedPrerequisite(pkg, statuses); dep != "" {
-			res = installResult{name: pkg.Name, backend: pkg.Backend, status: "failed", err: fmt.Errorf("prerequisite %q failed", dep)}
+		if blocked, ok := blockedPrerequisite(backend.ActionInstall, pkg, statuses); ok {
+			res = blocked
 		} else {
 			res = performPackage(engine, backend.ActionInstall, pkg, info, force)
 		}
