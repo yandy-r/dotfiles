@@ -348,6 +348,28 @@ dotf omarchy ss path --video-path ~/Dropbox/Recordings
 dotf omarchy screenshot restore --uninstall
 ```
 
+### `dotf orca` — sync Orca IDE settings
+
+`dotf orca` (`internal/orca`) backs up Orca IDE preferences into `orca/` and applies them on other
+machines. Orca keeps settings in a SQLite profile DB, so dotf reads the `settings` and `ui`
+documents through a governed key table. Portable preferences sync. Accounts, credentials, telemetry
+ids, host ids and window state never leave the machine. See
+[`docs/reference/orca.md`](docs/reference/orca.md).
+
+| Verb | Effect |
+| --- | --- |
+| `export` | Live → `orca/files/{settings,ui,meta}.json` (keys sorted, `$HOME` → `~`) and `orca/keybindings.json` |
+| `apply` | Repo → live, merged per key; refuses while Orca or its server runs; backs up the DB first |
+| `diff` | Per-key drift, repo vs live; read-only, safe while Orca runs; exit 1 on drift |
+| `status` | Profile, whether Orca is running, drift and unmanaged-key counts |
+
+```bash
+dotf orca diff
+dotf orca export
+dotf orca apply --dry-run
+dotf orca apply --yes      # with Orca quit
+```
+
 ### `dotf completion` — shell completion scripts
 
 `dotf completion <bash|zsh|fish>` prints a completion script to stdout, or with `--install` writes

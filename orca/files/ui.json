@@ -1,0 +1,105 @@
+{
+  "activityBarPosition": "top",
+  "agentActivityDisplayMode": "compact",
+  "agentsCompactMode": true,
+  "agentsGroupBy": "status",
+  "agentsHideAutomationGeneratedWorkspaces": false,
+  "agentsHideCliCreatedWorkspaces": false,
+  "agentsHideWorkspacesFromOtherDevices": false,
+  "agentsReadFilter": "all",
+  "agentsShowChildAgents": false,
+  "agentsShowSearch": true,
+  "alwaysShowDefaultBranchWorkspace": true,
+  "botSidebarView": {
+    "hidePausedBots": false,
+    "hideSleepingWorkers": false,
+    "sortBy": "manual"
+  },
+  "browserDefaultZoomLevel": 0,
+  "combinedDiffFileTreeWidth": 256,
+  "editorFontZoomLevel": 0,
+  "groupBy": "repo",
+  "hideAutomationGeneratedWorkspaces": false,
+  "hideBotCreatedWorkspaces": true,
+  "hideCliCreatedWorkspaces": false,
+  "hideDefaultBranchWorkspace": false,
+  "hideDetachedHeadWorkspaces": false,
+  "hideSleepingWorkspaces": false,
+  "hideWorkspacesFromOtherDevices": false,
+  "markdownTocPanelWidth": 240,
+  "projectOrderBy": "manual",
+  "rightSidebarExplorerView": "files",
+  "rightSidebarTab": "explorer",
+  "rightSidebarWidth": 350,
+  "showActiveOnly": false,
+  "showAgentModels": true,
+  "showSleepingWorkspaces": true,
+  "sidebarWidth": 280,
+  "sortBy": "smart",
+  "statusBarItems": [
+    "claude",
+    "codex",
+    "antigravity",
+    "opencode-go",
+    "kimi",
+    "minimax",
+    "grok",
+    "cursor",
+    "zcode",
+    "muse",
+    "ssh",
+    "resource-usage",
+    "ports",
+    "git-blame"
+  ],
+  "statusBarUsageFormat": {
+    "template": ""
+  },
+  "statusBarUsageMode": "compact",
+  "statusBarVisible": true,
+  "syncTaskStatusFromWorkspaceBoard": false,
+  "uiZoomLevel": 0,
+  "usagePercentageDisplay": "used",
+  "workspaceBoardColumnWidth": 308,
+  "workspaceBoardOpacity": 1,
+  "workspaceStatuses": [
+    {
+      "color": "neutral",
+      "icon": "circle",
+      "id": "todo",
+      "label": "Todo"
+    },
+    {
+      "color": "conductor-progress",
+      "icon": "conductor-progress",
+      "id": "in-progress",
+      "label": "In progress"
+    },
+    {
+      "color": "conductor-review",
+      "icon": "conductor-review",
+      "id": "in-review",
+      "label": "In review"
+    },
+    {
+      "color": "conductor-done",
+      "icon": "conductor-done",
+      "id": "completed",
+      "label": "Done"
+    }
+  ],
+  "worktreeCardProperties": [
+    "status",
+    "unread",
+    "issue",
+    "linear-issue",
+    "jira-issue",
+    "pr",
+    "automation",
+    "cli",
+    "comment",
+    "ports",
+    "inline-agents",
+    "host"
+  ]
+}

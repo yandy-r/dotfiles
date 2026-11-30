@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "domains": {
+    "settings": {
+      "domainVersion": 1
+    },
+    "ui": {
+      "domainVersion": 1
+    }
+  }
+}

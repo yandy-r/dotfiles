@@ -14,13 +14,13 @@ import (
 // excluded here.
 var dispatchableCommands = []string{
 	"version", "platform", "plan", "install", "status",
-	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "t3", "deb", "rc", "omarchy", "completion",
+	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "t3", "deb", "rc", "omarchy", "orca", "completion",
 }
 
 // allRegistryNames is the full ordered set the registry must expose.
 var allRegistryNames = []string{
 	"version", "platform", "plan", "install", "status",
-	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "t3", "deb", "rc", "omarchy", "completion", "help",
+	"diff", "doctor", "link", "unlink", "backup", "sysconfig", "apply", "lock", "self-update", "setup", "plasma", "t3", "deb", "rc", "omarchy", "orca", "completion", "help",
 }
 
 func TestIsHelpToken(t *testing.T) {

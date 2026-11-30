@@ -194,6 +194,7 @@ var helpRegistry = []commandHelp{
 			"t3.drift and t3.version warn when T3 Code settings differ from t3/files/, or the\n" +
 			"installed T3 version differs from the exported one in major or minor (omitted\n" +
 			"when T3 Code is not installed or nothing is exported).\n" +
+			"With an Orca export or profile present, orca.drift and orca.unmanaged (warn only).\n" +
 			"dotf.path warns when the first `dotf` on PATH is not the running binary (a\n" +
 			"stale copy shadowing a fresh install, whose completions go stale with it).\n" +
 			"Applies nothing. The symlink checks use the built-in link table, so\n" +
@@ -630,6 +631,37 @@ var helpRegistry = []commandHelp{
 			"dotf omarchy screenshot restore --uninstall",
 		},
 		setFlags: func(fs *flag.FlagSet) { setOmarchyFlags(fs) },
+	},
+	{
+		name:    "orca",
+		summary: "Back up and sync Orca IDE settings through the repo",
+		usage:   "dotf orca <export|apply|diff|status> [flags]",
+		long: "Sync Orca IDE preferences between machines. Orca keeps settings in SQLite\n" +
+			"(<userData>/profiles/<id>/profile-state.db; userData is ~/.config/orca on Linux,\n" +
+			"~/Library/Application Support/orca on macOS, ORCA_USER_DATA_PATH overrides), so\n" +
+			"dotf reads and writes the settings and ui documents through a governed key\n" +
+			"table: portable preferences sync, while accounts, credentials, telemetry ids,\n" +
+			"device and host ids, migration markers and window state never leave the\n" +
+			"machine. Keys the table does not know are reported as unmanaged and skipped.\n" +
+			"\n" +
+			"export writes orca/files/{settings,ui}.json (keys sorted, $HOME rewritten to ~)\n" +
+			"plus meta.json, and copies ~/.orca/keybindings.json to orca/keybindings.json.\n" +
+			"diff and status are read-only and safe while Orca runs: they read a private\n" +
+			"copy of the DB. diff exits 1 on drift. apply merges the repo keys into the live\n" +
+			"documents per key (live-only keys are kept), refuses while Orca or its server\n" +
+			"holds the profile (orcad.lock or an open DB handle), backs the DB up into a\n" +
+			"dotf backup set first (--no-backup skips), keeps content_hash and revision\n" +
+			"valid, and verifies the write. On a profile Orca has never opened, apply\n" +
+			"seeds it through Orca's first-launch import file (orca-data.json) instead.\n" +
+			"A repo key that is not a managed preference makes apply refuse.",
+		examples: []string{
+			"dotf orca status",
+			"dotf orca diff --json",
+			"dotf orca export --dry-run",
+			"dotf orca apply --dry-run",
+			"dotf orca apply --yes",
+		},
+		setFlags: func(fs *flag.FlagSet) { setOrcaFlags(fs) },
 	},
 	{
 		name:    "completion",
