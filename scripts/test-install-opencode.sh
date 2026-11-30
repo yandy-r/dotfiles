@@ -325,15 +325,18 @@ test_uninstall_keeps_package_owned_binary() {
 	write_opencode "2.0.6"
 	cp "$TEST_BIN/opencode" "$PKG_DIR/opencode"
 
-	# shellcheck source=../bin/install-opencode.sh
-	source "$INSTALLER"
-	NON_INTERACTIVE=true
-	local out="$TMP_DIR/uninstall.out"
-	if (uninstall_opencode) >"$out" 2>&1; then
-		fail "uninstall reported success while a package-owned binary remains"
-	fi
+	mkdir -p "$HOME/.opencode/bin" "$(dirname "$OPENCODE_V2_MARKER")"
+	touch "$HOME/.opencode/bin/opencode2"
+	ln -s "$PKG_DIR/opencode" "$OPENCODE_V2_MARKER"
+
+	# Run the real script so set -euo pipefail is live.
+	local out="$TMP_DIR/uninstall.out" rc=0
+	NON_INTERACTIVE=true bash "$INSTALLER" --uninstall >"$out" 2>&1 </dev/null || rc=$?
+	[[ "$rc" -ne 0 ]] || fail "uninstall reported success while a package-owned binary remains"
 
 	[[ ! -e "$TEST_BIN/opencode" ]] || fail "user-owned binary not removed"
+	[[ ! -e "$HOME/.opencode/bin/opencode2" ]] || fail "opencode2 shim not cleaned up"
+	[[ ! -L "$OPENCODE_V2_MARKER" ]] || fail "marker not cleared"
 	[[ -e "$PKG_DIR/opencode" ]] || fail "package-owned binary was deleted"
 	assert_contains "owned by pacman package opencode" "$out"
 	assert_contains "sudo pacman -R opencode" "$out"
@@ -413,6 +416,17 @@ EOF
 	fi
 }
 
+test_uninstall_with_nothing_installed() {
+	setup_case
+	write_opencode "2.0.6"
+	# Same directory twice: the second entry is gone once the first is removed.
+	export PATH="$TEST_BIN:$TEST_BIN:/usr/bin:/bin"
+	NON_INTERACTIVE=false bash "$INSTALLER" --uninstall >"$TMP_DIR/u1.out" 2>&1 </dev/null ||
+		fail "uninstall with a duplicate PATH entry failed: $(cat "$TMP_DIR/u1.out")"
+	NON_INTERACTIVE=false bash "$INSTALLER" --uninstall >"$TMP_DIR/u2.out" 2>&1 </dev/null ||
+		fail "uninstall with nothing installed failed: $(cat "$TMP_DIR/u2.out")"
+}
+
 test_platform_method_order() {
 	setup_case
 	# shellcheck source=../bin/install-opencode.sh
@@ -453,6 +467,7 @@ test_platform_method_order() {
 (test_v1_migration_keeps_package_owned_binary)
 (test_uninstall_unlinks_user_symlink_to_package_file)
 (test_dpkg_owner_parsing)
+(test_uninstall_with_nothing_installed)
 (test_platform_method_order)
 
 echo "PASS: install-opencode V2 tests"

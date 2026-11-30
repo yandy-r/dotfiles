@@ -169,6 +169,16 @@ opencode_binaries() {
 	type -a -P opencode 2>/dev/null || true
 }
 
+# opencode_binaries without repeats (a PATH listed twice), in PATH order.
+unique_opencode_binaries() {
+	local binary seen=$'\n'
+	while IFS= read -r binary; do
+		[[ -n "$binary" && "$seen" != *$'\n'"$binary"$'\n'* ]] || continue
+		seen+="$binary"$'\n'
+		printf '%s\n' "$binary"
+	done < <(opencode_binaries)
+}
+
 first_v1_binary() {
 	local binary
 	while IFS= read -r binary; do
@@ -307,12 +317,10 @@ remove_with_privilege() {
 		return 2
 	fi
 
-	# Unlinking needs write access to the parent directory. For a symlink,
-	# `-w` would test the target, so a user link into /usr/bin would go via sudo.
-	if [[ -L "$path" && -w "$(dirname -- "$path")" ]] ||
-		[[ -w "$path" || ( ! -e "$path" && -w "$(dirname "$path")" ) ]]; then
-		rm -f -- "$path"
-		return
+	# Unlinking needs write access to the parent directory, not the file: `-w`
+	# on a symlink tests its target, so a user link into /usr/bin went via sudo.
+	if [[ -w "$(dirname -- "$path")" ]] && rm -f -- "$path" 2>/dev/null; then
+		return 0
 	fi
 
 	log "Elevated privileges required to remove legacy binary: $path"
@@ -363,7 +371,7 @@ remove_remaining_v1_binaries() {
 	hash -r
 	# Collect first: remove_with_privilege may prompt, and must read the
 	# user's stdin, not this list.
-	while IFS= read -r binary; do binaries+=("$binary"); done < <(opencode_binaries)
+	while IFS= read -r binary; do binaries+=("$binary"); done < <(unique_opencode_binaries)
 	for binary in ${binaries[@]+"${binaries[@]}"}; do
 		[[ -n "$binary" && "$(binary_generation "$binary")" == "v1" ]] || continue
 		log "Removing legacy OpenCode 1 binary: $binary"
@@ -736,9 +744,11 @@ uninstall_opencode() {
 	hash -r
 	local binary rc
 	local -a binaries=() kept=() failed=()
-	while IFS= read -r binary; do binaries+=("$binary"); done < <(opencode_binaries)
+	while IFS= read -r binary; do binaries+=("$binary"); done < <(unique_opencode_binaries)
 	for binary in ${binaries[@]+"${binaries[@]}"}; do
-		[[ -n "$binary" ]] || continue
+		# An earlier removal may have taken this entry too (e.g. /bin and
+		# /usr/bin on a merged-/usr host).
+		[[ -e "$binary" || -L "$binary" ]] || continue
 		log "Removing remaining OpenCode binary: $binary"
 		rc=0
 		remove_with_privilege "$binary" || rc=$?
