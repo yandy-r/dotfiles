@@ -132,7 +132,9 @@ A copy already on PATH from another source (the HashiCorp apt repo, Homebrew,
 pacman, or the retired installer scripts' `/usr/local/bin` binaries) satisfies
 the probe, so a plain `dotf install` leaves it alone and `dotf status` reports
 `state=unknown`. `dotf install --update --only <tool>` installs the pinned mise
-copy, whose shim then wins on PATH; remove the old copy to avoid two versions.
+copy, but it only takes effect where the mise shims directory comes first on PATH
+(the repo's shell config prepends it). Check with `command -v <tool>`, and remove
+the old copy to avoid running two versions.
 
 ---
 
