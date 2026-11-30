@@ -67,6 +67,11 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 		asset = art.Asset
 		wantSHA = art.SHA256
 		tag = lockedTag
+	} else if stale, ok := b.staleLockTag(pkg); ok && lockfile.Pinnable(pkg) {
+		// The lock froze this pinned package at another tag. Its checksum
+		// cannot vouch for the new release, and a same-origin sidecar is a
+		// weaker anchor than the lock it replaces, so fail closed.
+		return fmt.Errorf("pinned artifact %q is locked at %s but the manifest pins %s; run `dotf lock`", pkg.Name, stale, pkg.Tag)
 	} else {
 		ra, err := b.resolveAsset(pkg, info)
 		if err != nil {
@@ -123,11 +128,10 @@ func (b *githubReleaseBackend) Update(pkg manifest.Package, info platform.Info) 
 
 // lockedArtifact returns the lock's artifact for this host and the tag it was
 // locked at. A lock row whose tag differs from the manifest tag is stale — the
-// manifest was bumped without re-running `dotf lock` — and is ignored, so the
-// bump takes effect through the manifest's own checksum sources (and a pinned
-// package with none fails closed asking for `dotf lock`) instead of silently
-// reinstalling the old locked release. A row with no recorded tag predates
-// tag tracking and is honored as before.
+// manifest was bumped without re-running `dotf lock` — and is not returned, so
+// the old locked release is never silently reinstalled over the bump (Install
+// fails closed for a pinned package; see staleLockTag). A row with no recorded
+// tag predates tag tracking and is honored as before.
 func (b *githubReleaseBackend) lockedArtifact(pkg manifest.Package, osToken, archToken string) (lockfile.Artifact, string, bool) {
 	art, ok := b.lock.Artifact(pkg.Name, osToken, archToken)
 	if !ok {
@@ -143,6 +147,16 @@ func (b *githubReleaseBackend) lockedArtifact(pkg manifest.Package, osToken, arc
 	return art, tag, true
 }
 
+// staleLockTag reports the tag a stale lock row froze pkg at, when the lock
+// carries pkg at a tag other than the manifest's.
+func (b *githubReleaseBackend) staleLockTag(pkg manifest.Package) (string, bool) {
+	lp, ok := b.lock.Package(pkg.Name)
+	if !ok || lp.Tag == "" || pkg.Tag == "" || lp.Tag == pkg.Tag {
+		return "", false
+	}
+	return lp.Tag, true
+}
+
 var (
 	_ Backend     = (*githubReleaseBackend)(nil)
 	_ Updater     = (*githubReleaseBackend)(nil)
@@ -156,10 +170,10 @@ func (b *githubReleaseBackend) Installed(pkg manifest.Package, _ platform.Info) 
 }
 
 // state compares the install receipt with the tag Install would download now:
-// the locked tag when the lock carries an artifact for this host, else the
-// manifest tag. It is network-free, so the expected checksum is only the
-// locked one. A receipt-less binary at ~/.local/bin/<Binary||Name> is a dotf
-// install from before receipts (outdated); elsewhere it is foreign.
+// the locked tag when the lock carries a current artifact for this host, else
+// the manifest tag. It is network-free, so the expected checksum is only the
+// locked one. A binary away from ~/.local/bin/<Binary||Name> is foreign; a
+// receipt-less one there is a dotf install from before receipts (unknown).
 func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
 	installed, err := probeInstalled(b.r, pkg)
 	if err != nil || !installed {
@@ -172,13 +186,13 @@ func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (
 		tag, wantSHA = lockedTag, art.SHA256
 	}
 
-	owned := false
+	loc := locElsewhere
 	if dir, err := b.installDir(); err == nil {
 		if fi, err := os.Stat(filepath.Join(dir, binaryName(pkg))); err == nil && fi.Mode().IsRegular() {
-			owned = true
+			loc = locOwned
 		}
 	}
-	return b.receipts.state(pkg, tag, "", wantSHA, owned), nil
+	return b.receipts.state(pkg, tag, "", wantSHA, loc), nil
 }
 
 // resolvedAsset is the outcome of resolving a github-release package for one

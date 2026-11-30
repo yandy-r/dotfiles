@@ -150,31 +150,48 @@ func (s receiptStore) write(rec Receipt) error {
 }
 
 // record writes the receipt after a successful install or update. The
-// artifact is already on disk, so the error says so: the next probe will see
-// no receipt and treat the package as outdated (legacy) or foreign.
+// artifact is already on disk, so a failed write (read-only or full state
+// directory) only warns: failing here would report a working install as
+// failed and fail every package that requires it, while a missing receipt
+// merely degrades the next probe to "unknown".
 func (s receiptStore) record(rec Receipt) error {
 	if err := s.write(rec); err != nil {
-		return fmt.Errorf("installed %q but could not record its receipt: %w", rec.Package, err)
+		_, _ = fmt.Fprintf(os.Stderr, "dotf: warning: installed %q but could not record its receipt: %v\n", rec.Package, err)
 	}
 	return nil
 }
 
-// state classifies an installed package against the receipt dotf
-// recorded for it. want and wantSHA are what the manifest/lock pins now
-// (wantSHA "" when no checksum is known without network access); source is
-// compared only when non-empty. owned reports whether the package occupies the
-// location dotf itself installs to — a receipt-less package there is a dotf
-// install from before receipts existed (outdated, version unknown), anywhere
-// else it is foreign.
-func (s receiptStore) state(pkg manifest.Package, want, source, wantSHA string, owned bool) PackageState {
+// location is what a backend knows about where an installed package lives.
+type location int
+
+const (
+	// locUnknown: the backend cannot tell where the package came from (a
+	// vendor installer puts its binary wherever it likes).
+	locUnknown location = iota
+	// locOwned: the package sits where dotf itself installs it.
+	locOwned
+	// locElsewhere: the package is present, but not where dotf installs it.
+	locElsewhere
+)
+
+// state classifies an installed package against the receipt dotf recorded
+// for it. want and wantSHA are what the manifest/lock pins now (wantSHA ""
+// when no checksum is known without network access); source is compared only
+// when non-empty.
+//
+// A package found away from dotf's install location is foreign whether or not
+// a receipt exists (the receipt outlived a dotf install that was replaced by
+// another route). Without a receipt, a package at dotf's location, or one
+// whose location the backend cannot know, predates receipts: unknown.
+func (s receiptStore) state(pkg manifest.Package, want, source, wantSHA string, loc location) PackageState {
 	ps := PackageState{Want: want}
+	if loc == locElsewhere {
+		ps.State = StateForeign
+		return ps
+	}
 	rec, ok, err := s.read(pkg.Name)
 	if err != nil || !ok || rec.Backend != pkg.Backend {
-		if owned {
-			ps.State = StateOutdated
-			return ps
-		}
-		ps.State = StateForeign
+		ps.State = StateUnknown
 		return ps
 	}
 	ps.Have = rec.Version

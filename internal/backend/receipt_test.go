@@ -64,16 +64,19 @@ func TestReceiptStore_State(t *testing.T) {
 		corrupt bool
 		want    string
 		wantSHA string
-		owned   bool
+		loc     location
 		state   InstallState
 	}{
-		{name: "matching receipt", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: sha, state: StateCurrent},
-		{name: "tag bumped", receipt: &Receipt{Version: "v1", SHA256: sha}, want: "v2", state: StateOutdated},
-		{name: "checksum moved", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: strings.Repeat("b", 64), state: StateOutdated},
-		{name: "no receipt, dotf location", want: "v2", owned: true, state: StateOutdated},
-		{name: "no receipt, elsewhere", want: "v2", state: StateForeign},
-		{name: "corrupt receipt, elsewhere", corrupt: true, want: "v2", state: StateForeign},
-		{name: "other backend's receipt", receipt: &Receipt{Version: "v2", Backend: manifest.BackendScriptURL}, want: "v2", state: StateForeign},
+		{name: "matching receipt", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: sha, loc: locOwned, state: StateCurrent},
+		{name: "tag bumped", receipt: &Receipt{Version: "v1", SHA256: sha}, want: "v2", loc: locOwned, state: StateOutdated},
+		{name: "checksum moved", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: strings.Repeat("b", 64), loc: locOwned, state: StateOutdated},
+		{name: "receipt, unknowable location", receipt: &Receipt{Version: "v2"}, want: "v2", loc: locUnknown, state: StateCurrent},
+		{name: "receipt, but now elsewhere", receipt: &Receipt{Version: "v2"}, want: "v2", loc: locElsewhere, state: StateForeign},
+		{name: "no receipt, dotf location", want: "v2", loc: locOwned, state: StateUnknown},
+		{name: "no receipt, unknowable location", want: "v2", loc: locUnknown, state: StateUnknown},
+		{name: "no receipt, elsewhere", want: "v2", loc: locElsewhere, state: StateForeign},
+		{name: "corrupt receipt", corrupt: true, want: "v2", loc: locOwned, state: StateUnknown},
+		{name: "other backend's receipt", receipt: &Receipt{Version: "v2", Backend: manifest.BackendScriptURL}, want: "v2", loc: locOwned, state: StateUnknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,7 +99,7 @@ func TestReceiptStore_State(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := s.state(pkg, tt.want, "", tt.wantSHA, tt.owned); got.State != tt.state {
+			if got := s.state(pkg, tt.want, "", tt.wantSHA, tt.loc); got.State != tt.state {
 				t.Errorf("state() = %+v, want %s", got, tt.state)
 			}
 		})
@@ -182,10 +185,11 @@ func TestGitHubRelease_TagBumpIsOutdatedThenUpdated(t *testing.T) {
 	}
 }
 
-// TestGitHubRelease_StaleLockIsIgnored: a lock row for an older tag must not
-// win over a bumped manifest tag (it would silently reinstall the old
-// release); the manifest's checksum verifies the new one instead.
-func TestGitHubRelease_StaleLockIsIgnored(t *testing.T) {
+// TestGitHubRelease_StaleLock: a lock row for an older tag must never win
+// over a bumped manifest tag (that silently reinstalls the old release). A
+// pinned package fails closed asking for `dotf lock`; an unpinned one follows
+// the manifest.
+func TestGitHubRelease_StaleLock(t *testing.T) {
 	fx := newGHRFixture(t, "v1.0.0", "v2.0.0")
 
 	binDir := filepath.Join(t.TempDir(), "bin")
@@ -193,7 +197,9 @@ func TestGitHubRelease_StaleLockIsIgnored(t *testing.T) {
 		Name: "tool", Backend: "github-release", Tag: "v1.0.0",
 		Artifacts: []lockfile.Artifact{{OS: "arch", Arch: "amd64", Asset: "tool.tar.gz", Binary: "tool", SHA256: sha256Hex(fx.archives["v1.0.0"])}},
 	}}}
-	b := newGitHubReleaseBackend(exec.NewFake(), lock)
+	fake := exec.NewFake()
+	fake.AddPath("tool", filepath.Join(binDir, "tool"))
+	b := newGitHubReleaseBackend(fake, lock)
 	b.installDir = func() (string, error) { return binDir, nil }
 	b.receipts = tempReceipts(t)
 
@@ -201,11 +207,24 @@ func TestGitHubRelease_StaleLockIsIgnored(t *testing.T) {
 		Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v2.0.0",
 		Asset: "tool.tar.gz", SHA256: sha256Hex(fx.archives["v2.0.0"]),
 	}
-	if err := b.Install(pkg, platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}); err != nil {
-		t.Fatalf("Install() error = %v", err)
+	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
+	err := b.Install(pkg, info)
+	if err == nil || !strings.Contains(err.Error(), "run `dotf lock`") {
+		t.Fatalf("Install(pinned, stale lock) error = %v, want fail-closed asking for dotf lock", err)
+	}
+	if len(fx.urls) != 0 {
+		t.Errorf("downloaded %v before failing, want no download", fx.urls)
+	}
+	if ps, _ := b.state(pkg, info); ps.Want != "v2.0.0" {
+		t.Errorf("state().Want = %q, want the manifest tag v2.0.0", ps.Want)
+	}
+
+	pkg.Class = manifest.ClassRolling
+	if err := b.Install(pkg, info); err != nil {
+		t.Fatalf("Install(rolling, stale lock) error = %v", err)
 	}
 	if got := fx.urls[len(fx.urls)-1]; !strings.Contains(got, "/download/v2.0.0/") {
-		t.Errorf("Install downloaded %q, want the manifest's v2.0.0 (stale lock ignored)", got)
+		t.Errorf("Install downloaded %q, want the manifest's v2.0.0", got)
 	}
 }
 
@@ -234,6 +253,7 @@ func TestGitClone_Update(t *testing.T) {
 		b, fake, home := newGitCloneTest(t)
 		b.receipts = tempReceipts(t)
 		dest := filepath.Join(home, ".tmux", "plugins", "tpm")
+		ownClone(t, fake, dest)
 		fake.AddCommand("git", []string{"-C", dest, "status", "--porcelain", "--untracked-files=no"}, nil, nil)
 
 		if err := b.Update(pkg, platform.Info{}); err != nil {
@@ -261,6 +281,7 @@ func TestGitClone_Update(t *testing.T) {
 		b, fake, home := newGitCloneTest(t)
 		b.receipts = tempReceipts(t)
 		dest := filepath.Join(home, ".tmux", "plugins", "tpm")
+		ownClone(t, fake, dest)
 		fake.AddCommand("git", []string{"-C", dest, "status", "--porcelain", "--untracked-files=no"}, []byte(" M tpm\n"), nil)
 
 		err := b.Update(pkg, platform.Info{})
@@ -273,4 +294,56 @@ func TestGitClone_Update(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("dest inside another work tree is refused", func(t *testing.T) {
+		t.Parallel()
+		b, fake, home := newGitCloneTest(t)
+		b.receipts = tempReceipts(t)
+		dest := filepath.Join(home, ".tmux", "plugins", "tpm")
+		if err := os.MkdirAll(dest, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// git walks up to the enclosing $HOME repository.
+		fake.AddCommand("git", []string{"-C", dest, "rev-parse", "--show-toplevel"}, []byte(home+"\n"), nil)
+
+		err := b.Update(pkg, platform.Info{})
+		if err == nil || !strings.Contains(err.Error(), "not its own git clone") {
+			t.Fatalf("Update() error = %v, want refusal", err)
+		}
+		for _, c := range fake.CallsSnapshot() {
+			if c.Name == "git" && (slices.Contains(c.Args, "reset") || slices.Contains(c.Args, "fetch")) {
+				t.Errorf("enclosing repo was touched: %v", c.Args)
+			}
+		}
+	})
+
+	t.Run("unchanged checkout skips post_install", func(t *testing.T) {
+		t.Parallel()
+		b, fake, home := newGitCloneTest(t)
+		b.receipts = tempReceipts(t)
+		dest := filepath.Join(home, ".tmux", "plugins", "tpm")
+		ownClone(t, fake, dest)
+		fake.AddCommand("git", []string{"-C", dest, "status", "--porcelain", "--untracked-files=no"}, nil, nil)
+		fake.AddCommand("git", []string{"-C", dest, "rev-parse", "HEAD"}, []byte("abc123\n"), nil)
+		withStep := pkg
+		withStep.PostInstall = []manifest.PostInstallStep{{Run: []string{"bin/install_plugins"}}}
+
+		if err := b.Update(withStep, platform.Info{}); err != nil {
+			t.Fatalf("Update() error = %v", err)
+		}
+		for _, c := range fake.CallsSnapshot() {
+			if strings.HasSuffix(c.Name, "install_plugins") {
+				t.Errorf("post_install ran although HEAD did not move: %+v", c)
+			}
+		}
+	})
+}
+
+// ownClone makes dest a real directory that git reports as its own top level.
+func ownClone(t *testing.T, fake *exec.Fake, dest string) {
+	t.Helper()
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fake.AddCommand("git", []string{"-C", dest, "rev-parse", "--show-toplevel"}, []byte(dest+"\n"), nil)
 }

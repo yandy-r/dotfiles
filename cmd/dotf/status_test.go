@@ -144,9 +144,9 @@ func TestDriftReport_StatusOutput(t *testing.T) {
 	want := []string{
 		"package=eza backend=github-release installed=false",
 		"package=git backend=pkg installed=true",
-		// No receipt: a vendor installer's binary cannot be told apart from
-		// a package-manager one, so a receipt-backed backend reports foreign.
-		"package=starship backend=script-url installed=true state=foreign",
+		// No receipt yet, and a vendor installer's location is unknowable:
+		// the version is unknown (a receipt-backed backend gains state=).
+		"package=starship backend=script-url installed=true state=unknown",
 	}
 	if len(lines) != len(want) {
 		t.Fatalf("status lines = %d, want %d:\n%v", len(lines), len(want), lines)

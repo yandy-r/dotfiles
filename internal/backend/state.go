@@ -17,13 +17,19 @@ const (
 	StateInstalled InstallState = "installed"
 	// StateCurrent means dotf's receipt matches what the manifest/lock pins.
 	StateCurrent InstallState = "current"
-	// StateOutdated means the receipt differs from the manifest/lock, or the
-	// package sits where dotf installs it but predates receipts (version
-	// unknown). `dotf install --update` converges it.
+	// StateOutdated means the receipt differs from the manifest/lock pin.
+	// `dotf diff` reports it as drift; `dotf install --update` converges it.
 	StateOutdated InstallState = "outdated"
-	// StateForeign means the package is on the host but dotf did not install
-	// it (no receipt, outside dotf's install location). Update leaves it alone
-	// unless forced, so a system-package binary is never shadowed.
+	// StateUnknown means the package is present without a receipt, either at
+	// dotf's own install location or from a backend that cannot tell where its
+	// installer put it: a dotf install from before receipts. Its version is
+	// unknown, so it is not counted as drift, but `dotf install --update`
+	// reinstalls it and records a receipt.
+	StateUnknown InstallState = "unknown"
+	// StateForeign means the package is on the host but not where dotf
+	// installs it (a package-manager copy, or a dotf install since replaced by
+	// another route). Update leaves it alone unless forced, so a
+	// system-package binary is never shadowed.
 	StateForeign InstallState = "foreign"
 )
 
@@ -32,15 +38,15 @@ func (s InstallState) Present() bool {
 	return s != StateMissing && s != ""
 }
 
-// Versioned reports whether the state came from a receipt comparison
-// (current/outdated/foreign) rather than a plain presence probe.
+// Versioned reports whether the state came from a receipt-backed probe
+// (current/outdated/unknown/foreign) rather than a plain presence probe.
 func (s InstallState) Versioned() bool {
-	return s == StateCurrent || s == StateOutdated || s == StateForeign
+	return s == StateCurrent || s == StateOutdated || s == StateUnknown || s == StateForeign
 }
 
 // PackageState is a package's installed state plus the versions behind it.
 // Have and Want are empty when the backend has no version to compare; Have is
-// also empty for an outdated install that predates receipts.
+// also empty for an unknown or foreign install (no usable receipt).
 type PackageState struct {
 	State InstallState
 	Have  string

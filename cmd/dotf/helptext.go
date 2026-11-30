@@ -142,7 +142,7 @@ var helpRegistry = []commandHelp{
 			"run on this host (e.g. repo on a non-apt host) are not probed and are\n" +
 			"printed with \"applicable=false\" instead of installed state. Packages with an\n" +
 			"install receipt (github-release, script-url, git-clone, font) also print\n" +
-			"\"state=current|outdated|foreign\" from comparing the receipt with the\n" +
+			"\"state=current|outdated|unknown|foreign\" from comparing the receipt with the\n" +
 			"manifest/lock pin. --counts appends\n" +
 			"an aggregate backend/class histogram (count.* lines, or a summary object with\n" +
 			"--json) for governance visibility.",

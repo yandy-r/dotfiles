@@ -173,13 +173,25 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 	if err := os.Chmod(staging, 0o755); err != nil {
 		return fmt.Errorf("set permissions on %q: %w", staging, err)
 	}
-	// Rename cannot replace a non-empty directory, and a partial dest left by an
-	// earlier interrupted run is exactly what needs replacing.
-	if err := os.RemoveAll(dest); err != nil {
-		return fmt.Errorf("remove previous install %q: %w", dest, err)
+	// Rename cannot replace a non-empty directory, so the previous install is
+	// first moved aside (same filesystem) and restored if the promotion fails;
+	// an update never leaves the family missing. A partial dest left by an
+	// earlier interrupted run is replaced the same way.
+	old := ""
+	if _, err := os.Lstat(dest); err == nil {
+		old = staging + ".old"
+		if err := os.Rename(dest, old); err != nil {
+			return fmt.Errorf("move previous install %q aside: %w", dest, err)
+		}
 	}
 	if err := os.Rename(staging, dest); err != nil {
+		if old != "" {
+			_ = os.Rename(old, dest)
+		}
 		return fmt.Errorf("install fonts into %q: %w", dest, err)
+	}
+	if old != "" {
+		_ = os.RemoveAll(old)
 	}
 
 	// Best-effort cache refresh: a missing or failing fc-cache is never an
@@ -210,7 +222,7 @@ func (b *fontBackend) Update(pkg manifest.Package, info platform.Info) error {
 // state reports a version-aware state for the download route only; the
 // package-manager routes own their version, so they report plain presence.
 // A download-route family found outside dotf's fonts directory (a system font)
-// is foreign; a receipt-less one inside it predates receipts (outdated).
+// is foreign; a receipt-less one inside it predates receipts (unknown).
 func (b *fontBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
 	installed, err := b.Installed(pkg, info)
 	if err != nil || !installed {
@@ -220,13 +232,13 @@ func (b *fontBackend) state(pkg manifest.Package, info platform.Info) (PackageSt
 	if route != fontRouteDownload {
 		return PackageState{State: StateInstalled}, nil
 	}
-	owned := false
+	loc := locElsewhere
 	if dir, err := b.fontsDir(info); err == nil {
 		if entries, err := os.ReadDir(filepath.Join(dir, archiveBase)); err == nil && len(entries) > 0 {
-			owned = true
+			loc = locOwned
 		}
 	}
-	return b.receipts.state(pkg, pkg.Tag, "", pkg.SHA256, owned), nil
+	return b.receipts.state(pkg, pkg.Tag, "", pkg.SHA256, loc), nil
 }
 
 // fontChecksum resolves the expected sha256 for archive: the inline sha256 when

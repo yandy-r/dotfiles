@@ -221,9 +221,9 @@ func resolveAction(update, remove bool) (backend.Action, error) {
 //     and a pinned package whose receipt matches as "up-to-date".
 //   - Remove skips a not-installed package as "already-absent".
 //
-// force bypasses ONLY Install's skip; Update/Remove use an UNCONDITIONAL
-// installed guard (force cannot override it — this is what makes a non-idempotent
-// script uninstall safe). A probe error never skips and never fails: it falls
+// force bypasses Install's skip and Update's foreign/up-to-date skips; the
+// not-installed guard of Update and Remove is UNCONDITIONAL (force cannot
+// override it — this is what makes a non-idempotent script uninstall safe). A probe error never skips and never fails: it falls
 // through to dispatch so the host still converges (the flaky-probe rule).
 // An ActionUnsupportedError from an update surfaces as "unsupported" with its
 // reason (exit 0); from a remove it is still "failed" (exit 1).
@@ -292,8 +292,8 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 //   - current with a pinned class: "up-to-date", unless forced — the receipt
 //     already matches the pin, so there is nothing to download.
 //
-// Outdated packages, and packages whose backend has no version to compare,
-// are dispatched. A probe error never skips (the flaky-probe rule).
+// Outdated and unknown (receipt-less, predating receipts) packages, and
+// packages whose backend has no version to compare, are dispatched. A probe error never skips (the flaky-probe rule).
 func updateGate(engine *backend.Engine, pkg manifest.Package, info platform.Info, force bool) *installResult {
 	ps, err := engine.State(pkg, info)
 	if err != nil {

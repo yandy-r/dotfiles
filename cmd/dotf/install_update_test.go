@@ -30,8 +30,23 @@ func writeTestReceipt(t *testing.T, stateHome, name string, b manifest.Backend, 
 	}
 }
 
-// ghPkg is a github-release package whose name cannot collide with a real
-// binary in the developer's ~/.local/bin (the backend's default install dir).
+// writeTestBinary places an executable where the github-release backend
+// installs it (~/.local/bin under home) and returns its path.
+func writeTestBinary(t *testing.T, home, name string) string {
+	t.Helper()
+	dir := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// ghPkg is a github-release package; tests point HOME at a temp dir so the
+// backend's ~/.local/bin install dir is never the developer's.
 func ghPkg(tag string) manifest.Package {
 	return manifest.Package{
 		Name: "yan1317-tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: tag,
@@ -40,6 +55,7 @@ func ghPkg(tag string) manifest.Package {
 }
 
 func TestPerformPackage_UpdateSkipsForeign(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // the backend's ~/.local/bin install dir
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	fake := exec.NewFake()
 	fake.AddPath("yan1317-tool", "/usr/bin/yan1317-tool") // a package manager's copy
@@ -59,11 +75,13 @@ func TestPerformPackage_UpdateSkipsForeign(t *testing.T) {
 }
 
 func TestPerformPackage_UpdateSkipsUpToDate(t *testing.T) {
-	stateHome := t.TempDir()
+	home, stateHome := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", stateHome)
 	writeTestReceipt(t, stateHome, "yan1317-tool", manifest.BackendGitHubRelease, "v1.0.0")
+	bin := writeTestBinary(t, home, "yan1317-tool")
 	fake := exec.NewFake()
-	fake.AddPath("yan1317-tool", "/home/u/.local/bin/yan1317-tool")
+	fake.AddPath("yan1317-tool", bin)
 	engine := testDriftEngine(t, fake)
 
 	if res := performPackage(engine, backend.ActionUpdate, ghPkg("v1.0.0"), archInfo(), false); res.status != "up-to-date" {
@@ -96,12 +114,13 @@ func TestPerformPackage_UpdateUnsupportedIsSkipped(t *testing.T) {
 }
 
 func TestDriftReport_DiffShowsOutdated(t *testing.T) {
-	stateHome := t.TempDir()
+	home, stateHome := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", stateHome)
 	writeTestReceipt(t, stateHome, "eza", manifest.BackendGitHubRelease, "v0.20.0") // manifest pins v0.21.0
 
 	fake := archPacmanFake(t)
-	fake.AddPath("eza", "/home/u/.local/bin/eza")
+	fake.AddPath("eza", writeTestBinary(t, home, "eza"))
 	fake.AddPath("starship", "/usr/bin/starship")
 	engine := testDriftEngine(t, fake)
 
@@ -115,7 +134,7 @@ func TestDriftReport_DiffShowsOutdated(t *testing.T) {
 		t.Errorf("diff output = %q, want %q", buf.String(), want)
 	}
 	if driftCount != 1 {
-		t.Errorf("driftCount = %d, want 1 (outdated is drift; foreign starship is not)", driftCount)
+		t.Errorf("driftCount = %d, want 1 (outdated is drift; receipt-less starship is unknown, not drift)", driftCount)
 	}
 
 	buf.Reset()

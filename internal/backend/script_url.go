@@ -89,14 +89,15 @@ func (b *scriptURLBackend) wantSHA(pkg manifest.Package) string {
 
 // state compares the install receipt with the installer URL and checksum the
 // manifest/lock pin now. A vendor installer puts its binary wherever it likes,
-// so dotf cannot tell its own receipt-less install from a package-manager
-// one: without a receipt the package is foreign.
+// so the location is unknown: a receipt-less install reads as unknown, and
+// `--update` re-runs the installer as it always has (re-running it is the
+// update).
 func (b *scriptURLBackend) state(pkg manifest.Package, _ platform.Info) (PackageState, error) {
 	installed, err := probeInstalled(b.r, pkg)
 	if err != nil || !installed {
 		return PackageState{State: StateMissing}, err
 	}
-	return b.receipts.state(pkg, pkg.URL, "", b.wantSHA(pkg), false), nil
+	return b.receipts.state(pkg, pkg.URL, "", b.wantSHA(pkg), locUnknown), nil
 }
 
 // Update re-runs the installer. A script-url package is a vendor installer that

@@ -125,6 +125,22 @@ func (b *gitCloneBackend) Update(pkg manifest.Package, _ platform.Info) error {
 		return &GitNotFoundError{Package: pkg.Name}
 	}
 
+	ref := pkg.Ref
+	if ref == "" {
+		ref = "HEAD"
+	}
+	if strings.HasPrefix(ref, "-") || strings.HasPrefix(pkg.URL, "-") {
+		return fmt.Errorf("git-clone: package %q: ref and url must not start with '-'", pkg.Name)
+	}
+
+	// dest must be the top of its OWN work tree. `git -C dest` happily walks
+	// up to an enclosing repository (a $HOME-rooted dotfiles checkout) when
+	// dest lost its .git or is a plain directory, and the reset below would
+	// then rewrite that repository instead.
+	if err := b.checkOwnWorkTree(pkg, dest); err != nil {
+		return err
+	}
+
 	out, err := b.r.Output("git", "-C", dest, "status", "--porcelain", "--untracked-files=no")
 	if err != nil {
 		return fmt.Errorf("git-clone: package %q: %s is not a git work tree: %w", pkg.Name, dest, err)
@@ -133,31 +149,57 @@ func (b *gitCloneBackend) Update(pkg manifest.Package, _ platform.Info) error {
 		return &GitCloneDirtyError{Package: pkg.Name, Dest: dest}
 	}
 
-	ref := pkg.Ref
-	if ref == "" {
-		ref = "HEAD"
-	}
+	before, _ := b.r.Output("git", "-C", dest, "rev-parse", "HEAD")
 	if err := b.r.Run("git", "-C", dest, "fetch", "--depth", "1", pkg.URL, ref); err != nil {
 		return fmt.Errorf("git-clone: package %q: fetch %q from %q: %w", pkg.Name, ref, pkg.URL, err)
 	}
 	if err := b.r.Run("git", "-C", dest, "reset", "--hard", "FETCH_HEAD"); err != nil {
 		return fmt.Errorf("git-clone: package %q: check out fetched %q: %w", pkg.Name, ref, err)
 	}
-	if err := b.runPostInstall(pkg, dest); err != nil {
-		return err
+	after, _ := b.r.Output("git", "-C", dest, "rev-parse", "HEAD")
+
+	// post_install activates what the clone ships; re-run it only when the
+	// checkout actually moved, so an update that changed nothing never
+	// repeats a step that is not idempotent.
+	moved := len(before) == 0 || strings.TrimSpace(string(before)) != strings.TrimSpace(string(after))
+	if moved {
+		if err := b.runPostInstall(pkg, dest); err != nil {
+			return err
+		}
 	}
 	return b.receipts.record(gitCloneReceipt(pkg))
 }
 
+// checkOwnWorkTree fails unless git reports dest itself as the top level of
+// its work tree (after resolving symlinks on both sides).
+func (b *gitCloneBackend) checkOwnWorkTree(pkg manifest.Package, dest string) error {
+	out, err := b.r.Output("git", "-C", dest, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return fmt.Errorf("git-clone: package %q: %s is not a git work tree: %w", pkg.Name, dest, err)
+	}
+	top := strings.TrimSpace(string(out))
+	want, err := filepath.EvalSymlinks(dest)
+	if err != nil {
+		return fmt.Errorf("git-clone: package %q: resolve %s: %w", pkg.Name, dest, err)
+	}
+	if got, err := filepath.EvalSymlinks(top); err == nil {
+		top = got
+	}
+	if filepath.Clean(top) != filepath.Clean(want) {
+		return fmt.Errorf("git-clone: package %q: %s is not its own git clone (it belongs to the work tree at %s); remove it and reinstall", pkg.Name, dest, top)
+	}
+	return nil
+}
+
 // state compares the receipt with the declared url/ref. The dest is always
 // dotf's own location, so a receipt-less clone there is a dotf install from
-// before receipts (outdated) rather than foreign.
+// before receipts (unknown) rather than foreign.
 func (b *gitCloneBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
 	installed, err := b.Installed(pkg, info)
 	if err != nil || !installed {
 		return PackageState{State: StateMissing}, err
 	}
-	return b.receipts.state(pkg, pkg.Ref, pkg.URL, "", true), nil
+	return b.receipts.state(pkg, pkg.Ref, pkg.URL, "", locOwned), nil
 }
 
 // Installed reports whether pkg's clone dest already exists on disk. The dest is
