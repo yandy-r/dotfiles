@@ -281,6 +281,15 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 	return res
 }
 
+// pinnedByReceipt reports whether a current receipt means nothing can have
+// changed: a pinned-class package, or a font (its download route pins a
+// release tag; package-manager routes never read as current). A rolling
+// installer or a git-clone ref (possibly a branch) can move under the same
+// receipt, so those are always re-dispatched.
+func pinnedByReceipt(pkg manifest.Package) bool {
+	return pkg.EffectiveClass() == manifest.ClassPinned || pkg.Backend == manifest.BackendFont
+}
+
 // updateGate is the version-aware installed-state gate for --update. It
 // returns the skip result, or nil when the update should be dispatched:
 //
@@ -289,8 +298,9 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 //   - foreign (on the host, but not installed by dotf): "foreign", unless
 //     forced — updating would put a second copy beside one a package manager
 //     or another route owns.
-//   - current with a pinned class: "up-to-date", unless forced — the receipt
-//     already matches the pin, so there is nothing to download.
+//   - current and pinned by its receipt (see pinnedByReceipt): "up-to-date",
+//     unless forced — the receipt already matches the pin, so there is
+//     nothing to download.
 //
 // Outdated and unknown (receipt-less, predating receipts) packages, and
 // packages whose backend has no version to compare, are dispatched. A probe error never skips (the flaky-probe rule).
@@ -305,8 +315,8 @@ func updateGate(engine *backend.Engine, pkg manifest.Package, info platform.Info
 		res.status = "not-installed"
 	case ps.State == backend.StateForeign && !force:
 		res.status = "foreign"
-		res.err = errors.New("installed outside dotf (no install receipt); rerun with --force to replace it with the manifest version")
-	case ps.State == backend.StateCurrent && pkg.EffectiveClass() == manifest.ClassPinned && !force:
+		res.err = errors.New("installed outside dotf's install location; rerun with --force to replace it with the manifest version")
+	case ps.State == backend.StateCurrent && pinnedByReceipt(pkg) && !force:
 		res.status = "up-to-date"
 	default:
 		return nil

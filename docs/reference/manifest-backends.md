@@ -155,8 +155,9 @@ unchanged), and `--json` rows carry `state`, `version` and `want_version`:
 | `foreign`  | The package is on the host, but not where dotf installs it — a package-manager copy, or a dotf install since replaced by another route.                                |
 
 `dotf install --update` acts on the state: `outdated` and `unknown` packages are
-reinstalled (which records a receipt), a pinned package that is `current` is skipped as
-`up-to-date`, and a `foreign` one is skipped so a second copy never shadows the one
+reinstalled (which records a receipt), a pinned package or downloaded font that is
+`current` is skipped as `up-to-date` (rolling installers and git clones are always
+re-fetched), and a `foreign` one is skipped so a second copy never shadows the one
 another route owns. `--force` overrides both skips. A backend that cannot update a
 package (a `custom-script` entry that does not declare the `update` action) is skipped as
 `unsupported`, with its reason, instead of failing. A receipt that cannot be written (a

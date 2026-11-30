@@ -174,9 +174,10 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 		return fmt.Errorf("set permissions on %q: %w", staging, err)
 	}
 	// Rename cannot replace a non-empty directory, so the previous install is
-	// first moved aside (same filesystem) and restored if the promotion fails;
-	// an update never leaves the family missing. A partial dest left by an
-	// earlier interrupted run is replaced the same way.
+	// first moved aside (same filesystem) and restored if the promotion fails.
+	// Only a kill between the two renames can leave the family missing (with
+	// the old copy in a hidden .dotf-font-*.old); a re-run reinstalls it. A
+	// partial dest left by an earlier interrupted run is replaced the same way.
 	old := ""
 	if _, err := os.Lstat(dest); err == nil {
 		old = staging + ".old"
@@ -186,7 +187,9 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 	}
 	if err := os.Rename(staging, dest); err != nil {
 		if old != "" {
-			_ = os.Rename(old, dest)
+			if rerr := os.Rename(old, dest); rerr != nil {
+				return fmt.Errorf("install fonts into %q: %w (and restoring the previous install from %q failed: %v)", dest, err, old, rerr)
+			}
 		}
 		return fmt.Errorf("install fonts into %q: %w", dest, err)
 	}

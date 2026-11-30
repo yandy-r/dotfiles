@@ -21,7 +21,8 @@ func writeTestReceipt(t *testing.T, stateHome, name string, b manifest.Backend, 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.Marshal(map[string]string{"package": name, "backend": string(b), "version": version})
+	// The sha256 matches ghPkg's pin, so only the version decides the state.
+	data, err := json.Marshal(map[string]string{"package": name, "backend": string(b), "version": version, "sha256": strings.Repeat("a", 64)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -198,7 +198,7 @@ func (s receiptStore) state(pkg manifest.Package, want, source, wantSHA string, 
 	switch {
 	case rec.Version != want,
 		source != "" && rec.Source != source,
-		wantSHA != "" && rec.SHA256 != "" && rec.SHA256 != wantSHA:
+		wantSHA != "" && rec.SHA256 != wantSHA:
 		ps.State = StateOutdated
 	default:
 		ps.State = StateCurrent

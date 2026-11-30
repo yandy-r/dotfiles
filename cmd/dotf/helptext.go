@@ -116,11 +116,11 @@ var helpRegistry = []commandHelp{
 			"package (exit 1). --update and\n" +
 			"--remove are mutually exclusive and require an explicit target (a name,\n" +
 			"--only, or --intent) — they never operate on the implicit whole-manifest set.\n" +
-			"--update skips a package that is not installed, a receipt-backed package\n" +
-			"(github-release, script-url, git-clone, font) whose install receipt already\n" +
-			"matches its pin (\"up-to-date\"), and one installed outside dotf\n" +
-			"(\"foreign\"); --force overrides the last two. --remove skips a package\n" +
-			"already absent.",
+			"--update skips a package that is not installed, a pinned package (or a\n" +
+			"downloaded font) whose install receipt already matches its pin\n" +
+			"(\"up-to-date\"), and one found outside dotf's install location\n" +
+			"(\"foreign\"); --force overrides the last two. Rolling installers and\n" +
+			"git clones are always re-fetched. --remove skips a package already absent.",
 		examples: []string{
 			"dotf install",
 			"dotf install --dry-run",

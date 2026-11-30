@@ -158,11 +158,14 @@ func (b *gitCloneBackend) Update(pkg manifest.Package, _ platform.Info) error {
 	}
 	after, _ := b.r.Output("git", "-C", dest, "rev-parse", "HEAD")
 
-	// post_install activates what the clone ships; re-run it only when the
-	// checkout actually moved, so an update that changed nothing never
-	// repeats a step that is not idempotent.
+	// post_install activates what the clone ships. Skip it only when the
+	// checkout did not move AND the receipt says the last activation for this
+	// url/ref completed, so an update that changed nothing never repeats a
+	// step that is not idempotent, yet a post_install that failed last time
+	// (no receipt written) is retried.
 	moved := len(before) == 0 || strings.TrimSpace(string(before)) != strings.TrimSpace(string(after))
-	if moved {
+	activated := b.receipts.state(pkg, pkg.Ref, pkg.URL, "", locOwned).State == StateCurrent
+	if moved || !activated {
 		if err := b.runPostInstall(pkg, dest); err != nil {
 			return err
 		}

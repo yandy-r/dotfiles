@@ -147,6 +147,16 @@ func (b *githubReleaseBackend) lockedArtifact(pkg manifest.Package, osToken, arc
 	return art, tag, true
 }
 
+// offlineChecksum is the checksum resolveChecksum would pick without the
+// network: the per-target checksums entry, else the inline sha256. A sidecar
+// (checksums_asset) needs a download, so it yields "".
+func offlineChecksum(pkg manifest.Package, info platform.Info) string {
+	if sum, ok := pkg.Checksums[targetKey(info)]; ok {
+		return sum
+	}
+	return pkg.SHA256
+}
+
 // staleLockTag reports the tag a stale lock row froze pkg at, when the lock
 // carries pkg at a tag other than the manifest's.
 func (b *githubReleaseBackend) staleLockTag(pkg manifest.Package) (string, bool) {
@@ -171,8 +181,9 @@ func (b *githubReleaseBackend) Installed(pkg manifest.Package, _ platform.Info) 
 
 // state compares the install receipt with the tag Install would download now:
 // the locked tag when the lock carries a current artifact for this host, else
-// the manifest tag. It is network-free, so the expected checksum is only the
-// locked one. A binary away from ~/.local/bin/<Binary||Name> is foreign; a
+// the manifest tag. It is network-free, so the expected checksum is the locked
+// one, else the manifest's per-target or inline sha256 (resolveChecksum's
+// precedence, minus the sidecar that needs a download). A binary away from ~/.local/bin/<Binary||Name> is foreign; a
 // receipt-less one there is a dotf install from before receipts (unknown).
 func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
 	installed, err := probeInstalled(b.r, pkg)
@@ -181,7 +192,7 @@ func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (
 	}
 
 	osToken, archToken := releaseTokens(info)
-	tag, wantSHA := pkg.Tag, ""
+	tag, wantSHA := pkg.Tag, offlineChecksum(pkg, info)
 	if art, lockedTag, ok := b.lockedArtifact(pkg, osToken, archToken); ok {
 		tag, wantSHA = lockedTag, art.SHA256
 	}

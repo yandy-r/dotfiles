@@ -70,6 +70,7 @@ func TestReceiptStore_State(t *testing.T) {
 		{name: "matching receipt", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: sha, loc: locOwned, state: StateCurrent},
 		{name: "tag bumped", receipt: &Receipt{Version: "v1", SHA256: sha}, want: "v2", loc: locOwned, state: StateOutdated},
 		{name: "checksum moved", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: strings.Repeat("b", 64), loc: locOwned, state: StateOutdated},
+		{name: "pin added after an unverified install", receipt: &Receipt{Version: "v2"}, want: "v2", wantSHA: sha, loc: locUnknown, state: StateOutdated},
 		{name: "receipt, unknowable location", receipt: &Receipt{Version: "v2"}, want: "v2", loc: locUnknown, state: StateCurrent},
 		{name: "receipt, but now elsewhere", receipt: &Receipt{Version: "v2"}, want: "v2", loc: locElsewhere, state: StateForeign},
 		{name: "no receipt, dotf location", want: "v2", loc: locOwned, state: StateUnknown},
@@ -228,6 +229,34 @@ func TestGitHubRelease_StaleLock(t *testing.T) {
 	}
 }
 
+// TestGitHubRelease_State_InlineChecksumChange: with no lock, a changed inline
+// sha256 at the same tag (a re-published asset) reads as outdated.
+func TestGitHubRelease_State_InlineChecksumChange(t *testing.T) {
+	t.Parallel()
+
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, "tool"), []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fake := exec.NewFake()
+	fake.AddPath("tool", filepath.Join(binDir, "tool"))
+	b := newGitHubReleaseBackend(fake, nil)
+	b.installDir = func() (string, error) { return binDir, nil }
+	b.receipts = tempReceipts(t)
+	if err := b.receipts.write(Receipt{Package: "tool", Backend: manifest.BackendGitHubRelease, Version: "v1", SHA256: strings.Repeat("a", 64)}); err != nil {
+		t.Fatal(err)
+	}
+
+	pkg := manifest.Package{Name: "tool", Backend: manifest.BackendGitHubRelease, Tag: "v1", SHA256: strings.Repeat("a", 64)}
+	if ps, _ := b.state(pkg, platform.Info{}); ps.State != StateCurrent {
+		t.Fatalf("state(same sha) = %+v, want current", ps)
+	}
+	pkg.SHA256 = strings.Repeat("b", 64)
+	if ps, _ := b.state(pkg, platform.Info{}); ps.State != StateOutdated {
+		t.Errorf("state(changed sha) = %+v, want outdated", ps)
+	}
+}
+
 func TestGitHubRelease_State_ForeignBinary(t *testing.T) {
 	t.Parallel()
 
@@ -327,14 +356,31 @@ func TestGitClone_Update(t *testing.T) {
 		fake.AddCommand("git", []string{"-C", dest, "rev-parse", "HEAD"}, []byte("abc123\n"), nil)
 		withStep := pkg
 		withStep.PostInstall = []manifest.PostInstallStep{{Run: []string{"bin/install_plugins"}}}
+		ranPostInstall := func(from int) bool {
+			for _, c := range fake.CallsSnapshot()[from:] {
+				if strings.HasSuffix(c.Name, "install_plugins") {
+					return true
+				}
+			}
+			return false
+		}
 
+		// No receipt yet (e.g. the last post_install failed): retried even
+		// though HEAD did not move.
 		if err := b.Update(withStep, platform.Info{}); err != nil {
 			t.Fatalf("Update() error = %v", err)
 		}
-		for _, c := range fake.CallsSnapshot() {
-			if strings.HasSuffix(c.Name, "install_plugins") {
-				t.Errorf("post_install ran although HEAD did not move: %+v", c)
-			}
+		if !ranPostInstall(0) {
+			t.Fatal("post_install did not run without a current receipt")
+		}
+
+		// Receipt now current and HEAD unchanged: skipped.
+		mark := len(fake.CallsSnapshot())
+		if err := b.Update(withStep, platform.Info{}); err != nil {
+			t.Fatalf("Update() error = %v", err)
+		}
+		if ranPostInstall(mark) {
+			t.Error("post_install ran although HEAD did not move and the receipt is current")
 		}
 	})
 }
