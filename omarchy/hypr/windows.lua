@@ -16,3 +16,19 @@ local function shared(apply)
   end
 end
 shared("apply_floats")
+
+-- Steam: Omarchy floats the main window at a fixed 1100x700, which is tiny on
+-- large/high-res monitors. Same match, later rule wins: size it by monitor %.
+o.window({ class = "steam", title = "Steam" }, {
+  center = true,
+  size = "(monitor_w*0.7) (monitor_h*0.75)",
+})
+
+-- 1Password: Omarchy's generic floating-window tag sizes it at a fixed 875x600
+-- (~23% x 28% of a 4K screen). Give it a roomier, resolution-independent size.
+-- Match the tag too: Omarchy's 875x600 is a tag rule, re-applied once the
+-- dynamic tag lands, so a class-only rule loses to it.
+o.window({ class = "^(1[pP]assword|com\\.onepassword\\.OnePassword)$", tag = "floating-window" }, {
+  center = true,
+  size = "(monitor_w*0.4) (monitor_h*0.5)",
+})
