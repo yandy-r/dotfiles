@@ -48,6 +48,13 @@ omarchy refresh hyprland      # only if no backup restored Omarchy's hypr files
 dotf link --hyprland
 ```
 
+### After pulling the shared library
+
+`hypr/lib` (see [Shared with the standalone config](#shared-with-the-standalone-config))
+is a link of its own, so a host that pulls it needs `dotf link --hyprland` once. Until
+then, Omarchy shows a notification on each config reload and the shared rules and keys
+are skipped; the rest of the overlay still loads.
+
 ## Replacing Omarchy tools
 
 `dotf omarchy` swaps an Omarchy built-in tool for another and manages the capture folders, without

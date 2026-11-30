@@ -33,7 +33,17 @@ end
 --   Super+K (was: Keybindings, now Super+F1), Super+J (was: Toggle split),
 --   Super+ALT+L (was: Cycle layout back), Super+ALT+K (was: Tmux keybindings),
 --   Super+SHIFT+C (was: HEY Calendar).
-require("hypr.lib.common").apply_bindings()
+-- Load the shared library without taking the rest of the config down with it:
+-- a pull that adds it lands before `dotf link --hyprland` creates the link.
+local function shared(apply)
+  local ok, common = pcall(require, "hypr.lib.common")
+  if ok then
+    common[apply]()
+  else
+    hl.exec_cmd(o.notify("dotfiles: shared Hyprland rules not loaded; run: dotf link --hyprland"))
+  end
+end
+shared("apply_bindings")
 
 -- Core ------------------------------------------------------------------------
 
