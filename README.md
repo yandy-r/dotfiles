@@ -755,12 +755,7 @@ See [ROADMAP.md](ROADMAP.md) for what has shipped, what is planned, and what is 
 
 ## 🤝 Contributing
 
-1. Fork this repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Test across multiple platforms if possible
-4. Commit your changes (`git commit -m 'Add amazing cross-platform feature'`)
-5. Push to the branch (`git push origin feature/amazing-feature`)
-6. Open a Pull Request
+This is a personal setup, so pull requests aren't accepted (they are closed automatically), but you're welcome to fork it and change it however you like.
 
 ## 📄 License
 
