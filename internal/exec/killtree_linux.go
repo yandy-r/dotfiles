@@ -6,14 +6,10 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
 )
 
-// killTree SIGKILLs pid and every descendant found in /proc. The tree is
-// listed before any kill so orphans re-parented to init are not missed; a
-// descendant forked during the walk can escape (best effort). Errors on
-// descendants are ignored: one may have exited, or be root-owned behind sudo.
-func killTree(pid int) error {
+// childPIDs maps each parent pid to its children, read from /proc.
+func childPIDs() map[int][]int {
 	children := map[int][]int{}
 	entries, _ := os.ReadDir("/proc")
 	for _, e := range entries {
@@ -25,16 +21,7 @@ func killTree(pid int) error {
 			children[ppid] = append(children[ppid], p)
 		}
 	}
-	var tree []int
-	for queue := []int{pid}; len(queue) > 0; queue = queue[1:] {
-		tree = append(tree, queue[0])
-		queue = append(queue, children[queue[0]]...)
-	}
-	err := syscall.Kill(pid, syscall.SIGKILL)
-	for _, p := range tree[1:] {
-		_ = syscall.Kill(p, syscall.SIGKILL)
-	}
-	return err
+	return children
 }
 
 // parentPID reads the parent pid from /proc/<pid>/stat. The command name in

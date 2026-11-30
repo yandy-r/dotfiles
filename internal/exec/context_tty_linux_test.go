@@ -64,7 +64,7 @@ func TestWithContext_ChildCanReadControllingTTY(t *testing.T) {
 	master, slavePath := openPTY(t)
 	slave, err := os.OpenFile(slavePath, os.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
-		t.Fatalf("open slave: %v", err)
+		t.Skipf("open pty slave: %v", err)
 	}
 	defer func() { _ = slave.Close() }()
 

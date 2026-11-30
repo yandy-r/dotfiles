@@ -24,6 +24,13 @@ import (
 func withExecutionSignals(r exec.Runner) (context.Context, exec.Runner, func()) {
 	ctx, stop := signal.NotifyContext(context.Background(),
 		os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	// Capture only the first signal: once ctx is canceled, default delivery
+	// returns, so a second Ctrl+C force-quits a step that cannot be canceled
+	// (pure-Go file work, an uncancelable child) instead of being swallowed.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
 	restoreDownload := backend.WithDownloadContext(ctx)
 	if r != nil {
 		r = exec.WithContext(ctx, r)

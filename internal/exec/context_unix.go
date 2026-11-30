@@ -48,7 +48,7 @@ func commandContext(ctx context.Context, name string, args ...string) *osexec.Cm
 			if cmd.Process == nil {
 				return nil
 			}
-			return killTree(cmd.Process.Pid)
+			return killTree(cmd.Process)
 		}
 		return cmd
 	}

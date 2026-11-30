@@ -30,10 +30,10 @@ func (s *sigintOnCargo) Run(name string, args ...string) error {
 	if name == "cargo" && !s.sent {
 		s.sent = true
 		_ = syscall.Kill(syscall.Getpid(), syscall.SIGINT)
-		// signal.NotifyContext cancels from its own goroutine; give it time so
-		// the phase gates see a canceled context, as they would in a real run
-		// where the in-flight child takes longer than this to unwind.
-		time.Sleep(200 * time.Millisecond)
+		// signal.NotifyContext cancels from its own goroutine; give it ample
+		// time so the phase gates see a canceled context, as they would in a
+		// real run where the in-flight child takes longer than this to unwind.
+		time.Sleep(time.Second)
 	}
 	return err
 }

@@ -28,9 +28,6 @@ func TestWithContext_Cancel_KillsProcessGroup(t *testing.T) {
 // the foreground-terminal mode, where the child shares dotf's process group
 // and a cancel kills the process tree instead (YAN-1325).
 func TestWithContext_Cancel_ForegroundTTY_KillsDescendants(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("descendant kill needs procfs; elsewhere only the direct child is killed")
-	}
 	forceForegroundTTY(t, true)
 	testCancelKillsGrandchild(t)
 }
