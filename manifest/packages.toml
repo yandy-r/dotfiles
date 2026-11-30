@@ -1625,8 +1625,8 @@ justification = "installed via the host package manager (pacman/apt), which owns
 
 # IaC and container CLIs through the native toolchain/mise backend (YAN-2533).
 # Each id names mise's aqua backend explicitly, so the install is the upstream
-# release artifact verified against the checksums (and, where the aqua registry
-# declares them, cosign/SLSA attestations) the aqua registry pins. `tag` is an
+# release artifact, verified by mise against whatever checksums (and cosign/SLSA
+# attestations) the aqua registry declares for it; dotf pins no hash itself. `tag` is an
 # exact version, so `dotf status` reports outdated against it and
 # `dotf install --update` moves the pin in ~/.config/mise/conf.d/dotf-managed.toml.
 # toolchain infers class = managed and an implicit `requires = ["mise"]`.

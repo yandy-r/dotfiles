@@ -108,7 +108,8 @@ Install Azure CLI using Microsoft's official installation method.
 
 These no longer have installer scripts. They are exact-version `tool = "mise"`
 toolchain packages in `manifest/packages.toml`, installed from upstream's
-release artifacts through mise's aqua backend (checksum-verified):
+release artifacts through mise's aqua backend, which verifies the checksums
+and attestations the aqua registry declares for each tool (dotf pins no hash itself):
 
 | Tool        | Intent  | mise id                              |
 | ----------- | ------- | ------------------------------------ |
