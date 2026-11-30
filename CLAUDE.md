@@ -759,7 +759,7 @@ checksum-verified `dotf` binary from GitHub Releases and execs `dotf apply` — 
 point. The bash provisioning path is retired as the entry point; the `bin/install-*.sh` installers
 are retained and driven by the manifest (`dev`/`base` for the daily-driver toolset, opt-in
 `runtimes`/`ai`/`cloud`/`git-tools`/`system` intents wrapping the legacy installers and setup steps
-via `custom-script` for provisioning parity).
+via `custom-script` for provisioning parity, plus the opt-in `k8s` intent of mise toolchain packages).
 `dotf plasma` (`internal/plasma`) owns the curated KDE Plasma 6 configuration set — a native Go
 KConfig codec (no `kwriteconfig6` subprocesses) with `export`/`apply`/`diff`/`status` verbs over a
 governed managed-file table, and a matching opt-in `dotf apply --plasma` / `PLASMA=true` phase.

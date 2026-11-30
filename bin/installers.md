@@ -127,6 +127,12 @@ dotf status | grep -E 'package=(kubectl|helm|k9s) '   # state=current|outdated
 dotf install --update --only helm             # move to the manifest's pinned version
 ```
 
+A copy already on PATH from another source (the HashiCorp apt repo, Homebrew,
+pacman, or the retired installer scripts' `/usr/local/bin` binaries) satisfies
+the probe, so a plain `dotf install` leaves it alone and `dotf status` reports
+`state=unknown`. `dotf install --update --only <tool>` installs the pinned mise
+copy, whose shim then wins on PATH; remove the old copy to avoid two versions.
+
 ---
 
 ## Common Features

@@ -944,7 +944,8 @@ func TestEmbeddedManifest_Phase3Migrations(t *testing.T) {
 	}
 
 	// A migration changes the backend, not the intent: each tool must stay in the
-	// same opt-in intent it belonged to as a custom-script entry.
+	// same opt-in intent it belonged to as a custom-script entry. kubectl, helm
+	// and k9s were never in the manifest; they are pinned to the new k8s intent.
 	for _, tc := range []struct{ pkg, intent string }{
 		{pkg: "terraform", intent: "cloud"},
 		{pkg: "tflint", intent: "cloud"},
