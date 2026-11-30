@@ -97,7 +97,33 @@ Try these in order; the first that fits is the right one:
    is rejected (the ID is the identifier), and the backend refuses to run as root.
    Applicable on Linux only.
 
-4. **`toolchain`** — installable via a language toolchain (`cargo`, `npm`). Set `tool`.
+4. **`toolchain`** — installable via a language toolchain. Set `tool`; `names.<tool>`
+   overrides the install identifier (default: `name`). Prefer `uv` for PyPI CLIs and
+   `go` for `go install`-able CLIs over `custom-script`; prefer `github-release` instead
+   when a checksummed binary exists and supply-chain pinning matters (ruff and uv
+   themselves are github-releases for that reason).
+
+   | `tool`  | provider (implicit `requires`) | install / update / remove                                                                                                                        | version                | notes                                                                  |
+   | ------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------- |
+   | `cargo` | `rust`                         | `cargo install` / `cargo install --force` / `cargo uninstall`                                                                                    | n/a (`tag` rejected)   |                                                                        |
+   | `npm`   | `mise`                         | `npm install -g` / `npm update -g` / `npm uninstall -g`                                                                                          | n/a (`tag` rejected)   |                                                                        |
+   | `go`    | `mise`                         | `go install <names.go>@<tag\|latest>` / the same again / delete the binary from `$GOBIN` or `$(go env GOPATH)/bin`                               | `tag` (empty = latest) | `names.go` (import path) required; `binary` overrides the removed name |
+   | `uv`    | `uv`                           | `uv tool install <pkg>[==tag]` / reinstall the pin, or `uv tool upgrade` when unpinned / `uv tool uninstall`; pipx equivalents if no `uv`        | `tag` (empty = latest) | uv on PATH, else pipx, else a typed error; no hash pinning (PyPI only) |
+   | `mise`  | `mise`                         | `mise use --path ~/.config/mise/conf.d/dotf-managed.toml <id>@<tag\|latest>` / the same, or `mise upgrade` when unpinned / `mise unuse --path …` | `tag` (empty = latest) | never writes `config.toml`; repo pins win; run from `$HOME`            |
+
+   Every toolchain package implicitly requires its tool's provider package, added at
+   manifest load (so it is expanded, ordered first, and cycle-checked like an explicit
+   `requires`). A manifest or overlay that defines a toolchain package but not its
+   provider fails validation. Consequences: `--skip mise` (or `--skip rust`/`--skip uv`)
+   fails closed with exit 2 while a selected package needs it — skip the dependents too,
+   or use `--only`; and when the provider is not applicable on the host, its dependents
+   are reported `not-applicable` with a reason on stderr instead of running. Commands are
+   literal argv run as the user — never `sudo`. When `go`/`npm` is missing but mise is
+   present, dotf first runs `mise install --yes go|node`, which installs the version
+   `mise/config.toml` requests without writing config. `~/.config/mise` is a
+   whole-directory link into this repo, so the mise fragment physically lands at
+   `mise/conf.d/dotf-managed.toml`, which is gitignored by exact name.
+
 5. **`github-release`** — a GitHub release ships a checksummed binary/asset. Supports
    asset auto-detection and a shared `checksums.txt` sidecar (`checksums_asset`).
    `dotf install --update` re-installs that pinned or locked asset into
@@ -195,11 +221,26 @@ names = { apt = "docker-ce", dnf = "docker-ce" }
 apt_repo = { key_url = "…/gpg", key_fingerprint = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88", keyring = "/etc/apt/keyrings/docker.gpg", repo_line = "deb [arch={{.Arch}} signed-by=/etc/apt/keyrings/docker.gpg] …/{{.BaseDistro}} {{.BaseCodename}} stable", sources_path = "/etc/apt/sources.list.d/docker.list" }
 dnf_repo = { id = "docker-ce", repofile = "https://download.docker.com/linux/fedora/docker-ce.repo" }
 
-# 4. toolchain — a cargo/npm-installed tool
+# 4. toolchain — a cargo/npm-installed tool (cargo implicitly requires `rust`)
 [[package]]
 name = "eza"
 backend = "toolchain"
 tool = "cargo"
+
+# 4b. toolchain/go — go install of a pinned import path (implicitly requires `mise`)
+[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/danielmiessler/fabric/cmd/fabric" }
+tag = "v1.4.585"
+
+# 4c. toolchain/uv — a PyPI CLI via uv tool (implicitly requires `uv`)
+[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+tag = "26.10.1"
 
 # 5. github-release — checksummed release asset (auto-detected when `asset` is empty)
 [[package]]

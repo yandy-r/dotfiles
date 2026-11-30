@@ -456,6 +456,10 @@ Install Daniel Miessler's Fabric CLI for prompt patterns and terminal AI workflo
 tries the official Fabric installer first, then Homebrew/AUR `fabric-ai`, then `go install` when Go
 is available.
 
+`dotf install fabric` no longer runs this script: the manifest entry is a `toolchain`/`go` package
+(`go install github.com/danielmiessler/fabric/cmd/fabric@<tag>`, Go from mise). The script stays for
+the shell `install_tool fabric` helper in `common/tools.sh`.
+
 ```bash
 # Install Fabric
 ./bin/install-fabric.sh --install
