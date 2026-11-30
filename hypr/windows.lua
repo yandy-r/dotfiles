@@ -35,22 +35,6 @@ hl.window_rule({
 })
 
 hl.window_rule({
-  name = "float-dolphin",
-  match = { class = ".*dolphin.*" },
-  float = true,
-  size = "(monitor_w*0.492) (monitor_h*0.492)",
-  center = true,
-})
-
-hl.window_rule({
-  name = "float-nautilus",
-  match = { class = "org.gnome.Nautilus" },
-  float = true,
-  size = "(monitor_w*0.492) (monitor_h*0.492)",
-  center = true,
-})
-
-hl.window_rule({
   name = "float-sushi-preview",
   match = { class = "org.gnome.NautilusPreviewer" },
   float = true,
@@ -61,30 +45,6 @@ hl.window_rule({
   name = "float-1password",
   match = { class = "^[1][Pp]assword$" },
   float = true,
-})
-
-hl.window_rule({
-  name = "float-gedit",
-  match = { class = "org.gnome.gedit" },
-  float = true,
-  size = "(monitor_w*0.4) (monitor_h*0.65)",
-  center = true,
-})
-
-hl.window_rule({
-  name = "float-qalculate",
-  match = { class = "^qalculate-gtk$" },
-  float = true,
-  size = "(monitor_w*0.3) (monitor_h*0.5)",
-  center = true,
-})
-
-hl.window_rule({
-  name = "float-satty",
-  match = { class = "com.gabm.satty" },
-  float = true,
-  size = "(monitor_w*0.75) (monitor_h*0.75)",
-  center = true,
 })
 
 hl.window_rule({
@@ -175,10 +135,6 @@ hl.window_rule({
   center = true,
 })
 
-hl.window_rule({
-  name = "float-simplenote",
-  match = { class = "Simplenote" },
-  float = true,
-  size = "(monitor_w*0.4) (monitor_h*0.5)",
-  center = true,
-})
+-- Floats shared with the Omarchy overlay (dolphin, nautilus, gedit, qalculate,
+-- satty, simplenote, securecrt) live in hypr/lib/common.lua.
+require("lib.common").apply_floats()

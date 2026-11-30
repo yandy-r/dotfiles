@@ -15,6 +15,11 @@ local function format_key(key)
       :gsub("^CTRL$", "Ctrl")
       :gsub("^ALT$", "Alt")
       :gsub("^SHIFT$", "Shift")
+    -- Number-row keycodes (code:10 is the 1 key, code:19 the 0 key).
+    local code = tonumber(part:match("^code:(%d+)$"))
+    if code and code >= 10 and code <= 19 then
+      part = tostring((code - 9) % 10)
+    end
     table.insert(parts, part)
   end
   return table.concat(parts, "+")

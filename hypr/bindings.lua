@@ -20,30 +20,18 @@ local function bindld(keys, description, dispatcher)
   hl.bind(keys, dispatcher, { locked = true, description = description })
 end
 
--- Swap tiled windows, or reorder group tab order when the active window is grouped
-local function swapOrReorder(direction, forward)
-  return function()
-    local window = hl.get_active_window()
-    if window and window.group then
-      hl.dispatch(hl.dsp.group.move_window({ forward = forward }))
-      return
-    end
-
-    hl.dispatch(hl.dsp.window.swap({ direction = direction }))
-  end
-end
+-- Shared with the Omarchy overlay (hypr/lib/common.lua): force-kill, float and
+-- split toggles, vim-style focus/swap/group moves, group tabs and locking,
+-- espanso search and Cursor. Only this config's own keys follow.
+require("lib.common").apply_bindings()
 
 -- Core
 bindd(mainMod .. " + RETURN", "Terminal (enter)", hl.dsp.exec_cmd(terminal))
 bindd(mainMod .. " + Q", "Close window", hl.dsp.window.close())
-bindd(mainMod .. " + SHIFT + Q", "Force-kill window (SIGKILL)", hl.dsp.window.kill())
 bindd(mainMod .. " + M", "Logout menu", hl.dsp.exec_cmd("wlogout"))
 bindd(mainMod .. " + E", "File manager", hl.dsp.exec_cmd(fileManager))
-bindd(mainMod .. " + V", "Toggle floating", hl.dsp.window.float({ action = "toggle" }))
 bindd(mainMod .. " + R", "Launcher", hl.dsp.exec_cmd(launcher))
 bindd(mainMod .. " + SPACE", "Launcher (space)", hl.dsp.exec_cmd(launcher))
--- espanso search (espanso's own search_shortcut is off; see espanso/config/default.yml)
-bindd(mainMod .. " + CTRL + ALT + SPACE", "Espanso search", hl.dsp.exec_cmd("espanso cmd search"))
 bindd(
   mainMod .. " + equal",
   "Calculator (rofi-calc)",
@@ -52,7 +40,6 @@ bindd(
 bindd(mainMod .. " + SHIFT + equal", "Calculator app", hl.dsp.exec_cmd("qalculate-gtk"))
 bindd(mainMod .. " + CTRL + equal", "Calculator copy prompt", hl.dsp.exec_cmd("~/.config/hypr/calc-copy.sh"))
 bindd(mainMod .. " + P", "Pseudo-tile", hl.dsp.window.pseudo())
-bindd(mainMod .. " + T", "Toggle split", hl.dsp.layout("togglesplit"))
 
 -- Toggle maximize (keep waybar/gaps visible)
 bindd(
@@ -63,23 +50,9 @@ bindd(
 
 -- Move focus with mainMod + arrow keys
 bindd(mainMod .. " + left", "Focus left", hl.dsp.focus({ direction = "l" }))
-bindd(mainMod .. " + H", "Focus left", hl.dsp.focus({ direction = "l" }))
 bindd(mainMod .. " + right", "Focus right", hl.dsp.focus({ direction = "r" }))
-bindd(mainMod .. " + L", "Focus right", hl.dsp.focus({ direction = "r" }))
 bindd(mainMod .. " + up", "Focus up", hl.dsp.focus({ direction = "u" }))
-bindd(mainMod .. " + K", "Focus up", hl.dsp.focus({ direction = "u" }))
 bindd(mainMod .. " + down", "Focus down", hl.dsp.focus({ direction = "d" }))
-bindd(mainMod .. " + J", "Focus down", hl.dsp.focus({ direction = "d" }))
-
--- Swap window position; reorder tabs when the active window is grouped
-bindd(mainMod .. " + SHIFT + left", "Swap/group-tab left", swapOrReorder("l", false))
-bindd(mainMod .. " + SHIFT + right", "Swap/group-tab right", swapOrReorder("r", true))
-bindd(mainMod .. " + SHIFT + up", "Swap/group-tab up", swapOrReorder("u", false))
-bindd(mainMod .. " + SHIFT + down", "Swap/group-tab down", swapOrReorder("d", true))
-bindd(mainMod .. " + SHIFT + H", "Swap/group-tab left", swapOrReorder("l", false))
-bindd(mainMod .. " + SHIFT + L", "Swap/group-tab right", swapOrReorder("r", true))
-bindd(mainMod .. " + SHIFT + K", "Swap/group-tab up", swapOrReorder("u", false))
-bindd(mainMod .. " + SHIFT + J", "Swap/group-tab down", swapOrReorder("d", true))
 
 -- Move window to adjacent monitor
 bindd(mainMod .. " + CTRL + SHIFT + left", "Move window to monitor left", hl.dsp.window.move({ monitor = "l" }))
@@ -91,35 +64,17 @@ bindd(mainMod .. " + CTRL + SHIFT + L", "Move window to monitor right", hl.dsp.w
 bindd(mainMod .. " + G", "Toggle group", hl.dsp.group.toggle())
 bindd(mainMod .. " + ALT + G", "Move out of group", hl.dsp.window.move({ out_of_group = true }))
 bindd(mainMod .. " + ALT + left", "Move into group left", hl.dsp.window.move({ into_group = "l" }))
-bindd(mainMod .. " + ALT + H", "Move into group left", hl.dsp.window.move({ into_group = "l" }))
 bindd(mainMod .. " + ALT + right", "Move into group right", hl.dsp.window.move({ into_group = "r" }))
-bindd(mainMod .. " + ALT + L", "Move into group right", hl.dsp.window.move({ into_group = "r" }))
 bindd(mainMod .. " + ALT + up", "Move into group up", hl.dsp.window.move({ into_group = "u" }))
-bindd(mainMod .. " + ALT + K", "Move into group up", hl.dsp.window.move({ into_group = "u" }))
 bindd(mainMod .. " + ALT + down", "Move into group down", hl.dsp.window.move({ into_group = "d" }))
-bindd(mainMod .. " + ALT + J", "Move into group down", hl.dsp.window.move({ into_group = "d" }))
 bindd(mainMod .. " + ALT + Tab", "Next group tab", hl.dsp.group.next())
 bindd(mainMod .. " + ALT + SHIFT + Tab", "Prev group tab", hl.dsp.group.prev())
-bindd(mainMod .. " + CTRL + G", "Lock group", hl.dsp.group.lock_active({ action = "toggle" }))
-
--- Cycle group tabs
-bindd(mainMod .. " + SHIFT + bracketleft", "Cycle group tab left", hl.dsp.group.prev())
-bindd(mainMod .. " + SHIFT + bracketright", "Cycle group tab right", hl.dsp.group.next())
 
 -- Move current workspace to adjacent monitor
 bindd(mainMod .. " + CTRL + left", "Move workspace to monitor left", hl.dsp.workspace.move({ monitor = "l" }))
 bindd(mainMod .. " + CTRL + right", "Move workspace to monitor right", hl.dsp.workspace.move({ monitor = "r" }))
 bindd(mainMod .. " + CTRL + H", "Move workspace to monitor left", hl.dsp.workspace.move({ monitor = "l" }))
 bindd(mainMod .. " + CTRL + L", "Move workspace to monitor right", hl.dsp.workspace.move({ monitor = "r" }))
-bindd(mainMod .. " + ALT + 1", "Group tab 1", hl.dsp.group.active({ index = 1 }))
-bindd(mainMod .. " + ALT + 2", "Group tab 2", hl.dsp.group.active({ index = 2 }))
-bindd(mainMod .. " + ALT + 3", "Group tab 3", hl.dsp.group.active({ index = 3 }))
-bindd(mainMod .. " + ALT + 4", "Group tab 4", hl.dsp.group.active({ index = 4 }))
-bindd(mainMod .. " + ALT + 5", "Group tab 5", hl.dsp.group.active({ index = 5 }))
-bindd(mainMod .. " + ALT + 6", "Group tab 6", hl.dsp.group.active({ index = 6 }))
-bindd(mainMod .. " + ALT + 7", "Group tab 7", hl.dsp.group.active({ index = 7 }))
-bindd(mainMod .. " + ALT + 8", "Group tab 8", hl.dsp.group.active({ index = 8 }))
-bindd(mainMod .. " + ALT + 9", "Group tab 9", hl.dsp.group.active({ index = 9 }))
 
 -- Workspaces 1–10
 for i = 1, 10 do
@@ -185,7 +140,6 @@ bindd(
   hl.dsp.exec_cmd([[sh -lc 'exec alacritty --class wifi-tui -e "$HOME/.bin/wifi-tui.sh"']])
 )
 bindd("SUPER + SHIFT + SLASH", "Passwords", hl.dsp.exec_cmd("1password"))
-bindd("SUPER + SHIFT + C", "Cursor editor", hl.dsp.exec_cmd("cursor"))
 bindd(
   "SUPER + SHIFT + A",
   "Claude Code (AI)",

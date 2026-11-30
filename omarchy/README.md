@@ -34,6 +34,7 @@ off with `DOTF_OMARCHY=1|0`.
 | `hypr/envs.lua` | `~/.config/hypr/envs.lua` | the root (Dropbox capture folders; see the note under [Replacing Omarchy tools](#replacing-omarchy-tools)) |
 | `hypr/windows.lua` | `~/.config/hypr/windows.lua` | the root (extra float rules) |
 | `hypr/autostart.lua` | `~/.config/hypr/autostart.lua` | the root (Dropbox) |
+| `../hypr/lib/` | `~/.config/hypr/lib` | `hypr/bindings.lua` and `hypr/windows.lua`, as `hypr.lib.common` (see [Shared with the standalone config](#shared-with-the-standalone-config)) |
 
 ### Upgrading a host that used the standalone set
 
@@ -103,6 +104,23 @@ Each file is linked on its own. Omarchy keeps the rest of `~/.config/hypr`, nota
 `monitors.lua`: Omarchy's installer picks the scale for each machine, and its display
 panel edits that file. `hyprsunset.conf`, `xdph.conf` and `~/.config/omarchy/shell.json`
 also stay with Omarchy.
+
+## Shared with the standalone config
+
+[`hypr/lib/common.lua`](../hypr/lib/common.lua) holds the window rules and keybindings
+that behave the same here and in the standalone [`hypr/`](../hypr/README.md) config, so
+they're written once:
+
+- `apply_floats()`: the sized float rules for Dolphin, Nautilus, gedit, Qalculate, Satty,
+  Simplenote and SecureCRT.
+- `apply_bindings()`: force-kill, float and split toggles, vim-style focus, swap and
+  group moves, group tabs and locking, espanso search and Cursor.
+
+Its `bind` and `window` helpers use `o.rebind` and `o.window` on Omarchy, so a shared
+key still replaces Omarchy's default and a shared float still counts for Omarchy's
+floating-workspace mode. On the standalone config they call `hl.bind` and
+`hl.window_rule`. Rules and keys that only make sense on one setup (Omarchy menus,
+capture tools, per-monitor workspace helpers) stay in that setup's own files.
 
 ## Design rules
 

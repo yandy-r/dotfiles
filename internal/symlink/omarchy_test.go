@@ -101,7 +101,12 @@ func TestTable_OmarchyOverlayCoversRepo(t *testing.T) {
 		}
 	}
 
-	if n := len(files) + len(plugins); n != len(table) {
+	// The shared hypr/lib dir (loaded by omarchy/hypr/*.lua as hypr.lib.*).
+	if want := ".config/hypr/lib"; table["hypr/lib"] != want {
+		t.Errorf("table[%q] = %q, want %q", "hypr/lib", table["hypr/lib"], want)
+	}
+
+	if n := len(files) + len(plugins) + 1; n != len(table) {
 		t.Errorf("FacetOmarchy entries = %d, repo overlay items = %d", len(table), n)
 	}
 }
