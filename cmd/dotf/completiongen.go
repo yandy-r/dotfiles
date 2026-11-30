@@ -45,6 +45,10 @@ var completionBackupVerbs = backupVerbs
 // set, aliasing rcVerbs for the same single-source reason.
 var completionRcVerbs = rcVerbs
 
+// completionOrcaVerbs is the `dotf orca <verb>` positional's candidate set,
+// aliased from orcaVerbs for the same single-source reason.
+var completionOrcaVerbs = orcaVerbs
+
 // completionOmarchyGroups is the `dotf omarchy <group>` positional's
 // completion candidate set (every group name and alias), derived from
 // omarchyGroups for the same single-source reason.
@@ -256,7 +260,7 @@ func positionalCommands(m completionModel) []positionalCommand {
 		{Command: "deb", Label: "path", IsPath: true},
 		{Command: "help", Label: "command", Candidates: m.commandNames()},
 		{Command: "omarchy", Label: "group", Candidates: completionOmarchyGroups(), Sub: completionOmarchySub()},
-		{Command: "orca", Label: "verb", Candidates: orcaVerbs},
+		{Command: "orca", Label: "verb", Candidates: completionOrcaVerbs},
 		{Command: "plasma", Label: "verb", Candidates: completionPlasmaVerbs},
 		{Command: "rc", Label: "verb", Candidates: completionRcVerbs},
 		{Command: "setup", Label: "domain", Candidates: completionModules},

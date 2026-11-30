@@ -89,7 +89,7 @@ func validKeybindings(data []byte, path string) error {
 	return nil
 }
 
-func copyKeybindings(src, dst string, perm fs.FileMode) error {
+func copyKeybindings(src, dst string, perm, dirPerm fs.FileMode) error {
 	data, err := os.ReadFile(src)
 	if err != nil {
 		return fmt.Errorf("orca: read %s: %w", src, err)
@@ -99,8 +99,5 @@ func copyKeybindings(src, dst string, perm fs.FileMode) error {
 	}
 	// Callers pass a symlink-resolved dst (a pre-existing user link is written
 	// through, the way Orca's own writer resolves links).
-	if err := writeFileAtomic(dst, data); err != nil {
-		return err
-	}
-	return os.Chmod(dst, perm)
+	return writeFileAtomic(dst, data, perm, dirPerm)
 }

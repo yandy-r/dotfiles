@@ -43,7 +43,9 @@ type DomainDiff struct {
 }
 
 // Drifted reports whether apply would write anything for this domain.
-func (d DomainDiff) Drifted() bool { return len(d.Changed)+len(d.RepoOnly) > 0 }
+// Rejected keys count: apply refuses the whole run on them, so a clean diff
+// must never coexist with a failing apply.
+func (d DomainDiff) Drifted() bool { return len(d.Changed)+len(d.RepoOnly)+len(d.Rejected) > 0 }
 
 // Meta is orca/files/meta.json: the shape the export was taken from.
 type Meta struct {
@@ -129,8 +131,12 @@ func (e *Engine) Diff() (*Report, error) {
 			return nil, err
 		}
 	}
+	meta, err := e.readMeta()
+	if err != nil {
+		return nil, err
+	}
 	for _, d := range e.Domains {
-		dd, err := e.diffDomain(d, snap)
+		dd, err := e.diffDomain(d, snap, rep.Fresh, meta)
 		if err != nil {
 			return nil, err
 		}
@@ -144,13 +150,21 @@ func (e *Engine) Diff() (*Report, error) {
 	return rep, nil
 }
 
-func (e *Engine) diffDomain(d Domain, snap *Snapshot) (DomainDiff, error) {
+// diffDomain mirrors PlanApply's decisions exactly, so diff, status and doctor
+// report drift only where apply would act and fail where apply would fail: a
+// version mismatch is the same error, and a DB without the row (which apply
+// skips) is not drift. On a fresh profile (no DB) apply seeds, so every repo
+// key is repo-only.
+func (e *Engine) diffDomain(d Domain, snap *Snapshot, fresh bool, meta Meta) (DomainDiff, error) {
 	dd := DomainDiff{Domain: d.Name}
 	row, ok := snap.Rows[d.Name]
 	live := Doc{}
 	if !ok {
 		dd.LiveMissing = true
 	} else {
+		if err := checkVersions(d, row, meta); err != nil {
+			return dd, err
+		}
 		var err error
 		if live, err = DecodeDoc([]byte(row.Payload)); err != nil {
 			return dd, fmt.Errorf("orca: live %s payload: %w", d.Name, err)
@@ -166,7 +180,7 @@ func (e *Engine) diffDomain(d Domain, snap *Snapshot) (DomainDiff, error) {
 		return dd, err
 	}
 	dd.Exported = exported
-	if !exported {
+	if !exported || (dd.LiveMissing && !fresh) {
 		return dd, nil
 	}
 
@@ -222,19 +236,35 @@ func (e *Engine) Export(dryRun bool) (*ExportReport, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Keybindings are checked before any repo write, so a bad live file never
+	// leaves the export half-updated.
+	kb, err := e.keybindingsState()
+	if err != nil {
+		return nil, err
+	}
+	copyKB := kb == KeybindingsLiveOnly || kb == KeybindingsChanged
+	if copyKB {
+		data, _, err := readOptional(e.Paths.Keybindings)
+		if err != nil {
+			return nil, err
+		}
+		if err := validKeybindings(data, e.Paths.Keybindings); err != nil {
+			return nil, err
+		}
+		doc, _ := DecodeDoc(data)
+		if reason := unsafeValue(map[string]any(doc), e.Paths.Home, true); reason != "" {
+			return nil, fmt.Errorf("orca: %s %s; not exporting it", e.Paths.Keybindings, reason)
+		}
+	}
 	results, err := e.exportDomains(snap, dryRun)
 	if err != nil {
 		return nil, err
 	}
 	rep := &ExportReport{Domains: results}
-	kb, err := e.keybindingsState()
-	if err != nil {
-		return nil, err
-	}
-	if kb == KeybindingsLiveOnly || kb == KeybindingsChanged {
+	if copyKB {
 		rep.Keybindings = true
 		if !dryRun {
-			if err := copyKeybindings(e.Paths.Keybindings, e.Paths.RepoKeybindings, 0o644); err != nil {
+			if err := copyKeybindings(e.Paths.Keybindings, e.Paths.RepoKeybindings, 0o644, 0o755); err != nil {
 				return nil, err
 			}
 		}
@@ -244,6 +274,14 @@ func (e *Engine) Export(dryRun bool) (*ExportReport, error) {
 
 func (e *Engine) exportDomains(snap *Snapshot, dryRun bool) ([]ExportResult, error) {
 	meta := Meta{Schema: metaSchema, Domains: map[string]DomainMeta{}}
+	// A domain skipped this run keeps its earlier entry, so the version
+	// cross-check on apply still covers its repo file.
+	if prev, err := e.readMeta(); err == nil {
+		for k, v := range prev.Domains {
+			meta.Domains[k] = v
+		}
+	}
+	fresh := 0
 	var out []ExportResult
 	// Plan every domain before writing any, so a version mismatch or a bad
 	// payload in a later domain never leaves a half-updated export.
@@ -271,14 +309,15 @@ func (e *Engine) exportDomains(snap *Snapshot, dryRun bool) ([]ExportResult, err
 		prev, readErr := os.ReadFile(res.File)
 		res.Changed = readErr != nil || string(prev) != string(res.data)
 		meta.Domains[d.Name] = DomainMeta{DomainVersion: row.DomainVersion}
+		fresh++
 		out = append(out, res)
 	}
-	if dryRun || len(meta.Domains) == 0 {
+	if dryRun || fresh == 0 {
 		return out, nil
 	}
 	for _, res := range out {
 		if res.Skipped == "" && res.Changed {
-			if err := writeFileAtomic(res.File, res.data); err != nil {
+			if err := writeFileAtomic(res.File, res.data, 0o644, 0o755); err != nil {
 				return nil, err
 			}
 		}
@@ -287,7 +326,7 @@ func (e *Engine) exportDomains(snap *Snapshot, dryRun bool) ([]ExportResult, err
 	if err != nil {
 		return nil, err
 	}
-	return out, writeFileAtomic(e.Paths.MetaFile(), append(data, '\n'))
+	return out, writeFileAtomic(e.Paths.MetaFile(), append(data, '\n'), 0o644, 0o755)
 }
 
 // VersionError refuses a domain whose live domain_version differs from the
@@ -307,6 +346,18 @@ func (e *VersionError) Error() string {
 		e.Domain, e.Live, src, e.Want)
 }
 
+// checkVersions refuses a live row whose domain_version differs from the
+// table's, or from the version the export was taken at.
+func checkVersions(d Domain, row Row, meta Meta) error {
+	if row.DomainVersion != d.DomainVersion {
+		return &VersionError{Domain: d.Name, Live: row.DomainVersion, Want: d.DomainVersion}
+	}
+	if m, ok := meta.Domains[d.Name]; ok && m.DomainVersion != row.DomainVersion {
+		return &VersionError{Domain: d.Name, Live: row.DomainVersion, Want: m.DomainVersion, Source: "the export"}
+	}
+	return nil
+}
+
 // ApplyPlan is what Apply will write.
 type ApplyPlan struct {
 	// Seed replaces Updates on a profile with no DB yet.
@@ -316,6 +367,9 @@ type ApplyPlan struct {
 	Keybindings bool
 	// Changed maps a domain to the key paths it changes.
 	Changed map[string][]string
+	// Review lists changed "domain.key" paths that relax a safety prompt or
+	// trust boundary (Domain.Review), for the confirmation to call out.
+	Review []string
 	// Skipped maps a domain to why it is not applied.
 	Skipped map[string]string
 }
@@ -347,7 +401,7 @@ func (e *Engine) PlanApply() (*ApplyPlan, error) {
 		plan.Keybindings = true
 	}
 	if !e.Paths.HasDB() {
-		if plan.Seed, err = e.planSeed(); err != nil {
+		if plan.Seed, err = e.planSeed(meta); err != nil {
 			return nil, err
 		}
 		return plan, nil
@@ -370,11 +424,8 @@ func (e *Engine) PlanApply() (*ApplyPlan, error) {
 			plan.Skipped[d.Name] = "no live row (launch Orca once)"
 			continue
 		}
-		if row.DomainVersion != d.DomainVersion {
-			return nil, &VersionError{Domain: d.Name, Live: row.DomainVersion, Want: d.DomainVersion}
-		}
-		if m, ok := meta.Domains[d.Name]; ok && m.DomainVersion != row.DomainVersion {
-			return nil, &VersionError{Domain: d.Name, Live: row.DomainVersion, Want: m.DomainVersion, Source: "the export"}
+		if err := checkVersions(d, row, meta); err != nil {
+			return nil, err
 		}
 		live, err := DecodeDoc([]byte(row.Payload))
 		if err != nil {
@@ -392,6 +443,11 @@ func (e *Engine) PlanApply() (*ApplyPlan, error) {
 			return nil, err
 		}
 		plan.Changed[d.Name] = changed
+		for _, k := range changed {
+			if d.NeedsReview(k) {
+				plan.Review = append(plan.Review, d.Name+"."+k)
+			}
+		}
 		plan.Updates = append(plan.Updates, Update{Domain: d.Name, Payload: string(payload), Expect: row})
 	}
 	return plan, nil
@@ -496,7 +552,7 @@ func (e *Engine) Apply(plan *ApplyPlan, backup bool) (ApplyResult, error) {
 		}
 	}
 	if plan.Keybindings {
-		if err := copyKeybindings(e.Paths.RepoKeybindings, kbTarget, 0o600); err != nil {
+		if err := copyKeybindings(e.Paths.RepoKeybindings, kbTarget, 0o600, 0o700); err != nil {
 			return res, err
 		}
 	}
@@ -529,8 +585,10 @@ func (e *Engine) SortedDomains(m map[string][]string) []string {
 	return out
 }
 
-func writeFileAtomic(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+// writeFileAtomic writes data with mode perm from the start (no window with a
+// looser mode), creating missing parents with dirPerm.
+func writeFileAtomic(path string, data []byte, perm, dirPerm os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
 		return fmt.Errorf("orca: create %s: %w", filepath.Dir(path), err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
@@ -543,7 +601,7 @@ func writeFileAtomic(path string, data []byte) error {
 		_ = tmp.Close()
 		return fmt.Errorf("orca: write %s: %w", path, err)
 	}
-	if err := tmp.Chmod(0o644); err != nil {
+	if err := tmp.Chmod(perm); err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("orca: chmod %s: %w", path, err)
 	}

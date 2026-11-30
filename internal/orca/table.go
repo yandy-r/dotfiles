@@ -1,5 +1,7 @@
 package orca
 
+import "path"
+
 // Class decides what export, diff and apply do with one key path of a managed
 // profile-state domain.
 type Class int
@@ -39,6 +41,16 @@ func (c Class) String() string {
 	}
 }
 
+// NeedsReview reports whether key matches one of d.Review.
+func (d Domain) NeedsReview(key string) bool {
+	for _, g := range d.Review {
+		if ok, err := path.Match(g, key); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
+
 // Managed reports whether export writes the key and apply may set it.
 func (c Class) Managed() bool { return c == ClassSync || c == ClassPath }
 
@@ -66,6 +78,10 @@ type Domain struct {
 	// Rules are evaluated in order and the first match wins, so every strip
 	// rule sits ahead of the broad sync globs it carves out of.
 	Rules []Rule
+	// Review globs mark synced keys that relax a safety prompt or trust
+	// boundary. apply lists every one it changes, so a repo edit that turns
+	// one off is visible at the confirmation, not silent.
+	Review []string
 }
 
 // DefaultDomains returns the governed table: the settings and ui domains of an
@@ -92,6 +108,7 @@ func settingsDomain() Domain {
 		"telemetry.*",
 		// Defensive name globs for keys a future release adds.
 		"*SessionLink*", "*[Cc]redential*", "*[Cc]ookie*", "*[Tt]oken*", "*[Ss]ecret*", "*[Pp]assword*", "*ApiKey",
+		"*[Aa]pi[Kk]ey*", "*[Aa]uth*", "*[Pp]assphrase*", "*[Ee]mail*", "*[Pp]roxy*",
 		"*ApiKey?*",
 	)
 	local := globs(ClassLocal,
@@ -113,6 +130,14 @@ func settingsDomain() Domain {
 		"defaultRepoSelection", "defaultLinearTeamSelection", "agentLaunchChoices",
 		"commitMessageAi.discoveredModels*", "commitMessageAi.*ByHost",
 		"sourceControlAi.discoveredModels*", "sourceControlAi.*ByHost",
+		// Free-form commands, prompts and templates: they run code or carry
+		// arbitrary text (pasted env vars, tokens), so they neither leave the
+		// machine nor arrive from a repo anyone with push access can change.
+		"openInApplications", "terminalQuickCommands",
+		"commitMessageAi.customAgentCommand", "commitMessageAi.customPrompt",
+		"sourceControlAi.customAgentCommand", "sourceControlAi.customPrompt",
+		"sourceControlAi.instructionsByOperation", "sourceControlAi.actions",
+		"sourceControlAi.launchActionDefaults",
 		// One-time migration and prompt markers: each install manages its own.
 		"*Migrated", "*Migrated?*", "*MigrationApplied", "*Defaulted*",
 		"*KeybindingSeed", "agentDefaultSurfaceChosen", "claudeCodeThemeSyncOffer",
@@ -147,7 +172,7 @@ func settingsDomain() Domain {
 		"tabAutoGenerateTitle",
 		// Window chrome, notifications, voice, confirmations.
 		"rightSidebarOpenByDefault", "show*", "ctrlTabOrderMode",
-		"minimizeToTrayOnClose", "linuxTilingWindowMode", "openInApplications",
+		"minimizeToTrayOnClose", "linuxTilingWindowMode",
 		"openLinksInApp*", "notifications.*", "voice.*", "skip*Confirm",
 		"alwaysForceDelete*", "confirmClosePinnedTab",
 		// Features and plugins.
@@ -164,7 +189,9 @@ func settingsDomain() Domain {
 		Name:          "settings",
 		DomainVersion: 1,
 		Split:         []string{"commitMessageAi", "notifications", "sourceControlAi", "telemetry", "voice"},
-		Rules:         append(rules, sync...),
+		Review: []string{"agentPermission*", "agentWorkspaceTrustEnabled", "skip*Confirm", "alwaysForceDelete*",
+			"pluginSystemEnabled", "terminalAllowOsc52Clipboard", "nativeChatPermissionMode", "automaticUpdates"},
+		Rules: append(rules, sync...),
 	}
 }
 

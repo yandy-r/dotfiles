@@ -142,6 +142,12 @@ func (d Domain) Filter(live Doc, home string) (Doc, []Withheld) {
 		if e.Class == ClassPath {
 			v = collapseHome(v, home)
 		}
+		if e.Class == ClassPath {
+			if str, ok := v.(string); ok && str != "" && !strings.HasPrefix(str, "~") {
+				withheld = append(withheld, Withheld{Path: e.Path, Reason: "path outside $HOME is not portable"})
+				continue
+			}
+		}
 		if reason := unsafeValue(v, home, e.Class == ClassSync); reason != "" {
 			withheld = append(withheld, Withheld{Path: e.Path, Reason: reason})
 			continue
@@ -153,25 +159,22 @@ func (d Domain) Filter(live Doc, home string) (Doc, []Withheld) {
 
 var (
 	urlUserinfoRE = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@`)
+	assignRE      = regexp.MustCompile(`(?i)(token|secret|passw|api[_-]?key|authorization|bearer)\s*[=:]`)
 	tokenRE       = regexp.MustCompile(`(ghp_|gho_|ghs_|github_pat_|glpat-|xox[abprs]-|sk-[A-Za-z0-9_-]{16,}|` +
 		`AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY)`)
 )
 
-// unsafeValue returns why a value must not be committed, or "".
+// unsafeValue returns why a value must not be committed, or "". Map keys are
+// checked as well as values: synced maps can be keyed by paths or IDs.
 func unsafeValue(v any, home string, checkHome bool) string {
 	switch t := v.(type) {
 	case string:
-		switch {
-		case urlUserinfoRE.MatchString(t):
-			return "embeds URL credentials"
-		case tokenRE.MatchString(t):
-			return "looks like a credential"
-		case checkHome && home != "" && home != "/" &&
-			(t == home || strings.Contains(t, strings.TrimSuffix(home, "/")+"/")):
-			return "contains a $HOME path (classify the key as path or local)"
-		}
+		return unsafeString(t, home, checkHome)
 	case map[string]any:
-		for _, cv := range t {
+		for k, cv := range t {
+			if r := unsafeString(k, home, checkHome); r != "" {
+				return r
+			}
 			if r := unsafeValue(cv, home, checkHome); r != "" {
 				return r
 			}
@@ -184,6 +187,44 @@ func unsafeValue(v any, home string, checkHome bool) string {
 		}
 	}
 	return ""
+}
+
+func unsafeString(s, home string, checkHome bool) string {
+	switch {
+	case urlUserinfoRE.MatchString(s):
+		return "embeds URL credentials"
+	case tokenRE.MatchString(s), assignRE.MatchString(s):
+		return "looks like a credential"
+	case checkHome && containsHomePath(s, home):
+		return "contains a $HOME path (classify the key as path or local)"
+	}
+	return ""
+}
+
+// containsHomePath reports whether s mentions home as a whole path: followed
+// by "/", the end of the string, or a non-path character.
+func containsHomePath(s, home string) bool {
+	home = strings.TrimSuffix(home, "/")
+	if home == "" {
+		return false
+	}
+	for i := strings.Index(s, home); i >= 0; {
+		end := i + len(home)
+		if end == len(s) || !isPathChar(s[end]) || s[end] == '/' {
+			return true
+		}
+		next := strings.Index(s[end:], home)
+		if next < 0 {
+			break
+		}
+		i = end + next
+	}
+	return false
+}
+
+func isPathChar(c byte) bool {
+	return c == '/' || c == '.' || c == '_' || c == '-' ||
+		(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
 }
 
 // Merge applies a repo document onto a live one per key and returns the

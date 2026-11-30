@@ -109,8 +109,20 @@ func LsofInUse(lookPath func(string) (string, error), out Output) InUseFunc {
 			}
 			return nil, fmt.Errorf("orca: lsof failed; cannot verify that Orca is not using the profile: %w", err)
 		}
-		return parseLsof(string(data)), nil
+		return withoutPID(parseLsof(string(data)), os.Getpid()), nil
 	}
+}
+
+// withoutPID drops dotf's own process: inside WriteRows' precommit re-check
+// dotf itself holds the DB open, which must not read as "Orca is running".
+func withoutPID(hs []Holder, self int) []Holder {
+	out := hs[:0]
+	for _, h := range hs {
+		if h.PID != self {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // parseLsof reads lsof -F pc output: "p<pid>" then "c<command>" per process.
@@ -142,5 +154,6 @@ func (e *InUseError) Error() string {
 	}
 	return fmt.Sprintf("orca: the profile DB is in use by %s; quit Orca (and stop the Orca server, e.g. "+
 		"`systemctl --user stop orca-serve.service`) and retry — Orca keeps settings in memory and "+
-		"would overwrite an external change", strings.Join(names, ", "))
+		"would overwrite an external change (if Orca is really not running, a stale orcad.lock "+
+		"next to the profiles dir may remain from a crash; remove it)", strings.Join(names, ", "))
 }

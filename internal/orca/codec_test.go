@@ -38,7 +38,7 @@ func TestFilter(t *testing.T) {
 	live := mustDoc(t, `{
 		"theme":"dark","terminalFontSize":14,"terminalScrollSensitivity":1.25,
 		"machineName":"g7srv","opencodeSessionCookie":"SECRET",
-		"workspaceDir":"/home/u/orca/workspaces","floatingTerminalCwd":"/srv/x",
+		"workspaceDir":"/home/u/orca/workspaces","floatingTerminalCwd":"/home/u",
 		"notifications":{"enabled":true,"customSoundPath":"/home/u/a.wav"},
 		"telemetry":{"installId":"abc","optedIn":false},
 		"agentYoloDefaultsMigrated":true,"brandNewKey":1,"odd.key":true
@@ -48,7 +48,7 @@ func TestFilter(t *testing.T) {
 		t.Errorf("withheld = %v", withheld)
 	}
 	got := mustJSON(t, filtered)
-	want := `{"floatingTerminalCwd":"/srv/x","notifications":{"enabled":true},` +
+	want := `{"floatingTerminalCwd":"~","notifications":{"enabled":true},` +
 		`"terminalFontSize":14,"terminalScrollSensitivity":1.25,"theme":"dark",` +
 		`"workspaceDir":"~/orca/workspaces"}`
 	if got != want {
@@ -150,10 +150,13 @@ func TestFilter_WithholdsUnsafeValues(t *testing.T) {
 	d := settingsDomain()
 	live := mustDoc(t, `{
 		"terminalFontFamily":"JetBrains Mono",
-		"terminalQuickCommands":[{"cmd":"curl https://bob:hunter2@example.com"}],
-		"editorFontFamily":"ghp_abcdefghijklmnopqrstuvwxyz0123456789",
-		"openInApplications":[{"command":"/home/u/bin/code"}],
-		"workspaceDir":"/home/u/ws"
+		"editorFontFamily":"curl https://bob:hunter2@example.com",
+		"editorTheme":"ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+		"terminalThemeDark":"MYSVC_API_KEY=abc123",
+		"terminalCursorStyle":"cd /home/u",
+		"agentPermissionOverrides":{"/home/u/repo":"allow"},
+		"workspaceDir":"/home/u/ws",
+		"floatingTerminalCwd":"/mnt/clients/x"
 	}`)
 	filtered, withheld := d.Filter(live, "/home/u")
 	if got := mustJSON(t, filtered); got != `{"terminalFontFamily":"JetBrains Mono","workspaceDir":"~/ws"}` {
@@ -163,8 +166,21 @@ func TestFilter_WithholdsUnsafeValues(t *testing.T) {
 	for _, w := range withheld {
 		got[w.Path] = w.Reason
 	}
-	if len(got) != 3 || got["terminalQuickCommands"] != "embeds URL credentials" ||
-		got["editorFontFamily"] != "looks like a credential" || !strings.Contains(got["openInApplications"], "$HOME") {
+	if len(got) != 6 || got["editorFontFamily"] != "embeds URL credentials" ||
+		got["editorTheme"] != "looks like a credential" || got["terminalThemeDark"] != "looks like a credential" ||
+		!strings.Contains(got["terminalCursorStyle"], "$HOME") || !strings.Contains(got["agentPermissionOverrides"], "$HOME") ||
+		!strings.Contains(got["floatingTerminalCwd"], "outside") {
 		t.Errorf("withheld = %v", withheld)
+	}
+}
+
+func TestContainsHomePath(t *testing.T) {
+	for s, want := range map[string]bool{
+		"/home/u": true, "cd /home/u": true, "/home/u/x": true, "/home/u:/bin": true,
+		"/home/user2/x": false, "/home/u2": false, "nothing": false,
+	} {
+		if got := containsHomePath(s, "/home/u"); got != want {
+			t.Errorf("containsHomePath(%q) = %v", s, got)
+		}
 	}
 }

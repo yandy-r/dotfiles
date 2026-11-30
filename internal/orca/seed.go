@@ -55,13 +55,11 @@ func seedBlockers(profileDir string) (string, error) {
 // planSeed builds the seed document from the repo files: each domain merged
 // onto an empty document, so the same key checks and path expansion as a DB
 // apply hold.
-func (e *Engine) planSeed() (*SeedPlan, error) {
-	if blocker, err := seedBlockers(e.Paths.ProfileDir()); err != nil || blocker != "" {
-		if err != nil {
-			return nil, err
-		}
-		return nil, &SeedBlockedError{Path: blocker}
-	}
+//
+// A seed already on disk with exactly the planned content is in sync (a
+// second apply before Orca's first launch is a no-op, not an error); any other
+// blocker refuses.
+func (e *Engine) planSeed(meta Meta) (*SeedPlan, error) {
 	seed := Doc{}
 	plan := &SeedPlan{File: filepath.Join(e.Paths.ProfileDir(), SeedFile), Keys: map[string]int{}}
 	for _, d := range e.Domains {
@@ -71,6 +69,9 @@ func (e *Engine) planSeed() (*SeedPlan, error) {
 		}
 		if !exported {
 			continue
+		}
+		if m, ok := meta.Domains[d.Name]; ok && m.DomainVersion != d.DomainVersion {
+			return nil, &VersionError{Domain: d.Name, Live: m.DomainVersion, Want: d.DomainVersion, Source: "this dotf release (the export's version)"}
 		}
 		merged, changed, err := d.Merge(Doc{}, repo, e.Paths.Home)
 		if err != nil {
@@ -90,6 +91,18 @@ func (e *Engine) planSeed() (*SeedPlan, error) {
 		return nil, err
 	}
 	plan.Payload = data
+	blocker, err := seedBlockers(e.Paths.ProfileDir())
+	if err != nil {
+		return nil, err
+	}
+	if blocker != "" {
+		if blocker == plan.File {
+			if cur, err := os.ReadFile(plan.File); err == nil && string(cur) == string(data) {
+				return nil, nil
+			}
+		}
+		return nil, &SeedBlockedError{Path: blocker}
+	}
 	return plan, nil
 }
 

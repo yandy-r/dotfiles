@@ -3,8 +3,10 @@ package orca
 import (
 	"errors"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -105,7 +107,7 @@ func (f *fixture) meta() int64 {
 
 func (f *fixture) writeRepo(domain, body string) {
 	f.t.Helper()
-	if err := writeFileAtomic(f.eng.Paths.RepoFile(domain), []byte(body)); err != nil {
+	if err := writeFileAtomic(f.eng.Paths.RepoFile(domain), []byte(body), 0o644, 0o755); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -348,6 +350,24 @@ func TestProcInUse(t *testing.T) {
 	}
 }
 
+func TestLsofInUse_ExcludesSelf(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "profile-state.db")
+	_ = os.WriteFile(db, nil, 0o600)
+	self := os.Getpid()
+	out := func(string, ...string) ([]byte, error) {
+		return []byte("p" + strconv.Itoa(self) + "\ncdotf\np77\ncOrca\n"), nil
+	}
+	look := func(string) (string, error) { return "/usr/sbin/lsof", nil }
+	hs, err := LsofInUse(look, out)(db)
+	if err != nil || len(hs) != 1 || hs[0].PID != 77 {
+		t.Errorf("holders = %v, %v", hs, err)
+	}
+	only := func(string, ...string) ([]byte, error) { return []byte("p" + strconv.Itoa(self) + "\ncdotf\n"), nil }
+	if hs, err := LsofInUse(look, only)(db); err != nil || len(hs) != 0 {
+		t.Errorf("self only: %v, %v", hs, err)
+	}
+}
+
 func TestParseLsof(t *testing.T) {
 	got := parseLsof("p12\ncOrca Helper\nf3\np40\ncorcad\n")
 	if len(got) != 2 || got[0] != (Holder{12, "Orca Helper"}) || got[1] != (Holder{40, "orcad"}) {
@@ -386,10 +406,15 @@ func TestApply_SeedsFreshProfile(t *testing.T) {
 		f.home+`/ws"},"ui":{"sidebarWidth":300}}` {
 		t.Errorf("seed = %s", got)
 	}
-	// A seed already on disk blocks a second one.
+	// Re-running before Orca's first launch is a no-op...
+	if plan, err := f.eng.PlanApply(); err != nil || !plan.Empty() {
+		t.Errorf("identical re-seed: %+v, %v", plan, err)
+	}
+	// ...but a different seed over an existing one refuses.
+	f.writeRepo("ui", `{"sidebarWidth":301}`)
 	var blocked *SeedBlockedError
 	if _, err := f.eng.PlanApply(); !errors.As(err, &blocked) {
-		t.Errorf("second seed: %v", err)
+		t.Errorf("different seed: %v", err)
 	}
 }
 
@@ -587,7 +612,7 @@ func TestKeybindings_WritesThroughUserSymlink(t *testing.T) {
 	if err := os.Symlink(target, f.eng.Paths.Keybindings); err != nil {
 		t.Fatal(err)
 	}
-	_ = writeFileAtomic(f.eng.Paths.RepoKeybindings, []byte(`{"commonOverrides":{}}`))
+	_ = writeFileAtomic(f.eng.Paths.RepoKeybindings, []byte(`{"commonOverrides":{}}`), 0o644, 0o755)
 	f.eng.Backup = symlink.BackupFiles
 	plan, err := f.eng.PlanApply()
 	if err != nil || !plan.Keybindings {
@@ -605,5 +630,83 @@ func TestKeybindings_WritesThroughUserSymlink(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(res.BackupDir, "elsewhere", "kb.json")); string(got) != `{"commonOverrides":{"a":"b"}}` {
 		t.Errorf("backup of the link target = %q", got)
+	}
+}
+
+func TestDiff_MatchesApplyDecisions(t *testing.T) {
+	// DB present but no ui row: apply skips it, so diff must not call it drift.
+	f := newFixture(t, map[string]string{"settings": `{"theme":"dark"}`})
+	f.writeRepo("settings", `{"theme":"dark"}`)
+	f.writeRepo("ui", `{"sidebarWidth":1}`)
+	rep, err := f.eng.Diff()
+	if err != nil || rep.Drifted() {
+		t.Errorf("missing row counted as drift: %+v %v", rep, err)
+	}
+	// A secret in the repo file makes apply refuse, so diff reports drift.
+	f.writeRepo("settings", `{"theme":"dark","opencodeSessionCookie":"x"}`)
+	if rep, _ := f.eng.Diff(); !rep.Drifted() {
+		t.Error("rejected key not reported")
+	}
+	// A version mismatch fails diff the same way it fails apply.
+	f.writeRepo("settings", `{"theme":"dark"}`)
+	_ = writeFileAtomic(f.eng.Paths.MetaFile(), []byte(`{"schema":1,"domains":{"settings":{"domainVersion":2}}}`), 0o644, 0o755)
+	var ve *VersionError
+	if _, err := f.eng.Diff(); !errors.As(err, &ve) {
+		t.Errorf("diff version mismatch: %v", err)
+	}
+}
+
+func TestPlanApply_FlagsReviewKeys(t *testing.T) {
+	f := newFixture(t, map[string]string{"settings": `{"skipDeleteWorktreeConfirm":false,"theme":"x"}`})
+	f.writeRepo("settings", `{"skipDeleteWorktreeConfirm":true,"theme":"y"}`)
+	plan, err := f.eng.PlanApply()
+	if err != nil || !slices.Equal(plan.Review, []string{"settings.skipDeleteWorktreeConfirm"}) {
+		t.Errorf("review = %v, %v", plan.Review, err)
+	}
+}
+
+func TestAnyInUse_FailsClosed(t *testing.T) {
+	boom := errors.New("boom")
+	free := func(string) ([]Holder, error) { return nil, nil }
+	bad := func(string) ([]Holder, error) { return nil, boom }
+	if _, err := AnyInUse(free, bad)("db"); !errors.Is(err, boom) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestLsofInUse_Errors(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "profile-state.db")
+	_ = os.WriteFile(db, nil, 0o600)
+	look := func(string) (string, error) { return "/usr/sbin/lsof", nil }
+	missing := func(string) (string, error) { return "", errors.New("not found") }
+	if _, err := LsofInUse(missing, nil)(db); err == nil {
+		t.Error("missing lsof accepted")
+	}
+	exit1 := func(string, ...string) ([]byte, error) { return nil, exitErr(t, 1) }
+	if hs, err := LsofInUse(look, exit1)(db); err != nil || len(hs) != 0 {
+		t.Errorf("exit 1: %v %v", hs, err)
+	}
+	exit2 := func(string, ...string) ([]byte, error) { return nil, exitErr(t, 2) }
+	if _, err := LsofInUse(look, exit2)(db); err == nil {
+		t.Error("lsof failure treated as free")
+	}
+}
+
+func exitErr(t *testing.T, code int) error {
+	t.Helper()
+	err := osexec.Command("sh", "-c", "exit "+strconv.Itoa(code)).Run()
+	if err == nil {
+		t.Fatal("expected exit error")
+	}
+	return err
+}
+
+func TestHomeRelative_RejectsOutside(t *testing.T) {
+	if _, err := homeRelative("/home/u", []string{"/srv/db"}); err == nil {
+		t.Error("path outside $HOME accepted")
+	}
+	got, err := homeRelative("/home/u", []string{"/home/u/.config/x"})
+	if err != nil || got[0] != ".config/x" {
+		t.Errorf("got %v %v", got, err)
 	}
 }

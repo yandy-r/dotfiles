@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/orca/orcatest"
 )
 
 func TestRunOrca_UsageErrors(t *testing.T) {
@@ -108,5 +109,66 @@ func TestCheckOrca_FreshProfileWarnsDrift(t *testing.T) {
 	got := checkOrca(newOrcaEngine("", exec.NewFake()))
 	if len(got) != 2 || got[0].Name != "drift" || got[0].Status != checkWarn || got[1].Status != checkOK {
 		t.Errorf("checks = %+v", got)
+	}
+}
+
+func TestRunOrca_ExportStatusApplyOnDB(t *testing.T) {
+	home, repo := orcaHome(t)
+	_ = os.RemoveAll(filepath.Join(repo, "orca"))
+	dataDir := filepath.Join(home, ".config", "orca")
+	orcatest.NewProfile(t, dataDir, map[string]string{
+		"settings": `{"theme":"dark","machineName":"box","opencodeSessionCookie":"SECRET"}`,
+		"ui":       `{"sidebarWidth":280,"windowBounds":{"x":1}}`,
+	})
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := runOrca(args, &out, &errb, strings.NewReader(""), exec.NewFake())
+		return code, out.String(), errb.String()
+	}
+
+	if code, out, _ := run("status"); code != 0 || !strings.Contains(out, "orca.running=false") ||
+		!strings.Contains(out, "orca.settings=not-exported") {
+		t.Fatalf("status = %d %q", code, out)
+	}
+	if code, out, errs := run("export"); code != 0 || !strings.Contains(out, "orca.export.settings=written keys=1") {
+		t.Fatalf("export = %d %q %q", code, out, errs)
+	}
+	data, _ := os.ReadFile(filepath.Join(repo, "orca", "files", "settings.json"))
+	if strings.Contains(string(data), "SECRET") || strings.Contains(string(data), "box") {
+		t.Errorf("export leaked: %s", data)
+	}
+	if code, _, _ := run("diff"); code != 0 {
+		t.Errorf("diff after export = %d", code)
+	}
+
+	_ = os.WriteFile(filepath.Join(repo, "orca", "files", "settings.json"), []byte(`{"theme":"light"}`), 0o644)
+	if code, _, _ := run("apply", "--json"); code != 2 {
+		t.Errorf("apply --json without --yes = %d, want 2", code)
+	}
+	code, out, errs := run("apply", "--yes")
+	if code != 0 || !strings.Contains(out, "orca.apply.settings=theme") || !strings.Contains(out, "orca.backup=") {
+		t.Fatalf("apply = %d %q %q", code, out, errs)
+	}
+	if code, out, _ := run("apply", "--yes"); code != 0 || !strings.Contains(out, "orca.apply=in-sync") {
+		t.Errorf("second apply = %d %q", code, out)
+	}
+
+	// The JSON error envelope: a malformed repo file fails with a document.
+	_ = os.WriteFile(filepath.Join(repo, "orca", "files", "settings.json"), []byte(`{oops`), 0o644)
+	code, out, _ = run("diff", "--json")
+	var doc orcaReport
+	if code != 1 || json.Unmarshal([]byte(out), &doc) != nil || doc.Error == "" {
+		t.Errorf("json error = %d %q", code, out)
+	}
+}
+
+func TestRunOrca_NothingExported(t *testing.T) {
+	home, repo := orcaHome(t)
+	_ = os.RemoveAll(filepath.Join(repo, "orca"))
+	orcatest.NewProfile(t, filepath.Join(home, ".config", "orca"), map[string]string{"settings": `{}`})
+	var out, errb bytes.Buffer
+	if code := runOrca([]string{"apply", "--yes"}, &out, &errb, nil, exec.NewFake()); code != 0 ||
+		!strings.Contains(out.String(), "orca.apply=nothing-exported") {
+		t.Errorf("apply = %d %q", code, out.String())
 	}
 }

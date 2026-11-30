@@ -72,7 +72,7 @@ func runOrca(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec.Ru
 		positionals = append(positionals, fs.Arg(0))
 		rest = fs.Args()[1:]
 	}
-	verb, ok := resolveVerb("orca", orcaVerbs, positionals, stderr)
+	verb, ok := orcaResolveVerb("orca", orcaVerbs, positionals, stderr)
 	if !ok {
 		return 2
 	}
@@ -163,6 +163,7 @@ type orcaReport struct {
 	BackupDir   string            `json:"backup_dir,omitempty"`
 	Skipped     map[string]string `json:"skipped,omitempty"`
 	Withheld    []string          `json:"withheld,omitempty"`
+	Review      []string          `json:"review,omitempty"`
 	Drifted     bool              `json:"drifted"`
 	Error       string            `json:"error,omitempty"`
 }
@@ -211,7 +212,7 @@ func orcaFail(stdout, stderr io.Writer, o *orcaOpts, verb string, err error) int
 
 func (p *orcaRun) fail(err error) int { return orcaFail(p.stdout, p.stderr, p.o, p.verb, err) }
 
-func diffJSON(d orca.DomainDiff) orcaDomainJSON {
+func orcaDiffJSON(d orca.DomainDiff) orcaDomainJSON {
 	return orcaDomainJSON{
 		Domain: d.Domain, Exported: d.Exported, Changed: d.Changed, RepoOnly: d.RepoOnly,
 		LiveOnly: d.LiveOnly, Unmanaged: d.Unmanaged, Rejected: d.Rejected,
@@ -230,7 +231,7 @@ func (p *orcaRun) diff() int {
 		lines = append(lines, "orca.db=absent")
 	}
 	for _, d := range rep.Domains {
-		doc.Domains = append(doc.Domains, diffJSON(d))
+		doc.Domains = append(doc.Domains, orcaDiffJSON(d))
 		if !d.Exported {
 			lines = append(lines, "orca."+d.Domain+"=not-exported")
 		}
@@ -282,7 +283,7 @@ func (p *orcaRun) status() int {
 		lines = append(lines, "orca.running.by="+h)
 	}
 	for _, d := range rep.Domains {
-		j := diffJSON(d)
+		j := orcaDiffJSON(d)
 		doc.Domains = append(doc.Domains, j)
 		state := "in-sync"
 		switch {
@@ -316,7 +317,7 @@ func (p *orcaRun) export() int {
 		case r.Skipped != "":
 			lines = append(lines, fmt.Sprintf("orca.export.%s=skipped (%s)", r.Domain, r.Skipped))
 		case r.Changed:
-			lines = append(lines, fmt.Sprintf("orca.export.%s=%s keys=%d", r.Domain, plannedOr(p.o.dryRun, "written"), r.Keys))
+			lines = append(lines, fmt.Sprintf("orca.export.%s=%s keys=%d", r.Domain, orcaPlannedOr(p.o.dryRun, "written"), r.Keys))
 		default:
 			lines = append(lines, fmt.Sprintf("orca.export.%s=unchanged keys=%d", r.Domain, r.Keys))
 		}
@@ -328,7 +329,7 @@ func (p *orcaRun) export() int {
 	}
 	kb := "unchanged"
 	if rep.Keybindings {
-		kb = plannedOr(p.o.dryRun, "written")
+		kb = orcaPlannedOr(p.o.dryRun, "written")
 	}
 	doc.Keybindings = kb
 	lines = append(lines, "orca.export.keybindings="+kb)
@@ -336,7 +337,7 @@ func (p *orcaRun) export() int {
 	return 0
 }
 
-func plannedOr(dryRun bool, done string) string {
+func orcaPlannedOr(dryRun bool, done string) string {
 	if dryRun {
 		return "planned"
 	}
@@ -357,12 +358,12 @@ func (p *orcaRun) apply() int {
 		doc.Domains = append(doc.Domains, orcaDomainJSON{Domain: name, Exported: true, Changed: keys})
 		lines = append(lines, fmt.Sprintf("orca.apply.%s=%s", name, strings.Join(keys, ",")))
 	}
-	for _, name := range sortedKeys(plan.Skipped) {
+	for _, name := range orcaSortedKeys(plan.Skipped) {
 		lines = append(lines, fmt.Sprintf("orca.apply.%s=skipped (%s)", name, plan.Skipped[name]))
 	}
 	if plan.Seed != nil {
 		doc.Seed = plan.Seed.File
-		for _, name := range sortedKeys(plan.Seed.Keys) {
+		for _, name := range orcaSortedKeys(plan.Seed.Keys) {
 			lines = append(lines, fmt.Sprintf("orca.apply.%s=seed keys=%d", name, plan.Seed.Keys[name]))
 		}
 		lines = append(lines, "orca.apply.seed="+plan.Seed.File)
@@ -370,6 +371,11 @@ func (p *orcaRun) apply() int {
 	if plan.Keybindings {
 		doc.Keybindings = "copy"
 		lines = append(lines, "orca.apply.keybindings=copy")
+	}
+	for _, k := range plan.Review {
+		doc.Review = append(doc.Review, k)
+		lines = append(lines, "orca.apply.review="+k)
+		_, _ = fmt.Fprintf(p.stderr, "%s: orca: apply changes %s, which relaxes a safety prompt or trust setting; review it\n", progName, k)
 	}
 	if p.o.dryRun && (plan.Seed != nil || len(plan.Updates) > 0) {
 		if holders, err := p.eng.InUse(p.eng.Paths.DB); err == nil && len(holders) > 0 {
@@ -381,7 +387,19 @@ func (p *orcaRun) apply() int {
 		}
 	}
 	if plan.Empty() {
-		lines = append(lines, "orca.apply=in-sync")
+		state := "in-sync"
+		if len(plan.Changed) == 0 && len(plan.Skipped) == len(p.eng.Domains) && !plan.Keybindings {
+			state = "nothing-exported"
+			for _, why := range plan.Skipped {
+				if why != "not exported" {
+					state = "in-sync"
+				}
+			}
+		}
+		lines = append(lines, "orca.apply="+state)
+		if state == "nothing-exported" {
+			_, _ = fmt.Fprintf(p.stderr, "%s: orca: nothing to apply; run `dotf orca export` on the source machine first\n", progName)
+		}
 		p.emit(lines, doc)
 		return 0
 	}
@@ -429,10 +447,10 @@ func (p *orcaRun) confirm() (int, bool) {
 	}
 }
 
-func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
+func orcaSortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
 
-// resolveVerb extracts the single verb positional of a verb-dispatched command.
-func resolveVerb(cmd string, verbs, positionals []string, stderr io.Writer) (string, bool) {
+// orcaResolveVerb extracts the single verb positional of a verb-dispatched command.
+func orcaResolveVerb(cmd string, verbs, positionals []string, stderr io.Writer) (string, bool) {
 	available := strings.Join(verbs, ", ")
 	switch len(positionals) {
 	case 0:

@@ -100,7 +100,22 @@ func snapshotTempDir() string {
 	return ""
 }
 
+// sweepSnapshots removes snapshot dirs an interrupted run (Ctrl+C, SIGKILL)
+// left behind; they hold a full copy of the profile.
+func sweepSnapshots(dir string) {
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, "dotf-orca-*"))
+	for _, m := range matches {
+		if fi, err := os.Lstat(m); err == nil && fi.IsDir() && time.Since(fi.ModTime()) > 10*time.Minute {
+			_ = os.RemoveAll(m)
+		}
+	}
+}
+
 func readCopy(db string, domains []string) (*Snapshot, error) {
+	sweepSnapshots(snapshotTempDir())
 	tmp, err := os.MkdirTemp(snapshotTempDir(), "dotf-orca-*")
 	if err != nil {
 		return nil, fmt.Errorf("orca: create snapshot dir: %w", err)

@@ -24,15 +24,12 @@
   "browserMemorySaverHours": 4,
   "claudeAgentTeamsMode": "off",
   "claudeCodeThemeSync": false,
-  "claudeOAuthUsageEnabled": true,
   "claudeSubagentNavigationEnabled": true,
   "codexSharedServerWarning": true,
   "codexTerminalServerIsolation": true,
   "combinedDiffFileTreeVisibleByDefault": false,
   "commitMessageAi": {
     "agentId": null,
-    "customAgentCommand": "",
-    "customPrompt": "",
     "enabled": true,
     "selectedModelByAgent": {},
     "selectedThinkingByModel": {}
@@ -114,13 +111,6 @@
     "suppressWhenFocused": true,
     "terminalBell": false
   },
-  "openInApplications": [
-    {
-      "command": "code",
-      "id": "vscode",
-      "label": "VS Code"
-    }
-  ],
   "openLinksInApp": false,
   "openLinksInAppInBackground": false,
   "openLinksInAppModifierInverts": false,
@@ -132,7 +122,6 @@
   "pluginIconTheme": null,
   "pluginSystemEnabled": true,
   "prAutoRefresh": "default",
-  "prBotAuthorOverrides": [],
   "primarySelectionMiddleClickPaste": true,
   "promptCacheTimerEnabled": false,
   "promptCacheTtlMs": 300000,
@@ -156,47 +145,8 @@
   "skipDeleteChatConfirm": false,
   "skipDeleteWorktreeConfirm": false,
   "sourceControlAi": {
-    "actions": {
-      "branchName": {
-        "commandInputTemplate": "{basePrompt}"
-      },
-      "commitMessage": {
-        "commandInputTemplate": "{basePrompt}"
-      },
-      "conversationName": {
-        "commandInputTemplate": "{basePrompt}"
-      },
-      "dictationCleanup": {
-        "commandInputTemplate": "{basePrompt}"
-      },
-      "fixChecks": {
-        "commandInputTemplate": "{basePrompt}"
-      },
-      "fixCommitFailure": {
-        "commandInputTemplate": "{basePrompt}"
-      },
-      "fixPushFailure": {
-        "commandInputTemplate": "{basePrompt}"
-      },
-      "pullRequest": {
-        "commandInputTemplate": "{basePrompt}"
-      },
-      "resolveComments": {
-        "commandInputTemplate": "{basePrompt}"
-      },
-      "resolveConflicts": {
-        "commandInputTemplate": "{basePrompt}"
-      }
-    },
     "agentId": null,
-    "customAgentCommand": "",
     "enabled": true,
-    "instructionsByOperation": {
-      "branchName": "",
-      "commitMessage": "",
-      "pullRequest": ""
-    },
-    "launchActionDefaults": {},
     "modelOverridesByOperation": {},
     "prCreationDefaults": {
       "draft": false,
@@ -241,11 +191,8 @@
   "terminalLinkActionPopoverEnabled": true,
   "terminalLinkClickBehavior": "actions",
   "terminalMacOptionAsAlt": "auto",
-  "terminalMainSideEffectAuthority": true,
-  "terminalModelQueryAuthority": true,
   "terminalMouseHideWhileTyping": false,
   "terminalPaneOpacityTransitionMs": 140,
-  "terminalQuickCommands": [],
   "terminalRightClickToPaste": false,
   "terminalScopeHistoryByWorktree": true,
   "terminalScrollOnUserInput": true,
