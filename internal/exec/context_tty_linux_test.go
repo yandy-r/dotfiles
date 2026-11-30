@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	osexec "os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -119,5 +120,64 @@ func TestWithContext_ChildCanReadControllingTTY(t *testing.T) {
 		case <-deadline:
 			t.Fatalf("child never read the terminal (stopped by SIGTTIN?); output=%q", out.String())
 		}
+	}
+}
+
+// TestKillDescendants_ReapsOrphanedBackgroundJob is the PR #98 review pin: on
+// a terminal Ctrl+C the child shell can exit before cancellation walks its
+// tree, and its background job (which ignores SIGINT) is re-parented. With the
+// subreaper set it is re-parented to dotf, so KillDescendants still finds it.
+func TestKillDescendants_ReapsOrphanedBackgroundJob(t *testing.T) {
+	if err := EnableSubreaper(); err != nil {
+		t.Skipf("PR_SET_CHILD_SUBREAPER unavailable: %v", err)
+	}
+	forceForegroundTTY(t, true)
+
+	dir := t.TempDir()
+	pidfile := dir + "/sleep.pid"
+	r := WithContext(context.Background(), New())
+	done := make(chan error, 1)
+	// A non-interactive shell starts background jobs with SIGINT ignored,
+	// exactly the job a terminal Ctrl+C leaves behind.
+	go func() { done <- r.Run("sh", "-c", `sleep 60 & echo $! > "$1"; wait`, "sh", pidfile) }()
+
+	pid := 0
+	for deadline := time.Now().Add(5 * time.Second); pid == 0; {
+		if data, err := os.ReadFile(pidfile); err == nil {
+			if n, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+				pid = n
+			}
+		}
+		if pid == 0 {
+			if time.Now().After(deadline) {
+				t.Fatal("background sleep never started")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+
+	// The terminal's SIGINT: the shell dies, the ignoring job survives.
+	shells := childPIDs()[os.Getpid()]
+	for _, s := range shells {
+		if s != pid {
+			_ = syscall.Kill(s, syscall.SIGINT)
+		}
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("shell did not exit on SIGINT")
+	}
+	if processExited(t, pid) {
+		t.Fatal("background job died with its shell; the test no longer models the orphan")
+	}
+
+	KillDescendants()
+	for deadline := time.Now().Add(2 * time.Second); !processExited(t, pid); {
+		if time.Now().After(deadline) {
+			t.Fatalf("orphaned background job %d survived KillDescendants", pid)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

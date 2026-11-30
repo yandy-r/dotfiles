@@ -33,11 +33,23 @@ func withExecutionSignals(r exec.Runner) (context.Context, exec.Runner, func()) 
 	}()
 	restoreDownload := backend.WithDownloadContext(ctx)
 	if r != nil {
+		// Orphans of a killed or interrupted command re-parent to dotf, so the
+		// abort sweep below can still reach them (Linux only; best effort).
+		_ = exec.EnableSubreaper()
 		r = exec.WithContext(ctx, r)
 	}
 	return ctx, r, func() {
+		// ctx is already canceled here only when a signal arrived: stop()
+		// below is what cancels it on a normal return.
+		signaled := ctx.Err() != nil
 		stop()
 		restoreDownload()
+		if signaled && r != nil {
+			// A terminal Ctrl+C can make a command's shell exit before the
+			// cancel walks its tree, leaving a background job that ignores
+			// SIGINT. Nothing dotf started may outlive an abort.
+			exec.KillDescendants()
+		}
 	}
 }
 
