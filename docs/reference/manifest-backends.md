@@ -103,13 +103,13 @@ Try these in order; the first that fits is the right one:
    when a checksummed binary exists and supply-chain pinning matters (ruff and uv
    themselves are github-releases for that reason).
 
-   | `tool`  | provider (implicit `requires`) | install / update / remove                                                                                                                        | version                | notes                                                                  |
-   | ------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------- |
-   | `cargo` | `rust`                         | `cargo install` / `cargo install --force` / `cargo uninstall`                                                                                    | n/a (`tag` rejected)   |                                                                        |
-   | `npm`   | `mise`                         | `npm install -g` / `npm update -g` / `npm uninstall -g`                                                                                          | n/a (`tag` rejected)   |                                                                        |
-   | `go`    | `mise`                         | `go install <names.go>@<tag\|latest>` / the same again / delete the binary from `$GOBIN` or `$(go env GOPATH)/bin`                               | `tag` (empty = latest) | `names.go` (import path) required; `binary` overrides the removed name |
-   | `uv`    | `uv`                           | `uv tool install <pkg>[==tag]` / reinstall the pin, or `uv tool upgrade` when unpinned / `uv tool uninstall`; pipx equivalents if no `uv`        | `tag` (empty = latest) | uv on PATH, else pipx, else a typed error; no hash pinning (PyPI only) |
-   | `mise`  | `mise`                         | `mise use --path ~/.config/mise/conf.d/dotf-managed.toml <id>@<tag\|latest>` / the same, or `mise upgrade` when unpinned / `mise unuse --path …` | `tag` (empty = latest) | never writes `config.toml`; repo pins win; run from `$HOME`            |
+   | `tool`  | provider (implicit `requires`) | install / update / remove                                                                                                  | version                                   | notes                                                                                                                             |
+   | ------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+   | `cargo` | `rust`                         | `cargo install` / `cargo install --force` / `cargo uninstall`                                                              | n/a (`tag` rejected)                      |                                                                                                                                   |
+   | `npm`   | `mise`                         | `npm install -g` / `npm update -g` / `npm uninstall -g`                                                                    | n/a (`tag` rejected)                      |                                                                                                                                   |
+   | `go`    | `mise`                         | `go install <names.go>@<tag\|latest>` / the same again / delete the binary from `$GOBIN` or `$(go env GOPATH)/bin`         | `tag` (empty = latest)                    | `names.go` (import path) required; `binary` overrides the removed name; a copy found elsewhere on PATH is reported, never removed |
+   | `uv`    | `uv`                           | `uv tool install <pkg>[==tag]` / `uv tool install --force <pkg>[==tag]` / `uv tool uninstall`; pipx equivalents if no `uv` | `tag` (empty = latest; `latest` rejected) | uv on PATH, else pipx, else a typed error; no hash pinning (PyPI only)                                                            |
+   | `mise`  | `mise`                         | `mise use --path ~/.config/mise/conf.d/dotf-managed.toml <id>@<tag\|latest>` / the same again / `mise unuse --path …`      | `tag` (empty = latest)                    | never writes `config.toml`; repo pins win; run from `$HOME`                                                                       |
 
    Every toolchain package implicitly requires its tool's provider package, added at
    manifest load (so it is expanded, ordered first, and cycle-checked like an explicit
@@ -118,9 +118,16 @@ Try these in order; the first that fits is the right one:
    fails closed with exit 2 while a selected package needs it — skip the dependents too,
    or use `--only`; and when the provider is not applicable on the host, its dependents
    are reported `not-applicable` with a reason on stderr instead of running. Commands are
-   literal argv run as the user — never `sudo`. When `go`/`npm` is missing but mise is
-   present, dotf first runs `mise install --yes go|node`, which installs the version
-   `mise/config.toml` requests without writing config. `~/.config/mise` is a
+   literal argv run as the user — never `sudo`. An update is a reinstall: a pinned
+   `tag` reinstalls the pin, an empty one moves to latest (for uv via `--force`,
+   for mise by rewriting the fragment entry as `@latest`). dotf's own `--force` only
+   bypasses the already-installed skip; it is not passed through to uv/pipx/mise.
+   When `go`/`npm` is missing but mise is present, dotf first runs
+   `mise install --yes go|node`, which installs the version the mise config requests
+   without writing config. On a first `dotf apply` the packages phase runs before
+   `~/.config/mise` is linked, so instead dotf reads the `go`/`node` pin from the
+   repo's `mise/config.toml`, runs `mise install --yes go@<pin>`, and runs the
+   command as `mise exec go@<pin> -- go …`. `~/.config/mise` is a
    whole-directory link into this repo, so the mise fragment physically lands at
    `mise/conf.d/dotf-managed.toml`, which is gitignored by exact name.
 

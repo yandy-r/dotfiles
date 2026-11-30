@@ -17,7 +17,7 @@ func Default(r exec.Runner, drop privilege.Dropper, repoRoot string, lock *lockf
 		manifest.BackendPkg:           newPkgBackend(r),
 		manifest.BackendGitHubRelease: newGitHubReleaseBackend(r, lock),
 		manifest.BackendAUR:           newAURBackend(r, drop),
-		manifest.BackendToolchain:     newToolchainBackend(r),
+		manifest.BackendToolchain:     newToolchainBackend(r, repoRoot),
 		manifest.BackendRepo:          repo,
 		manifest.BackendScriptURL:     newScriptURLBackend(r, lock),
 		manifest.BackendCustomScript:  newCustomScriptBackend(r, repoRoot),

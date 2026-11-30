@@ -162,7 +162,7 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 			// (if any) has already unwound and cleaned its temp files.
 			break
 		}
-		if res, blocked := blockedPrerequisite(pkg, statuses); blocked {
+		if res, blocked := blockedPrerequisite(action, pkg, statuses); blocked {
 			results = append(results, res)
 			statuses[pkg.Name] = res.status
 			continue
@@ -182,15 +182,21 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 
 // blockedPrerequisite reports whether pkg must not run because a selected
 // prerequisite already resolved to a blocking status, and the result to record
-// for it. A failed prerequisite fails the dependent; a not-applicable one (the
-// provider cannot run on this host) makes the dependent not-applicable too,
-// with a reason and no error, instead of running it into an exec failure.
-// Failure wins over not-applicable.
-func blockedPrerequisite(pkg manifest.Package, statuses map[string]string) (installResult, bool) {
+// for it. A not-applicable prerequisite (the provider cannot run on this host)
+// makes the dependent not-applicable too, with a reason and no error, for every
+// action. Only an install also fails the dependent of a failed prerequisite
+// (failure wins over not-applicable there): an update or remove of a
+// prerequisite can fail on its own terms (e.g. a backend without --update)
+// without saying anything about whether its dependents can be updated or
+// removed, so those keep the per-package outcome.
+func blockedPrerequisite(action backend.Action, pkg manifest.Package, statuses map[string]string) (installResult, bool) {
 	notApplicable := ""
 	for _, dep := range pkg.Requires {
 		switch statuses[dep] {
 		case "failed":
+			if action != backend.ActionInstall {
+				continue
+			}
 			return installResult{name: pkg.Name, backend: pkg.Backend, status: "failed", err: fmt.Errorf("prerequisite %q failed", dep)}, true
 		case "not-applicable":
 			if notApplicable == "" {

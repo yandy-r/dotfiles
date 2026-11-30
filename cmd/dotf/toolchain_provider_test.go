@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
@@ -120,20 +121,79 @@ func TestBlockedPrerequisite_NotApplicable(t *testing.T) {
 	}
 }
 
-// TestBlockedPrerequisite_FailedWins: a failed prerequisite still fails its
-// dependent (and wins over a not-applicable one); no blocking status runs it.
-func TestBlockedPrerequisite_FailedWins(t *testing.T) {
+// TestBlockedPrerequisite_ByAction: on install a failed prerequisite fails
+// its dependent (and wins over a not-applicable one); on update/remove only
+// not-applicable propagates, so a failed provider never fails its dependents.
+func TestBlockedPrerequisite_ByAction(t *testing.T) {
 	pkg := manifest.Package{Name: "x", Backend: manifest.BackendToolchain, Requires: []string{"a", "b"}}
 
-	res, blocked := blockedPrerequisite(pkg, map[string]string{"a": "not-applicable", "b": "failed"})
+	res, blocked := blockedPrerequisite(backend.ActionInstall, pkg, map[string]string{"a": "not-applicable", "b": "failed"})
 	if !blocked || res.status != "failed" || res.err == nil || !strings.Contains(res.err.Error(), `prerequisite "b" failed`) {
-		t.Errorf("failed+not-applicable = %+v blocked=%v, want failed on b", res, blocked)
+		t.Errorf("install failed+not-applicable = %+v blocked=%v, want failed on b", res, blocked)
 	}
-	res, blocked = blockedPrerequisite(pkg, map[string]string{"a": "not-applicable", "b": "ok"})
-	if !blocked || res.status != "not-applicable" || res.err != nil || !strings.Contains(res.reason, `"a"`) {
-		t.Errorf("not-applicable = %+v blocked=%v, want not-applicable with reason naming a", res, blocked)
+	for _, action := range []backend.Action{backend.ActionInstall, backend.ActionUpdate, backend.ActionRemove} {
+		res, blocked = blockedPrerequisite(action, pkg, map[string]string{"a": "not-applicable", "b": "ok"})
+		if !blocked || res.status != "not-applicable" || res.err != nil || !strings.Contains(res.reason, `"a"`) {
+			t.Errorf("%s not-applicable = %+v blocked=%v, want not-applicable with reason naming a", action, res, blocked)
+		}
+		if _, blocked = blockedPrerequisite(action, pkg, map[string]string{"a": "ok", "b": "already-installed"}); blocked {
+			t.Errorf("%s: ok prerequisites blocked the dependent", action)
+		}
 	}
-	if _, blocked = blockedPrerequisite(pkg, map[string]string{"a": "ok", "b": "already-installed"}); blocked {
-		t.Error("ok prerequisites blocked the dependent")
+	for _, action := range []backend.Action{backend.ActionUpdate, backend.ActionRemove} {
+		if res, blocked = blockedPrerequisite(action, pkg, map[string]string{"a": "failed", "b": "failed"}); blocked {
+			t.Errorf("%s: failed prerequisite blocked the dependent (%+v), want per-package outcome", action, res)
+		}
+	}
+}
+
+// updatableProviderManifest has a provider custom-script without update/remove
+// support, so `--update`/`--remove` of it fails with ActionUnsupportedError.
+const updatableProviderManifest = `
+[[package]]
+name = "mise"
+backend = "custom-script"
+script = "bin/install-mise.sh"
+provides = ["mise"]
+class = "rolling"
+justification = "test provider"
+
+[[package]]
+name = "x"
+backend = "toolchain"
+tool = "npm"
+`
+
+// TestUpdateRemove_FailedProviderDoesNotBlockDependent: `dotf install --update
+// mise x` (and --remove) still acts on x when mise's own action is unsupported.
+func TestUpdateRemove_FailedProviderDoesNotBlockDependent(t *testing.T) {
+	tests := []struct {
+		flag, wantArgs, wantStatus string
+	}{
+		{"--update", "update -g x", "x:updated"},
+		{"--remove", "uninstall -g x", "x:removed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.flag, func(t *testing.T) {
+			isolateEmbedded(t)
+			f := newApplyFake(t)
+			for _, exe := range []string{"mise", "npm", "x"} {
+				f.AddPath(exe, "/usr/bin/"+exe)
+			}
+			var stdout, stderr bytes.Buffer
+			code := runInstall([]string{"--manifest", writeTestManifest(t, updatableProviderManifest), tt.flag, "mise", "x"}, &stdout, &stderr, f)
+			if code != 1 || !strings.Contains(stdout.String(), "mise:failed") || !strings.Contains(stdout.String(), tt.wantStatus) {
+				t.Fatalf("code=%d stdout=%q stderr=%q, want mise:failed and %s (exit 1)", code, stdout.String(), stderr.String(), tt.wantStatus)
+			}
+			ran := false
+			for _, c := range f.CallsSnapshot() {
+				if c.Name == "npm" && strings.Join(c.Args, " ") == tt.wantArgs {
+					ran = true
+				}
+			}
+			if !ran {
+				t.Errorf("npm %s never ran: %+v", tt.wantArgs, f.CallsSnapshot())
+			}
+		})
 	}
 }

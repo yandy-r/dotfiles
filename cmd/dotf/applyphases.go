@@ -189,7 +189,7 @@ func applyPackages(ctx context.Context, engine *backend.Engine, pkgs []manifest.
 			break
 		}
 		var res installResult
-		if blocked, ok := blockedPrerequisite(pkg, statuses); ok {
+		if blocked, ok := blockedPrerequisite(backend.ActionInstall, pkg, statuses); ok {
 			res = blocked
 		} else {
 			res = performPackage(engine, backend.ActionInstall, pkg, info, force)

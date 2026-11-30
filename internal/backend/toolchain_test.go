@@ -14,7 +14,7 @@ func TestToolchain_Install_Cargo(t *testing.T) {
 	t.Parallel()
 
 	fake := exec.NewFake()
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "ripgrep",
 		Backend: manifest.BackendToolchain,
@@ -45,7 +45,7 @@ func TestToolchain_Install_Npm(t *testing.T) {
 	t.Parallel()
 
 	fake := exec.NewFake()
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "typescript",
 		Backend: manifest.BackendToolchain,
@@ -71,7 +71,7 @@ func TestToolchain_Install_UsesNamesOverride(t *testing.T) {
 	t.Parallel()
 
 	fake := exec.NewFake()
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "rg",
 		Backend: manifest.BackendToolchain,
@@ -95,7 +95,7 @@ func TestToolchain_Install_UnknownTool_ReturnsTypedError(t *testing.T) {
 	t.Parallel()
 
 	fake := exec.NewFake()
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "example",
 		Backend: manifest.BackendToolchain,
@@ -134,7 +134,7 @@ func TestToolchain_Update_Argv(t *testing.T) {
 			t.Parallel()
 
 			fake := exec.NewFake()
-			b := newToolchainBackend(fake).(*toolchainBackend)
+			b := newToolchainBackend(fake, "").(*toolchainBackend)
 			pkg := manifest.Package{Name: "ripgrep", Backend: manifest.BackendToolchain, Tool: tt.tool}
 
 			if err := b.Update(pkg, platform.Info{}); err != nil {
@@ -171,7 +171,7 @@ func TestToolchain_Remove_Argv(t *testing.T) {
 			t.Parallel()
 
 			fake := exec.NewFake()
-			b := newToolchainBackend(fake).(*toolchainBackend)
+			b := newToolchainBackend(fake, "").(*toolchainBackend)
 			pkg := manifest.Package{Name: "ripgrep", Backend: manifest.BackendToolchain, Tool: tt.tool}
 
 			if err := b.Remove(pkg, platform.Info{}); err != nil {
@@ -198,7 +198,7 @@ func TestToolchain_Install_ReshimsWhenMisePresent(t *testing.T) {
 	fake := exec.NewFake()
 	fake.AddPath("mise", "/home/u/.local/bin/mise")
 	fake.AddPath("npm", "/home/u/.local/share/mise/shims/npm")
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "lefthook",
 		Backend: manifest.BackendToolchain,
@@ -225,7 +225,7 @@ func TestToolchain_Install_NoReshimWhenMiseAbsent(t *testing.T) {
 	t.Parallel()
 
 	fake := exec.NewFake()
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "lefthook",
 		Backend: manifest.BackendToolchain,
@@ -248,7 +248,7 @@ func TestToolchain_Installed_LookPathFound(t *testing.T) {
 
 	fake := exec.NewFake()
 	fake.AddPath("ripgrep", "/home/user/.cargo/bin/ripgrep")
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "ripgrep",
 		Backend: manifest.BackendToolchain,
@@ -269,7 +269,7 @@ func TestToolchain_Installed_LookPathMissing(t *testing.T) {
 	t.Parallel()
 
 	fake := exec.NewFake()
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "ripgrep",
 		Backend: manifest.BackendToolchain,
@@ -294,7 +294,7 @@ func TestToolchain_Installed_UsesPackageNameForBinary(t *testing.T) {
 	// "rg"). Installed must probe PATH for pkg.Name, not the install name.
 	fake := exec.NewFake()
 	fake.AddPath("rg", "/home/user/.cargo/bin/rg")
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "rg",
 		Backend: manifest.BackendToolchain,
@@ -332,7 +332,7 @@ func TestToolchain_Installed_UnknownTool_ReturnsTypedError(t *testing.T) {
 	t.Parallel()
 
 	fake := exec.NewFake()
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "example",
 		Backend: manifest.BackendToolchain,
@@ -364,7 +364,7 @@ func TestToolchain_Install_RunError(t *testing.T) {
 	fake.RunErrors = map[string]error{
 		exec.CommandKey("cargo", "install", "ripgrep"): wantErr,
 	}
-	b := newToolchainBackend(fake)
+	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "ripgrep",
 		Backend: manifest.BackendToolchain,

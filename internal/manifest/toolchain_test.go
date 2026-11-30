@@ -64,6 +64,47 @@ name = "fabric"
 backend = "toolchain"
 tool = "go"
 names = { go = "github.com/x/fabric@v1" }`, "not a Go package import path"},
+		{"go host leading dot", `[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = ".github.com/x/fabric" }`, "not a Go package import path"},
+		{"go dot-dot element", `[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/x/../fabric" }`, "not a Go package import path"},
+		{"go triple-dot element", `[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/x/..." }`, "not a Go package import path"},
+		{"go derived binary not bare", `[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/x/-fabric" }`, "derived from names.go is not a bare executable filename"},
+		{"go derived binary override ok", `[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/x/~fabric" }
+binary = "fabric"`, ""},
+		{"go major suffix ok", `[[package]]
+name = "tool"
+backend = "toolchain"
+tool = "go"
+names = { go = "example.com/org/tool/v2" }`, ""},
+		{"uv tag latest rejected", `[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+tag = "latest"`, `uv tag "latest" is not a version`},
+		{"mise tag latest ok", `[[package]]
+name = "shellcheck"
+backend = "toolchain"
+tool = "mise"
+tag = "latest"`, ""},
 		{"tag leading dash", `[[package]]
 name = "black"
 backend = "toolchain"
@@ -283,10 +324,29 @@ func TestEmbeddedManifest_ToolchainProvidersResolve(t *testing.T) {
 	}
 }
 
-// TestMiseToolPackages_NotShadowedByRepoConfig: mise/config.toml loads after the
-// dotf conf.d fragment and wins on conflict, so a tool = "mise" package whose id
-// the repo config also pins would be silently overridden.
-func TestMiseToolPackages_NotShadowedByRepoConfig(t *testing.T) {
+// miseShadowed returns the tool = "mise" packages whose mise id is also a key
+// of the repo config's [tools]. mise/config.toml loads after the dotf conf.d
+// fragment and wins on conflict, so such a package would be silently
+// overridden by the repo pin.
+func miseShadowed(pkgs []manifest.Package, tools map[string]any) []string {
+	var out []string
+	for _, p := range pkgs {
+		if p.Backend != manifest.BackendToolchain || p.Tool != "mise" {
+			continue
+		}
+		id := p.Name
+		if v := p.Names["mise"]; v != "" {
+			id = v
+		}
+		if _, ok := tools[id]; ok {
+			out = append(out, p.Name)
+		}
+	}
+	return out
+}
+
+func repoMiseTools(t *testing.T) map[string]any {
+	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "mise", "config.toml"))
 	if err != nil {
 		t.Fatalf("read mise/config.toml: %v", err)
@@ -297,16 +357,45 @@ func TestMiseToolPackages_NotShadowedByRepoConfig(t *testing.T) {
 	if err := toml.Unmarshal(data, &cfg); err != nil {
 		t.Fatalf("parse mise/config.toml: %v", err)
 	}
-	for _, p := range loadEmbeddedManifest(t).Packages {
-		if p.Backend != manifest.BackendToolchain || p.Tool != "mise" {
-			continue
-		}
-		id := p.Name
-		if v := p.Names["mise"]; v != "" {
-			id = v
-		}
-		if _, ok := cfg.Tools[id]; ok {
-			t.Errorf("%s: mise tool %q is also pinned in mise/config.toml [tools]; the repo pin would shadow it", p.Name, id)
-		}
+	if len(cfg.Tools) == 0 {
+		t.Fatal("mise/config.toml has no [tools]; the shadow check would be vacuous")
+	}
+	return cfg.Tools
+}
+
+// TestMiseShadowed_Detects proves the check against the real repo config: a
+// mise-tool package pinned there (shellcheck) is flagged, one keyed through
+// names.mise is matched by its id, and an unpinned one is not.
+func TestMiseShadowed_Detects(t *testing.T) {
+	m, err := parseWithProviders(t, `
+[[package]]
+name = "shellcheck"
+backend = "toolchain"
+tool = "mise"
+
+[[package]]
+name = "gl"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "golangci-lint" }
+
+[[package]]
+name = "not-pinned-anywhere"
+backend = "toolchain"
+tool = "mise"
+`)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if got := miseShadowed(m.Packages, repoMiseTools(t)); !slices.Equal(got, []string{"shellcheck", "gl"}) {
+		t.Errorf("miseShadowed() = %v, want [shellcheck gl]", got)
+	}
+}
+
+// TestMiseToolPackages_NotShadowedByRepoConfig: no shipped tool = "mise"
+// package may duplicate a repo mise pin (see miseShadowed).
+func TestMiseToolPackages_NotShadowedByRepoConfig(t *testing.T) {
+	if got := miseShadowed(loadEmbeddedManifest(t).Packages, repoMiseTools(t)); len(got) != 0 {
+		t.Errorf("mise-tool packages %v are also pinned in mise/config.toml [tools]; the repo pin would shadow them", got)
 	}
 }

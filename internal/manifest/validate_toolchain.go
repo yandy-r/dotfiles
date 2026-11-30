@@ -3,6 +3,7 @@ package manifest
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 // toolchainProviders maps each toolchain tool to the manifest package that
@@ -49,9 +50,13 @@ var (
 	// leading '-' (flag smuggling), whitespace, or specifier operators.
 	toolchainTagPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 
-	// goModulePattern is a Go package import path: a dotted host, at least one
-	// path element, no '@' (the version comes only from tag).
-	goModulePattern = regexp.MustCompile(`^[a-z0-9.-]+\.[a-z]{2,}(/[A-Za-z0-9._~-]+)+$`)
+	// goModulePattern is a Go package import path: a dotted host starting with a
+	// letter or digit, at least one path element, no element starting with '.'
+	// (so no "." / ".." / "..."), and no '@' (the version comes only from tag).
+	goModulePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$`)
+
+	// goMajorVersionElem is a module major-version path suffix (v2, v3, ...).
+	goMajorVersionElem = regexp.MustCompile(`^v[0-9]+$`)
 
 	// pypiNamePattern is a bare PEP 508 project name: no extras or specifiers.
 	pypiNamePattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$`)
@@ -68,9 +73,11 @@ var (
 
 // validateToolchain checks the per-tool fields of a toolchain package whose
 // tool is already known: the tag (version tools only), the install identifier
-// shape for go/uv/mise, and binary (go only). Every value becomes a single argv
-// element, so these checks stop flag injection and malformed specifiers rather
-// than shell injection.
+// shape for go/uv/mise, and the go binary name (override or derived). Every
+// value is passed as a single argv element, never through a shell; these
+// shape checks keep a value from starting with '-' or carrying a version
+// specifier, so they reduce the chance of flag or specifier smuggling rather
+// than guarantee the downstream tool reads it as intended.
 func validateToolchain(p Package) []error {
 	var errs []error
 	fail := func(format string, args ...any) {
@@ -83,6 +90,9 @@ func validateToolchain(p Package) []error {
 			fail("tag is not supported for toolchain tool %q", p.Tool)
 		case !toolchainTagPattern.MatchString(p.Tag):
 			fail("toolchain tag %q must be a plain version token (letters, digits, . _ + -; no leading -)", p.Tag)
+		case p.Tool == "uv" && p.Tag == "latest":
+			// "<pkg>==latest" is not a PEP 440 version; omit tag for latest.
+			fail(`uv tag "latest" is not a version; omit tag to install the latest release`)
 		}
 	}
 
@@ -96,6 +106,10 @@ func validateToolchain(p Package) []error {
 			fail("toolchain tool go requires names.go (the package import path)")
 		} else if !goModulePattern.MatchString(id) {
 			fail("names.go %q is not a Go package import path (host.tld/path, no @version)", id)
+		} else if p.Binary == "" {
+			if bin := derivedGoBinary(id); !bareBinaryPattern.MatchString(bin) {
+				fail("go binary %q derived from names.go is not a bare executable filename; set binary", bin)
+			}
 		}
 	case "uv":
 		if !pypiNamePattern.MatchString(id) {
@@ -117,4 +131,15 @@ func validateToolchain(p Package) []error {
 	}
 
 	return errs
+}
+
+// derivedGoBinary mirrors the backend's default go binary name: the import
+// path's last element, or the one before it when the last is a /vN suffix.
+func derivedGoBinary(importPath string) string {
+	parts := strings.Split(importPath, "/")
+	name := parts[len(parts)-1]
+	if goMajorVersionElem.MatchString(name) && len(parts) > 1 {
+		name = parts[len(parts)-2]
+	}
+	return name
 }

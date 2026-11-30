@@ -76,13 +76,13 @@ func TestToolchain_NewTools_Argv(t *testing.T) {
 		{"go update reinstalls", ActionUpdate, fabricPkg("v1.4.585"), "go", []string{"install", "github.com/danielmiessler/fabric/cmd/fabric@v1.4.585"}, false},
 		{"uv install tag", ActionInstall, uvPkg("26.10.1"), "uv", []string{"tool", "install", "black==26.10.1"}, false},
 		{"uv install latest", ActionInstall, uvPkg(""), "uv", []string{"tool", "install", "black"}, false},
-		{"uv update tag reinstalls pin", ActionUpdate, uvPkg("26.10.1"), "uv", []string{"tool", "install", "black==26.10.1"}, false},
-		{"uv update latest upgrades", ActionUpdate, uvPkg(""), "uv", []string{"tool", "upgrade", "black"}, false},
+		{"uv update tag reinstalls pin", ActionUpdate, uvPkg("26.10.1"), "uv", []string{"tool", "install", "--force", "black==26.10.1"}, false},
+		{"uv update latest force-reinstalls", ActionUpdate, uvPkg(""), "uv", []string{"tool", "install", "--force", "black"}, false},
 		{"uv remove", ActionRemove, uvPkg("26.10.1"), "uv", []string{"tool", "uninstall", "black"}, false},
 		{"mise install tag", ActionInstall, misePkg("0.10.0"), "mise", []string{"use", "--yes", "--path", "<F>", "shellcheck@0.10.0"}, true},
 		{"mise install latest", ActionInstall, misePkg(""), "mise", []string{"use", "--yes", "--path", "<F>", "shellcheck@latest"}, true},
 		{"mise update tag", ActionUpdate, misePkg("0.10.0"), "mise", []string{"use", "--yes", "--path", "<F>", "shellcheck@0.10.0"}, true},
-		{"mise update latest", ActionUpdate, misePkg(""), "mise", []string{"upgrade", "--yes", "shellcheck"}, true},
+		{"mise update latest rewrites @latest", ActionUpdate, misePkg(""), "mise", []string{"use", "--yes", "--path", "<F>", "shellcheck@latest"}, true},
 		{"mise remove", ActionRemove, misePkg("0.10.0"), "mise", []string{"unuse", "--yes", "--path", "<F>", "shellcheck"}, true},
 	}
 	for _, tt := range tests {
@@ -167,7 +167,8 @@ func TestToolchain_MiseFragmentPath(t *testing.T) {
 }
 
 // TestToolchain_UV_PipxFallback pins the pipx argv used when uv is absent,
-// including the --force reinstall that keeps a pinned update on its pin.
+// including the --force reinstall every update uses (a pinned update stays on
+// its pin; an unpinned one moves to latest).
 func TestToolchain_UV_PipxFallback(t *testing.T) {
 	t.Parallel()
 
@@ -179,7 +180,7 @@ func TestToolchain_UV_PipxFallback(t *testing.T) {
 	}{
 		{"install", ActionInstall, "26.10.1", []string{"install", "black==26.10.1"}},
 		{"update tag", ActionUpdate, "26.10.1", []string{"install", "--force", "black==26.10.1"}},
-		{"update latest", ActionUpdate, "", []string{"upgrade", "black"}},
+		{"update latest", ActionUpdate, "", []string{"install", "--force", "black"}},
 		{"remove", ActionRemove, "26.10.1", []string{"uninstall", "black"}},
 	}
 	for _, tt := range tests {
@@ -294,6 +295,7 @@ func TestToolchain_Remove_Go(t *testing.T) {
 		mkdir    string // relative path under dir to create as a directory
 		wantGone string
 		wantErr  bool
+		foreign  bool // pkg.Name resolves on PATH outside GOBIN
 	}
 	modV2 := manifest.Package{Name: "tool", Tool: "go", Names: map[string]string{"go": "example.com/org/tool/v2"}}
 	tests := map[string]setup{
@@ -308,6 +310,10 @@ func TestToolchain_Remove_Go(t *testing.T) {
 		"missing is nil": {
 			envOut: func(d string) string { return d + "/gobin\n\n\n" },
 			pkg:    fabricPkg(""),
+		},
+		"missing but foreign copy on PATH refused": {
+			envOut: func(d string) string { return d + "/gobin\n\n\n" },
+			pkg:    fabricPkg(""), foreign: true, wantErr: true,
 		},
 		"directory refused": {
 			envOut: func(d string) string { return d + "/gobin\n\n\n" },
@@ -354,12 +360,18 @@ func TestToolchain_Remove_Go(t *testing.T) {
 			}
 			fake := exec.NewFake()
 			fake.AddPath("go", "/usr/bin/go")
+			if tt.foreign {
+				fake.AddPath("fabric", "/usr/bin/fabric")
+			}
 			fake.AddCommand("go", []string{"env", "GOBIN", "GOPATH", "GOEXE"}, []byte(tt.envOut(dir)), nil)
 			b := newTestToolchainBackend(t, fake)
 
 			err := b.Remove(tt.pkg, platform.Info{})
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("Remove() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.foreign && !strings.Contains(err.Error(), "/usr/bin/fabric was not installed by go install") {
+				t.Errorf("Remove() error = %v, want it to name the foreign copy", err)
 			}
 			if tt.wantGone != "" {
 				if _, statErr := os.Lstat(filepath.Join(dir, tt.wantGone)); !errors.Is(statErr, os.ErrNotExist) {
@@ -407,6 +419,66 @@ func TestToolchain_Installed_NewTools(t *testing.T) {
 			got, err := newTestToolchainBackend(t, fake).Installed(tt.pkg, platform.Info{})
 			if err != nil || got != tt.want {
 				t.Errorf("Installed() = %v, %v; want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+// TestToolchain_RepoRuntimePin: when the user's mise config.toml is not linked
+// yet (first apply), go/npm are pinned from the repo's mise/config.toml and the
+// command runs through `mise exec <runtime>@<pin> --`; once the user config
+// exists, the plain command runs.
+func TestToolchain_RepoRuntimePin(t *testing.T) {
+	t.Parallel()
+
+	for _, linked := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unlinked", true: "linked"}[linked], func(t *testing.T) {
+			t.Parallel()
+			repo := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(repo, "mise"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(repo, "mise", "config.toml"), []byte("[tools]\ngo = \"1.26\"\nnode = \"26.12.0\"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fake := exec.NewFake()
+			fake.AddPath("mise", "/usr/bin/mise")
+			fake.AddPath("go", "/home/u/.local/share/mise/shims/go")
+			b := newTestToolchainBackend(t, fake)
+			b.repoRoot = repo
+			home, _ := b.home()
+			if linked {
+				cfg := filepath.Join(home, "mise-config", "config.toml")
+				if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(cfg, nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if err := b.Install(fabricPkg("v1.4.585"), platform.Info{}); err != nil {
+				t.Fatalf("Install() error = %v", err)
+			}
+			calls := fake.CallsSnapshot()
+			goArgs := []string{"install", "github.com/danielmiessler/fabric/cmd/fabric@v1.4.585"}
+			var want []exec.FakeCall
+			if linked {
+				want = []exec.FakeCall{{Name: "go", Args: goArgs}, {Name: "mise", Args: []string{"reshim"}}}
+			} else {
+				want = []exec.FakeCall{
+					{Dir: home, Name: "mise", Args: []string{"install", "--yes", "go@1.26"}},
+					{Dir: home, Name: "mise", Args: append([]string{"exec", "go@1.26", "--", "go"}, goArgs...)},
+					{Name: "mise", Args: []string{"reshim"}},
+				}
+			}
+			if len(calls) != len(want) {
+				t.Fatalf("calls = %+v, want %+v", calls, want)
+			}
+			for i := range want {
+				if calls[i].Dir != want[i].Dir || calls[i].Name != want[i].Name || !stringSliceEqual(calls[i].Args, want[i].Args) {
+					t.Errorf("call %d = %+v, want %+v", i, calls[i], want[i])
+				}
 			}
 		})
 	}

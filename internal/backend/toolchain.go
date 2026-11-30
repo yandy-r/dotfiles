@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 
+	toml "github.com/pelletier/go-toml/v2"
+
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -24,11 +26,15 @@ type toolchainBackend struct {
 	home func() (string, error)
 	// getenv reads the environment (os.Getenv) for the mise config dir.
 	getenv func(string) string
+	// repoRoot is the dotfiles checkout; its mise/config.toml supplies the
+	// go/node pin when the user's mise config is not linked yet (first apply).
+	repoRoot string
 }
 
-// newToolchainBackend returns a Backend that provisions toolchain packages via r.
-func newToolchainBackend(r exec.Runner) Backend {
-	return &toolchainBackend{r: r, home: os.UserHomeDir, getenv: os.Getenv}
+// newToolchainBackend returns a Backend that provisions toolchain packages via
+// r. repoRoot may be empty (no repo mise pin fallback).
+func newToolchainBackend(r exec.Runner, repoRoot string) Backend {
+	return &toolchainBackend{r: r, home: os.UserHomeDir, getenv: os.Getenv, repoRoot: repoRoot}
 }
 
 // UnknownToolError is returned when pkg.Tool is not a supported toolchain manager.
@@ -122,9 +128,12 @@ func (b *toolchainBackend) command(action Action, pkg manifest.Package) (toolcha
 	}
 }
 
-// uvCommand builds the uv (or pipx fallback) argv. A pinned update reinstalls
-// the exact spec: `uv tool upgrade` is a no-op on a pin, and `pipx upgrade`
-// would break it.
+// uvCommand builds the uv (or pipx fallback) argv. Every update is a forced
+// reinstall: a pinned one reinstalls the exact spec (`uv tool upgrade` is a
+// no-op on a pin, `pipx upgrade` would break it), and an unpinned one uses
+// `install --force <name>`, which moves a previously pinned tool to latest
+// (plain `uv tool install <name>` keeps the installed pin; `uv tool upgrade`
+// honors the old receipt).
 func (b *toolchainBackend) uvCommand(action Action, pkg manifest.Package, name string) (toolchainCmd, error) {
 	exe, err := b.pythonExecutor()
 	if err != nil {
@@ -141,11 +150,9 @@ func (b *toolchainBackend) uvCommand(action Action, pkg manifest.Package, name s
 		args = []string{"tool", "uninstall", name}
 	case action == ActionRemove:
 		args = []string{"uninstall", name}
-	case action == ActionUpdate && pkg.Tag == "" && uv:
-		args = []string{"tool", "upgrade", name}
-	case action == ActionUpdate && pkg.Tag == "":
-		args = []string{"upgrade", name}
-	case action == ActionUpdate && !uv:
+	case action == ActionUpdate && uv:
+		args = []string{"tool", "install", "--force", spec}
+	case action == ActionUpdate:
 		args = []string{"install", "--force", spec}
 	case uv:
 		args = []string{"tool", "install", spec}
@@ -167,17 +174,15 @@ func (b *toolchainBackend) pythonExecutor() (string, error) {
 	return "", &MissingToolchainError{Tool: "uv", Tried: tried}
 }
 
-// miseCommand builds the mise argv. Installs and pinned updates record the tool
-// in the dotf-owned fragment (`mise use --path`), never the repo-tracked
-// config.toml (`mise use -g` would rewrite it); remove edits only the fragment.
-// Every call runs from $HOME.
+// miseCommand builds the mise argv. Installs and updates record the tool in the
+// dotf-owned fragment (`mise use --path <id>@<tag|latest>`), never the
+// repo-tracked config.toml (`mise use -g` would rewrite it); an unpinned update
+// rewrites the entry as @latest because `mise upgrade` keeps a previously
+// pinned version. Remove edits only the fragment. Every call runs from $HOME.
 func (b *toolchainBackend) miseCommand(action Action, pkg manifest.Package, id string) (toolchainCmd, error) {
 	home, err := b.home()
 	if err != nil {
 		return toolchainCmd{}, fmt.Errorf("resolve home directory: %w", err)
-	}
-	if action == ActionUpdate && pkg.Tag == "" {
-		return toolchainCmd{dir: home, cmd: "mise", args: []string{"upgrade", "--yes", id}}, nil
 	}
 	fragment, err := b.miseFragmentPath(home)
 	if err != nil {
@@ -245,12 +250,22 @@ func goBinaryName(pkg manifest.Package) (string, error) {
 // with GOBIN falling back to the first GOPATH entry's bin. Go has no uninstall,
 // so this is file-scoped: a missing target is already absent (nil), a regular
 // file or symlink is removed, and anything else (a directory) is refused.
-func (b *toolchainBackend) removeGoBinary(pkg manifest.Package) error {
+//
+// A missing target while pkg.Name still resolves on PATH (an AUR/Homebrew or
+// legacy-installer copy, which is what made Installed() true) is an error, not
+// a silent "removed": dotf did not put that binary there and leaves it alone.
+func (b *toolchainBackend) removeGoBinary(pkg manifest.Package, via []string) error {
 	bin, err := goBinaryName(pkg)
 	if err != nil {
 		return err
 	}
-	out, err := b.r.Output("go", "env", "GOBIN", "GOPATH", "GOEXE")
+	goEnv := []string{"env", "GOBIN", "GOPATH", "GOEXE"}
+	var out []byte
+	if via != nil {
+		out, err = b.r.Output("mise", append(append(append([]string(nil), via...), "go"), goEnv...)...)
+	} else {
+		out, err = b.r.Output("go", goEnv...)
+	}
 	if err != nil {
 		return fmt.Errorf("go env: %w", err)
 	}
@@ -273,6 +288,9 @@ func (b *toolchainBackend) removeGoBinary(pkg manifest.Package) error {
 	fi, err := os.Lstat(target)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
+		if p, lerr := b.r.LookPath(pkg.Name); lerr == nil {
+			return fmt.Errorf("%q at %s was not installed by go install (no %s); dotf left it alone", pkg.Name, p, target)
+		}
 		return nil
 	case err != nil:
 		return fmt.Errorf("stat %q: %w", target, err)
@@ -285,29 +303,81 @@ func (b *toolchainBackend) removeGoBinary(pkg manifest.Package) error {
 	return nil
 }
 
-// ensureRuntime installs a missing mise-provided toolchain executable (npm ->
-// node, go -> go) at the version the mise config requests — `mise install`
-// never writes config. It covers a converged host whose mise package never
-// re-runs its installer. Best-effort: on failure the real command fails with a
-// clear error.
-func (b *toolchainBackend) ensureRuntime(tool string) {
+// prepareRuntime makes a mise-provided toolchain executable (npm -> node,
+// go -> go) usable before the command runs, and returns the argv prefix to run
+// it through mise, or nil to run it directly.
+//
+// When the user's mise config (<mise config dir>/config.toml) does not exist
+// yet — a first `dotf apply` provisions packages before the symlink phase
+// links ~/.config/mise into the repo — a bare `mise install go` would install
+// an unpinned latest, and the go/npm shim would still fail with "No version is
+// set". So the runtime is pinned from the repo's mise/config.toml instead:
+// `mise install --yes go@<pin>`, then the command runs as
+// `mise exec go@<pin> -- go …`. Nothing writes mise config.
+//
+// Otherwise, a runtime missing from PATH is installed at the version the mise
+// config requests (`mise install --yes go|node`, never writing config), which
+// covers a converged host whose mise package never re-runs its installer.
+// Best-effort: on failure the real command fails with a clear error.
+func (b *toolchainBackend) prepareRuntime(tool string) []string {
 	runtime, ok := toolchainRuntimes[tool]
 	if !ok {
-		return
-	}
-	if _, err := b.r.LookPath(tool); err == nil {
-		return
+		return nil
 	}
 	if _, err := b.r.LookPath("mise"); err != nil {
-		return
+		return nil
 	}
 	home, err := b.home()
 	if err != nil {
-		return
+		return nil
+	}
+	if spec, ok := b.repoRuntimePin(home, runtime); ok {
+		_ = b.r.RunDir(home, "mise", "install", "--yes", spec)
+		return []string{"exec", spec, "--"}
+	}
+	if _, err := b.r.LookPath(tool); err == nil {
+		return nil
 	}
 	_ = b.r.RunDir(home, "mise", "install", "--yes", runtime)
 	_ = b.r.Run("mise", "reshim")
+	return nil
 }
+
+// repoRuntimePin returns "<runtime>@<version>" from <repoRoot>/mise/config.toml
+// [tools] when the user's mise config.toml is absent (not linked yet). ok is
+// false when the user config exists, there is no repo root, or the repo does
+// not pin runtime to a plain version string.
+func (b *toolchainBackend) repoRuntimePin(home, runtime string) (string, bool) {
+	if b.repoRoot == "" {
+		return "", false
+	}
+	fragment, err := b.miseFragmentPath(home)
+	if err != nil {
+		return "", false
+	}
+	userConfig := filepath.Join(filepath.Dir(filepath.Dir(fragment)), "config.toml")
+	if _, err := os.Stat(userConfig); err == nil {
+		return "", false
+	}
+	data, err := os.ReadFile(filepath.Join(b.repoRoot, "mise", "config.toml"))
+	if err != nil {
+		return "", false
+	}
+	var cfg struct {
+		Tools map[string]any `toml:"tools"`
+	}
+	if err := toml.Unmarshal(data, &cfg); err != nil {
+		return "", false
+	}
+	version, _ := cfg.Tools[runtime].(string)
+	if !miseVersionPattern.MatchString(version) {
+		return "", false
+	}
+	return runtime + "@" + version, true
+}
+
+// miseVersionPattern bounds a repo mise pin to a plain version token.
+var miseVersionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 
 // reshim regenerates the mise shims after a toolchain package changes.
 //
@@ -333,10 +403,10 @@ func (b *toolchainBackend) perform(action Action, pkg manifest.Package) error {
 	if !supportedToolchainTools[pkg.Tool] {
 		return &UnknownToolError{Tool: pkg.Tool}
 	}
-	b.ensureRuntime(pkg.Tool)
+	via := b.prepareRuntime(pkg.Tool)
 
 	if pkg.Tool == "go" && action == ActionRemove {
-		if err := b.removeGoBinary(pkg); err != nil {
+		if err := b.removeGoBinary(pkg, via); err != nil {
 			return fmt.Errorf("toolchain remove %q via go: %w", installName(pkg), err)
 		}
 		b.reshim()
@@ -347,13 +417,18 @@ func (b *toolchainBackend) perform(action Action, pkg manifest.Package) error {
 	if err != nil {
 		return err
 	}
+	tool := c.cmd
+	if via != nil {
+		home, _ := b.home()
+		c = toolchainCmd{dir: home, cmd: "mise", args: append(append(append([]string(nil), via...), c.cmd), c.args...)}
+	}
 	if c.dir != "" {
 		err = b.r.RunDir(c.dir, c.cmd, c.args...)
 	} else {
 		err = b.r.Run(c.cmd, c.args...)
 	}
 	if err != nil {
-		return fmt.Errorf("toolchain %s %q via %s: %w", action, installName(pkg), c.cmd, err)
+		return fmt.Errorf("toolchain %s %q via %s: %w", action, installName(pkg), tool, err)
 	}
 	b.reshim()
 	return nil
@@ -365,8 +440,9 @@ func (b *toolchainBackend) Install(pkg manifest.Package, _ platform.Info) error 
 }
 
 // Update updates the toolchain package in place (cargo install --force, npm
-// update -g, a go/uv/mise reinstall of the pinned tag, or an upgrade to latest
-// when unpinned).
+// update -g, or a go/uv/mise reinstall of the pinned tag — latest when
+// unpinned). dotf's --force only bypasses the engine's already-installed skip;
+// it is not passed to the backend, so it adds no tool-level --force.
 func (b *toolchainBackend) Update(pkg manifest.Package, _ platform.Info) error {
 	return b.perform(ActionUpdate, pkg)
 }
