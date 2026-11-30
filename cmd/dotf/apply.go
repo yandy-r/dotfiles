@@ -167,17 +167,34 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	cancel := sudo.KeepAlive(ctx, r)
 	defer cancel()
 
+	// After a signal every remaining phase is skipped: the in-flight step
+	// finishes (or its child is killed), then the run goes straight to the
+	// summary and the deferred exit-130 mapping. Without these gates the pure-Go
+	// phases (symlinks, plasma, t3) would keep mutating $HOME after the user
+	// asked to stop, and the privileged ones would fail through the canceled
+	// runner as spurious "failed" steps.
+	interrupted := applyInterruptGate(ctx, stderr)
+
 	// P1: best-effort snapper snapshot. Its outcome is a warning only — never
 	// recorded in the collector, mirroring bootstrap's log_warning.
-	if opts.Snapper {
+	if opts.Snapper && !interrupted() {
 		applySnapshot(stderr, r, info)
 	}
 
 	var coll failure.Collector
+	var (
+		idRes, fwRes, sshRes sysconfig.Result
+		results              []installResult
+		report               *symlink.Report
+		plasmaReport         *plasma.Report
+		t3Result             *t3config.ApplyResult
+	)
 
 	// P1b: ensure the standard XDG/dev directories exist before symlinks and
 	// tooling reference them. Idempotent; a failure is recorded, not fatal.
-	applyDirs(home, &coll)
+	if !interrupted() {
+		applyDirs(home, &coll)
+	}
 
 	// P1c: put the user-level tool directories on this process's PATH before any
 	// package work. dotf inherits the invoking shell's PATH, which on a fresh
@@ -187,52 +204,62 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// P2..P5: identity sysconfig, packages, symlinks, firewall. Each phase
 	// records its sub-outcomes into coll without aborting the run.
 	eng := sysconfig.Default(r, "")
-	idRes := applyIdentity(eng, m, info, &coll)
+	if !interrupted() {
+		idRes = applyIdentity(eng, m, info, &coll)
+	}
 
 	// P3b: bootstrap Homebrew before packages so the pkg backend's `brew install`
 	// has a working brew (macOS always; linuxbrew when --homebrew=true). A fresh
 	// install is put on PATH and the platform re-detected so PkgMgrHomebrew is
 	// selected for the packages phase; a bootstrap failure is non-fatal.
-	info = applyBrew(r, stderr, info, opts, &coll)
+	if !interrupted() {
+		info = applyBrew(r, stderr, info, opts, &coll)
+	}
 
 	specs := symlink.DefaultTable()
-	engine := backend.Default(r, privilege.NewDropper(), repoRoot, lock)
-	if linksMiseDir(specs) {
-		// The symlink phase below links ~/.config/mise to the repo after
-		// packages; a mise fragment written first must land in the repo.
-		engine.ExpectMiseLink()
+	if !interrupted() {
+		engine := backend.Default(r, privilege.NewDropper(), repoRoot, lock)
+		if linksMiseDir(specs) {
+			// The symlink phase below links ~/.config/mise to the repo after
+			// packages; a mise fragment written first must land in the repo.
+			engine.ExpectMiseLink()
+		}
+		results = applyPackages(ctx, engine, pkgs, info, opts.Force, &coll)
 	}
-	results := applyPackages(ctx, engine, pkgs, info, opts.Force, &coll)
 
-	se := symlink.NewEngine(repoRoot, home)
-	sopts := applySymlinkOptions(opts)
-	report := applySymlinks(se, specs, info, sopts, &coll)
+	if !interrupted() {
+		se := symlink.NewEngine(repoRoot, home)
+		sopts := applySymlinkOptions(opts)
+		report = applySymlinks(se, specs, info, sopts, &coll)
+	}
 
 	// P5b: the opt-in KDE Plasma merge. It runs AFTER symlinks — plasma writes
 	// into $HOME/.config, exactly where symlinks were just provisioned, and the
 	// two engines never claim the same path — and BEFORE firewall, which is
 	// privileged system work and stays last. It is unprivileged $HOME work, so
 	// no extra sudo prime is needed.
-	var plasmaReport *plasma.Report
-	if opts.Plasma {
+	if opts.Plasma && !interrupted() {
 		plasmaReport = applyPlasmaPhase(r, info, opts, repoRoot, home, stderr, &coll)
 	}
 
 	// P5c: the opt-in T3 Code merge, unprivileged $HOME work like plasma. It
 	// reuses nothing from the symlink phase: the two own different files.
-	var t3Result *t3config.ApplyResult
-	if opts.T3 {
+	if opts.T3 && !interrupted() {
 		t3Result = applyT3Phase(r, opts, repoRoot, home, stderr, &coll)
 	}
 
-	fwRes := applyFirewall(eng, fwMode, info, &coll)
-	sshRes := applySSHServer(eng, sshMode, info, &coll)
+	if !interrupted() {
+		fwRes = applyFirewall(eng, fwMode, info, &coll)
+	}
+	if !interrupted() {
+		sshRes = applySSHServer(eng, sshMode, info, &coll)
+	}
 
 	// P6: greppable stdout results, then the single stderr summary + exit code.
 	code = applySummary(stdout, stderr, mergeSysconfigResults(idRes, fwRes, sshRes), results, report, plasmaReport, t3Result, &coll, sudo)
 	// P7: a clean run refreshes the shell's platform env cache from the final
 	// (post-brew-bootstrap) detection; a write failure is only a warning.
-	if code == 0 {
+	if code == 0 && ctx.Err() == nil {
 		refreshPlatformCache(stderr, r, info)
 	}
 	return code

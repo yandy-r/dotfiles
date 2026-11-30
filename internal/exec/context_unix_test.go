@@ -17,8 +17,30 @@ import (
 
 // TestWithContext_Cancel_KillsProcessGroup spawns a shell that forks `sleep`
 // as a child, cancels the context, and asserts both that Run returns promptly
-// and that the grandchild sleep process is dead (group kill).
+// and that the grandchild sleep process is dead (group kill). It forces the
+// no-terminal mode, whatever terminal `go test` runs under.
 func TestWithContext_Cancel_KillsProcessGroup(t *testing.T) {
+	forceForegroundTTY(t, false)
+	testCancelKillsGrandchild(t)
+}
+
+// TestWithContext_Cancel_ForegroundTTY_KillsDescendants is the same check in
+// the foreground-terminal mode, where the child shares dotf's process group
+// and a cancel kills the process tree instead (YAN-1325).
+func TestWithContext_Cancel_ForegroundTTY_KillsDescendants(t *testing.T) {
+	forceForegroundTTY(t, true)
+	testCancelKillsGrandchild(t)
+}
+
+func forceForegroundTTY(t *testing.T, owns bool) {
+	t.Helper()
+	orig := ownsForegroundTTY
+	ownsForegroundTTY = func() bool { return owns }
+	t.Cleanup(func() { ownsForegroundTTY = orig })
+}
+
+func testCancelKillsGrandchild(t *testing.T) {
+	t.Helper()
 	dir := t.TempDir()
 	pidfile := filepath.Join(dir, "sleep.pid")
 	script := filepath.Join(dir, "spawn.sh")

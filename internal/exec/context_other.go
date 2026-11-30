@@ -12,3 +12,6 @@ import (
 func commandContext(ctx context.Context, name string, args ...string) *osexec.Cmd {
 	return osexec.CommandContext(ctx, name, args...)
 }
+
+// KillDescendants is a no-op off unix: there is no portable process tree.
+func KillDescendants() {}
