@@ -20,6 +20,10 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	_ = os.Setenv("XDG_CACHE_HOME", dir)
+	// Install receipts land under XDG_STATE_HOME; keep them out of the
+	// developer's real state directory too.
+	stateDir := filepath.Join(dir, "state")
+	_ = os.Setenv("XDG_STATE_HOME", stateDir)
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

@@ -101,8 +101,10 @@ Try these in order; the first that fits is the right one:
 5. **`github-release`** — a GitHub release ships a checksummed binary/asset. Supports
    asset auto-detection and a shared `checksums.txt` sidecar (`checksums_asset`).
    `dotf install --update` re-installs that pinned or locked asset into
-   `~/.local/bin`. Changing the version means changing the manifest tag or the
-   lock, then updating.
+   `~/.local/bin` (replacing the file atomically, so a running binary can be
+   updated). Changing the version means changing the manifest tag (and re-running
+   `dotf lock` when the package is locked), then updating. See
+   [Install receipts](#install-receipts-and-version-aware-updates).
 6. **`font`** — the package IS a font family the configs pin by name. Set `font.family`
    (the fontconfig name, and the installed-state probe) plus either per-manager `names`
    (Arch `ttf-*-nerd`, a Homebrew cask) or `font.archive` + `repo`/`tag` to extract the
@@ -118,7 +120,10 @@ Try these in order; the first that fits is the right one:
    installer installs the current release, so re-running it is the update); `--remove`
    is not supported.
 8. **`git-clone`** — the install _is_ a clone into `$HOME` (e.g. tpm), with optional
-   typed `post_install` activation steps.
+   typed `post_install` activation steps. `dotf install --update` fetches the declared
+   `ref` (the default branch when unset) from `url`, resets the clone to it and re-runs
+   `post_install` when the checkout moved. It refuses a clone with uncommitted changes to
+   tracked files, and a `dest` that is not the top of its own clone.
 9. **`custom-script`** — **last resort**: a hardened `bin/install-*.sh` for install logic
    none of the above expresses. Governed (see below).
 
@@ -129,6 +134,38 @@ in `$XDG_RUNTIME_DIR` — the last covers tmux/herdr/SSH shells on a machine who
 desktop is running). It applies to `--only` too. Override detection with
 `DOTF_DESKTOP=1|0` (any command), or pass `--desktop` to `install`/`apply`, e.g.
 for an X11 desktop reached from a shell without its session variables.
+
+## Install receipts and version-aware updates
+
+The `github-release`, `script-url`, `git-clone` and `font` (download route) backends
+write an install receipt after every successful install or update, at
+`$XDG_STATE_HOME/dotf/receipts/<package>.json` (default
+`~/.local/state/dotf/receipts/`). It records the backend, the version (release tag,
+installer URL or git ref), the clone URL for `git-clone`, and the verified sha256.
+
+`dotf status` and `dotf diff` compare the receipt with what the manifest and lock pin now.
+These packages get a `state=` field in `dotf status` (every other backend's line is
+unchanged), and `--json` rows carry `state`, `version` and `want_version`:
+
+| State      | Meaning                                                                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `current`  | The receipt matches the pin.                                                                                                                                           |
+| `outdated` | The receipt differs from the pin. `dotf diff` reports it as `drift=declared-outdated ... have=<version> want=<version>` and exits 1.                                   |
+| `unknown`  | No receipt yet: the package sits where dotf installs it (or a `script-url` installer put it somewhere dotf cannot know), installed before receipts existed. Not drift. |
+| `foreign`  | The package is on the host, but not where dotf installs it — a package-manager copy, or a dotf install since replaced by another route.                                |
+
+`dotf install --update` acts on the state: `outdated` and `unknown` packages are
+reinstalled (which records a receipt), a pinned package or downloaded font that is
+`current` is skipped as `up-to-date` (rolling installers and git clones are always
+re-fetched), and a `foreign` one is skipped so a second copy never shadows the one
+another route owns. `--force` overrides both skips. A backend that cannot update a
+package (a `custom-script` entry that does not declare the `update` action) is skipped as
+`unsupported`, with its reason, instead of failing. A receipt that cannot be written (a
+read-only state directory) only warns: the install itself succeeded.
+
+A lock row for an older tag than the manifest's is stale. dotf never installs the old
+locked release over the bump: a pinned package fails closed until `dotf lock` re-freezes
+it, and an unpinned one follows the manifest.
 
 ## How to add a native entry
 

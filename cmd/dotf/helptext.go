@@ -110,13 +110,17 @@ var helpRegistry = []commandHelp{
 			"exits 1 if any package failed.\n" +
 			"\n" +
 			"--update updates named package(s) in place and --remove removes them; both\n" +
-			"dispatch only to backends that declare support (pkg and toolchain natively,\n" +
-			"custom-script packages that list the action in their manifest actions), and a\n" +
-			"backend without the capability fails that package (exit 1). --update and\n" +
+			"dispatch only to backends that declare support (custom-script packages must\n" +
+			"list the action in their manifest actions). An update the backend cannot\n" +
+			"perform is skipped as \"unsupported\" with its reason; a remove fails that\n" +
+			"package (exit 1). --update and\n" +
 			"--remove are mutually exclusive and require an explicit target (a name,\n" +
 			"--only, or --intent) — they never operate on the implicit whole-manifest set.\n" +
-			"--update skips a package that is not installed; --remove skips one already\n" +
-			"absent.",
+			"--update skips a package that is not installed, a pinned package (or a\n" +
+			"downloaded font) whose install receipt already matches its pin\n" +
+			"(\"up-to-date\"), and one found outside dotf's install location\n" +
+			"(\"foreign\"); --force overrides the last two. Rolling installers and\n" +
+			"git clones are always re-fetched. --remove skips a package already absent.",
 		examples: []string{
 			"dotf install",
 			"dotf install --dry-run",
@@ -136,7 +140,10 @@ var helpRegistry = []commandHelp{
 			"(read-only), printing one sorted \"package=NAME backend=BACKEND\n" +
 			"installed=BOOL\" line per package to stdout. Packages whose backend cannot\n" +
 			"run on this host (e.g. repo on a non-apt host) are not probed and are\n" +
-			"printed with \"applicable=false\" instead of installed state. --counts appends\n" +
+			"printed with \"applicable=false\" instead of installed state. Packages with an\n" +
+			"install receipt (github-release, script-url, git-clone, font) also print\n" +
+			"\"state=current|outdated|unknown|foreign\" from comparing the receipt with the\n" +
+			"manifest/lock pin. --counts appends\n" +
 			"an aggregate backend/class histogram (count.* lines, or a summary object with\n" +
 			"--json) for governance visibility.",
 		examples: []string{
@@ -149,12 +156,15 @@ var helpRegistry = []commandHelp{
 	},
 	{
 		name:    "diff",
-		summary: "Report declared-but-missing package drift (exit 1 on drift)",
+		summary: "Report missing or outdated package drift (exit 1 on drift)",
 		usage:   "dotf diff [flags]",
 		long: "Resolve the manifest and probe installed state (read-only), printing only\n" +
-			"declared-but-not-installed drift as \"drift=declared-not-installed\" lines to\n" +
-			"stdout. Packages whose backend cannot run on this host are not applicable\n" +
-			"and never count as drift. Exits 1 when any drift is present, so it doubles\n" +
+			"declared-but-not-installed drift as \"drift=declared-not-installed\" lines and\n" +
+			"receipt-backed packages whose installed version differs from the pin as\n" +
+			"\"drift=declared-outdated ... have=VERSION want=VERSION\" lines to stdout\n" +
+			"(fix with dotf install --update). Packages whose backend cannot run on\n" +
+			"this host are not applicable and never count as drift. Exits 1 when any\n" +
+			"drift is present, so it doubles\n" +
 			"as a CI convergence check. --counts appends an aggregate backend/class\n" +
 			"histogram over the drift set (count.* lines, or a summary object with --json).",
 		examples: []string{

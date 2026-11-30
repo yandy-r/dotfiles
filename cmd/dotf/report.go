@@ -36,6 +36,16 @@ type packageReport struct {
 	// one inferred from the backend. Additive and omitempty, so consumers that
 	// ignore it are unaffected.
 	Class string `json:"class,omitempty"`
+	// State is the version-aware installed state (status/diff only):
+	// missing, installed (no version to compare), current, outdated or
+	// foreign. Additive and omitempty.
+	State string `json:"state,omitempty"`
+	// Version is the installed version from dotf's install receipt, for
+	// receipt-backed packages; empty when unknown.
+	Version string `json:"version,omitempty"`
+	// WantVersion is the version the manifest/lock pins now, for
+	// receipt-backed packages.
+	WantVersion string `json:"want_version,omitempty"`
 }
 
 // classSummary is the aggregate governance histogram emitted by status/diff

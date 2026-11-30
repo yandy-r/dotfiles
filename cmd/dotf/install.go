@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -215,14 +216,17 @@ func resolveAction(update, remove bool) (backend.Action, error) {
 //   - Install skips an already-installed package as "already-installed" (unless
 //     force is set) — the idempotency gate that keeps a re-apply from
 //     reinstalling rolling tools every run.
-//   - Update skips a not-installed package as "not-installed".
+//   - Update consults the version-aware state (see updateGate): it skips a
+//     not-installed package as "not-installed", a foreign one as "foreign"
+//     and a pinned package whose receipt matches as "up-to-date".
 //   - Remove skips a not-installed package as "already-absent".
 //
-// force bypasses ONLY Install's skip; Update/Remove use an UNCONDITIONAL
-// installed guard (force cannot override it — this is what makes a non-idempotent
-// script uninstall safe). A probe error never skips and never fails: it falls
+// force bypasses Install's skip and Update's foreign/up-to-date skips; the
+// not-installed guard of Update and Remove is UNCONDITIONAL (force cannot
+// override it — this is what makes a non-idempotent script uninstall safe). A probe error never skips and never fails: it falls
 // through to dispatch so the host still converges (the flaky-probe rule).
-// An ActionUnsupportedError from the engine surfaces as "failed" (exit 1).
+// An ActionUnsupportedError from an update surfaces as "unsupported" with its
+// reason (exit 0); from a remove it is still "failed" (exit 1).
 func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.Package, info platform.Info, force bool) installResult {
 	res := installResult{name: pkg.Name, backend: pkg.Backend}
 
@@ -237,19 +241,18 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 		return res
 	}
 
-	// Only probe when the gate can act on the result: Install consults it unless
-	// forced; Update/Remove always consult it (force cannot bypass their guard).
-	if action != backend.ActionInstall || !force {
+	if action == backend.ActionUpdate {
+		if skip := updateGate(engine, pkg, info, force); skip != nil {
+			return *skip
+		}
+	} else if action != backend.ActionInstall || !force {
+		// Only probe when the gate can act on the result: Install consults it
+		// unless forced; Remove always consults it (force cannot bypass it).
 		if installed, probeErr := engine.Installed(pkg, info); probeErr == nil {
 			switch action {
 			case backend.ActionInstall:
 				if installed { // !force guaranteed by the outer guard
 					res.status = "already-installed"
-					return res
-				}
-			case backend.ActionUpdate:
-				if !installed {
-					res.status = "not-installed"
 					return res
 				}
 			case backend.ActionRemove:
@@ -262,12 +265,63 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 	}
 
 	if err := engine.Perform(action, pkg, info); err != nil {
+		var unsupported *backend.ActionUnsupportedError
+		if action == backend.ActionUpdate && errors.As(err, &unsupported) {
+			// An update the backend cannot perform leaves the package as it
+			// is; it is reported with its reason, not counted as a failure.
+			res.status = "unsupported"
+			res.err = err
+			return res
+		}
 		res.status = "failed"
 		res.err = err
 		return res
 	}
 	res.status = actionSuccessStatus(action)
 	return res
+}
+
+// pinnedByReceipt reports whether a current receipt means nothing can have
+// changed: a pinned-class package, or a font (its download route pins a
+// release tag; package-manager routes never read as current). A rolling
+// installer or a git-clone ref (possibly a branch) can move under the same
+// receipt, so those are always re-dispatched.
+func pinnedByReceipt(pkg manifest.Package) bool {
+	return pkg.EffectiveClass() == manifest.ClassPinned || pkg.Backend == manifest.BackendFont
+}
+
+// updateGate is the version-aware installed-state gate for --update. It
+// returns the skip result, or nil when the update should be dispatched:
+//
+//   - missing: "not-installed" (update never installs fresh; force cannot
+//     override this).
+//   - foreign (on the host, but not installed by dotf): "foreign", unless
+//     forced — updating would put a second copy beside one a package manager
+//     or another route owns.
+//   - current and pinned by its receipt (see pinnedByReceipt): "up-to-date",
+//     unless forced — the receipt already matches the pin, so there is
+//     nothing to download.
+//
+// Outdated and unknown (receipt-less, predating receipts) packages, and
+// packages whose backend has no version to compare, are dispatched. A probe error never skips (the flaky-probe rule).
+func updateGate(engine *backend.Engine, pkg manifest.Package, info platform.Info, force bool) *installResult {
+	ps, err := engine.State(pkg, info)
+	if err != nil {
+		return nil
+	}
+	res := installResult{name: pkg.Name, backend: pkg.Backend}
+	switch {
+	case !ps.State.Present():
+		res.status = "not-installed"
+	case ps.State == backend.StateForeign && !force:
+		res.status = "foreign"
+		res.err = errors.New("installed outside dotf's install location; rerun with --force to replace it with the manifest version")
+	case ps.State == backend.StateCurrent && pinnedByReceipt(pkg) && !force:
+		res.status = "up-to-date"
+	default:
+		return nil
+	}
+	return &res
 }
 
 // actionSuccessStatus is the result status for a successful dispatch of action.
@@ -303,7 +357,7 @@ func setInstallFlags(fs *flag.FlagSet) *installOpts {
 	o := &installOpts{}
 	fs.StringVar(&o.manifest, "manifest", "", manifestFlagUsage)
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the install plan without executing")
-	fs.BoolVar(&o.force, "force", false, "reinstall packages even when already installed")
+	fs.BoolVar(&o.force, "force", false, "reinstall packages even when already installed; with --update, also replace foreign and up-to-date installs")
 	fs.BoolVar(&o.update, "update", false, "update the named package(s) in place (backend must support it)")
 	fs.BoolVar(&o.remove, "remove", false, "remove the named package(s) (backend must support it)")
 	fs.BoolVar(&o.desktop, "desktop", false, desktopFlagUsage)
@@ -691,7 +745,7 @@ func printInstallResults(stdout io.Writer, results []installResult) error {
 // action success statuses (ok/updated/removed).
 func printInstallSummary(stderr io.Writer, results []installResult) {
 	var failed, succeeded, notApplicable, alreadyInstalled, skipped int
-	var failures []installResult
+	var failures, notes []installResult
 	for _, res := range results {
 		switch res.status {
 		case "failed":
@@ -701,8 +755,11 @@ func printInstallSummary(stderr io.Writer, results []installResult) {
 			notApplicable++
 		case "already-installed":
 			alreadyInstalled++
-		case "already-absent", "not-installed":
+		case "already-absent", "not-installed", "up-to-date":
 			skipped++
+		case "foreign", "unsupported":
+			skipped++
+			notes = append(notes, res)
 		default: // ok, updated, removed
 			succeeded++
 		}
@@ -716,6 +773,12 @@ func printInstallSummary(stderr io.Writer, results []installResult) {
 	})
 	for _, res := range failures {
 		_, _ = fmt.Fprintf(stderr, "%s: %s: %v\n", progName, res.name, res.err)
+	}
+	sort.Slice(notes, func(i, j int) bool {
+		return notes[i].name < notes[j].name
+	})
+	for _, res := range notes {
+		_, _ = fmt.Fprintf(stderr, "%s: %s: skipped (%s): %v\n", progName, res.name, res.status, res.err)
 	}
 }
 

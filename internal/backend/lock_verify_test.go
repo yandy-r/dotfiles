@@ -174,13 +174,13 @@ func TestGitHubRelease_Install_LockHitOverridesTemplateAndSHA(t *testing.T) {
 	b := newGitHubReleaseBackend(exec.NewFake(), lock)
 	b.installDir = func() (string, error) { return filepath.Join(home, ".local", "bin"), nil }
 
-	// The manifest asset template and inline sha256 both DISAGREE with the lock;
-	// the lock must win.
+	// The manifest asset template and inline sha256 both DISAGREE with the lock
+	// (same tag); the lock must win.
 	pkg := manifest.Package{
 		Name:    "tool",
 		Backend: manifest.BackendGitHubRelease,
 		Repo:    "owner/tool",
-		Tag:     "v0.0.1",
+		Tag:     "v9.9.9",
 		Asset:   "{{.OS}}/{{.Arch}}/other.tar.gz",
 		SHA256:  strings.Repeat("0", 64),
 	}

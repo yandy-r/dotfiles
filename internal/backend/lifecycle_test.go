@@ -44,10 +44,11 @@ func TestEngine_Update_UnsupportedBackend(t *testing.T) {
 	eng := testLifecycleEngine(exec.NewFake())
 	info := platform.Info{OS: platform.OSArch, PkgMgr: platform.PkgMgrPacman}
 
-	// script-url is deliberately absent: re-running its vendor installer is the
-	// update (TestScriptURL_UpdateRerunsVerifiedInstaller).
+	// Every backend now updates except a custom-script that does not declare
+	// the "update" action; script-url, git-clone and font gained Update with
+	// install receipts (YAN-1317).
 	backends := []manifest.Backend{
-		manifest.BackendGitClone,
+		manifest.BackendCustomScript,
 	}
 	for _, b := range backends {
 		t.Run(string(b), func(t *testing.T) {
