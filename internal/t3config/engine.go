@@ -177,13 +177,20 @@ type Action struct {
 func (e *Engine) Export(states []*FileState, dryRun bool) ([]Action, error) {
 	var acts []Action
 	captured := false
+	// Checked for every file before the first write, so a refusal never leaves
+	// half an export.
+	for _, st := range states {
+		if !st.LivePresent {
+			continue
+		}
+		if _, err := e.writeTarget(e.livePath(st.Spec)); err != nil {
+			return nil, err
+		}
+	}
 	for _, st := range states {
 		act := Action{Path: st.Spec.Path, Kind: "skip", Reason: "live file absent"}
 		if st.LivePresent {
 			captured = true
-			if _, err := e.writeTarget(e.livePath(st.Spec)); err != nil {
-				return acts, err
-			}
 			doc, err := Build(st.portable)
 			if err != nil {
 				return acts, fmt.Errorf("t3: export %s: %w", st.Spec.Path, err)
@@ -320,8 +327,12 @@ func (e *Engine) backup(states []*FileState) (string, error) {
 }
 
 // backupDest is the live path in the backup manifest's $HOME-relative form.
-// Both directories are resolved first, so two spellings of one home agree.
+// The plain spelling wins, so a ~/.t3 linked outside the home still backs up;
+// resolving is for two spellings of one home.
 func (e *Engine) backupDest(spec FileSpec) (string, error) {
+	if rel, err := filepath.Rel(e.home, e.livePath(spec)); err == nil && filepath.IsLocal(rel) {
+		return filepath.ToSlash(rel), nil
+	}
 	home, err := filepath.EvalSymlinks(e.home)
 	if err != nil {
 		return "", err

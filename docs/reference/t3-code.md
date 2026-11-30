@@ -39,7 +39,8 @@ dotf apply --t3           # the same merge as one opt-in provisioning phase (T3=
   the client settings back. `--force` overrides. A running server is fine: it watches
   `settings.json` and reloads.
 - **Backups**: `apply` copies every file it changes into a standard backup set first. Recover with
-  `dotf backup restore <id> --force` (the live file is a real file).
+  `dotf backup restore <id> --force` (the live file is a real file;
+  a linked one is restored as a real file).
 - **Absent files**: `apply` creates a missing `settings.json` but never a missing
   `client-settings.json`, and `export` keeps the repo copy of a file this machine does not have.
 - **Exit codes**: 0 success, 1 failure (or drift, for `diff`), 2 usage error, 130 on Ctrl+C.

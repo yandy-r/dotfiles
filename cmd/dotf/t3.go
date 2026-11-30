@@ -162,13 +162,13 @@ func (t *t3Run) warnVersion() {
 
 func (t *t3Run) export() int {
 	acts, err := t.eng.Export(t.states, t.o.dryRun)
+	t.rep.setActions(acts)
 	if err != nil {
 		return t.fail(err)
 	}
-	t.rep.setActions(acts)
 	for _, st := range t.states {
 		if len(st.Rejected) > 0 {
-			_, _ = fmt.Fprintf(t.stderr, "%s: t3: %s: not exported, the value looks machine-local or secret: %s\n",
+			_, _ = fmt.Fprintf(t.stderr, "%s: t3: %s: not exported, looks machine-local or secret, or is incomplete: %s\n",
 				progName, st.Spec.Path, strings.Join(st.Rejected, ", "))
 		}
 	}
@@ -202,6 +202,10 @@ func (t *t3Run) apply() int {
 	var err error
 	if t.states, err = t.eng.InspectAll(); err != nil {
 		return t.fail(err)
+	}
+	t.rep.Files = []t3FileReport{}
+	for _, st := range t.states {
+		t.rep.addFile(st)
 	}
 	if t.rep.App = t.eng.App(); t.blocked() {
 		return t.fail(errT3AppRunning)

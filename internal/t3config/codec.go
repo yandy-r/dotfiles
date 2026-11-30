@@ -112,7 +112,7 @@ func walk(spec FileSpec, prefix []string, node map[string]any, out *Extraction) 
 			if safeKeys(path) && safeValue(value) && fits(class, value) {
 				out.Portable = append(out.Portable, Entry{Path: path, Value: value})
 			} else {
-				out.Rejected = append(out.Rejected, Name(path))
+				out.Rejected = append(out.Rejected, Name(hideUnsafe(path)))
 			}
 		case class != ClassUnmanaged:
 			// Local or sensitive: stays here, by design.
@@ -121,9 +121,9 @@ func walk(spec FileSpec, prefix []string, node map[string]any, out *Extraction) 
 				walk(spec, path, child, out)
 				continue
 			}
-			out.Unmanaged = append(out.Unmanaged, Name(path))
+			out.Unmanaged = append(out.Unmanaged, Name(hideUnsafe(path)))
 		default:
-			out.Unmanaged = append(out.Unmanaged, Name(path))
+			out.Unmanaged = append(out.Unmanaged, Name(hideUnsafe(path)))
 		}
 	}
 }
@@ -204,6 +204,17 @@ func safeValue(v any) bool {
 		}
 	}
 	return true
+}
+
+// hideUnsafe masks the segments that are themselves unsafe to print.
+func hideUnsafe(path []string) []string {
+	out := slices.Clone(path)
+	for i, s := range out {
+		if !safeString(s) {
+			out[i] = "(hidden)"
+		}
+	}
+	return out
 }
 
 func safeString(s string) bool {

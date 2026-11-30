@@ -444,6 +444,42 @@ func TestApply_BacksUpWhenHomeIsSpelledDifferently(t *testing.T) {
 	}
 }
 
+// ~/.t3 linked to another disk is a common layout and must stay backed up.
+func TestApply_BacksUpLinkedBaseOutsideHome(t *testing.T) {
+	h := newHost(t)
+	if err := os.Symlink(t.TempDir(), h.base); err != nil {
+		t.Fatal(err)
+	}
+	write(t, h.live("settings.json"), `{}`, 0o600)
+	write(t, h.file("settings.json"), `{"defaultAutoPull":true}`, 0o644)
+	res, err := h.eng.Apply(h.inspect(t), true)
+	if err != nil || res.BackupDir == "" || res.Applied != 1 {
+		t.Errorf("apply = %+v, %v", res, err)
+	}
+}
+
+func TestExtract_HidesUnsafeKeyNames(t *testing.T) {
+	got := Extract(server(), mustDecode(t, `{"usageModelAliases":{"/home/me":"x"},"/home/me":1}`))
+	if all := strings.Join(slices.Concat(got.Rejected, got.Unmanaged), " "); strings.Contains(all, "me") {
+		t.Errorf("printed an unsafe key: %s", all)
+	}
+}
+
+func TestExport_RefusalWritesNothing(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("settings.json"), `{"defaultAutoPull":true}`, 0o600)
+	write(t, h.file("client-settings.json"), `{}`, 0o644)
+	if err := os.Symlink(h.file("client-settings.json"), h.live("client-settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.eng.Export(h.inspect(t), false); err == nil {
+		t.Error("export accepted a linked client file")
+	}
+	if _, err := os.Stat(h.file("settings.json")); err == nil {
+		t.Error("a refused export still wrote settings.json")
+	}
+}
+
 func TestApply_OutsideHomeNeedsNoBackup(t *testing.T) {
 	h := newHost(t)
 	h.base = t.TempDir()
