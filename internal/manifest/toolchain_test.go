@@ -1,0 +1,312 @@
+package manifest_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	toml "github.com/pelletier/go-toml/v2"
+
+	"github.com/yandy-r/dotfiles/internal/manifest"
+)
+
+// providerFixture defines every toolchain provider package so a fixture can
+// declare any tool without tripping the missing-provider check.
+const providerFixture = `
+[[package]]
+name = "mise"
+backend = "custom-script"
+script = "bin/install-mise.sh"
+class = "rolling"
+justification = "test"
+
+[[package]]
+name = "rust"
+backend = "custom-script"
+script = "bin/install-rust.sh"
+class = "rolling"
+justification = "test"
+
+[[package]]
+name = "uv"
+backend = "github-release"
+repo = "astral-sh/uv"
+tag = "0.13.10"
+checksums_asset = "sha256.sum"
+`
+
+func parseWithProviders(t *testing.T, body string) (*manifest.Manifest, error) {
+	t.Helper()
+	return manifest.Parse(strings.NewReader(providerFixture + body))
+}
+
+func TestValidate_ToolchainTools(t *testing.T) {
+	tests := []struct {
+		name    string
+		body    string
+		wantErr string // "" = valid
+	}{
+		{"go ok", `[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/danielmiessler/fabric/cmd/fabric" }
+tag = "v1.4.585"
+binary = "fabric"`, ""},
+		{"go requires names.go", `[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"`, "requires names.go"},
+		{"go bad module path", `[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/x/fabric@v1" }`, "not a Go package import path"},
+		{"tag leading dash", `[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+tag = "-e"`, "plain version token"},
+		{"tag with space", `[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+tag = "1.0 ; x"`, "plain version token"},
+		{"tag on cargo rejected", `[[package]]
+name = "rg"
+backend = "toolchain"
+tool = "cargo"
+tag = "1.0"`, `tag is not supported for toolchain tool "cargo"`},
+		{"tag on npm rejected", `[[package]]
+name = "vercel"
+backend = "toolchain"
+tool = "npm"
+tag = "1.0"`, `tag is not supported for toolchain tool "npm"`},
+		{"uv specifier rejected", `[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+names = { uv = "black[d]" }`, "not a bare PyPI project name"},
+		{"mise qualified ok", `[[package]]
+name = "ruff"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "aqua:astral-sh/ruff" }
+tag = "0.17.6"`, ""},
+		{"mise version in id rejected", `[[package]]
+name = "ruff"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "ruff@1" }`, "is not a registry name"},
+		{"binary only for go", `[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+binary = "black"`, "binary is only valid for toolchain tool go"},
+		{"names keys accept new tools", `[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+names = { uv = "black", mise = "black", go = "example.com/x/black" }`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := parseWithProviders(t, tt.body)
+			switch {
+			case tt.wantErr == "" && err != nil:
+				t.Fatalf("Parse() error = %v, want nil", err)
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Fatalf("Parse() error = %v, want containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestToolchainProviders_CoverKnownTools(t *testing.T) {
+	for _, tool := range manifest.ToolchainTools() {
+		if _, ok := manifest.ToolchainProvider(tool); !ok {
+			t.Errorf("toolchain tool %q has no provider", tool)
+		}
+	}
+	want := map[string]string{"cargo": "rust", "uv": "uv", "npm": "mise", "go": "mise", "mise": "mise"}
+	for tool, provider := range want {
+		if got, _ := manifest.ToolchainProvider(tool); got != provider {
+			t.Errorf("ToolchainProvider(%q) = %q, want %q", tool, got, provider)
+		}
+	}
+	if _, ok := manifest.ToolchainProvider("pip"); ok {
+		t.Error("ToolchainProvider(pip) ok = true, want false")
+	}
+}
+
+func byName(m *manifest.Manifest) map[string]manifest.Package {
+	out := make(map[string]manifest.Package, len(m.Packages))
+	for _, p := range m.Packages {
+		out[p.Name] = p
+	}
+	return out
+}
+
+// TestImplicitRequires_Parse: each toolchain package gets its provider appended
+// once, explicit requires keep their order, non-toolchain packages are
+// untouched, and a missing provider fails closed with a provider-specific error.
+func TestImplicitRequires_Parse(t *testing.T) {
+	m, err := parseWithProviders(t, `
+[[package]]
+name = "x"
+backend = "pkg"
+names = { apt = "x" }
+
+[[package]]
+name = "vercel"
+backend = "toolchain"
+tool = "npm"
+
+[[package]]
+name = "rg"
+backend = "toolchain"
+tool = "cargo"
+
+[[package]]
+name = "black"
+backend = "toolchain"
+tool = "uv"
+
+[[package]]
+name = "fabric"
+backend = "toolchain"
+tool = "go"
+names = { go = "github.com/danielmiessler/fabric/cmd/fabric" }
+
+[[package]]
+name = "sc"
+backend = "toolchain"
+tool = "mise"
+requires = ["x"]
+
+[[package]]
+name = "dup"
+backend = "toolchain"
+tool = "npm"
+requires = ["mise", "x"]
+`)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	want := map[string][]string{
+		"vercel": {"mise"},
+		"rg":     {"rust"},
+		"black":  {"uv"},
+		"fabric": {"mise"},
+		"sc":     {"x", "mise"},
+		"dup":    {"mise", "x"},
+		"x":      nil,
+		"uv":     nil,
+		"mise":   nil,
+	}
+	got := byName(m)
+	for name, req := range want {
+		if !slices.Equal(got[name].Requires, req) {
+			t.Errorf("%s.Requires = %v, want %v", name, got[name].Requires, req)
+		}
+	}
+
+	_, err = manifest.Parse(strings.NewReader(`
+[[package]]
+name = "vercel"
+backend = "toolchain"
+tool = "npm"
+`))
+	if err == nil || !strings.Contains(err.Error(), `toolchain tool "npm" requires provider package "mise", which the manifest does not define`) {
+		t.Fatalf("Parse(missing provider) error = %v, want provider-specific error", err)
+	}
+}
+
+// TestImplicitRequires_Merge: an overlay-defined toolchain package gets its
+// implicit provider through Merge, and the base's slices are not mutated.
+func TestImplicitRequires_Merge(t *testing.T) {
+	base, err := parseWithProviders(t, `
+[[package]]
+name = "rg"
+backend = "toolchain"
+tool = "cargo"
+`)
+	if err != nil {
+		t.Fatalf("Parse(base) error = %v", err)
+	}
+	overlay := &manifest.Manifest{Packages: []manifest.Package{
+		{Name: "railway", Backend: manifest.BackendToolchain, Tool: "npm"},
+	}}
+	merged, _, err := manifest.Merge(base, manifest.Layer{Name: "overlay.toml", Manifest: overlay})
+	if err != nil {
+		t.Fatalf("Merge() error = %v", err)
+	}
+	got := byName(merged)
+	if !slices.Equal(got["railway"].Requires, []string{"mise"}) {
+		t.Errorf("railway.Requires = %v, want [mise]", got["railway"].Requires)
+	}
+	if !slices.Equal(got["rg"].Requires, []string{"rust"}) {
+		t.Errorf("rg.Requires = %v, want [rust] (idempotent)", got["rg"].Requires)
+	}
+	if len(overlay.Packages[0].Requires) != 0 {
+		t.Errorf("overlay input mutated: %v", overlay.Packages[0].Requires)
+	}
+}
+
+// TestEmbeddedManifest_ToolchainProvidersResolve: every toolchain package in
+// the shipped manifest has a defined provider package and requires it.
+func TestEmbeddedManifest_ToolchainProvidersResolve(t *testing.T) {
+	m := loadEmbeddedManifest(t)
+	pkgs := byName(m)
+	seen := 0
+	for _, p := range m.Packages {
+		if p.Backend != manifest.BackendToolchain {
+			continue
+		}
+		seen++
+		provider, ok := manifest.ToolchainProvider(p.Tool)
+		if !ok {
+			t.Errorf("%s: tool %q has no provider", p.Name, p.Tool)
+			continue
+		}
+		if _, ok := pkgs[provider]; !ok {
+			t.Errorf("%s: provider package %q not defined", p.Name, provider)
+		}
+		if !slices.Contains(p.Requires, provider) {
+			t.Errorf("%s: requires %v, want to contain %q", p.Name, p.Requires, provider)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no toolchain packages in the embedded manifest")
+	}
+}
+
+// TestMiseToolPackages_NotShadowedByRepoConfig: mise/config.toml loads after the
+// dotf conf.d fragment and wins on conflict, so a tool = "mise" package whose id
+// the repo config also pins would be silently overridden.
+func TestMiseToolPackages_NotShadowedByRepoConfig(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "mise", "config.toml"))
+	if err != nil {
+		t.Fatalf("read mise/config.toml: %v", err)
+	}
+	var cfg struct {
+		Tools map[string]any `toml:"tools"`
+	}
+	if err := toml.Unmarshal(data, &cfg); err != nil {
+		t.Fatalf("parse mise/config.toml: %v", err)
+	}
+	for _, p := range loadEmbeddedManifest(t).Packages {
+		if p.Backend != manifest.BackendToolchain || p.Tool != "mise" {
+			continue
+		}
+		id := p.Name
+		if v := p.Names["mise"]; v != "" {
+			id = v
+		}
+		if _, ok := cfg.Tools[id]; ok {
+			t.Errorf("%s: mise tool %q is also pinned in mise/config.toml [tools]; the repo pin would shadow it", p.Name, id)
+		}
+	}
+}

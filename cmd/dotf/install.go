@@ -26,6 +26,9 @@ type installResult struct {
 	backend manifest.Backend
 	status  string
 	err     error
+	// reason explains a not-applicable status that is not the package's own
+	// host gate (a not-applicable prerequisite); printed on stderr only.
+	reason string
 }
 
 // runInstall resolves the manifest, detects the host platform, and installs
@@ -159,8 +162,7 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 			// (if any) has already unwound and cleaned its temp files.
 			break
 		}
-		if dep := failedPrerequisite(pkg, statuses); dep != "" {
-			res := installResult{name: pkg.Name, backend: pkg.Backend, status: "failed", err: fmt.Errorf("prerequisite %q failed", dep)}
+		if res, blocked := blockedPrerequisite(pkg, statuses); blocked {
 			results = append(results, res)
 			statuses[pkg.Name] = res.status
 			continue
@@ -178,14 +180,44 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 	return installExitCode(results)
 }
 
-// failedPrerequisite returns the first selected prerequisite that failed.
-func failedPrerequisite(pkg manifest.Package, statuses map[string]string) string {
+// blockedPrerequisite reports whether pkg must not run because a selected
+// prerequisite already resolved to a blocking status, and the result to record
+// for it. A failed prerequisite fails the dependent; a not-applicable one (the
+// provider cannot run on this host) makes the dependent not-applicable too,
+// with a reason and no error, instead of running it into an exec failure.
+// Failure wins over not-applicable.
+func blockedPrerequisite(pkg manifest.Package, statuses map[string]string) (installResult, bool) {
+	notApplicable := ""
 	for _, dep := range pkg.Requires {
-		if statuses[dep] == "failed" {
-			return dep
+		switch statuses[dep] {
+		case "failed":
+			return installResult{name: pkg.Name, backend: pkg.Backend, status: "failed", err: fmt.Errorf("prerequisite %q failed", dep)}, true
+		case "not-applicable":
+			if notApplicable == "" {
+				notApplicable = dep
+			}
 		}
 	}
-	return ""
+	if notApplicable != "" {
+		return installResult{
+			name:    pkg.Name,
+			backend: pkg.Backend,
+			status:  "not-applicable",
+			reason:  fmt.Sprintf("prerequisite %q is not applicable on this host", notApplicable),
+		}, true
+	}
+	return installResult{}, false
+}
+
+// printNotApplicableReasons writes one stderr line per not-applicable result
+// that carries a reason (a not-applicable prerequisite). The stdout
+// result.<backend>= contract is unchanged.
+func printNotApplicableReasons(stderr io.Writer, results []installResult) {
+	for _, res := range results {
+		if res.status == "not-applicable" && res.reason != "" {
+			_, _ = fmt.Fprintf(stderr, "%s: %s: not-applicable: %s\n", progName, res.name, res.reason)
+		}
+	}
 }
 
 // resolveAction maps the --update/--remove booleans to a backend.Action. At most
@@ -780,6 +812,7 @@ func printInstallSummary(stderr io.Writer, results []installResult) {
 	for _, res := range notes {
 		_, _ = fmt.Fprintf(stderr, "%s: %s: skipped (%s): %v\n", progName, res.name, res.status, res.err)
 	}
+	printNotApplicableReasons(stderr, results)
 }
 
 func installExitCode(results []installResult) int {

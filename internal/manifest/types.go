@@ -89,7 +89,11 @@ type Package struct {
 	Backend Backend `toml:"backend"`
 
 	// Names maps a platform.PkgMgr string (e.g. "apt", "pacman") to the
-	// package name used by that package manager, for the "pkg" backend.
+	// package name used by that package manager, for the "pkg" backend. For
+	// the "toolchain" backend it is keyed by tool instead: the crate/npm
+	// package (cargo, npm), the Go package import path (go, required), the
+	// PyPI project (uv, also used by the pipx fallback), or the mise tool id
+	// (mise, e.g. "aqua:astral-sh/ruff"). An absent key defaults to Name.
 	Names map[string]string `toml:"names"`
 
 	// DNFExclude lists package globs passed to dnf as --exclude=<glob> on
@@ -115,7 +119,9 @@ type Package struct {
 	// backend when the binary carried by the asset (or the bare asset itself)
 	// is named differently from Name — e.g. a "hadolint-Linux-x86_64" asset
 	// that must land on PATH as "hadolint". Empty means the installed name is
-	// Name.
+	// Name. The "toolchain" backend's go tool also reads it as the installed
+	// executable to delete on remove (default: the import path's last element,
+	// skipping a /vN major-version suffix).
 	Binary string `toml:"binary"`
 
 	// Checksums is a per-target sha256 map for the "github-release" backend,
@@ -143,7 +149,10 @@ type Package struct {
 	// "github-release" backend. When set, assets download from that exact
 	// release (releases/download/<tag>/) instead of releases/latest.
 	// Required whenever SHA256 is set: a checksum pinned against a floating
-	// "latest" release breaks on the next upstream publish.
+	// "latest" release breaks on the next upstream publish. The "toolchain"
+	// backend's go, uv and mise tools read it as the version to install
+	// (go install <path>@<tag>, uv tool install <pkg>==<tag>, mise use
+	// <id>@<tag>); empty means latest. It is rejected for cargo and npm.
 	Tag string `toml:"tag"`
 
 	// SHA256 is the expected checksum of the downloaded artifact, for the
@@ -185,8 +194,9 @@ type Package struct {
 	// never through a shell — so no element can be reinterpreted as a command.
 	Args []string `toml:"args"`
 
-	// Tool is the toolchain identifier (e.g. "go", "rust"), for the
-	// "toolchain" backend.
+	// Tool is the toolchain manager (cargo, npm, go, uv, or mise), for the
+	// "toolchain" backend. Each tool implies a Requires edge on the package
+	// that provides it (cargo -> rust, uv -> uv, npm/go/mise -> mise).
 	Tool string `toml:"tool"`
 
 	// AptRepo configures the APT repository to add before installing, for
@@ -321,6 +331,8 @@ type Package struct {
 	ExcludeOS []string `toml:"exclude_os"`
 
 	// Requires names prerequisite packages selected alongside this package.
+	// Toolchain packages also get their tool's provider appended at load time
+	// (see ToolchainProvider), so it never needs to be spelled out.
 	Requires []string `toml:"requires"`
 
 	// RequiresDesktop marks a GUI package that only makes sense inside a

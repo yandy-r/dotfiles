@@ -45,8 +45,8 @@ func TestParse_Valid(t *testing.T) {
 	if _, ok := m.Intents["base"]; !ok {
 		t.Error(`Parse() missing intents["base"]`)
 	}
-	if len(m.Packages) != 7 {
-		t.Errorf("len(Packages) = %d, want 7 (one per backend)", len(m.Packages))
+	if len(m.Packages) != 8 {
+		t.Errorf("len(Packages) = %d, want 8 (one per backend, plus the rust toolchain provider)", len(m.Packages))
 	}
 
 	if m.Sysconfig == nil {

@@ -263,6 +263,7 @@ func applySummary(stdout, stderr io.Writer, syscfg sysconfig.Result, results []i
 	}
 
 	coll.WriteSummary(stderr, progName)
+	printNotApplicableReasons(stderr, results)
 	printLinkBackupDir(stderr, report)
 	if err := sudo.KeepAliveErr(); err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: sudo keep-alive: %v\n", progName, err)

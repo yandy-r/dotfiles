@@ -32,7 +32,8 @@ func decode(r io.Reader) (*Manifest, error) {
 }
 
 // Parse decodes a TOML-encoded manifest from r with strict unknown-field
-// checking, then validates its contents via Validate. It returns (nil, err)
+// checking, adds each toolchain package's implicit provider requires (see
+// applyImplicitRequires), then validates its contents via Validate. It returns (nil, err)
 // on ANY failure — decode or validation — so callers never receive a
 // half-populated *Manifest.
 func Parse(r io.Reader) (*Manifest, error) {
@@ -40,6 +41,8 @@ func Parse(r io.Reader) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	applyImplicitRequires(m)
 
 	if err := Validate(m); err != nil {
 		return nil, fmt.Errorf("manifest: validate: %w", err)

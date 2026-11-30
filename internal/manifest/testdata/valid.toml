@@ -32,6 +32,14 @@ name = "lutris"
 backend = "aur"
 
 # --- toolchain ---------------------------------------------------------------
+# A cargo package implicitly requires the "rust" provider package.
+[[package]]
+name = "rust"
+backend = "custom-script"
+script = "bin/install-rust.sh"
+class = "rolling"
+justification = "self-updating toolchain installer"
+
 [[package]]
 name = "bat"
 backend = "toolchain"

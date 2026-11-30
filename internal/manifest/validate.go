@@ -83,6 +83,9 @@ var knownPkgMgrs = map[string]bool{
 var knownToolchainTools = map[string]bool{
 	"cargo": true,
 	"npm":   true,
+	"go":    true,
+	"uv":    true,
+	"mise":  true,
 }
 
 // ToolchainTools returns the toolchain manager names accepted for
@@ -122,6 +125,10 @@ func Validate(m *Manifest) error {
 
 	for _, p := range m.Packages {
 		for _, dep := range p.Requires {
+			if provider, ok := toolchainProviderFor(p); ok && dep == provider && dep != p.Name && !names[dep] {
+				errs = append(errs, &ValidationError{Package: p.Name, Msg: fmt.Sprintf("toolchain tool %q requires provider package %q, which the manifest does not define", p.Tool, dep)})
+				continue
+			}
 			if dep == p.Name || !names[dep] {
 				errs = append(errs, &ValidationError{Package: p.Name, Msg: fmt.Sprintf("requires unknown or self package %q", dep)})
 			}
@@ -282,6 +289,8 @@ func validatePackage(p Package) []error {
 				Package: p.Name,
 				Msg:     fmt.Sprintf("toolchain backend tool %q must be one of: %s", p.Tool, strings.Join(ToolchainTools(), ", ")),
 			})
+		} else {
+			errs = append(errs, validateToolchain(p)...)
 		}
 	case BackendRepo:
 		errs = append(errs, validateRepo(p)...)

@@ -29,7 +29,7 @@ func brewInstallerCalled(f *exec.Fake) bool {
 // and keeps the target at en_US.UTF-8, while on other families the missing
 // locale-gen degrades the target to C. Match it with setLocaleIndex rather than
 // hard-coding a LANG= value.
-const applyLocalePkgManifest = `
+const applyLocalePkgManifest = testRustProvider + `
 [sysconfig]
 locale = "en_US.UTF-8"
 
@@ -42,7 +42,7 @@ tool = "cargo"
 // applyFirewallPkgManifest declares an explicit ufw firewall (so the firewall
 // pass emits ufw steps regardless of the host's distro family) plus one cargo
 // package (so ordering relative to the packages phase is observable).
-const applyFirewallPkgManifest = `
+const applyFirewallPkgManifest = testRustProvider + `
 [sysconfig]
 firewall = "ufw"
 
@@ -54,7 +54,7 @@ tool = "cargo"
 
 // applySSHServerPkgManifest declares ssh_server=on (so the ssh-server pass
 // emits steps regardless of other manifest defaults) plus one cargo package.
-const applySSHServerPkgManifest = `
+const applySSHServerPkgManifest = testRustProvider + `
 [sysconfig]
 ssh_server = "on"
 
@@ -66,7 +66,7 @@ tool = "cargo"
 
 // applySSHServerFirewallPkgManifest declares both ufw and ssh_server=on so
 // applyFirewall and applySSHServer both run and their ordering is observable.
-const applySSHServerFirewallPkgManifest = `
+const applySSHServerFirewallPkgManifest = testRustProvider + `
 [sysconfig]
 firewall = "ufw"
 ssh_server = "on"

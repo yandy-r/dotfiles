@@ -95,6 +95,10 @@ func Merge(base *Manifest, overlays ...Layer) (*Manifest, []Collision, error) {
 		mergeSysconfig(merged, layer.Manifest.Sysconfig)
 	}
 
+	// Overlay-defined toolchain packages get their implicit provider requires
+	// too; base packages already have them (idempotent).
+	applyImplicitRequires(merged)
+
 	if err := Validate(merged); err != nil {
 		return nil, nil, fmt.Errorf("manifest: merged overlay validate: %w", err)
 	}
