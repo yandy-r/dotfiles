@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
@@ -36,4 +38,21 @@ func withExecutionSignals(r exec.Runner) (context.Context, exec.Runner, func()) 
 // execution phase), for the caller's deferred exit-130 mapping.
 func ctxAbortExitCode(ctx context.Context) bool {
 	return ctx.Err() != nil
+}
+
+// applyInterruptGate returns a check for apply's phase boundaries: it reports
+// whether ctx was canceled by a signal and, the first time it does, prints one
+// stderr line saying the remaining phases are skipped.
+func applyInterruptGate(ctx context.Context, stderr io.Writer) func() bool {
+	noted := false
+	return func() bool {
+		if ctx.Err() == nil {
+			return false
+		}
+		if !noted {
+			noted = true
+			_, _ = fmt.Fprintf(stderr, "%s: interrupted; skipping the remaining apply phases\n", progName)
+		}
+		return true
+	}
 }
