@@ -1,0 +1,98 @@
+package orca
+
+import (
+	"path"
+	"testing"
+)
+
+// TestDefaultDomains_Golden locks the classification of a representative key
+// set. A change here is a change to what leaves the machine: review it as such.
+func TestDefaultDomains_Golden(t *testing.T) {
+	settings, ui := settingsDomain(), uiDomain()
+	cases := []struct {
+		d    Domain
+		key  string
+		want Class
+	}{
+		// settings: secrets and accounts never sync.
+		{settings, "opencodeSessionCookie", ClassSecret},
+		{settings, "opencodeGoApiKey", ClassSecret},
+		{settings, "claudeManagedAccounts", ClassSecret},
+		{settings, "codexManagedAccounts", ClassSecret},
+		{settings, "activeClaudeManagedAccountIdsByRuntime", ClassSecret},
+		{settings, "agentDefaultEnv", ClassSecret},
+		{settings, "agentCmdOverrides", ClassSecret},
+		{settings, "nativeChatShellEnvironmentVariables", ClassSecret},
+		{settings, "httpProxyUrl", ClassSecret},
+		{settings, "telemetry.installId", ClassSecret},
+		{settings, "telemetry.optedIn", ClassSecret},
+		{settings, "voice.openAiApiKeyConfigured", ClassSecret},
+		{settings, "someFutureAuthToken", ClassSecret},
+		{settings, "newProviderApiKey", ClassSecret},
+		// settings: machine-local state and migration markers.
+		{settings, "machineName", ClassLocal},
+		{settings, "workspaceDirHistory", ClassLocal},
+		{settings, "floatingTerminalTrustedCwds", ClassLocal},
+		{settings, "voice.microphoneDeviceId", ClassLocal},
+		{settings, "voice.modelsDir", ClassLocal},
+		{settings, "notifications.customSoundPath", ClassLocal},
+		{settings, "terminalWindowsShell", ClassLocal},
+		{settings, "terminalWindowsWslDistro", ClassLocal},
+		{settings, "commitMessageAi.discoveredModelsByAgent", ClassLocal},
+		{settings, "sourceControlAi.selectedModelByAgentByHost", ClassLocal},
+		{settings, "pluginConsents", ClassLocal},
+		{settings, "agentYoloDefaultsMigrated", ClassLocal},
+		{settings, "floatingTerminalCwdMigratedToAppWorkspace", ClassLocal},
+		{settings, "autoRenameBranchFromWorkDefaultedOn", ClassLocal},
+		{settings, "uiLanguagePortugueseMigrationApplied", ClassLocal},
+		{settings, "tabSwitchKeybindingSeed", ClassLocal},
+		{settings, "terminalDefaultShell", ClassLocal},
+		{settings, "workspaceCleanupPolicy", ClassLocal},
+		// settings: paths.
+		{settings, "workspaceDir", ClassPath},
+		{settings, "floatingTerminalCwd", ClassPath},
+		// settings: portable preferences.
+		{settings, "theme", ClassSync},
+		{settings, "terminalFontSize", ClassSync},
+		{settings, "terminalCustomThemes", ClassSync},
+		{settings, "editorFormatOnSave", ClassSync},
+		{settings, "notifications.enabled", ClassSync},
+		{settings, "voice.dictationLanguage", ClassSync},
+		{settings, "sourceControlAi.customPrompt", ClassSync},
+		{settings, "commitMessageAi.enabled", ClassSync},
+		{settings, "experimentalPet", ClassSync},
+		{settings, "skipDeleteWorktreeConfirm", ClassSync},
+		{settings, "floatingTerminalEnabled", ClassSync},
+		{settings, "neverSeenBefore", ClassUnmanaged},
+		// ui.
+		{ui, "trustedOrcaHooks", ClassSecret},
+		{ui, "windowBounds", ClassLocal},
+		{ui, "_sortBySmartMigrated", ClassLocal},
+		{ui, "lastActiveRepoId", ClassLocal},
+		{ui, "explorerDisplayRootByWorktree", ClassLocal},
+		{ui, "acknowledgedAgentsByPaneKey", ClassLocal},
+		{ui, "agentsVisibleHostIds", ClassLocal},
+		{ui, "pluginsAlphaNoticeDismissed", ClassLocal},
+		{ui, "trayMinimizeNoticeShown", ClassLocal},
+		{ui, "sidebarWidth", ClassSync},
+		{ui, "agentsGroupBy", ClassSync},
+		{ui, "statusBarItems", ClassSync},
+		{ui, "hideSleepingWorkspaces", ClassSync},
+		{ui, "uiZoomLevel", ClassSync},
+	}
+	for _, c := range cases {
+		if got := c.d.Classify(c.key); got != c.want {
+			t.Errorf("%s %q = %s, want %s", c.d.Name, c.key, got, c.want)
+		}
+	}
+}
+
+func TestDefaultDomains_PatternsValid(t *testing.T) {
+	for _, d := range DefaultDomains() {
+		for _, r := range d.Rules {
+			if _, err := path.Match(r.Pattern, ""); err != nil {
+				t.Errorf("%s: bad pattern %q: %v", d.Name, r.Pattern, err)
+			}
+		}
+	}
+}

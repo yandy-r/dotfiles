@@ -256,6 +256,7 @@ func positionalCommands(m completionModel) []positionalCommand {
 		{Command: "deb", Label: "path", IsPath: true},
 		{Command: "help", Label: "command", Candidates: m.commandNames()},
 		{Command: "omarchy", Label: "group", Candidates: completionOmarchyGroups(), Sub: completionOmarchySub()},
+		{Command: "orca", Label: "verb", Candidates: orcaVerbs},
 		{Command: "plasma", Label: "verb", Candidates: completionPlasmaVerbs},
 		{Command: "rc", Label: "verb", Candidates: completionRcVerbs},
 		{Command: "setup", Label: "domain", Candidates: completionModules},
