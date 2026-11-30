@@ -89,6 +89,8 @@ func run(args []string) int {
 		return runSetup(rest, os.Stdout, os.Stderr, exec.New())
 	case "plasma":
 		return runPlasma(rest, os.Stdout, os.Stderr, exec.New())
+	case "t3":
+		return runT3(rest, os.Stdout, os.Stderr, os.Stdin, exec.New())
 	case "deb":
 		return runDeb(rest, os.Stdout, os.Stderr, exec.New())
 	case "rc":

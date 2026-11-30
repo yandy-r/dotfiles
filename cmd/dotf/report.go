@@ -129,7 +129,7 @@ const (
 // report and every field is omitempty, so a package item never encodes a symlink
 // field and vice versa.
 type doctorItem struct {
-	// Kind discriminates the item: "package", "symlink", "plasma", "omarchy",
+	// Kind discriminates the item: "package", "symlink", "plasma", "t3", "omarchy",
 	// or "binary" (dotf.path: Name and Dest are an absolute binary path, Action
 	// "runs" or "shadowed").
 	Kind string `json:"kind"`

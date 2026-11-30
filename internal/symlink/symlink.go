@@ -272,7 +272,7 @@ func (e *Engine) Plan(specs []LinkSpec, info platform.Info, opts Options) (*Plan
 	var backups, removes, links, copies, skips []Action
 
 	for _, spec := range specs {
-		if !applies(spec, info, opts) {
+		if !e.applies(spec, info, opts) {
 			continue
 		}
 		if err := validateDest(spec.Dest); err != nil {

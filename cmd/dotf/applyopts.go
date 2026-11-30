@@ -18,6 +18,7 @@ type applyFlags struct {
 	Hyprland, Snapper  bool
 	LinuxDesktop       bool
 	Plasma             bool
+	T3                 bool
 	Desktop            bool // applied via forceDesktop (DOTF_DESKTOP), not applyOptions
 	DryRun             bool
 	NoBackup           bool
@@ -42,6 +43,7 @@ func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 	fs.BoolVar(&f.LinuxDesktop, "linux-desktop", false, "deprecated alias for --hyprland")
 	fs.BoolVar(&f.Snapper, "snapper", false, "take a snapper pre-apply snapshot (Linux only, no-op without snapper)")
 	fs.BoolVar(&f.Plasma, "plasma", false, "sync the KDE Plasma config set (Linux/KDE only, no-op elsewhere)")
+	fs.BoolVar(&f.T3, "t3", false, "merge the T3 Code settings set (no-op when T3 Code is not installed)")
 	fs.BoolVar(&f.Desktop, "desktop", false, desktopFlagUsage)
 	fs.BoolVar(&f.DryRun, "dry-run", false, "compose the plan without executing; never primes sudo")
 	fs.BoolVar(&f.NoBackup, "no-backup", false, "replace real files in $HOME without backing them up first")
@@ -60,7 +62,7 @@ func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 // with its environment equivalent: Headless with NON_INTERACTIVE/FORCE_INSTALL,
 // Force with FORCE_INSTALL, Gaming with ENABLE_GAMING, Hyprland with
 // HYPRLAND (and the deprecated LINUX_DESKTOP
-// alias), Snapper with SNAPPER, Plasma with PLASMA, and NoUserConfig with
+// alias), Snapper with SNAPPER, Plasma with PLASMA, T3 with T3, and NoUserConfig with
 // DOTF_NO_USER_CONFIG. Homebrew is a flag-only tristate, and NoBackup is
 // flag-only (the symlink phase backs up real files by default).
 type applyOptions struct {
@@ -69,6 +71,7 @@ type applyOptions struct {
 	Gaming             bool
 	Hyprland, Snapper  bool
 	Plasma             bool
+	T3                 bool
 	DryRun             bool
 	NoBackup           bool
 	NoUserConfig       bool
@@ -125,6 +128,7 @@ func resolveApplyOptions(f applyFlags, getenv func(string) string) applyOptions 
 		// this uniform getenv(NAME) shape. envTrue is exact-match, so a stray
 		// PLASMA=1 or PLASMA=kde is not truthy.
 		Plasma:       f.Plasma || envTrue(getenv("PLASMA")),
+		T3:           f.T3 || envTrue(getenv("T3")),
 		DryRun:       f.DryRun,
 		NoBackup:     f.NoBackup,
 		NoUserConfig: f.NoUserConfig || envTrue(getenv("DOTF_NO_USER_CONFIG")),

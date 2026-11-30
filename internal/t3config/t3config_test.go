@@ -1,0 +1,440 @@
+package t3config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/symlink"
+)
+
+// liveSettings is a real settings.json with secrets and IDs replaced.
+const liveSettings = `{
+  "futureKey": true,
+  "defaultAutoPull": true,
+  "automaticGitFetchInterval": 15000,
+  "projectSettingsFolded": true,
+  "guestSharingEnabled": true,
+  "deviceHosts": ["host-a"],
+  "backgroundActivity": {"schemaVersion": 1, "profile": "performance", "overrides": {}},
+  "storageCleanup": {"worktreeAfterDays": 8, "worktreeOnMerge": true},
+  "mcpServers": {"x": {"env": {"K": "v"}}},
+  "textGenerators": {
+    "gen": {"kind": "openaiCompatible", "baseUrl": "https://llm.example/v1", "apiKey": "••••••"},
+    "broken": {"label": "no kind"}
+  },
+  "providerInstances": {
+    "claude": {"driver": "claudeAgent", "enabled": true, "config": {"homePath": "~/.config/claude", "launchArgs": "--x", "binaryPath": "/opt/claude"}},
+    "codex": {"driver": "codex", "config": {"homePath": "/home/me/.codex", "novel": 1}},
+    "glm": {"driver": "acpRegistry", "environment": [{"name": "Z_AI_API_KEY", "value": "", "sensitive": true, "valueRedacted": true}]},
+    "partial": {"displayName": "no driver"}
+  }
+}`
+
+func server() FileSpec { return DefaultFiles()[0] }
+func client() FileSpec { return DefaultFiles()[1] }
+
+func mustDecode(t *testing.T, s string) map[string]any {
+	t.Helper()
+	doc, err := Decode([]byte(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func names(entries []Entry) []string {
+	var out []string
+	for _, e := range entries {
+		out = append(out, Name(e.Path))
+	}
+	return out
+}
+
+func TestExtract_ServerFixture(t *testing.T) {
+	got := Extract(server(), mustDecode(t, liveSettings))
+	want := []string{
+		"automaticGitFetchInterval", "backgroundActivity", "defaultAutoPull",
+		"providerInstances.claude.config.homePath", "providerInstances.claude.driver",
+		"providerInstances.claude.enabled", "providerInstances.codex.driver",
+		"providerInstances.glm.driver", "storageCleanup.worktreeAfterDays",
+		"storageCleanup.worktreeOnMerge", "textGenerators.gen.baseUrl", "textGenerators.gen.kind",
+	}
+	if !reflect.DeepEqual(names(got.Portable), want) {
+		t.Errorf("portable = %v\nwant %v", names(got.Portable), want)
+	}
+	if w := []string{"futureKey", "providerInstances.codex.config.novel"}; !reflect.DeepEqual(got.Unmanaged, w) {
+		t.Errorf("unmanaged = %v, want %v", got.Unmanaged, w)
+	}
+	if w := []string{"providerInstances.codex.config.homePath"}; !reflect.DeepEqual(got.Rejected, w) {
+		t.Errorf("rejected = %v, want %v", got.Rejected, w)
+	}
+}
+
+func TestExtract_ClientStripsMachineState(t *testing.T) {
+	got := Extract(client(), mustDecode(t, `{
+		"fontSizeCode": 13, "voiceMicrophone": "dev", "voiceMicrophones": [{"kind": "device", "deviceId": "d"}],
+		"loadBalancingWeights": {"0e8dfa1c-2b7e-4c3e-9a51-0a4f8f1f2b3c": 5}, "onboardingCompletedAt": "2026-01-01",
+		"browserProfiles": [], "browserDefaultProfileId": "p", "browserCustomSearchUrl": "https://kagi.com/search?token=x&q=%s",
+		"favorites": [{"provider": "codex", "model": "m"}]}`))
+	if want := []string{"favorites", "fontSizeCode"}; !reflect.DeepEqual(names(got.Portable), want) {
+		t.Errorf("portable = %v, want %v", names(got.Portable), want)
+	}
+	if got.Unmanaged != nil {
+		t.Errorf("unmanaged = %v", got.Unmanaged)
+	}
+}
+
+func TestExtract_ValueGuards(t *testing.T) {
+	for _, value := range []string{
+		`"••••••"`, `{"apiKey": "x"}`, `{"a": {"valueRedacted": true}}`, `[{"client_secret": "x"}]`,
+		`"0e8dfa1c-2b7e-4c3e-9a51-0a4f8f1f2b3c"`, `{"0e8dfa1c-2b7e-4c3e-9a51-0a4f8f1f2b3c": 1}`,
+		`"sk-` + strings.Repeat("a", 24) + `"`, `"use ghp_` + strings.Repeat("a", 30) + `"`,
+		`"https://user:pw@host/x"`, `"/home/me/x"`, `"see /Users/me/x"`,
+	} {
+		got := Extract(server(), mustDecode(t, `{"reviewGuideInstructions": `+value+`}`))
+		if len(got.Portable) != 0 || len(got.Rejected) != 1 {
+			t.Errorf("%s: portable=%v rejected=%v", value, names(got.Portable), got.Rejected)
+		}
+	}
+	for _, value := range []string{`"~/x"`, `"https://example.com/a"`, `null`, `1.50`, `{"inputCostPerMillionTokens": 1}`} {
+		if got := Extract(server(), mustDecode(t, `{"reviewGuideInstructions": `+value+`}`)); len(got.Portable) != 1 {
+			t.Errorf("%s was rejected", value)
+		}
+	}
+}
+
+// A path classified twice would make the outcome depend on rule order.
+func TestTable_NoDuplicateOrShadowedRules(t *testing.T) {
+	for _, spec := range DefaultFiles() {
+		for i, a := range spec.Rules {
+			for j, b := range spec.Rules {
+				if i != j && len(a.Path) <= len(b.Path) && matches(a.Path, b.Path[:len(a.Path)]) {
+					t.Errorf("%s: rule %v covers rule %v", spec.Path, a.Path, b.Path)
+				}
+			}
+		}
+	}
+}
+
+func TestDecode_Rejects(t *testing.T) {
+	for _, s := range []string{"", "[]", "null", `{"a":1} x`, `{"a":1}{}`, `{"a":`} {
+		if _, err := Decode([]byte(s)); err == nil {
+			t.Errorf("Decode(%q) accepted", s)
+		}
+	}
+}
+
+func TestEncode_SortedStableExact(t *testing.T) {
+	out, err := Encode(mustDecode(t, `{"b":1.50,"a":"<&>"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "{\n  \"a\": \"<&>\",\n  \"b\": 1.50\n}\n"; string(out) != want {
+		t.Errorf("Encode = %q, want %q", out, want)
+	}
+}
+
+func TestMerge(t *testing.T) {
+	cases := []struct {
+		name, repo, live, want string
+		changes                int
+	}{
+		{"live-only and local keys survive", `{"defaultAutoPull":true}`,
+			`{"deviceHosts":["h"],"unknown":1,"branchNamePrefix":"x"}`,
+			`{"branchNamePrefix":"x","defaultAutoPull":true,"deviceHosts":["h"],"unknown":1}`, 1},
+		{"atomic value is replaced, not deep-merged", `{"backgroundActivity":{"profile":"balanced"}}`,
+			`{"backgroundActivity":{"profile":"custom","overrides":{"a":1}}}`,
+			`{"backgroundActivity":{"profile":"balanced"}}`, 1},
+		{"a secret beside a portable value survives",
+			`{"providerInstances":{"g":{"driver":"acp","enabled":false}}}`,
+			`{"providerInstances":{"g":{"driver":"acp","enabled":true,"environment":[{"name":"K"}]}}}`,
+			`{"providerInstances":{"g":{"driver":"acp","enabled":false,"environment":[{"name":"K"}]}}}`, 1},
+		{"a hand-edited repo file cannot write a local key", `{"guestSharingEnabled":true,"mcpServers":{"x":{}}}`, `{}`, `{}`, 0},
+		{"null parent counts as absent", `{"storageCleanup":{"worktreeOnMerge":true}}`,
+			`{"storageCleanup":null}`, `{"storageCleanup":{"worktreeOnMerge":true}}`, 1},
+		{"converged", `{"defaultAutoPull":true}`, `{"defaultAutoPull":true}`, `{"defaultAutoPull":true}`, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			live := mustDecode(t, tc.live)
+			changes, err := Merge(live, Extract(server(), mustDecode(t, tc.repo)).Portable)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := mustDecode(t, tc.want); !reflect.DeepEqual(live, want) {
+				t.Errorf("merged = %v, want %v", live, want)
+			}
+			if len(changes) != tc.changes {
+				t.Errorf("changes = %v, want %d", changes, tc.changes)
+			}
+		})
+	}
+}
+
+func TestMerge_RefusesUnknownShape(t *testing.T) {
+	src := Extract(server(), mustDecode(t, `{"storageCleanup":{"worktreeOnMerge":true}}`)).Portable
+	if _, err := Merge(mustDecode(t, `{"storageCleanup":"off"}`), src); err == nil {
+		t.Error("merge replaced a non-object parent")
+	}
+}
+
+type host struct {
+	eng              *Engine
+	home, base, repo string
+	r                *exec.Fake
+}
+
+func newHost(t *testing.T) *host {
+	t.Helper()
+	h := &host{home: t.TempDir(), repo: t.TempDir(), r: exec.NewFake()}
+	h.base = filepath.Join(h.home, ".t3")
+	h.r.AddPath("t3", "/bin/t3")
+	h.r.AddCommand("t3", []string{"--version"}, []byte("t3 v0.1.14-nightly.1\n"), nil)
+	h.eng = NewEngine(h.repo, h.home, h.base, h.r)
+	return h
+}
+
+func (h *host) live(name string) string { return filepath.Join(h.base, "userdata", name) }
+func (h *host) file(name string) string { return filepath.Join(h.repo, "t3", "files", name) }
+
+func write(t *testing.T, path, data string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(data), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func (h *host) inspect(t *testing.T) []*FileState {
+	t.Helper()
+	states, err := h.eng.InspectAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return states
+}
+
+func TestExport_RoundTripIsNoOpAndClean(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("settings.json"), liveSettings, 0o640)
+	write(t, h.file("client-settings.json"), `{"fontSizeCode": 13}`, 0o644)
+
+	if _, err := h.eng.Export(h.inspect(t), false); err != nil {
+		t.Fatal(err)
+	}
+	out := read(t, h.file("settings.json"))
+	for _, bad := range []string{"apiKey", "API_KEY", "•", "/home/", "mcpServers", "guestSharing", "deviceHosts", "futureKey", "launchArgs"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("export leaks %q:\n%s", bad, out)
+		}
+	}
+	if got := read(t, h.file(".t3-version")); got != "0.1.14-nightly.1\n" {
+		t.Errorf("version = %q", got)
+	}
+	if got := read(t, h.file("client-settings.json")); got != `{"fontSizeCode": 13}` {
+		t.Errorf("exporting without a client file changed its repo copy: %q", got)
+	}
+
+	res, err := h.eng.Apply(h.inspect(t), true)
+	if err != nil || res.Applied != 0 || res.BackupDir != "" {
+		t.Errorf("apply after export = %+v, %v; want a no-op", res, err)
+	}
+	if read(t, h.live("settings.json")) != liveSettings {
+		t.Error("a converged apply rewrote the live file")
+	}
+	if _, err := os.Stat(h.live("client-settings.json")); err == nil {
+		t.Error("apply created a client file on a host that has none")
+	}
+}
+
+func TestExport_DryRunWritesNothing(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("settings.json"), liveSettings, 0o600)
+	acts, err := h.eng.Export(h.inspect(t), true)
+	if err != nil || acts[0].Kind != "export" {
+		t.Fatalf("acts = %+v, %v", acts, err)
+	}
+	if h.eng.Exported() {
+		t.Error("dry run created t3/files")
+	}
+}
+
+func TestApply_MergesBacksUpAndKeepsMode(t *testing.T) {
+	h := newHost(t)
+	orig := `{"defaultAutoPull":false,"deviceHosts":["h"]}`
+	write(t, h.live("settings.json"), orig, 0o640)
+	write(t, h.file("settings.json"), `{"defaultAutoPull":true}`, 0o644)
+
+	res, err := h.eng.Apply(h.inspect(t), true)
+	if err != nil || res.Applied != 1 {
+		t.Fatalf("apply = %+v, %v", res, err)
+	}
+	if got := mustDecode(t, read(t, h.live("settings.json"))); !reflect.DeepEqual(got, mustDecode(t, `{"defaultAutoPull":true,"deviceHosts":["h"]}`)) {
+		t.Errorf("live = %v", got)
+	}
+	if fi, _ := os.Stat(h.live("settings.json")); fi.Mode().Perm() != 0o640 {
+		t.Errorf("mode = %v, want 0640", fi.Mode().Perm())
+	}
+	sets, err := symlink.ListBackups(h.home)
+	if err != nil || len(sets) != 1 || sets[0].Legacy || sets[0].Path != res.BackupDir {
+		t.Fatalf("backups = %+v, %v", sets, err)
+	}
+	if got := read(t, filepath.Join(res.BackupDir, ".t3/userdata/settings.json")); got != orig {
+		t.Errorf("backup = %q", got)
+	}
+	if left, _ := filepath.Glob(h.live(".dotf-t3-*")); len(left) != 0 {
+		t.Errorf("temp files left: %v", left)
+	}
+}
+
+func TestApply_CreatesMissingServerFileOnly(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("environment-id"), "x", 0o600)
+	write(t, h.file("settings.json"), `{"defaultAutoPull":true}`, 0o644)
+	write(t, h.file("client-settings.json"), `{"fontSizeCode":13}`, 0o644)
+	res, err := h.eng.Apply(h.inspect(t), true)
+	if err != nil || res.Applied != 1 || res.Actions[0].Kind != "create" || res.Actions[1].Kind != "skip" {
+		t.Fatalf("apply = %+v, %v", res, err)
+	}
+}
+
+// The live file may be saved by the server between Inspect and Apply.
+func TestApply_KeepsConcurrentLiveEdit(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("settings.json"), `{}`, 0o600)
+	write(t, h.file("settings.json"), `{"defaultAutoPull":true}`, 0o644)
+	states := h.inspect(t)
+	write(t, h.live("settings.json"), `{"branchNamePrefix":"new"}`, 0o600)
+	if _, err := h.eng.Apply(states, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, h.live("settings.json")); !strings.Contains(got, `"branchNamePrefix": "new"`) {
+		t.Errorf("concurrent edit lost: %s", got)
+	}
+}
+
+func TestApply_Symlinks(t *testing.T) {
+	h := newHost(t)
+	write(t, h.file("settings.json"), `{"defaultAutoPull":true}`, 0o644)
+	target := filepath.Join(h.home, "elsewhere.json")
+	write(t, target, `{}`, 0o600)
+	write(t, h.live("environment-id"), "x", 0o600)
+	if err := os.Symlink(target, h.live("settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.eng.Apply(h.inspect(t), true); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Lstat(h.live("settings.json")); fi.Mode()&os.ModeSymlink == 0 {
+		t.Error("apply replaced the symlink")
+	}
+
+	inRepo := filepath.Join(h.repo, "x.json")
+	write(t, inRepo, `{}`, 0o600)
+	_ = os.Remove(h.live("settings.json"))
+	if err := os.Symlink(inRepo, h.live("settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.eng.Apply(h.inspect(t), true); err == nil || read(t, inRepo) != `{}` {
+		t.Errorf("apply wrote machine state into the repo (err=%v)", err)
+	}
+}
+
+func TestApply_OutsideHomeNeedsNoBackup(t *testing.T) {
+	h := newHost(t)
+	h.base = t.TempDir()
+	h.eng = NewEngine(h.repo, h.home, h.base, h.r)
+	write(t, h.live("settings.json"), `{}`, 0o600)
+	write(t, h.file("settings.json"), `{"defaultAutoPull":true}`, 0o644)
+	if _, err := h.eng.Apply(h.inspect(t), true); err == nil || read(t, h.live("settings.json")) != `{}` {
+		t.Errorf("wrote without a backup (err=%v)", err)
+	}
+	if res, err := h.eng.Apply(h.inspect(t), false); err != nil || res.Applied != 1 {
+		t.Errorf("--no-backup apply = %+v, %v", res, err)
+	}
+}
+
+func TestInspect_CorruptLiveFileIsAnError(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("settings.json"), `{"a":`, 0o600)
+	if _, err := h.eng.InspectAll(); err == nil {
+		t.Error("corrupt live file read as absent")
+	}
+}
+
+func TestShown_HidesGuardedValues(t *testing.T) {
+	h := newHost(t)
+	write(t, h.live("settings.json"), `{"reviewGuideInstructions":"sk-`+strings.Repeat("a", 24)+`","branchNamePrefix":"a"}`, 0o600)
+	write(t, h.file("settings.json"), `{"reviewGuideInstructions":"x","branchNamePrefix":"b"}`, 0o644)
+	st := h.inspect(t)[0]
+	for _, c := range st.Changes {
+		shown := st.Shown(c)
+		if guarded := slices.Equal(c.Path, []string{"reviewGuideInstructions"}); guarded != (shown == nil) {
+			t.Errorf("%v shown = %v", c.Path, shown)
+		}
+	}
+}
+
+func TestApp(t *testing.T) {
+	for out, want := range map[string]AppState{
+		"systemd\nt3\nbash\n": AppStopped,
+		"t3code\n":            AppRunning,
+		"/Applications/T3 Code.app/Contents/MacOS/T3 Code\n": AppRunning,
+		"T3-Code-0.1.14-\n": AppRunning,
+	} {
+		h := newHost(t)
+		h.r.AddCommand("ps", []string{"-axo", "comm="}, []byte(out), nil)
+		if got := h.eng.App(); got != want {
+			t.Errorf("App(%q) = %s, want %s", out, got, want)
+		}
+	}
+	h := newHost(t)
+	h.r.AddCommand("ps", []string{"-axo", "comm="}, nil, errors.New("no ps"))
+	if got := h.eng.App(); got != AppUnknown {
+		t.Errorf("App without ps = %s", got)
+	}
+}
+
+func TestVersionAndBase(t *testing.T) {
+	for in, want := range map[string]string{"t3 v0.1.14\n": "0.1.14", "0.2.0": "0.2.0", "garbage": "", "": ""} {
+		if got := cleanVersion(in); got != want {
+			t.Errorf("cleanVersion(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{{"0.1.13", "0.1.14-nightly.1", false}, {"0.1.1", "0.2.0", true}, {"", "0.2.0", false}} {
+		if got := VersionMismatch(tc.a, tc.b); got != tc.want {
+			t.Errorf("VersionMismatch(%q, %q) = %v", tc.a, tc.b, got)
+		}
+	}
+	for _, tc := range []struct{ flag, env, want string }{
+		{"", "", "/h/.t3"}, {"", "/srv/t3", "/srv/t3"}, {"~/x", "/srv/t3", "/h/x"},
+	} {
+		got, err := ResolveBase(tc.flag, func(string) string { return tc.env }, "/h")
+		if err != nil || got != tc.want {
+			t.Errorf("ResolveBase(%q, %q) = %q, %v", tc.flag, tc.env, got, err)
+		}
+	}
+}

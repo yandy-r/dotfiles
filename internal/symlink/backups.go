@@ -892,3 +892,32 @@ func RemoveBackup(home string, set BackupSet) error {
 	}
 	return nil
 }
+
+// BackupFiles copies the regular files at the $HOME-relative dests into one new
+// backup set with a manifest, so `dotf backup` can list, restore and prune it.
+// A symlinked dest is backed up by content. It returns the backup dir; on error
+// the caller must not go on to modify any of dests.
+func BackupFiles(home string, dests []string) (string, error) {
+	for _, d := range dests {
+		if err := validateRestoreDest(d); err != nil {
+			return "", err
+		}
+	}
+	dir, err := createBackupDir(newBackupBase(home, time.Now()))
+	if err != nil {
+		return "", err
+	}
+	m := &BackupManifest{Version: backupManifestVersion, CreatedAt: time.Now().UTC()}
+	for _, d := range dests {
+		kind, berr := backupInto(filepath.Join(home, filepath.FromSlash(d)), dir, d)
+		if berr != nil {
+			err = berr
+			break
+		}
+		m.Entries = append(m.Entries, BackupEntry{Dest: path.Clean(d), Kind: kind, BackedUpAt: time.Now().UTC()})
+	}
+	if len(m.Entries) == 0 && os.Remove(dir) == nil {
+		return "", err
+	}
+	return dir, errors.Join(err, writeManifest(dir, m))
+}

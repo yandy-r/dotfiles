@@ -152,6 +152,12 @@ dotf sysconfig --hostname web01 --timezone America/New_York \
 
 Windows is a documented, deferred stub. Non-interactive applies require `--yes`.
 
+### `dotf t3` — T3 Code settings
+
+`dotf t3 status|diff|export|apply` syncs the portable part of T3 Code's settings through `t3/files/`.
+An allowlist decides which keys travel; secrets, machine state and access switches never do. See
+[docs/reference/t3-code.md](docs/reference/t3-code.md).
+
 ### `dotf plasma` — curated KDE Plasma 6 configuration
 
 `dotf plasma` (`internal/plasma`) manages a curated subset of KDE Plasma 6 configuration as
@@ -261,6 +267,7 @@ failures (1), a usage error (2), and a hard abort (3).
 | `--linux-desktop` / `LINUX_DESKTOP=true` | Manage the opt-in Linux desktop set (Linux: refused with `--no-backup`) |
 | `--snapper` / `SNAPPER=true`             | Take a snapper pre-apply snapshot (Linux only; no-op otherwise)         |
 | `--plasma` / `PLASMA=true`               | Run the KDE Plasma config sync phase (Linux/KDE only; no-op otherwise)  |
+| `--t3` / `T3=true`                       | Merge the T3 Code settings (no-op when T3 Code is not installed)        |
 | `--homebrew=true\|false`                 | Homebrew tristate (`''` = OS default; Linux `true` is a no-op)          |
 | `--intent <name>`                        | Narrow the headless intent set (repeatable)                             |
 | `--dry-run`                              | Compose the plan without executing; never primes sudo                   |

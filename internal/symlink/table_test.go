@@ -7,7 +7,7 @@ import (
 )
 
 func TestTable_Count(t *testing.T) {
-	if got, want := len(DefaultTable()), 59; got != want {
+	if got, want := len(DefaultTable()), 62; got != want {
 		t.Errorf("len(DefaultTable()) = %d, want %d", got, want)
 	}
 }
@@ -22,7 +22,7 @@ func TestTable_FacetCounts(t *testing.T) {
 		FacetAll:         29,
 		FacetMacOS:       1,
 		FacetLinux:       2,
-		FacetUnix:        7,
+		FacetUnix:        10,
 		FacetHyprland:    10,
 		FacetArchDesktop: 1,
 		FacetOmarchy:     9,
@@ -67,6 +67,9 @@ func TestTable_Golden(t *testing.T) {
 		{Src: "herdr-app/mods/prefix", Dest: ".config/herdr-app/mods/prefix", IsDir: true, Facet: FacetUnix},
 		{Src: "herdr-app/mods/broadcast", Dest: ".config/herdr-app/mods/broadcast", IsDir: true, Facet: FacetUnix},
 		{Src: "espanso", Dest: ".config/espanso", IsDir: true, Facet: FacetUnix},
+		{Src: "t3/keybindings.json", Dest: ".t3/userdata/keybindings.json", Facet: FacetUnix, RequiresDir: ".t3/userdata"},
+		{Src: "t3/keybindings-migrations", Dest: ".t3/userdata/keybindings-migrations", Facet: FacetUnix, RequiresDir: ".t3/userdata"},
+		{Src: "t3/themes", Dest: ".t3/userdata/themes", IsDir: true, Facet: FacetUnix, RequiresDir: ".t3/userdata"},
 		{Src: "hypr", Dest: ".config/hypr", IsDir: true, Facet: FacetHyprland},
 		{Src: "waybar", Dest: ".config/waybar", IsDir: true, Facet: FacetHyprland},
 		{Src: "swayosd", Dest: ".config/swayosd", IsDir: true, Facet: FacetHyprland},
