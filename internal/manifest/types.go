@@ -74,7 +74,7 @@ type Intent struct {
 // `dotf install --only <name>` expands a name with every declared sibling, and
 // the gates must leave exactly one of them applicable per host. The order sets
 // only the order in which expanded sibling names are emitted.
-var PlatformSiblingSuffixes = []string{"-arch", "-debian", "-linux", "-macos", "-fedora", "-arm64"}
+var PlatformSiblingSuffixes = []string{"-arch", "-debian", "-linux", "-macos", "-fedora", "-arm64", "-omarchy"}
 
 // Package is a single installable unit, data-only, superset of the fields
 // required across every supported backend (see Backend). Only the
@@ -314,6 +314,8 @@ type Package struct {
 	// (repo with apt_repo requires apt, aur requires Arch). NOTE: a modern WSL host
 	// resolves to a concrete distro family, so use "linux" (not a bare "wsl"
 	// token, which is intentionally not accepted) for Linux-only tools.
+	// "omarchy" (packages only, OSOmarchy) matches an Omarchy host — pair it
+	// with exclude_os = ["omarchy"] on the plain-Arch sibling.
 	OS string `toml:"os"`
 
 	// Arch restricts applicability to these canonical host arches

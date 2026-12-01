@@ -918,6 +918,17 @@ var knownPackageOS = map[string]bool{
 	"suse":    true,
 }
 
+// OSOmarchy is the package-only os/exclude_os token matching an Omarchy host
+// (platform.Info.Omarchy). It is not in knownPackageOS because setup modules
+// gate on the host OS alone and could never match it.
+const OSOmarchy = "omarchy"
+
+// packageOSTokens lists the accepted package os/exclude_os tokens for errors.
+const packageOSTokens = "arch, debian, linux, macos, omarchy, redhat, suse, windows"
+
+// knownPackageGate reports whether tok is an accepted package os/exclude_os token.
+func knownPackageGate(tok string) bool { return knownPackageOS[tok] || tok == OSOmarchy }
+
 // validatePackageOS checks a package's optional os platform gate: empty (no
 // gate) or one of the known tokens. A typo'd token is rejected fail-fast rather
 // than silently making the package match no host.
@@ -940,20 +951,20 @@ func validateExcludeOS(p Package) []error {
 		switch {
 		case strings.TrimSpace(o) == "":
 			errs = append(errs, &ValidationError{Package: p.Name, Msg: "exclude_os entries must be non-empty"})
-		case !knownPackageOS[o]:
-			errs = append(errs, &ValidationError{Package: p.Name, Msg: fmt.Sprintf("exclude_os %q must be one of: arch, debian, linux, macos, redhat, suse, windows", o)})
+		case !knownPackageGate(o):
+			errs = append(errs, &ValidationError{Package: p.Name, Msg: fmt.Sprintf("exclude_os %q must be one of: %s", o, packageOSTokens)})
 		}
 	}
 	return errs
 }
 
 func validatePackageOS(p Package) []error {
-	if p.OS == "" || knownPackageOS[p.OS] {
+	if p.OS == "" || knownPackageGate(p.OS) {
 		return nil
 	}
 	return []error{&ValidationError{
 		Package: p.Name,
-		Msg:     fmt.Sprintf("os %q must be one of: arch, debian, linux, macos, redhat, suse, windows", p.OS),
+		Msg:     fmt.Sprintf("os %q must be one of: %s", p.OS, packageOSTokens),
 	}}
 }
 

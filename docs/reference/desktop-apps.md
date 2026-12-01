@@ -12,7 +12,7 @@ dotf install --update --only obsidian
 dotf install --remove --only obsidian
 ```
 
-Use repeated `--only` flags for multiple apps. Bare app names select their exact `-arch`, `-debian`, `-linux`, `-macos`, `-fedora` and `-arm64` siblings. Explicit sibling names select that entry only.
+Use repeated `--only` flags for multiple apps. Bare app names select their exact `-arch`, `-debian`, `-linux`, `-macos`, `-fedora`, `-arm64` and `-omarchy` siblings. Explicit sibling names select that entry only.
 
 ## Sources
 
@@ -21,7 +21,7 @@ Use repeated `--only` flags for multiple apps. Bare app names select their exact
 | 1Password | Official vendor repo | Official Homebrew cask | AUR |
 | ChatGPT | Official OpenAI repo | Homebrew cask | AUR `chatgpt-desktop` (repacks OpenAI's official `.deb`) |
 | Grok Build IDE (`grok-build-app`, formerly Cursor) | Official Anysphere repo (package still `cursor`) | `grok-build-app` cask (was `cursor`) | AUR `cursor-bin` |
-| Grok Bot | Vendor CDN repo | Homebrew cask | AUR `grok-bot-bin` |
+| Grok Bot | Vendor CDN repo | Homebrew cask | AUR `grok-bot-bin`; Omarchy repo `grok-bot` on Omarchy |
 | WezTerm | Author's nightly COPR | Homebrew cask | Distro package |
 | Ghostty | Community COPR listed by Ghostty | Homebrew cask | Distro package |
 | Herdr (`herdr-app`) | Official rolling installer | Official rolling installer (Apple silicon) | Official rolling installer |

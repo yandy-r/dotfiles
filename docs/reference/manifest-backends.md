@@ -457,7 +457,13 @@ host; `wsl` is not accepted); unknown or empty values are rejected on load. The
 match is on the OS family only, never the primary package manager, so it lets a
 distro-native sibling (such as an official `.deb` on Debian, even with Linuxbrew
 primary) take over a host that would otherwise also match a generic artifact
-route. `requires = ["package"]`
+route. Packages also accept the `omarchy` token in `os` and `exclude_os`: it
+matches an Omarchy host (the same detection as `dotf omarchy`, overridable with
+`DOTF_OMARCHY=1|0`), so an Omarchy-repo sibling (`os = "omarchy"`) can replace an
+AUR route (`exclude_os = ["omarchy"]`). Give such a sibling the `aur` backend:
+`yay` installs sync-repo packages (the Omarchy repo) before AUR ones, and the
+backend stays applicable when Homebrew is the primary package manager. Setup modules do not accept it.
+`requires = ["package"]`
 selects prerequisites alongside install (including `--only`); update/remove do
 not implicitly operate on shared prerequisites. `--skip` cannot omit a prerequisite while retaining its dependent.
 Prerequisites install first. Requires cycles are rejected when the manifest is

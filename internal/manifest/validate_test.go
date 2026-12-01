@@ -846,6 +846,11 @@ name = "tool"
 backend = "pkg"
 names = { pacman = "tool" }
 os = "arch"`, wantErr: ""},
+		{name: "omarchy accepted", pkg: `
+name = "tool"
+backend = "pkg"
+names = { pacman = "tool" }
+os = "omarchy"`, wantErr: ""},
 		{name: "windows accepted", pkg: `
 name = "tool"
 backend = "pkg"
@@ -1176,7 +1181,7 @@ func TestValidateExcludeOS(t *testing.T) {
 	pkg := func(excl ...string) *manifest.Manifest {
 		return &manifest.Manifest{Packages: []manifest.Package{{Name: "app", Backend: manifest.BackendCustomScript, Script: "x.sh", Class: manifest.ClassManaged, Justification: "test", ExcludeOS: excl}}}
 	}
-	for _, ok := range []string{"debian", "linux", "macos"} {
+	for _, ok := range []string{"debian", "linux", "macos", "omarchy"} {
 		if err := manifest.Validate(pkg(ok)); err != nil {
 			t.Fatalf("Validate(exclude_os %q) = %v, want nil", ok, err)
 		}
