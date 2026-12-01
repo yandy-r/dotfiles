@@ -88,16 +88,27 @@ func (e *Engine) Installed(pkg manifest.Package, info platform.Info) (bool, erro
 // (Applicable/Installed/Install/Update/Remove) uses it, and package
 // selection uses it to decide whose prerequisites to follow.
 func HostAllows(pkg manifest.Package, info platform.Info) bool {
-	if !osGateAllows(pkg.OS, info.OS) {
+	if !hostTokenAllows(pkg.OS, info) {
 		return false
 	}
 	for _, tok := range pkg.ExcludeOS {
-		if tok != "" && osGateAllows(tok, info.OS) {
+		if tok != "" && hostTokenAllows(tok, info) {
 			return false
 		}
 	}
 	return (len(pkg.Arch) == 0 || slices.Contains(pkg.Arch, string(info.Arch))) &&
 		(!pkg.RequiresDesktop || info.Desktop)
+}
+
+// hostTokenAllows extends osGateAllows with the package-only "omarchy" token,
+// which matches an Omarchy host (platform.Info.Omarchy — always an Arch-family
+// host). It lets an Omarchy-repo sibling take over from an AUR route via
+// os = "omarchy" on one entry and exclude_os = ["omarchy"] on the other.
+func hostTokenAllows(want string, info platform.Info) bool {
+	if want == manifest.OSOmarchy {
+		return info.Omarchy
+	}
+	return osGateAllows(want, info.OS)
 }
 
 // osGateAllows reports whether a package restricted to the manifest os token

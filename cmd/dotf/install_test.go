@@ -954,7 +954,7 @@ func TestFilterPackages_DesktopApps(t *testing.T) {
 		"libreoffice":      "libreoffice,libreoffice-macos",
 		"virt-manager":     "virt-manager,virt-runtime,libvirt-runtime,libvirt-network",
 		"whatsapp-macos":   "whatsapp-macos",
-		"grok-bot":         "grok-bot,grok-bot-arch,grok-bot-macos",
+		"grok-bot":         "grok-bot,grok-bot-arch,grok-bot-macos,grok-bot-omarchy",
 		"zed-preview":      "zed-preview,zed-preview-arm64,zed-preview-macos",
 		"lm-studio":        "lm-studio,lm-studio-arm64,lm-studio-macos,appimage-runtime",
 		"obsidian":         "obsidian,obsidian-arm64,obsidian-macos,appimage-runtime,appimage-libz",

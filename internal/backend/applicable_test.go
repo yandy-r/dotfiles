@@ -135,6 +135,40 @@ func TestHostAllows_ExcludeOS(t *testing.T) {
 	}
 }
 
+// TestHostAllows_Omarchy verifies the package-only "omarchy" token: os =
+// "omarchy" admits only an Omarchy host, and exclude_os = ["omarchy"] hands an
+// Omarchy host away from a plain-Arch sibling, so exactly one applies per host.
+func TestHostAllows_Omarchy(t *testing.T) {
+	t.Parallel()
+
+	omarchyOnly := manifest.Package{Name: "app-omarchy", Backend: manifest.BackendCustomScript, OS: "omarchy"}
+	archNotOmarchy := manifest.Package{Name: "app-arch", Backend: manifest.BackendCustomScript, OS: "arch", ExcludeOS: []string{"omarchy"}}
+	omarchyHost := platform.Info{OS: platform.OSArch, PkgMgr: platform.PkgMgrPacman, Omarchy: true}
+	archHost := platform.Info{OS: platform.OSArch, PkgMgr: platform.PkgMgrPacman}
+	fedoraHost := platform.Info{OS: platform.OSRedHat, PkgMgr: platform.PkgMgrDNF}
+	tests := []struct {
+		name string
+		pkg  manifest.Package
+		info platform.Info
+		want bool
+	}{
+		{"omarchy entry on omarchy", omarchyOnly, omarchyHost, true},
+		{"omarchy entry on plain arch", omarchyOnly, archHost, false},
+		{"omarchy entry on fedora", omarchyOnly, fedoraHost, false},
+		{"arch entry on omarchy excluded", archNotOmarchy, omarchyHost, false},
+		{"arch entry on plain arch", archNotOmarchy, archHost, true},
+		{"arch entry on fedora", archNotOmarchy, fedoraHost, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := backend.HostAllows(tt.pkg, tt.info); got != tt.want {
+				t.Errorf("HostAllows() = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestEngine_ExcludeOSLifecycle: an excluded host makes Installed, Install,
 // Update and Remove no-ops that run no commands, mirroring the OS/desktop gates.
 func TestEngine_ExcludeOSLifecycle(t *testing.T) {

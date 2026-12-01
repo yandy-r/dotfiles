@@ -232,6 +232,7 @@ packages = [
     "grok-bot",
     "grok-bot-macos",
     "grok-bot-arch",
+    "grok-bot-omarchy",
     "grok-build-app-arch",
     "code-insiders-arch",
     "chatgpt-arch",
@@ -2182,11 +2183,23 @@ requires_desktop = true
 names = { homebrew = "grok-bot" }
 
 [[package]]
+# Plain Arch takes the AUR repack; Omarchy hosts take grok-bot-omarchy instead
+# (the AUR package lags the Omarchy repo and the two conflict).
 name = "grok-bot-arch"
 backend = "aur"
 os = "arch"
+exclude_os = ["omarchy"]
 requires_desktop = true
 names = { pacman = "grok-bot-bin" }
+
+[[package]]
+# Omarchy's pacman repo ships grok-bot from the vendor build and tracks
+# releases ahead of the AUR. It conflicts with (and replaces) grok-bot-bin.
+name = "grok-bot-omarchy"
+backend = "pkg"
+os = "omarchy"
+requires_desktop = true
+names = { pacman = "grok-bot" }
 
 [[package]]
 # The AUR still carries the Grok Build IDE as cursor-bin (same upstream build).
