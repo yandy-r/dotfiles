@@ -31,7 +31,7 @@ worst=0
 # BOT_REVIEW_CAP in agent-prompt). The known PR-merging prompts are required by
 # name; any other prompt is required once it says "merge on green CI".
 REVIEW_CAP="2 fix rounds max, then only high/P1+"
-REVIEW_CAP_PROMPTS=" agent-prompt project-complete.yml project-init.yml release.yml "
+REVIEW_CAP_PROMPTS=" agent-prompt agent-topic.yml project-complete.yml project-init.yml release.yml "
 
 check_review_cap() {
   local name="$1" text="$2" id="${3:-$1}"

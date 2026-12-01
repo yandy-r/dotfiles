@@ -8,6 +8,7 @@ config/default.yml             global options (toggle key, search, clipboard, la
 match/base.yml                 everyday snippets (:date, :time, :now)
 match/dev.yml                  developer snippets (:bash, :cc)
 match/prompts/agent-e2e.yml    :e2e form -> scripts/agent-prompt
+match/prompts/agent-topic.yml  :topic (e2e for an open-ended topic)
 match/prompts/release.yml      :release
 match/prompts/op-secrets.yml   :opsecrets
 match/prompts/project-init.yml :projinit
@@ -26,6 +27,15 @@ match/packages/                `espanso install` packages (git-ignored)
 `:e2e` opens a form (profile, task, skill hints, target) and pastes the
 end-to-end Linear-to-merge workflow prompt. The text comes from
 `scripts/agent-prompt`, so one template covers every repo.
+
+`:topic` is the open-ended sibling: there is no Linear issue, project, or GitHub
+issue yet. Pick a kind (`any`, `bug fix`, `feature`, `refactor`, `research`) and
+describe what you need (goal, context, constraints). The agent researches it,
+files the Linear issue(s) with acceptance criteria and a target release (a
+parent with sub-issues for a big topic), links a GitHub issue to each, then
+runs the same plan-to-merge workflow and closes them. It uses the `itcn`
+workspace with the team and project from the repo, like `auto`. Long topics
+count against the paste limit, so keep them under about 1000 characters.
 
 `:projdone` is the project-sized sibling: give it a Linear project name and the
 agent loops the same ship workflow over every remaining issue (dependency
@@ -63,7 +73,7 @@ regression test, and stop and report when blocked rather than guess.
 
 ## Bot review cap
 
-Every prompt that merges a PR (`:e2e`, `:projdone`, `:projinit`, `:release`)
+Every prompt that merges a PR (`:e2e`, `:topic`, `:projdone`, `:projinit`, `:release`)
 caps bot reviews (CodeRabbit, Codex, Claude, Greptile, and similar): the agent
 does at most **two rounds** of fixes for bot comments, then fixes only urgent
 findings (high severity or P1 and above) and replies to the rest instead of
@@ -127,6 +137,7 @@ espanso reloads on save. Check a change with `espanso log` or `espanso match lis
 | `:bash`      | bash shebang + `set -euo pipefail`                        |
 | `:cc`        | Conventional Commits title (type, scope, summary)         |
 | `:e2e`       | End-to-end agent workflow (profile, task, skills, target) |
+| `:topic`     | E2E from an open-ended topic (files the issues first)     |
 | `:release`   | `/goal` to cut the next patch/minor/major release         |
 | `:projinit`  | `/goal` to initialize a project or update an existing one |
 | `:opsecrets` | `/goal` to back up secrets to a 1Password secure note     |

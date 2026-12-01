@@ -1,0 +1,77 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/espanso/espanso/dev/schemas/match.schema.json
+#
+# :topic - the :e2e ship workflow for an open-ended topic. No Linear issue,
+# project, or GitHub issue exists yet: the agent researches the topic, files
+# the Linear issue(s) with acceptance criteria plus linked GitHub issues, then
+# works them through to a merged PR and closes them. Profile-free: itcn
+# workspace, team/project from the repo. (Not ":e2e..." - espanso would expand
+# :e2e mid-word.)
+
+matches:
+  - trigger: ':topic'
+    vars:
+      - name: form
+        type: form
+        params:
+          layout: |
+            Kind [[kind]]
+            Topic (goal, context, constraints) [[topic]]
+          fields:
+            kind:
+              type: choice
+              values:
+                - any
+                - bug fix
+                - feature
+                - refactor
+                - research
+              default: any
+            topic:
+              multiline: true
+              default: ''
+    replace: |
+      /goal E2E ({{form.kind}}), open-ended topic: research→file issues→plan→implement→test→ship.
+
+      ## Topic
+
+      {{form.topic}}
+
+      ## Scope
+
+      - No Linear issue/project or GitHub issue yet: topic = intent; you define the work
+      - Linear: itcn workspace; team (itcn|yandy-r) + project from RELEASING.md/AGENTS.md or repo name; report them
+      - Existing issue already covers it? Use it, don't duplicate
+      - Vague? Pick sensible reading, log it; ask only if irreversible
+      - Big topic? Parent issue + sub-issues; small PRs in dependency order
+      - Out-of-scope finds: file Linear follow-ups, don't work
+      - Kind research: findings in Linear issue, file follow-ups, skip PR steps
+
+      ## Never
+
+      - Touch others' changes/worktrees/branches
+      - Full test suites for non-app changes
+      - Long-lived-branch sync PRs; tags/releases/CHANGELOG.md; RELEASING.md edits outside `/ycc:release-model`
+      - Direct commit/push to default/release/long-lived branches (docs too)
+      - Bypass checks (`--no-verify`, skipped/deleted tests, admin merge on red CI)
+      - Exploit details outside Linear; print/log/commit secrets
+      - Guess when blocked (no access): stop, report needs
+
+      ## Workflow (sub-agents, skills = hints)
+
+      1. RELEASING.md → base, PR target, backport. Missing? `/ycc:release-model --yes`, PR it first. Obey CLAUDE.md/AGENTS.md
+      2. Research topic + codebase: `/ycc:feature-research`
+      3. File Linear issue(s): problem, acceptance criteria (= spec), target release (label if RELEASING.md tracker `linear-labels`); link GitHub issue each (create). → In Progress
+      4. Worktree `<type>/<issue-id>-<slug>` off base
+      5. Plan: `/ycc:prp-plan --parallel --enhanced --no-worktree`. Favor security/data integrity/stability; log decisions+why in PR
+      6. Implement: `/ycc:prp-implement --parallel --no-worktree`. Unfinished user-reachable work: off behind RELEASING.md switch. Bug fix: failing regression test first
+      7. Verify (lint, type-check, build, tests for change); adversarial review, fix: `/ycc:code-review --parallel`
+      8. PR (`Closes <TEAM>-N`, `Closes #N`, template, labels): `/ycc:git-workflow --pr --ci --ci-yes`, then `/ycc:pr-autofix <pr#> --parallel --severity low --yes --ci --ci-yes`
+         - Bots (CodeRabbit/Codex/Claude/Greptile/...): 2 fix rounds max, then only high/P1+; reply to rest; Codex (if present): one `@codex review`
+      9. Squash merge on green CI. Unrelated CI fail: rerun once, fix if small, else stop, report
+      10. Patch-line target (`vX.Y.x`): label `backport:X.Y`, `/ycc:backport <PR#> --ci`, merge its green PR
+      11. Remove worktree + merged branches (local+remote); close Linear + GitHub issues
+
+      ## Done When
+
+      - Criteria met; PR(s) (+ backport) merged green; issues closed; cleanup done
+      - Report: issues filed (links), PR/backport links, target release, decisions, follow-ups
