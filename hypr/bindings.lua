@@ -22,7 +22,7 @@ end
 
 -- Shared with the Omarchy overlay (hypr/lib/common.lua): force-kill, float and
 -- split toggles, vim-style focus/swap/group moves, group tabs and locking,
--- espanso search and Cursor. Only this config's own keys follow.
+-- espanso search and the Grok Build IDE. Only this config's own keys follow.
 require("lib.common").apply_bindings()
 
 -- Core

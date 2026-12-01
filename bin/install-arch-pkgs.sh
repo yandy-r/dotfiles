@@ -576,7 +576,7 @@ install_desktop_apps() {
 
     # IDEs
     install_package "zed-preview-bin" "true" || true           # Zed Preview IDE
-    install_package "cursor-bin" "true" || true                # Cursor IDE
+    install_package "cursor-bin" "true" || true                # Grok Build IDE (formerly Cursor)
     install_package "antigravity" "true" || true               # Antigravity IDE
     install_package "visual-studio-code-bin" "true" || true    # Visual Studio Code Insiders IDE
     install_package "beekeeper-studio-appimage" "true" || true # SQL/database GUI client
