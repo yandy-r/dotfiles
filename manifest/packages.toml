@@ -2195,8 +2195,11 @@ names = { pacman = "grok-bot-bin" }
 [[package]]
 # Omarchy's pacman repo ships grok-bot from the vendor build and tracks
 # releases ahead of the AUR. It conflicts with (and replaces) grok-bot-bin.
+# The aur backend (yay) is used deliberately: yay resolves sync repos (the
+# omarchy repo here) before the AUR, and unlike pkg it stays applicable when
+# Homebrew is the primary package manager on an Arch host.
 name = "grok-bot-omarchy"
-backend = "pkg"
+backend = "aur"
 os = "omarchy"
 requires_desktop = true
 names = { pacman = "grok-bot" }
