@@ -25,143 +25,144 @@ M.omarchy = type(o) == "table" and type(o.rebind) == "function" and type(o.windo
 -- Bind keys to a dispatcher (an hl.dsp value, a function, or a command string
 -- from M.exec / M.launch).
 function M.bind(keys, description, dispatcher)
-  if M.omarchy then
-    o.rebind(keys, description, dispatcher)
-  else
-    hl.bind(keys, dispatcher, { description = description })
-  end
+	if M.omarchy then
+		o.rebind(keys, description, dispatcher)
+	else
+		hl.bind(keys, dispatcher, { description = description })
+	end
 end
 
 -- Run a shell command.
 function M.exec(command)
-  if M.omarchy then
-    return command
-  end
-  return hl.dsp.exec_cmd(command)
+	if M.omarchy then
+		return command
+	end
+	return hl.dsp.exec_cmd(command)
 end
 
 -- Launch a GUI app (Omarchy launches it as its own app unit).
 function M.launch(command)
-  if M.omarchy then
-    return { launch = command }
-  end
-  return hl.dsp.exec_cmd(command)
+	if M.omarchy then
+		return { launch = command }
+	end
+	return hl.dsp.exec_cmd(command)
 end
 
 -- Whether a command is installed. Omarchy checks PATH; standalone keeps its
 -- historical behavior of binding unconditionally.
 function M.has(command)
-  if M.omarchy and type(o.cmd_present) == "function" then
-    return o.cmd_present(command)
-  end
-  return true
+	if M.omarchy and type(o.cmd_present) == "function" then
+		return o.cmd_present(command)
+	end
+	return true
 end
 
 -- Apply a window rule to windows whose class matches the regex `class`.
 -- `rules` is a fresh table of rule fields; `name` is used on standalone only.
 function M.window(class, rules)
-  if M.omarchy then
-    rules.name = nil
-    o.window(class, rules)
-  else
-    rules.match = { class = class }
-    hl.window_rule(rules)
-  end
+	if M.omarchy then
+		rules.name = nil
+		o.window(class, rules)
+	else
+		rules.match = { class = class }
+		hl.window_rule(rules)
+	end
 end
 
 -- Float a window, centered, sized as a fraction of the monitor.
 function M.float_sized(name, class, width, height)
-  M.window(class, {
-    name = "float-" .. name,
-    float = true,
-    center = true,
-    size = "(monitor_w*" .. width .. ") (monitor_h*" .. height .. ")",
-  })
+	M.window(class, {
+		name = "float-" .. name,
+		float = true,
+		center = true,
+		size = "(monitor_w*" .. width .. ") (monitor_h*" .. height .. ")",
+	})
 end
 
 -- Swap tiled windows, or reorder group tabs when the active window is grouped.
 function M.swap_or_reorder(direction, forward)
-  return function()
-    local window = hl.get_active_window()
-    if window and window.group then
-      hl.dispatch(hl.dsp.group.move_window({ forward = forward }))
-      return
-    end
+	return function()
+		local window = hl.get_active_window()
+		if window and window.group then
+			hl.dispatch(hl.dsp.group.move_window({ forward = forward }))
+			return
+		end
 
-    hl.dispatch(hl.dsp.window.swap({ direction = direction }))
-  end
+		hl.dispatch(hl.dsp.window.swap({ direction = direction }))
+	end
 end
 
 -- Window rules ----------------------------------------------------------------
 
 -- { name, class regex, width fraction, height fraction }
 M.floats = {
-  { "dolphin", ".*dolphin.*", 0.492, 0.492 },
-  { "nautilus", "org.gnome.Nautilus", 0.492, 0.492 },
-  { "gedit", "org.gnome.gedit", 0.4, 0.65 },
-  { "qalculate", "^qalculate-gtk$", 0.3, 0.5 },
-  { "satty", "com.gabm.satty", 0.75, 0.75 },
-  { "simplenote", "Simplenote", 0.4, 0.5 },
-  { "securecrt", "(?i)securecrt", 0.6, 0.7 },
+	{ "dolphin", ".*dolphin.*", 0.492, 0.492 },
+	{ "nautilus", "org.gnome.Nautilus", 0.492, 0.492 },
+	{ "gedit", "org.gnome.gedit", 0.4, 0.65 },
+	{ "qalculate", "^qalculate-gtk$", 0.3, 0.5 },
+	{ "satty", "com.gabm.satty", 0.75, 0.75 },
+	{ "simplenote", "Simplenote", 0.4, 0.5 },
+	{ "securecrt", "(?i)securecrt", 0.6, 0.7 },
+	{ "artcraft-launcher", "^ai\\.storyteller\\.artcraft-launcher$", 0.5, 0.5 },
 }
 
 function M.apply_floats()
-  for _, f in ipairs(M.floats) do
-    M.float_sized(f[1], f[2], f[3], f[4])
-  end
+	for _, f in ipairs(M.floats) do
+		M.float_sized(f[1], f[2], f[3], f[4])
+	end
 end
 
 -- Keybindings -----------------------------------------------------------------
 
 function M.apply_bindings()
-  -- Core window actions.
-  M.bind("SUPER + SHIFT + Q", "Force-kill window (SIGKILL)", hl.dsp.window.kill())
-  M.bind("SUPER + V", "Toggle floating", hl.dsp.window.float({ action = "toggle" }))
-  M.bind("SUPER + T", "Toggle split", hl.dsp.layout("togglesplit"))
+	-- Core window actions.
+	M.bind("SUPER + SHIFT + Q", "Force-kill window (SIGKILL)", hl.dsp.window.kill())
+	M.bind("SUPER + V", "Toggle floating", hl.dsp.window.float({ action = "toggle" }))
+	M.bind("SUPER + T", "Toggle split", hl.dsp.layout("togglesplit"))
 
-  -- Vim-style focus.
-  M.bind("SUPER + H", "Focus left", hl.dsp.focus({ direction = "l" }))
-  M.bind("SUPER + L", "Focus right", hl.dsp.focus({ direction = "r" }))
-  M.bind("SUPER + K", "Focus up", hl.dsp.focus({ direction = "u" }))
-  M.bind("SUPER + J", "Focus down", hl.dsp.focus({ direction = "d" }))
+	-- Vim-style focus.
+	M.bind("SUPER + H", "Focus left", hl.dsp.focus({ direction = "l" }))
+	M.bind("SUPER + L", "Focus right", hl.dsp.focus({ direction = "r" }))
+	M.bind("SUPER + K", "Focus up", hl.dsp.focus({ direction = "u" }))
+	M.bind("SUPER + J", "Focus down", hl.dsp.focus({ direction = "d" }))
 
-  -- Swap windows; reorder tabs when the active window is grouped.
-  for _, d in ipairs({
-    { "LEFT", "H", "l", false, "left" },
-    { "RIGHT", "L", "r", true, "right" },
-    { "UP", "K", "u", false, "up" },
-    { "DOWN", "J", "d", true, "down" },
-  }) do
-    local arrow, vim, dir, forward, label = d[1], d[2], d[3], d[4], d[5]
-    M.bind("SUPER + SHIFT + " .. arrow, "Swap/group-tab " .. label, M.swap_or_reorder(dir, forward))
-    M.bind("SUPER + SHIFT + " .. vim, "Swap/group-tab " .. label, M.swap_or_reorder(dir, forward))
-  end
+	-- Swap windows; reorder tabs when the active window is grouped.
+	for _, d in ipairs({
+		{ "LEFT", "H", "l", false, "left" },
+		{ "RIGHT", "L", "r", true, "right" },
+		{ "UP", "K", "u", false, "up" },
+		{ "DOWN", "J", "d", true, "down" },
+	}) do
+		local arrow, vim, dir, forward, label = d[1], d[2], d[3], d[4], d[5]
+		M.bind("SUPER + SHIFT + " .. arrow, "Swap/group-tab " .. label, M.swap_or_reorder(dir, forward))
+		M.bind("SUPER + SHIFT + " .. vim, "Swap/group-tab " .. label, M.swap_or_reorder(dir, forward))
+	end
 
-  -- Groups.
-  M.bind("SUPER + ALT + H", "Move into group left", hl.dsp.window.move({ into_group = "l" }))
-  M.bind("SUPER + ALT + L", "Move into group right", hl.dsp.window.move({ into_group = "r" }))
-  M.bind("SUPER + ALT + K", "Move into group up", hl.dsp.window.move({ into_group = "u" }))
-  M.bind("SUPER + ALT + J", "Move into group down", hl.dsp.window.move({ into_group = "d" }))
-  M.bind("SUPER + CTRL + G", "Lock group", hl.dsp.group.lock_active({ action = "toggle" }))
-  M.bind("SUPER + SHIFT + bracketleft", "Cycle group tab left", hl.dsp.group.prev())
-  M.bind("SUPER + SHIFT + bracketright", "Cycle group tab right", hl.dsp.group.next())
-  -- Group tab N by physical key (code:10 is the 1 key), as Omarchy binds it.
-  for index = 1, 9 do
-    M.bind(
-      "SUPER + ALT + code:" .. tostring(index + 9),
-      "Switch to group window " .. index,
-      hl.dsp.group.active({ index = index })
-    )
-  end
+	-- Groups.
+	M.bind("SUPER + ALT + H", "Move into group left", hl.dsp.window.move({ into_group = "l" }))
+	M.bind("SUPER + ALT + L", "Move into group right", hl.dsp.window.move({ into_group = "r" }))
+	M.bind("SUPER + ALT + K", "Move into group up", hl.dsp.window.move({ into_group = "u" }))
+	M.bind("SUPER + ALT + J", "Move into group down", hl.dsp.window.move({ into_group = "d" }))
+	M.bind("SUPER + CTRL + G", "Lock group", hl.dsp.group.lock_active({ action = "toggle" }))
+	M.bind("SUPER + SHIFT + bracketleft", "Cycle group tab left", hl.dsp.group.prev())
+	M.bind("SUPER + SHIFT + bracketright", "Cycle group tab right", hl.dsp.group.next())
+	-- Group tab N by physical key (code:10 is the 1 key), as Omarchy binds it.
+	for index = 1, 9 do
+		M.bind(
+			"SUPER + ALT + code:" .. tostring(index + 9),
+			"Switch to group window " .. index,
+			hl.dsp.group.active({ index = index })
+		)
+	end
 
-  -- Apps.
-  if M.has("espanso") then
-    -- espanso's own search_shortcut is off; see espanso/config/default.yml.
-    M.bind("SUPER + CTRL + ALT + SPACE", "Espanso search", M.exec("espanso cmd search"))
-  end
-  if M.has("cursor") then
-    M.bind("SUPER + SHIFT + C", "Grok Build editor", M.launch("cursor"))
-  end
+	-- Apps.
+	if M.has("espanso") then
+		-- espanso's own search_shortcut is off; see espanso/config/default.yml.
+		M.bind("SUPER + CTRL + ALT + SPACE", "Espanso search", M.exec("espanso cmd search"))
+	end
+	if M.has("cursor") then
+		M.bind("SUPER + SHIFT + C", "Grok Build editor", M.launch("cursor"))
+	end
 end
 
 return M

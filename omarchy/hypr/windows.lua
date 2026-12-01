@@ -4,7 +4,7 @@
 -- Rule syntax: https://wiki.hypr.land/Configuring/Basics/Window-Rules/
 
 -- Floats shared with the standalone config (dolphin, nautilus, gedit,
--- qalculate, satty, simplenote, securecrt) live in hypr/lib/common.lua.
+-- qalculate, satty, simplenote, securecrt, artcraft-launcher) live in hypr/lib/common.lua.
 -- Load the shared library without taking the rest of the config down with it:
 -- a pull that adds it lands before `dotf link --hyprland` creates the link.
 local function shared(apply)
