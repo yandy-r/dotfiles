@@ -164,6 +164,7 @@ _op_secret_refs=(
     "CARTIO_LAB_MCP_TOKEN=op://EnvSecrets/Cartio Lab Secrets/ctrl/CARTIO_LAB_MCP_TOKEN"
     "META_API_KEY=op://EnvSecrets/Shell Env Secrets/Shell environment/META_API_KEY"
     "FILMCRAFT_CONTROL_TOKEN=op://EnvSecrets/Shell Env Secrets/Shell environment/FILMCRAFT_CONTROL_TOKEN"
+    "Z_AI_API_KEY=op://EnvSecrets/Shell Env Secrets/Shell environment/Z_AI_API_KEY"
 )
 
 _op_template=""
