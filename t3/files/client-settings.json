@@ -30,7 +30,7 @@
   "followUpBehavior": "steer",
   "fontFamilyCode": "JetBrainsMono Nerd Font",
   "fontFamilyComposer": "",
-  "fontFamilySans": "",
+  "fontFamilySans": "JetBrainsMono Nerd Font",
   "fontFamilyTerminal": "",
   "fontSizeCode": 16,
   "fontSizeInterface": 16,
@@ -78,6 +78,8 @@
   "speechTranslateToEnglish": false,
   "threadDetailsItems": {
     "context": true,
+    "machineLoad": true,
+    "tasks": true,
     "usage": true
   },
   "threadDetailsOrder": [],

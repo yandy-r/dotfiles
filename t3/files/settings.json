@@ -69,14 +69,9 @@
       "enabled": true
     },
     "cursor": {
-      "displayName": "Cursor",
+      "displayName": "Grok Build",
       "driver": "cursor",
-      "enabled": true
-    },
-    "grok": {
-      "displayName": "Grok",
-      "driver": "grok",
-      "enabled": true
+      "enabled": false
     },
     "muse": {
       "displayName": "Muse Code",
@@ -86,7 +81,7 @@
     "opencode": {
       "displayName": "OpenCode",
       "driver": "opencode",
-      "enabled": true
+      "enabled": false
     }
   },
   "providerModelPreferences": {
