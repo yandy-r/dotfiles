@@ -940,7 +940,7 @@ func TestFilterPackages_DesktopApps(t *testing.T) {
 		"wezterm":          "wezterm,wezterm-linux,wezterm-macos",
 		"ghostty":          "ghostty,ghostty-macos,ghostty-fedora",
 		"1password":        "1password-linux,1password,1password-macos",
-		"cursor":           "cursor,cursor-arch,cursor-macos",
+		"grok-build-app":   "grok-build-app,grok-build-app-arch,grok-build-app-macos",
 		"chatgpt":          "chatgpt,chatgpt-arch,chatgpt-macos",
 		"obs-studio":       "obs-studio,obs-studio-macos",
 		"gimp":             "gimp,gimp-macos",

@@ -150,7 +150,7 @@ packages = ["mise", "rust", "lua"]
 [intents.ai]
 description = "AI coding assistants and CLIs"
 default = false
-packages = ["claude", "codex", "opencode", "omp", "agy", "muse-code", "muse-code-macos", "fabric", "coderabbit", "playwright-cli", "github-mcp-server", "t3-code-server", "orca-server", "claude-desktop", "claude-desktop-macos", "claude-desktop-fedora", "orca", "orca-arm64", "orca-debian", "orca-arch", "orca-macos"]
+packages = ["claude", "codex", "opencode", "omp", "agy", "muse-code", "muse-code-macos", "fabric", "coderabbit", "playwright-cli", "github-mcp-server", "t3-code-server", "orca-server", "grok-build", "claude-desktop", "claude-desktop-macos", "claude-desktop-fedora", "orca", "orca-arm64", "orca-debian", "orca-arch", "orca-macos"]
 
 [intents.desktop]
 description = "Desktop GUI apps (terminals, editors, media, virt); skipped without a graphical session"
@@ -175,8 +175,8 @@ packages = [
     "1password-macos",
     "code-insiders",
     "code-insiders-macos",
-    "cursor",
-    "cursor-macos",
+    "grok-build-app",
+    "grok-build-app-macos",
     "chatgpt",
     "chatgpt-macos",
     # Distro-packaged apps (Linux base + macOS sibling).
@@ -232,7 +232,7 @@ packages = [
     "grok-bot",
     "grok-bot-macos",
     "grok-bot-arch",
-    "cursor-arch",
+    "grok-build-app-arch",
     "code-insiders-arch",
     "chatgpt-arch",
     "google-chrome",
@@ -1187,9 +1187,14 @@ requires_desktop = true
 names = { homebrew = "visual-studio-code@insiders" }
 
 [[package]]
-# Cursor (Anysphere) from the official vendor repositories. Key fingerprint
-# verified against https://downloads.cursor.com/keys/anysphere.asc.
-name = "cursor"
+# Grok Build (formerly Cursor; Anysphere) IDE from the official vendor
+# repositories. The rename stopped at the brand: the apt/dnf repos still publish
+# the IDE as package `cursor` from downloads.cursor.com, install /usr/bin/cursor,
+# and keep the `cursor` repo id, keyring and sources paths below (renaming them
+# would leave a duplicate repo on hosts provisioned before the rename). Key
+# fingerprint verified against https://downloads.cursor.com/keys/anysphere.asc.
+# The Grok Build terminal agent is the separate `grok-build` package (ai intent).
+name = "grok-build-app"
 backend = "repo"
 os = "linux"
 requires_desktop = true
@@ -1213,11 +1218,13 @@ priority = 90
 exclude_from = ["terra"]
 
 [[package]]
-name = "cursor-macos"
+# Homebrew renamed the `cursor` cask to `grok-build-app` (cask_renames.json);
+# it installs "Grok Build.app" and keeps a `cursor` shim next to `grok-build`.
+name = "grok-build-app-macos"
 backend = "pkg"
 os = "macos"
 requires_desktop = true
-names = { homebrew = "cursor" }
+names = { homebrew = "grok-build-app" }
 
 [[package]]
 # ChatGPT desktop app from OpenAI's vendor repositories. Both repos publish
@@ -1588,6 +1595,25 @@ provides = ["playwright-cli"]
 actions = ["update", "remove"]
 class = "rolling"
 justification = "npm global install of the latest package version (PLAYWRIGHT_CLI_VERSION defaults to latest)"
+
+# Grok Build (formerly the Cursor CLI) — xAI's terminal coding agent, binaries
+# `grok` and `agent`. The IDE half of the rename is `grok-build-app` (desktop).
+# Installed through mise's registry name `grok` (http backend over the official
+# x.ai artifacts, version list https://x.ai/cli/stable) rather than the vendor
+# curl installer: that installer resolves ~/.bashrc / ~/.zshrc symlinks and
+# appends a PATH block to the repo's real shell files (the PATH and fpath it
+# wants already live in common/paths.sh). The registry name — not an explicit
+# `aqua:x.ai/cli/grok` id — is deliberate: it is the id Omarchy's system mise
+# config declares, so on Omarchy both resolve to one install instead of two
+# copies competing on PATH. Neither aqua's registry nor upstream publishes
+# checksums for the binary, so an exact pin would add churn without adding
+# verification; it tracks `latest` like the other agent CLIs in this intent.
+[[package]]
+name = "grok-build"
+backend = "toolchain"
+tool = "mise"
+names = { mise = "grok" }
+provides = ["grok"]
 
 # github-mcp-server ships flat-binary tar.gz archives for Linux/Darwin x86_64 and
 # arm64 plus a combined checksums sidecar; the native github-release backend
@@ -2163,7 +2189,8 @@ requires_desktop = true
 names = { pacman = "grok-bot-bin" }
 
 [[package]]
-name = "cursor-arch"
+# The AUR still carries the Grok Build IDE as cursor-bin (same upstream build).
+name = "grok-build-app-arch"
 backend = "aur"
 os = "arch"
 requires_desktop = true

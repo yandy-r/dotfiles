@@ -160,7 +160,7 @@ function M.apply_bindings()
     M.bind("SUPER + CTRL + ALT + SPACE", "Espanso search", M.exec("espanso cmd search"))
   end
   if M.has("cursor") then
-    M.bind("SUPER + SHIFT + C", "Cursor editor", M.launch("cursor"))
+    M.bind("SUPER + SHIFT + C", "Grok Build editor", M.launch("cursor"))
   end
 end
 

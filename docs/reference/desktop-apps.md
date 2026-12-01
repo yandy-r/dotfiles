@@ -4,7 +4,7 @@ Desktop apps are opt-in and require a graphical session. On macOS they are alway
 
 ```bash
 dotf install --only 1password
-dotf install --only chatgpt --only cursor
+dotf install --only chatgpt --only grok-build-app
 dotf install --intent desktop
 dotf apply --intent desktop
 dotf apply --dry-run --intent desktop
@@ -20,7 +20,7 @@ Use repeated `--only` flags for multiple apps. Bare app names select their exact
 | --- | --- | --- | --- |
 | 1Password | Official vendor repo | Official Homebrew cask | AUR |
 | ChatGPT | Official OpenAI repo | Homebrew cask | AUR `chatgpt-desktop` (repacks OpenAI's official `.deb`) |
-| Cursor | Official Anysphere repo | Homebrew cask | AUR `cursor-bin` |
+| Grok Build IDE (`grok-build-app`, formerly Cursor) | Official Anysphere repo (package still `cursor`) | `grok-build-app` cask (was `cursor`) | AUR `cursor-bin` |
 | Grok Bot | Vendor CDN repo | Homebrew cask | AUR `grok-bot-bin` |
 | WezTerm | Author's nightly COPR | Homebrew cask | Distro package |
 | Ghostty | Community COPR listed by Ghostty | Homebrew cask | Distro package |

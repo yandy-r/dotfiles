@@ -251,8 +251,8 @@ casks() {
   brew install --cask "antigravity"
   brew install --cask beekeeper-studio
   brew install --cask "chatgpt"
-  brew install --cask "cursor"
-  brew install --cask "cursor-cli"
+  brew install --cask "grok-build-app" # Grok Build IDE (formerly the cursor cask)
+  brew install --cask "grok-build"     # Grok Build CLI (grok, agent)
   brew install --cask "discord"
   brew install --cask "dotnet-sdk"
   brew install --cask "drawio"

@@ -26,7 +26,7 @@ end
 
 -- Shared with the standalone config (hypr/lib/common.lua, linked to
 -- ~/.config/hypr/lib): force-kill, float/split toggles, vim-style focus/swap/
--- group moves, group tabs and locking, espanso search and Cursor. They go
+-- group moves, group tabs and locking, espanso search and Grok Build. They go
 -- through o.rebind there, so each replaces Omarchy's default on its chord:
 --   Super+SHIFT+Q (was: Calculator), Super+V (was: Universal paste),
 --   Super+T (was: Toggle floating), Super+L (was: Cycle workspace layout),
