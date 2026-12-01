@@ -891,10 +891,29 @@ apply_upstream() {
     rm -f "$f"
 }
 
+# host_provided_links ITEM... prints, relative to MAIN_DIR, every symlink in
+# the given config items whose target is an absolute path outside $HOME, e.g.
+# skills/omarchy -> /usr/share/omarchy/default/agents/skills/omarchy. Those
+# belong to software installed on this machine, so they are not pushed: a host
+# without it must not get copies, and a host with it has the same link, which
+# rsync refuses to write through ("Too many levels of symbolic links").
+host_provided_links() {
+    local item link target
+    for item in "$@"; do
+        [[ -e "$MAIN_DIR/$item" || -L "$MAIN_DIR/$item" ]] || continue
+        while IFS= read -r -d '' link; do
+            target="$(readlink "$link")"
+            [[ "$target" == /* ]] || continue
+            [[ "$target" == "$HOME" || "$target" == "$HOME"/* ]] && continue
+            printf '%s\n' "${link#"$MAIN_DIR"/}"
+        done < <(find "$MAIN_DIR/$item" -type l -print0)
+    done
+}
+
 # push_remote HOST CMD copies main's config items (link) and MCP servers
 # (link, mcp) into HOST's main dir. Returns non-zero on a failed transfer.
 push_remote() {
-    local host="$1" cmd="$2" item items=() rc=0
+    local host="$1" cmd="$2" item items=() excludes=() rel rc=0
     # Create ~/.claude on the host first (real runs only).
     local dry=(--rsync-path="mkdir -p .claude && rsync")
     [[ "$DRY_RUN" == true ]] && dry=(--dry-run)
@@ -903,9 +922,15 @@ push_remote() {
             [[ -e "$MAIN_DIR/$item" ]] && items+=("$item")
         done
         if ((${#items[@]})); then
+            while IFS= read -r rel; do
+                excludes+=("--exclude=/$rel")
+            done < <(host_provided_links "${items[@]}")
             log "  push   ${items[*]} -> $host:~/.claude"
+            if ((${#excludes[@]})); then
+                log "  skip   ${excludes[*]#--exclude=/} (host-provided links)"
+            fi
             (cd "$MAIN_DIR" && rsync -a --copy-links --keep-dirlinks "${dry[@]}" \
-                -e "$SSH_CMD" -- "${items[@]}" "$host:.claude/") || rc=$?
+                "${excludes[@]}" -e "$SSH_CMD" -- "${items[@]}" "$host:.claude/") || rc=$?
             # 23/24: partial transfer (e.g. a dangling link); keep going.
             if ((rc == 23 || rc == 24)); then
                 warn "$host: some files were not transferred (rsync exit $rc)"
