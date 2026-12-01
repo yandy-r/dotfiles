@@ -23,6 +23,26 @@
   "promptSuggestionsEnabled": true,
   "providerHealthRefreshInterval": 60000,
   "providerInstances": {
+    "acpRegistry_glm_agent": {
+      "config": {
+        "agentId": "glm-acp-agent",
+        "distribution": "auto",
+        "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/glm-acp-agent.svg"
+      },
+      "displayName": "GLM Agent",
+      "driver": "acpRegistry",
+      "enabled": true
+    },
+    "acpRegistry_kimi_code": {
+      "config": {
+        "agentId": "kimi-code",
+        "distribution": "auto",
+        "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/kimi-code.svg"
+      },
+      "displayName": "Kimi Code",
+      "driver": "acpRegistry",
+      "enabled": true
+    },
     "antigravity": {
       "displayName": "Antigravity",
       "driver": "antigravity",
