@@ -104,6 +104,8 @@ M.floats = {
 	{ "simplenote", "Simplenote", 0.4, 0.5 },
 	{ "securecrt", "(?i)securecrt", 0.6, 0.7 },
 	{ "artcraft-launcher", "^ai\\.storyteller\\.artcraft-launcher$", 0.5, 0.5 },
+	{ "ghostty", "^com\\.mitchellh\\.ghostty$", 0.41, 0.77 },
+	{ "obsidian", "^md\\.obsidian\\.Obsidian$", 0.43, 0.87 },
 }
 
 function M.apply_floats()
