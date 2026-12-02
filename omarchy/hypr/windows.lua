@@ -36,6 +36,31 @@ o.window({ class = "^(crosshook-native|CrossHook|dev\\.crosshook\\.CrossHook)$" 
   move = "(monitor_w*0.3-20) (monitor_h*0.25-20)",
 })
 
+-- Omarchy agents: every omarchy-agent launch (crash-diagnosis notifications,
+-- Super+Shift+Ctrl+A, the agents bar panel, menu prompts) opens under the one
+-- app-id org.omarchy.agent. Float them centered at a usable size.
+local AGENT = "^org\\.omarchy\\.agent$"
+o.window(AGENT, {
+  float = true,
+  center = true,
+  size = "(monitor_w*0.6) (monitor_h*0.7)",
+})
+
+-- Except in the Quake console (Super+Grave): it seeds an agent too and sizes
+-- its panel from a single tiled window. A workspace match can't exclude it (the
+-- rule is matched before the spawn's workspace lands), so re-tile it on open.
+hl.on("window.open", function(window)
+  if
+    window
+    and window.class == "org.omarchy.agent"
+    and window.floating
+    and window.workspace
+    and window.workspace.name == "special:qconsole"
+  then
+    hl.dispatch(hl.dsp.window.float({ action = "off", window = window }))
+  end
+end)
+
 -- 1Password: Omarchy's generic floating-window tag sizes it at a fixed 875x600
 -- (~23% x 28% of a 4K screen). Give it a roomier, resolution-independent size.
 -- Match the tag too: Omarchy's 875x600 is a tag rule, re-applied once the

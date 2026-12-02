@@ -87,6 +87,9 @@ o.rebind("SUPER + SHIFT + A", "Coding agent (default: claude)", "omarchy-agent")
 
 o.rebind("SUPER + SHIFT + R", "Restart Omarchy shell (bar)", "omarchy-restart-shell")
 o.rebind("SUPER + F1", "Keybindings", "omarchy-menu-keybindings")
+-- Super+K (Omarchy's default) is vim focus-up here, and F-keys need Fn on this
+-- keyboard, so also give the menu a key that needs neither.
+o.rebind("SUPER + BACKSLASH", "Keybindings", "omarchy-menu-keybindings")
 o.rebind("SUPER + CTRL + Q", "Lock system", "omarchy-system-lock")
 
 -- Screenshots and recording ---------------------------------------------------
