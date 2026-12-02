@@ -15,6 +15,7 @@ match/prompts/project-init.yml :projinit
 match/prompts/linear-issue.yml :linissue
 match/prompts/project-complete.yml :projdone
 match/prompts/env-setup.yml    :envsetup
+match/prompts/orchestrate.yml  :orch (orchestrator thread: per-thread model/effort/role)
 scripts/agent-prompt           renders the end-to-end workflow prompt
 scripts/check-prompt-length    checks every prompt fits the 4000-char limit
 scripts/profiles/<name>.conf   optional pinned Linear names for agent-prompt
@@ -45,6 +46,19 @@ A blocked issue is marked and skipped rather than ending the run, follow-ups
 the project needs join the
 loop, and the project is marked Completed only when every issue is Done or
 Canceled with a reason.
+
+`:orch` turns the current T3 Code or Orca thread into an orchestrator. The form
+takes a goal, optional conventions (blank means the repo's CLAUDE.md/AGENTS.md),
+a ship mode, and four thread slots, each with a model (`auto` lets the
+orchestrator choose, `skip` leaves the slot unused), an effort, and an optional
+role. The orchestrator plans disjoint slices, shows the slice-to-thread map,
+launches workers (`t3_thread_launch` with `modelSelection`, or Orca
+`/orchestration`), and gives each one a self-contained brief: its slice, the
+acceptance criteria, which files it owns, the contracts it must match, the
+conventions, its own worktree, the checks to run, and the report to send back.
+It reviews each result, then ships. Model names in the form are hints; the
+orchestrator resolves them through `orchestrator_capabilities`. Edit the `m1`
+values in `orchestrate.yml` when your model catalog changes.
 
 **Profile** says where the Linear names come from:
 

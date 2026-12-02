@@ -1,0 +1,135 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/espanso/espanso/dev/schemas/match.schema.json
+#
+# :orch - turn the current thread (T3 Code or Orca) into an orchestrator: it
+# plans the goal, splits it into slices, launches one worker thread per slot
+# on the model/effort picked in the form, and hands each worker a complete
+# brief (the worker sees nothing else). Blank role = orchestrator assigns a
+# slice; model "auto" = orchestrator picks; "skip" = slot unused.
+
+matches:
+  - trigger: ':orch'
+    vars:
+      - name: form
+        type: form
+        params:
+          layout: |
+            Goal (what done looks like) [[goal]]
+            Conventions (blank = repo CLAUDE.md/AGENTS.md) [[conventions]]
+            Ship [[ship]]
+            Thread 1 [[m1]] effort [[e1]] role [[r1]]
+            Thread 2 [[m2]] effort [[e2]] role [[r2]]
+            Thread 3 [[m3]] effort [[e3]] role [[r3]]
+            Thread 4 [[m4]] effort [[e4]] role [[r4]]
+          fields:
+            goal:
+              multiline: true
+              default: ''
+            conventions:
+              multiline: true
+              default: ''
+            ship:
+              type: choice
+              values:
+                - PR per thread, merge on green CI
+                - one integration PR, merge on green CI
+                - PRs open, no merge
+                - no PR, report only
+              default: PR per thread, merge on green CI
+            m1: &model
+              type: choice
+              values:
+                - auto
+                - skip
+                - claude-opus-5-5
+                - claude-sonnet-5-5
+                - claude-fable-5-2
+                - claude-haiku-5-5
+                - codex gpt-6.2-sol
+                - codex gpt-6.2-astra
+                - codex gpt-6.1-terra
+                - gemini-4-neon
+                - gemini-4-hydrogen
+                - kimi k3.1-pro
+                - glm-5.3-flash
+                - glm-5.4
+                - muse-wonder-1.0
+                - muse-wonder-1.0-contributor
+                - muse-wonder-full-1.0
+                - muse-wonder-full-1.0-contributor
+              default: auto
+            m2: *model
+            m3: *model
+            m4: *model
+            e1: &effort
+              type: choice
+              values: [default, low, medium, high, xhigh, max]
+              default: default
+            e2: *effort
+            e3: *effort
+            e4: *effort
+            r1: &role
+              default: ''
+            r2: *role
+            r3: *role
+            r4: *role
+    replace: |
+      /goal Orchestrate: you plan, delegate, review, integrate. Workers write the code; you don't.
+
+      ## Goal
+
+      {{form.goal}}
+
+      ## Conventions
+
+      {{form.conventions}}
+      Gaps → CLAUDE.md/AGENTS.md/RELEASING.md. Pass on to workers.
+
+      ## Threads
+
+      1. {{form.m1}} / {{form.e1}} / {{form.r1}}
+      2. {{form.m2}} / {{form.e2}} / {{form.r2}}
+      3. {{form.m3}} / {{form.e3}} / {{form.r3}}
+      4. {{form.m4}} / {{form.e4}} / {{form.r4}}
+
+      - skip → unused. auto → you pick model for slice. default → provider default effort
+      - Blank role → you assign slice, matched to model strength
+      - Resolve names to real ids: T3 `orchestrator_capabilities`; Orca `orca` CLI agent + model flag. Missing? closest, report
+      - Fewer slices than slots → extras unused; never split to fill
+
+      ## Plan first
+
+      1. Read repo rules + code the goal touches
+      2. Slices: disjoint files, clear interfaces, dependency order. Shared contract (types, API, schema) → define it yourself first, give to all
+      3. Show slice→thread map, then launch. Parallel when independent, else sequenced
+
+      ## Worker brief (self-contained; worker knows nothing else)
+
+      - Goal (1 line) + its slice + why
+      - Acceptance criteria = spec
+      - Owned files/dirs; off-limits ones
+      - Contracts/interfaces it must match; what other threads deliver
+      - Conventions: commit style, branch `<type>/<slug>`, lint/test commands
+      - Workspace: own worktree off base (T3 `workspaceStrategy: worktree`); never main checkout
+      - Verify before done: lint, type-check, tests for change
+      - Stop + report when blocked; never guess or widen scope
+      - Report back: branch, commits, files, verify output, decisions, open risks
+
+      ## Run
+
+      - Launch: T3 `t3_thread_launch` (modelSelection, title `orch/<n>-<slug>`); Orca `/orchestration` dispatch
+      - Monitor: `t3_thread_wait`/`t3_thread_read` or Orca monitor; answer questions fast
+      - Review each result vs criteria + contract; bounce w/ concrete fixes, 2 rounds max, then reassign
+      - Ship: {{form.ship}}
+      - Bots (CodeRabbit/Codex/Claude/Greptile/...): 2 fix rounds max, then only high/P1+; reply to rest
+
+      ## Never
+
+      - Two threads on same file
+      - Bypass checks (`--no-verify`, skipped tests, admin merge on red CI)
+      - Direct push to default/release branches; tags/releases
+      - Print/commit secrets
+
+      ## Done When
+
+      - Goal met; ship step done; worktrees + merged branches cleaned
+      - Report: slice→thread→model map, PR links, decisions, follow-ups
