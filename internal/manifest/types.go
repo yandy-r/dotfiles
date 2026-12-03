@@ -65,9 +65,24 @@ type Intent struct {
 	// Both read this one field; there is no separate headless list.
 	Default bool `toml:"default"`
 
-	// Packages lists the package names (matching Package.Name) included
-	// in this intent.
+	// Packages lists the automatic members: the package names (matching
+	// Package.Name) installed whenever this intent is selected.
 	Packages []string `toml:"packages"`
+
+	// Optional lists members that are offered but not installed unless asked
+	// for. It is disjoint from Packages: a name in both lists, or twice in
+	// one, is a validation error. Requires expansion still walks the whole
+	// manifest, so an automatic package may require an optional one.
+	Optional []string `toml:"optional"`
+}
+
+// Members returns every package name the intent lists: Packages (automatic)
+// first, then Optional, in declaration order. The result is a new slice, so
+// callers may append to it without touching the intent.
+func (i Intent) Members() []string {
+	out := make([]string, 0, len(i.Packages)+len(i.Optional))
+	out = append(out, i.Packages...)
+	return append(out, i.Optional...)
 }
 
 // PlatformSiblingSuffixes are the name suffixes that split one logical tool
