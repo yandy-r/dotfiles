@@ -527,8 +527,9 @@ func defaultFieldCode(mimeType string) string {
 
 // desktopEntry renders the dotf-owned entry. Exec is the quoted absolute path
 // (no shell); characters that would need desktop-spec escaping are rejected.
-// The Exec line always ends in a file/URL field code when the app can take
-// one: manifest exec_args win, then the vendor's field code (fieldCode), then
+// Exec carries a file/URL field code when the app can take one: one already in
+// manifest exec_args wins, then the vendor's field code (fieldCode, upgraded to
+// its URL form when the effective MimeType declares a scheme handler), then
 // defaultFieldCode of the effective MimeType. Field codes stay outside the
 // quotes so launchers expand them.
 func desktopEntry(pkg manifest.Package, execPath, iconPath string, vendor map[string]string, fieldCode string) ([]byte, error) {
@@ -563,6 +564,9 @@ func desktopEntry(pkg manifest.Package, execPath, iconPath string, vendor map[st
 		code := fieldCode
 		if code == "" {
 			code = defaultFieldCode(keys["MimeType"])
+		} else if defaultFieldCode(keys["MimeType"]) == "%U" {
+			// A scheme handler must accept URLs; upgrade a file-only code.
+			code = strings.NewReplacer("%f", "%u", "%F", "%U").Replace(code)
 		}
 		if code != "" {
 			execLine += " " + code
