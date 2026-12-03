@@ -52,7 +52,10 @@ type Collision struct {
 //   - Intents: deep-merged. An overlay intent of the same name EXTENDS the base
 //     one — its Packages are unioned onto the base list (first-seen order,
 //     deduped), its Default is OR'd (an overlay may promote an intent to default
-//     but never demote a curated one), and its Description overrides only when
+//     but never demote a curated one — since Default drives both the wizard
+//     pre-ticks and the headless apply set, a promotion adds the intent to
+//     both; a new overlay intent keeps its own Default, so `default = false`
+//     stays opt-in), and its Description overrides only when
 //     non-empty AND different (that lone destructive case is recorded as a
 //     Collision; a pure package-list extension or default promotion is additive
 //     and silent).

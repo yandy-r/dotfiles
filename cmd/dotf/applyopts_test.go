@@ -8,6 +8,7 @@ import (
 
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/manifest"
+	"github.com/yandy-r/dotfiles/internal/tui"
 )
 
 // mapGetenv returns a getenv closure backed by env, so parity tests never touch
@@ -192,8 +193,8 @@ func TestResolveApplyOptions_TruthinessLock(t *testing.T) {
 func testIntentsManifest() *manifest.Manifest {
 	return &manifest.Manifest{
 		Intents: map[string]manifest.Intent{
-			"base":      {},
-			"dev":       {},
+			"base":      {Default: true},
+			"dev":       {Default: true},
 			"gaming":    {},
 			"runtimes":  {},
 			"ai":        {},
@@ -234,8 +235,8 @@ func TestApplyRequestedIntents(t *testing.T) {
 	}
 }
 
-// TestResolveIntents covers the headless intent set: sorted default excluding
-// opt-in intents, gaming appended when flagged, explicit --intent
+// TestResolveIntents covers the headless intent set: the sorted
+// `default = true` intents, gaming appended when flagged, explicit --intent
 // narrowing, and order-preserving dedupe.
 func TestResolveIntents(t *testing.T) {
 	m := testIntentsManifest()
@@ -246,7 +247,7 @@ func TestResolveIntents(t *testing.T) {
 		want []string
 	}{
 		{
-			name: "default excludes all opt-in intents (gaming + parity bundles), sorted",
+			name: "default is the sorted default = true intents; default = false intents excluded",
 			opts: applyOptions{},
 			want: []string{"base", "dev"},
 		},
@@ -289,8 +290,8 @@ func TestResolveIntents(t *testing.T) {
 
 // TestResolveIntents_EmbeddedOptInExcluded: against the real embedded manifest,
 // the headless default set (no --intent) must never pull in the opt-in tool
-// bundles. resolveIntents reads optInIntents, not the manifest's `default`, so
-// dropping a map entry would silently install that intent on every host.
+// bundles. resolveIntents reads the manifest's `default`, so flipping one of
+// these to `default = true` would silently install that intent on every host.
 func TestResolveIntents_EmbeddedOptInExcluded(t *testing.T) {
 	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
 	if err != nil {
@@ -311,8 +312,8 @@ func TestResolveIntents_EmbeddedOptInExcluded(t *testing.T) {
 // (`dotf apply --headless` with no --intent and no feature flags) resolved
 // from the embedded manifest: the intents, and the union of packages those
 // intents expand to before any per-host applicability filtering. It exists so
-// the default install set can never change unnoticed (YAN-2742): a manifest or
-// optInIntents edit that adds or drops a default intent or package fails here,
+// the default install set can never change unnoticed (YAN-2742): a manifest
+// `default` edit that adds or drops a default intent or package fails here,
 // and the change that means it updates these lists on purpose.
 func TestHeadlessDefaultSet_EmbeddedPinned(t *testing.T) {
 	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
@@ -369,5 +370,79 @@ func TestHeadlessDefaultSet_EmbeddedPinned(t *testing.T) {
 	}
 	if !reflect.DeepEqual(pkgs, wantPkgs) {
 		t.Errorf("headless default packages =\n%q\nwant\n%q", pkgs, wantPkgs)
+	}
+}
+
+// wizardPreticked returns the intents the guided wizard pre-ticks for m with
+// nothing requested, read from huh.Option's unexported "selected" field (huh
+// has no public getter; tui_test.go's optionSelected does the same).
+func wizardPreticked(t *testing.T, m *manifest.Manifest) []string {
+	t.Helper()
+	var names []string
+	for _, opt := range tui.IntentOptions(m) {
+		f := reflect.ValueOf(opt).FieldByName("selected")
+		if !f.IsValid() {
+			t.Fatalf("huh.Option[string] has no field named %q; huh API may have changed", "selected")
+		}
+		if f.Bool() {
+			names = append(names, opt.Value)
+		}
+	}
+	return names
+}
+
+// TestHeadlessAndWizardDefaults_Agree: headless apply and the guided wizard
+// both derive their default set from the manifest's `default` field
+// (YAN-2743), so with no --intent and no requests they must name the same
+// intents — on the embedded manifest and on one whose defaults differ.
+func TestHeadlessAndWizardDefaults_Agree(t *testing.T) {
+	embedded, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
+	if err != nil {
+		t.Fatalf("load embedded manifest: %v", err)
+	}
+	for name, m := range map[string]*manifest.Manifest{
+		"embedded":  embedded,
+		"synthetic": testIntentsManifest(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			headless := resolveIntents(m, applyOptions{})
+			wizard := wizardPreticked(t, m)
+			if !slices.Equal(headless, wizard) {
+				t.Errorf("headless default intents = %q, wizard pre-ticked = %q; want equal", headless, wizard)
+			}
+		})
+	}
+}
+
+// TestResolveIntents_OverlayDefaults: an overlay that sets `default = true` on
+// a shipped intent promotes it into the headless set, and a new overlay intent
+// with `default = false` is not installed headlessly (YAN-2743).
+func TestResolveIntents_OverlayDefaults(t *testing.T) {
+	base, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
+	if err != nil {
+		t.Fatalf("load embedded manifest: %v", err)
+	}
+	overlay := &manifest.Manifest{
+		Intents: map[string]manifest.Intent{
+			"k8s":        {Default: true},
+			"my-extras":  {Description: "user extras", Default: false, Packages: []string{"jq"}},
+			"my-default": {Description: "user default", Default: true, Packages: []string{"jq"}},
+		},
+	}
+	merged, _, err := manifest.Merge(base, manifest.Layer{Name: "overlay.toml", Manifest: overlay})
+	if err != nil {
+		t.Fatalf("Merge() error = %v", err)
+	}
+
+	got := resolveIntents(merged, applyOptions{})
+	want := []string{"base", "dev", "fonts", "k8s", "my-default"}
+	if !slices.Equal(got, want) {
+		t.Errorf("headless default intents with overlay = %q, want %q", got, want)
+	}
+	if slices.Contains(got, "my-extras") {
+		t.Errorf("headless default intents = %q, want default = false overlay intent excluded", got)
+	}
+	if wizard := wizardPreticked(t, merged); !slices.Equal(got, wizard) {
+		t.Errorf("wizard pre-ticked with overlay = %q, want headless set %q", wizard, got)
 	}
 }

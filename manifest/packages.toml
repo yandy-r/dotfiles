@@ -26,16 +26,19 @@
 # INTENTS
 # ================================================================
 # Named bundles a user opts into during provisioning. `default = true`
-# pre-selects the intent in the interactive TUI.
+# pre-selects the intent in the interactive TUI and puts it in the headless
+# `dotf apply` default set (no --intent); `default = false` intents are opt-in.
 
 [intents.base]
 description = "Minimal baseline tools for any machine"
 default = true
 packages = ["ripgrep", "starship"]
 
+# dev is default for now so the headless set (every `default = true` intent)
+# keeps it; this also pre-ticks dev in the wizard (YAN-2743).
 [intents.dev]
 description = "Development toolchain, editors, and shell tooling"
-default = false
+default = true
 packages = [
     "eza",
     "bat",
@@ -138,8 +141,8 @@ packages = ["caskaydia-mono-nerd-font", "caskaydia-cove-nerd-font"]
 # --- opt-in provisioning-parity bundles --------------------------------
 # These wrap the battle-tested bin/install-*.sh scripts via the custom-script
 # backend to reach parity with the legacy bootstrap.sh tool set (#31). They are
-# opt-in: excluded from the headless default set (cmd/dotf/applyopts.go
-# optInIntents) and selected explicitly with `--intent <name>`. The scripts
+# opt-in (`default = false`): excluded from the headless default set and
+# selected explicitly with `--intent <name>`. The scripts
 # self-detect the platform and self-skip when the tool is already installed.
 
 [intents.runtimes]

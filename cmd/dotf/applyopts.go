@@ -84,26 +84,6 @@ type applyOptions struct {
 // Values like "1", "yes", or "TRUE" are intentionally not truthy.
 func envTrue(v string) bool { return v == "true" }
 
-// optInIntents are intents excluded from the headless default set. gaming is
-// added by its feature flag (--gaming); the
-// provisioning-parity bundles (runtimes/ai/cloud/git-tools), the k8s CLIs, the system-setup
-// bundle, and desktop-fonts (the extra Nerd Font families only the Hyprland
-// desktop set pins) have no dedicated flag and are opted into explicitly with
-// `--intent <name>` (#31). The `fonts` intent is deliberately absent: the
-// families the terminal and editor configs pin belong in the default set.
-var optInIntents = map[string]bool{
-	"gaming":        true,
-	"runtimes":      true,
-	"ai":            true,
-	"cloud":         true,
-	"git-tools":     true,
-	"k8s":           true, // Kubernetes CLIs (kubectl/helm/k9s) via the mise toolchain
-	"system":        true,
-	"desktop-fonts": true,
-	"windows-apps":  true, // Wine/Proton runtime for non-game Windows apps; opt in with --intent
-	"desktop":       true, // GUI apps; also gated per package by requires_desktop
-}
-
 // resolveApplyOptions merges parsed flags with their env equivalents. For each
 // boolean, precedence is a logical OR of the flag and its env variable (flag >
 // env), matching bootstrap's behavior. getenv is injected (os.Getenv in prod, a
@@ -150,17 +130,21 @@ func (opts applyOptions) requestedIntents() []string {
 
 // resolveIntents computes the headless intent set. When --intent flags were
 // given, that explicit set is the base; otherwise the base is every manifest
-// intent NOT in optInIntents, sorted for determinism. The gaming opt-in
-// intent is then appended when its flag/env is set, and the result is
-// deduplicated preserving first-seen order. Guided mode uses
-// tui.Selection.Intents instead and does not call this.
+// intent marked `default = true`, sorted for determinism — the same field the
+// guided wizard pre-ticks (tui.IntentOptions), so headless and guided defaults
+// share one source. Overlays merge `default` by OR (manifest.Merge), so an
+// overlay can promote a shipped intent into the headless set, and a new overlay
+// intent with `default = false` stays opt-in. The gaming intent is then
+// appended when its flag/env is set, and the result is deduplicated preserving
+// first-seen order. Guided mode uses tui.Selection.Intents instead and does not
+// call this.
 func resolveIntents(m *manifest.Manifest, opts applyOptions) []string {
 	var base []string
 	if len(opts.Intents) > 0 {
 		base = opts.Intents
 	} else {
-		for name := range m.Intents {
-			if !optInIntents[name] {
+		for name, intent := range m.Intents {
+			if intent.Default {
 				base = append(base, name)
 			}
 		}

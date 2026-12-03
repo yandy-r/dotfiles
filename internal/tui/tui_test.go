@@ -589,19 +589,83 @@ func TestWizardDefaultSet_EmbeddedPinned(t *testing.T) {
 			intents = append(intents, opt.Value)
 		}
 	}
-	wantIntents := []string{"base", "fonts"}
+	// dev is `default = true` until milestone 4 so the headless set stays
+	// unchanged (YAN-2743); the wizard pre-ticks it as a result.
+	wantIntents := []string{"base", "dev", "fonts"}
 	if !reflect.DeepEqual(intents, wantIntents) {
 		t.Errorf("wizard pre-ticked intents = %q, want %q", intents, wantIntents)
 	}
 
 	pkgs := PackagesForIntents(m, intents)
-	wantPkgs := []string{"jetbrains-mono-nerd-font", "ripgrep", "starship"}
+	wantPkgs := []string{
+		"atuin",
+		"bat",
+		"black",
+		"blesh",
+		"delta",
+		"direnv",
+		"docker-ce",
+		"eza",
+		"fd",
+		"fzf",
+		"gh",
+		"herdr",
+		"herdr-macos",
+		"jetbrains-mono-nerd-font",
+		"jq",
+		"kate",
+		"lazygit",
+		"lazygit-bin",
+		"neovim",
+		"ripgrep",
+		"ruby",
+		"ruby-devel",
+		"ruff",
+		"starship",
+		"tmux",
+		"uv",
+		"yazi",
+		"yazi-bin",
+		"yazi-debian-bin",
+		"zoxide",
+		"zsh-autosuggestions",
+		"zsh-autosuggestions-macos",
+		"zsh-syntax-highlighting",
+		"zsh-syntax-highlighting-macos",
+	}
 	if !reflect.DeepEqual(pkgs, wantPkgs) {
 		t.Errorf("wizard pre-ticked packages = %q, want %q", pkgs, wantPkgs)
 	}
 
 	headless := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrPacman}
-	if got, want := PackagesForHost(m, intents, headless, engineApplies()), []string{"ripgrep", "starship"}; !slices.Equal(got, want) {
+	wantHost := []string{
+		"atuin",
+		"bat",
+		"black",
+		"blesh",
+		"delta",
+		"direnv",
+		"eza",
+		"fd",
+		"fzf",
+		"gh",
+		"herdr",
+		"jq",
+		"lazygit",
+		"neovim",
+		"ripgrep",
+		"ruby",
+		"ruby-devel",
+		"ruff",
+		"starship",
+		"tmux",
+		"uv",
+		"yazi",
+		"zoxide",
+		"zsh-autosuggestions",
+		"zsh-syntax-highlighting",
+	}
+	if got, want := PackagesForHost(m, intents, headless, engineApplies()), wantHost; !slices.Equal(got, want) {
 		t.Errorf("wizard pre-ticked packages on headless Arch = %q, want %q", got, want)
 	}
 }
