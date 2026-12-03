@@ -155,7 +155,53 @@ parse_args() {
   esac
 }
 
+# The repo's mise config (mise/config.toml), which `dotf link` links to
+# ~/.config/mise. DOTFILES_MISE_CONFIG overrides it (tests).
+repo_mise_config() {
+  printf '%s\n' "${DOTFILES_MISE_CONFIG:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/mise/config.toml}"
+}
+
+# node_works reports whether a usable node is on PATH. A mise shim is on PATH
+# even when no node version is configured, so probing the path is not enough.
+node_works() {
+  command -v node >/dev/null 2>&1 && node --version >/dev/null 2>&1
+}
+
+# ensure_mise_node provides Node through mise when none is usable. On a first
+# `dotf apply` the packages phase runs before the symlink phase, so
+# ~/.config/mise/config.toml does not exist yet and mise has no node version:
+# `mise install` installs nothing and the node shim fails. In that case the
+# repo's config is used as mise's global config for this run, and the pinned
+# node's bin dir goes first on PATH. Nothing writes mise config. Returns 1 only
+# for a dry run that would have installed node, so the caller skips the checks.
+ensure_mise_node() {
+  node_works && return 0
+  command -v mise >/dev/null 2>&1 || return 0
+
+  local user_config repo_config
+  user_config="${MISE_GLOBAL_CONFIG_FILE:-${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/config.toml}"
+  repo_config="$(repo_mise_config)"
+  if [[ ! -f "$user_config" && -f "$repo_config" ]]; then
+    log "No mise config linked yet; using $repo_config for node"
+    export MISE_GLOBAL_CONFIG_FILE="$repo_config"
+  fi
+
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "DRY-RUN: Would run: mise install --yes node"
+    return 1
+  fi
+
+  log "Installing Node.js through mise"
+  mise install --yes node || error_exit "mise could not install Node.js"
+  local node_dir
+  node_dir="$(mise where node 2>/dev/null)" || error_exit "mise has no Node.js version configured"
+  PATH="$node_dir/bin:$PATH"
+  export PATH
+  hash -r
+}
+
 check_node() {
+  ensure_mise_node || return 0
   command -v node >/dev/null 2>&1 || error_exit "Node.js 18 or newer is required"
   command -v npm >/dev/null 2>&1 || error_exit "npm is required"
 

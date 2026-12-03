@@ -276,6 +276,13 @@ install_mise() {
 # `exec: "npm": executable file not found in $PATH`. mise is the declared source
 # for those runtimes, so provisioning mise means provisioning what it declares.
 #
+# On a first `dotf apply` the packages phase runs before the symlink phase, so
+# ~/.config/mise/config.toml does not exist yet and a bare `mise install` finds
+# nothing to install. Then the repo's mise/config.toml is passed as mise's
+# global config for this one command (MISE_GLOBAL_CONFIG_FILE), so the pinned
+# runtimes install now and match what the link activates later. Nothing writes
+# mise config. DOTFILES_MISE_CONFIG overrides the repo path (tests).
+#
 # Failure is a warning, not fatal: a runtime download is network-bound, and one
 # unavailable version must not fail the whole mise step.
 install_declared_runtimes() {
@@ -283,16 +290,34 @@ install_declared_runtimes() {
         return 0
     fi
 
+    local user_config repo_config global_config=""
+    user_config="${MISE_GLOBAL_CONFIG_FILE:-${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/config.toml}"
+    repo_config="${DOTFILES_MISE_CONFIG:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/mise/config.toml}"
+    if [[ ! -f "$user_config" && -f "$repo_config" ]]; then
+        log "No mise config linked yet; installing the runtimes $repo_config declares"
+        global_config="$repo_config"
+    fi
+
     if [[ "$DRY_RUN" == "true" ]]; then
-        log "DRY-RUN: Would run: mise install --yes"
+        log "DRY-RUN: Would run: ${global_config:+MISE_GLOBAL_CONFIG_FILE=$global_config }mise install --yes"
         return 0
     fi
 
     log "Installing runtimes declared in the mise config..."
-    if mise install --yes; then
+    if run_mise_install "$global_config"; then
         log_success "mise runtimes installed"
     else
         log_warning "Some mise runtimes failed to install; run 'mise install' manually to retry"
+    fi
+}
+
+# run_mise_install runs `mise install --yes`, with MISE_GLOBAL_CONFIG_FILE set
+# to $1 for that command only when $1 is non-empty.
+run_mise_install() {
+    if [[ -n "$1" ]]; then
+        MISE_GLOBAL_CONFIG_FILE="$1" mise install --yes
+    else
+        mise install --yes
     fi
 }
 

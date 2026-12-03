@@ -422,9 +422,11 @@ name = "ruby"
 backend = "pkg"
 names = { pacman = "ruby", apt = "ruby", dnf = "ruby", homebrew = "ruby", zypper = "ruby" }
 
+# The headers are useless without the interpreter (YAN-2737).
 [[package]]
 name = "ruby-devel"
 backend = "pkg"
+requires = ["ruby"]
 names = { pacman = "ruby", apt = "ruby-dev", dnf = "ruby-devel", homebrew = "ruby", zypper = "ruby-devel" }
 
 [[package]]
@@ -1588,10 +1590,13 @@ justification = "vendor curl installer tracks latest"
 # install --skills` only writes .claude or .agents, so a toolchain/npm entry
 # would install the binary and leave every other agent without the skill — the
 # skill fan-out is what keeps this a custom-script package.
+# Needs Node, which mise provides (YAN-2737). Before `dotf link` has linked
+# ~/.config/mise, the installer reads the repo's mise/config.toml for the pin.
 [[package]]
 name = "playwright-cli"
 backend = "custom-script"
 script = "bin/install-playwright-cli.sh"
+requires = ["mise"]
 provides = ["playwright-cli"]
 actions = ["update", "remove"]
 class = "rolling"
@@ -1751,10 +1756,12 @@ justification = "official 1Password CDN release (GPG-verified) tracks latest; br
 # git-tools intent
 # tea stays custom-script: it is published on gitea.com, which mise's registry,
 # aqua and ubi backends do not cover, so there is no `tool = "mise"` route.
+# bin/tea-tools parses tea's output with jq (YAN-2737).
 [[package]]
 name = "tea"
 backend = "custom-script"
 script = "bin/install-tea.sh"
+requires = ["jq"]
 provides = ["tea"]
 class = "rolling"
 justification = "installs the latest published tea release resolved via the Gitea API"
@@ -1803,10 +1810,12 @@ dest = ".tmux/plugins/tpm"
 
 # The installed binary is `tms`, not the package name `tmux-sessionizer`, so the
 # default LookPath("tmux-sessionizer") probe would never resolve.
+# Installed with cargo, which rust provides (YAN-2737).
 [[package]]
 name = "tmux-sessionizer"
 backend = "custom-script"
 script = "bin/install-tmux-sessionizer.sh"
+requires = ["rust"]
 provides = ["tms"]
 class = "managed"
 justification = "installed via cargo (toolchain manager), which owns versioning"

@@ -1038,6 +1038,38 @@ func TestEmbeddedManifest_PlaywrightCLI(t *testing.T) {
 	}
 }
 
+// TestEmbeddedManifest_DeclaredPrerequisites pins the requires edges of
+// packages that only worked because another member of their intent happened to
+// install the provider first (YAN-2737). Once intent members are optional,
+// `install --only <pkg>` must still select the prerequisite.
+func TestEmbeddedManifest_DeclaredPrerequisites(t *testing.T) {
+	m := loadEmbeddedManifest(t)
+
+	want := map[string]string{
+		"playwright-cli":   "mise", // needs Node
+		"tea":              "jq",   // bin/tea-tools needs it
+		"tmux-sessionizer": "rust", // installed with cargo
+		"ruby-devel":       "ruby", // headers alone are useless
+	}
+	byName := make(map[string]manifest.Package, len(m.Packages))
+	for _, p := range m.Packages {
+		byName[p.Name] = p
+	}
+	for name, dep := range want {
+		pkg, ok := byName[name]
+		if !ok {
+			t.Errorf("package %q missing from embedded manifest", name)
+			continue
+		}
+		if _, ok := byName[dep]; !ok {
+			t.Errorf("prerequisite %q of %q missing from embedded manifest", dep, name)
+		}
+		if !slices.Contains(pkg.Requires, dep) {
+			t.Errorf("%s requires = %v, want to contain %q", name, pkg.Requires, dep)
+		}
+	}
+}
+
 // TestEmbeddedManifest_GitHubMCPServer pins github-mcp-server as a native,
 // pinned github-release in the opt-in ai intent (no custom-script spend).
 func TestEmbeddedManifest_GitHubMCPServer(t *testing.T) {
