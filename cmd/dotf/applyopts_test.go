@@ -274,3 +274,68 @@ func TestResolveIntents_EmbeddedOptInExcluded(t *testing.T) {
 		}
 	}
 }
+
+// TestHeadlessDefaultSet_EmbeddedPinned pins the exact headless default set
+// (`dotf apply --headless` with no --intent and no feature flags) resolved
+// from the embedded manifest: the intents, and the union of packages those
+// intents expand to before any per-host applicability filtering. It exists so
+// the default install set can never change unnoticed (YAN-2742): a manifest or
+// optInIntents edit that adds or drops a default intent or package fails here,
+// and the change that means it updates these lists on purpose.
+func TestHeadlessDefaultSet_EmbeddedPinned(t *testing.T) {
+	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
+	if err != nil {
+		t.Fatalf("load embedded manifest: %v", err)
+	}
+
+	intents := resolveIntents(m, applyOptions{})
+	wantIntents := []string{"base", "dev", "fonts"}
+	if !reflect.DeepEqual(intents, wantIntents) {
+		t.Errorf("headless default intents = %q, want %q", intents, wantIntents)
+	}
+
+	var pkgs []string
+	for _, pkg := range packagesForInstall(m, intents) {
+		pkgs = append(pkgs, pkg.Name)
+	}
+	slices.Sort(pkgs)
+	wantPkgs := []string{
+		"atuin",
+		"bat",
+		"black",
+		"blesh",
+		"delta",
+		"direnv",
+		"docker-ce",
+		"eza",
+		"fd",
+		"fzf",
+		"gh",
+		"herdr",
+		"herdr-macos",
+		"jetbrains-mono-nerd-font",
+		"jq",
+		"kate",
+		"lazygit",
+		"lazygit-bin",
+		"neovim",
+		"ripgrep",
+		"ruby",
+		"ruby-devel",
+		"ruff",
+		"starship",
+		"tmux",
+		"uv",
+		"yazi",
+		"yazi-bin",
+		"yazi-debian-bin",
+		"zoxide",
+		"zsh-autosuggestions",
+		"zsh-autosuggestions-macos",
+		"zsh-syntax-highlighting",
+		"zsh-syntax-highlighting-macos",
+	}
+	if !reflect.DeepEqual(pkgs, wantPkgs) {
+		t.Errorf("headless default packages =\n%q\nwant\n%q", pkgs, wantPkgs)
+	}
+}
