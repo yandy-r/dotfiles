@@ -5,7 +5,7 @@ SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[ATUIN]"
 
-# Desktop installation flag - will be auto-detected
+# Desktop installation is opt-in.
 INSTALL_DESKTOP=false
 
 RED='\033[0;31m'
@@ -545,41 +545,34 @@ show_usage() {
     cat << EOF
 Usage: $SCRIPT_NAME [OPTIONS]
 
-Install atuin CLI and desktop application.
+Install the Atuin CLI by default.
 
 OPTIONS:
-    --desktop           Force desktop application installation (auto-detected by default)
-    --no-desktop        Skip desktop application installation
+    --desktop           Also attempt to install the desktop application
+    --no-desktop        Install only the CLI (default)
     -h, --help          Show this help message
 
 EXAMPLES:
-    $SCRIPT_NAME                    # Auto-detect and install accordingly
-    $SCRIPT_NAME --no-desktop       # Install CLI only
-    $SCRIPT_NAME --desktop          # Force desktop installation
+    $SCRIPT_NAME                   # Install the CLI
+    $SCRIPT_NAME --desktop         # Request the CLI and desktop application
 
 NOTES:
-    - Desktop environment is auto-detected
-    - macOS: Desktop version always available
-    - Linux: Checks for X11/Wayland session
-    - Headless/SSH: CLI only installation
+    - Desktop installation requires a supported platform
+    - Linux desktop installation requires a detected graphical session
 
 EOF
 }
 
 main() {
-    local desktop_override=false
-
     # Parse command-line arguments first
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --no-desktop)
                 INSTALL_DESKTOP=false
-                desktop_override=true
                 shift
                 ;;
             --desktop)
                 INSTALL_DESKTOP=true
-                desktop_override=true
                 shift
                 ;;
             -h|--help)
@@ -593,21 +586,6 @@ main() {
                 ;;
         esac
     done
-
-    # Auto-detect desktop environment if not explicitly set via arguments
-    if [[ "$desktop_override" == "false" ]]; then
-        if detect_desktop_environment; then
-            INSTALL_DESKTOP=true
-            log "Desktop environment detected - will install desktop application"
-        else
-            INSTALL_DESKTOP=false
-            log "No desktop environment detected - CLI only installation"
-        fi
-    elif [[ "$INSTALL_DESKTOP" == "true" ]]; then
-        log "Desktop installation forced via --desktop flag"
-    else
-        log "Desktop installation disabled via --no-desktop flag"
-    fi
 
     log "Starting atuin installation..."
     echo
