@@ -510,6 +510,23 @@ func execFieldCode(exec string) string {
 	return ""
 }
 
+// hasFieldCode reports whether an Exec value already carries a file/URL field
+// code anywhere, including embedded in an argument (`--url=%u`); `%%` is an
+// escaped percent, not a code. The spec allows at most one such code.
+func hasFieldCode(exec string) bool {
+	for i := 0; i < len(exec)-1; i++ {
+		if exec[i] != '%' {
+			continue
+		}
+		switch exec[i+1] {
+		case 'f', 'F', 'u', 'U':
+			return true
+		}
+		i++ // skip the code character (including the second % of %%)
+	}
+	return false
+}
+
 // defaultFieldCode picks the field code for an entry whose upstream supplied
 // none: %U when the app handles a URL scheme (so GIO reports supports_uris and
 // x-scheme-handler launches pass the URL), %F when it declares other MIME
@@ -560,7 +577,7 @@ func desktopEntry(pkg manifest.Package, execPath, iconPath string, vendor map[st
 			execLine += " " + pkg.App.ExecArgs
 		}
 	}
-	if execFieldCode(execLine) == "" {
+	if !hasFieldCode(execLine) {
 		code := fieldCode
 		if code == "" {
 			code = defaultFieldCode(keys["MimeType"])

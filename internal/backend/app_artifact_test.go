@@ -243,6 +243,10 @@ func TestDesktopEntryExecFieldCode(t *testing.T) {
 			nil, "", quoted + " %U\n"},
 		{"exec_args field code not doubled", &manifest.AppInstall{ExecArgs: "--new-window %F", MimeType: "x-scheme-handler/app;"},
 			nil, "%U", quoted + " --new-window %F\n"},
+		{"embedded exec_args code not doubled", &manifest.AppInstall{ExecArgs: "--url=%u", MimeType: "x-scheme-handler/app;"},
+			nil, "", quoted + " --url=%u\n"},
+		{"escaped percent is not a code", &manifest.AppInstall{ExecArgs: "--fmt=%%u", MimeType: "x-scheme-handler/app;"},
+			nil, "", quoted + " --fmt=%%u %U\n"},
 		{"exec_args without code still get one", &manifest.AppInstall{ExecArgs: "--ozone-platform=wayland"},
 			map[string]string{"MimeType": "x-scheme-handler/app;"}, "", quoted + " --ozone-platform=wayland %U\n"},
 	}
@@ -256,6 +260,22 @@ func TestDesktopEntryExecFieldCode(t *testing.T) {
 				t.Errorf("want line %q in:\n%s", tc.want, e)
 			}
 		})
+	}
+}
+
+func TestHasFieldCode(t *testing.T) {
+	for in, want := range map[string]bool{
+		`"/opt/app" %U`:         true,
+		`"/opt/app" --url=%u`:   true,
+		`"/opt/app" --x=%f.txt`: true,
+		`"/opt/app" %%u`:        false,
+		`"/opt/app" %%%F`:       true,
+		`"/opt/app" %i %c`:      false,
+		`"/opt/app" 100%`:       false,
+	} {
+		if got := hasFieldCode(in); got != want {
+			t.Errorf("hasFieldCode(%q) = %v, want %v", in, got, want)
+		}
 	}
 }
 
@@ -276,7 +296,7 @@ func TestExecFieldCode(t *testing.T) {
 }
 
 // TestAppArtifactPreservesVendorFieldCode: a tarball app whose vendor .desktop
-// declares `Exec=zed %U` gets that code on dotf's Exec, and an Update rewrites a
+// declares `Exec=zed %u` (distinct from the %U MIME default) gets that code on dotf's Exec, and an Update rewrites a
 // stale pre-fix entry (no field code) and refreshes the desktop database.
 func TestAppArtifactPreservesVendorFieldCode(t *testing.T) {
 	dataHome := t.TempDir()
@@ -284,7 +304,7 @@ func TestAppArtifactPreservesVendorFieldCode(t *testing.T) {
 	elf := make([]byte, 20)
 	copy(elf, "\x7fELF\x02\x01")
 	elf[18] = 62
-	vendorDesktop := "[Desktop Entry]\nName=Zed\nExec=zed %U\n" +
+	vendorDesktop := "[Desktop Entry]\nName=Zed\nExec=zed %u\n" +
 		"MimeType=text/plain;application/x-zerosize;x-scheme-handler/zed;\n" +
 		"[Desktop Action NewWorkspace]\nExec=zed --new %F\n"
 	archive := buildTarGz(t, map[string]tarEntry{
@@ -309,7 +329,7 @@ func TestAppArtifactPreservesVendorFieldCode(t *testing.T) {
 	}
 	appDir := filepath.Join(dataHome, "dotf", "apps", "zed-test")
 	desktop := filepath.Join(dataHome, "applications", "dotf-zed-test.desktop")
-	wantExec := `Exec="` + filepath.Join(appDir, "zed.app", "bin", "zed") + `" %U` + "\n"
+	wantExec := `Exec="` + filepath.Join(appDir, "zed.app", "bin", "zed") + `" %u` + "\n"
 	entry, _ := os.ReadFile(desktop)
 	if !bytes.Contains(entry, []byte(wantExec)) {
 		t.Fatalf("desktop entry missing %q:\n%s", wantExec, entry)
@@ -319,7 +339,7 @@ func TestAppArtifactPreservesVendorFieldCode(t *testing.T) {
 	}
 
 	// A pre-fix entry (no field code) is rewritten by Update.
-	stale := bytes.Replace(entry, []byte(" %U\n"), []byte("\n"), 1)
+	stale := bytes.Replace(entry, []byte(" %u\n"), []byte("\n"), 1)
 	if err := os.WriteFile(desktop, stale, 0o644); err != nil {
 		t.Fatal(err)
 	}
