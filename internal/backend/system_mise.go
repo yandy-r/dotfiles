@@ -98,7 +98,7 @@ func SystemMiseLeftovers(pkg manifest.Package) []string {
 		}
 		for _, p := range paths {
 			if path, err := expandProbePath(p); err == nil {
-				if _, err := os.Lstat(path); err == nil {
+				if _, err := os.Stat(path); err == nil {
 					add(path)
 				}
 			}
@@ -130,12 +130,20 @@ func SystemMiseLeftovers(pkg manifest.Package) []string {
 	return out
 }
 
-// nonMiseOnPath returns every executable named bin on PATH that does not live
-// under a mise directory.
+// nonMiseOnPath returns every executable named bin in a PATH directory under
+// $HOME that is not a mise directory. dotf's installers put their copies in
+// user directories (~/.local/bin, ~/.opencode/bin); a binary under /usr or
+// /opt belongs to a system package or Homebrew, which `dotf install --remove`
+// never touches, so it is not a dotf leftover.
 func nonMiseOnPath(bin string) []string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return nil
+	}
+	home = filepath.Clean(home) + string(filepath.Separator)
 	var out []string
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if dir == "" || isMisePath(dir) {
+		if dir == "" || isMisePath(dir) || !strings.HasPrefix(filepath.Clean(dir)+string(filepath.Separator), home) {
 			continue
 		}
 		p := filepath.Join(dir, bin)
@@ -151,10 +159,17 @@ func nonMiseOnPath(bin string) []string {
 	return out
 }
 
-// isMisePath reports whether p lies under a mise-managed directory
-// (…/mise/shims, …/mise/installs, …/mise/command-wrappers, …).
+// isMisePath reports whether p lies under one of mise's executable trees
+// (…/mise/shims, …/mise/installs, …/mise/command-wrappers), not merely under
+// any directory named "mise".
 func isMisePath(p string) bool {
-	return strings.Contains(filepath.ToSlash(p)+"/", "/mise/")
+	s := filepath.ToSlash(p) + "/"
+	for _, dir := range []string{"/mise/shims/", "/mise/installs/", "/mise/command-wrappers/"} {
+		if strings.Contains(s, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 // userMiseFragment is dotf's mise toolchain fragment in the user's mise config

@@ -223,7 +223,13 @@ func (b *toolchainBackend) miseCommand(action Action, pkg manifest.Package, id s
 		_, _ = fmt.Fprintf(os.Stderr, "dotf: note: ~/.config/mise is not linked yet; writing %s, which the link phase makes live\n", fragment)
 	}
 	if action == ActionRemove {
-		return toolchainCmd{dir: home, cmd: "mise", args: []string{"unuse", "--yes", "--path", fragment, id}}, nil
+		args := []string{"unuse", "--yes", "--path", fragment, id}
+		if _, provided := SystemMiseProvider(pkg); provided {
+			// The system config's copy shares the installs dir; dropping
+			// dotf's fragment entry must never prune its installs.
+			args = append(args, "--no-prune")
+		}
+		return toolchainCmd{dir: home, cmd: "mise", args: args}, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(fragment), 0o755); err != nil {
 		return toolchainCmd{}, fmt.Errorf("create mise conf.d: %w", err)

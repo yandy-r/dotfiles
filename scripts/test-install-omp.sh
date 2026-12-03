@@ -230,6 +230,7 @@ expect_failure env BROKEN_INSTALL=true bash "$INSTALLER"
 # A mise shim that a system mise config declares (Omarchy's
 # /etc/mise/conf.d/omarchy-tools.toml) is the system's copy: install/update
 # defer to it and uninstall leaves it alone, without failing.
+export PI_INSTALL_DIR="$HOME/system-mise-case"
 mkdir -p "$TEST_ROOT/mise/shims" "$TEST_ROOT/mise-conf" "$TEST_ROOT/empty-conf"
 printf '#!/bin/sh\necho mise omp\n' >"$TEST_ROOT/mise/shims/omp"
 chmod +x "$TEST_ROOT/mise/shims/omp"

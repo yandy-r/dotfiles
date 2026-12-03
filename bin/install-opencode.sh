@@ -731,7 +731,10 @@ update_opencode() {
 # the conf.d directory for both).
 system_mise_provides() {
 	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
-	[[ "$found" == */mise/* ]] || return 1
+	case "$found" in
+	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
+	*) return 1 ;;
+	esac
 	local -a files=("$dir"/*.toml)
 	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
 	grep -qsE "^\"?${tool}\"?[[:space:]]*=" "${files[@]}"

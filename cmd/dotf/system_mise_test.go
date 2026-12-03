@@ -189,3 +189,90 @@ func TestDesktopRoutes_OmarchyNativeApps(t *testing.T) {
 		}
 	}
 }
+
+// Remove of a system-provided package dispatches only when dotf's own copy is
+// left over; the system copy on PATH never makes it look installed.
+func TestPerformPackage_SystemMiseRemoveUsesLeftovers(t *testing.T) {
+	systemMiseConf(t, "grok")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("MISE_CONFIG_DIR", "")
+	pkg := manifest.Package{Name: "grok-build", Backend: manifest.BackendToolchain, Tool: "mise",
+		Names: map[string]string{"mise": "grok"}, Provides: []string{"grok"}, SystemMise: "grok"}
+
+	fake := exec.NewFake()
+	fake.AddPath("mise", "/usr/bin/mise")
+	fake.AddPath("grok", filepath.Join(home, ".local/share/mise/shims/grok")) // the system copy
+	res := performPackage(testDriftEngine(t, fake), backend.ActionRemove, pkg, archInfo(), false)
+	if res.status != "already-absent" || len(fake.CallsSnapshot()) != 0 {
+		t.Fatalf("no leftover: status=%q calls=%+v, want already-absent and no dispatch", res.status, fake.CallsSnapshot())
+	}
+
+	frag := filepath.Join(home, ".config", "mise", "conf.d", "dotf-managed.toml")
+	if err := os.MkdirAll(filepath.Dir(frag), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(frag, []byte("[tools]\ngrok = \"latest\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res = performPackage(testDriftEngine(t, fake), backend.ActionRemove, pkg, archInfo(), false)
+	if res.status != "removed" {
+		t.Fatalf("leftover fragment: status=%q err=%v, want removed", res.status, res.err)
+	}
+	var unuse []string
+	for _, c := range fake.CallsSnapshot() {
+		if c.Name == "mise" && len(c.Args) > 0 && c.Args[0] == "unuse" {
+			unuse = c.Args
+		}
+	}
+	if len(unuse) == 0 || unuse[len(unuse)-1] != "--no-prune" {
+		t.Errorf("mise unuse argv = %v, want --no-prune", unuse)
+	}
+}
+
+func TestDriftReport_SystemProvidedIsNotDrift(t *testing.T) {
+	systemMiseConf(t, "antigravity-cli")
+	t.Setenv("HOME", t.TempDir())
+	m := &manifest.Manifest{Packages: []manifest.Package{{
+		Name: "agy", Backend: manifest.BackendCustomScript, Script: "bin/install-agy.sh",
+		InstalledWhen: &manifest.Probe{Path: "~/.local/bin/agy"}, SystemMise: "antigravity-cli",
+		Class: manifest.ClassRolling, Justification: "x",
+	}}}
+	engine := testDriftEngine(t, exec.NewFake())
+
+	var out bytes.Buffer
+	n, err := driftReport(&out, m, engine, archInfo(), true, false, false)
+	if err != nil || n != 0 || strings.Contains(out.String(), "agy") {
+		t.Fatalf("diff: drift=%d err=%v out=%q, want no drift", n, err, out.String())
+	}
+	out.Reset()
+	if _, err := driftReport(&out, m, engine, archInfo(), false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "package=agy backend=custom-script system-provided=true") {
+		t.Errorf("status = %q, want a system-provided row", out.String())
+	}
+}
+
+func TestPrintInstallDryRun_SystemProvided(t *testing.T) {
+	systemMiseConf(t, "oh-my-pi")
+	pkgs := []manifest.Package{
+		{Name: "omp", Backend: manifest.BackendCustomScript, SystemMise: "oh-my-pi"},
+		{Name: "fabric", Backend: manifest.BackendToolchain},
+	}
+	var out bytes.Buffer
+	if err := printInstallDryRun(&out, backend.ActionUpdate, pkgs); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "skip.system-provided=omp\n") {
+		t.Errorf("dry-run = %q, want skip.system-provided=omp", out.String())
+	}
+	out.Reset()
+	if err := printInstallDryRun(&out, backend.ActionRemove, pkgs); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "skip.system-provided") {
+		t.Errorf("remove dry-run must not skip system-provided: %q", out.String())
+	}
+}

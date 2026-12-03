@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
@@ -110,5 +111,61 @@ func TestSystemMiseLeftovers(t *testing.T) {
 	writeFile(t, frag, "[tools]\ngrok = \"latest\"\n", 0o644)
 	if got, want := SystemMiseLeftovers(grok), []string{frag}; !reflect.DeepEqual(got, want) {
 		t.Errorf("grok leftovers = %v, want %v", got, want)
+	}
+}
+
+// Dropping dotf's fragment entry for a tool the system mise config also
+// provides must never prune the shared installs (the system copy).
+func TestToolchain_MiseRemoveSystemProvidedNoPrune(t *testing.T) {
+	conf := t.TempDir()
+	t.Setenv(SystemMiseConfDirEnv, conf)
+	writeFile(t, filepath.Join(conf, "omarchy-tools.toml"), "[tools]\nshellcheck = \"latest\"\n", 0o644)
+
+	fake := exec.NewFake()
+	fake.AddPath("mise", "/usr/bin/mise")
+	b := newTestToolchainBackend(t, fake)
+	pkg := misePkg("0.10.0")
+	pkg.SystemMise = "shellcheck"
+	if err := b.perform(ActionRemove, pkg); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := firstNonReshim(fake.CallsSnapshot())
+	if !ok || got.Args[len(got.Args)-1] != "--no-prune" || got.Args[0] != "unuse" {
+		t.Fatalf("remove argv = %+v, want mise unuse ... --no-prune", got)
+	}
+}
+
+// Leftovers only count copies dotf could have installed and can remove: a
+// binary outside $HOME (a distro package) or a dangling installed_when path
+// is not one.
+func TestSystemMiseLeftovers_IgnoresSystemAndDangling(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	t.Setenv("HOME", home)
+	usrBin := filepath.Join(root, "usr", "bin")
+	writeFile(t, filepath.Join(usrBin, "codex"), "#!/bin/sh\n", 0o755)
+	t.Setenv("PATH", usrBin)
+	if got := SystemMiseLeftovers(manifest.Package{Name: "codex"}); len(got) != 0 {
+		t.Errorf("system-package binary counted as a leftover: %v", got)
+	}
+
+	marker := filepath.Join(home, ".local", "state", "dotf", "opencode-v2")
+	if err := os.MkdirAll(filepath.Dir(marker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "gone"), marker); err != nil {
+		t.Fatal(err)
+	}
+	pkg := manifest.Package{Name: "opencode", InstalledWhen: &manifest.Probe{Path: "~/.local/state/dotf/opencode-v2"}}
+	if got := SystemMiseLeftovers(pkg); len(got) != 0 {
+		t.Errorf("dangling marker counted as a leftover: %v", got)
+	}
+
+	// A directory merely named "mise" is not one of mise's executable trees.
+	userMise := filepath.Join(home, "src", "mise", "bin")
+	writeFile(t, filepath.Join(userMise, "codex"), "#!/bin/sh\n", 0o755)
+	t.Setenv("PATH", userMise)
+	if got := SystemMiseLeftovers(manifest.Package{Name: "codex"}); len(got) != 1 {
+		t.Errorf("binary under ~/src/mise not counted: %v", got)
 	}
 }

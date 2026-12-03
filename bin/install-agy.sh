@@ -124,9 +124,14 @@ target_path() { printf '%s/agy\n' "$AGY_INSTALL_DIR"; }
 # which keeps its agent CLIs auto-updated) already provides the tool through a
 # mise shim: defer to it instead of failing on a "foreign" install.
 system_mise_provides() {
-	local found="$1" tool="$2"
-	[[ "$found" == */mise/shims/* ]] || return 1
-	grep -qsE "^\"?${tool}\"?[[:space:]]*=" "${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"/*.toml
+	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
+	case "$found" in
+	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
+	*) return 1 ;;
+	esac
+	local -a files=("$dir"/*.toml)
+	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
+	grep -qsE "^\"?${tool}\"?[[:space:]]*=" "${files[@]}"
 }
 
 foreign_agy() {

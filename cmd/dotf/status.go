@@ -122,6 +122,16 @@ func driftReport(stdout io.Writer, m *manifest.Manifest, engine *backend.Engine,
 			continue
 		}
 
+		// The system mise config owns a system-provided package (install
+		// skips it): it is never drift, whatever dotf's own probe says.
+		if _, provided := backend.SystemMiseProvider(pkg); provided {
+			if !onlyMissing {
+				lines = append(lines, fmt.Sprintf("package=%s backend=%s system-provided=true", pkg.Name, pkg.Backend))
+				reports = append(reports, packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: true, Class: class, SystemProvided: true})
+			}
+			continue
+		}
+
 		ps, probeErr := engine.State(pkg, info)
 		if probeErr != nil {
 			return 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)

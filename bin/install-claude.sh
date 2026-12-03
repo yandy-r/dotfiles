@@ -229,11 +229,6 @@ uninstall_system_binary() {
 	return 0
 }
 
-# Uninstall Claude from every location this script's install methods use:
-# npm global, the native install (official script), and the manual binary.
-# Reports "not installed" only when none of them exists, and fails when claude
-# is still on PATH afterwards, so callers (dotf install --remove) never report
-# a removal that did not happen.
 # A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
 # which keeps its agent CLIs auto-updated) provides TOOL when FOUND is a mise
 # shim, command wrapper or install path and that config declares the tool.
@@ -241,12 +236,20 @@ uninstall_system_binary() {
 # the conf.d directory for both).
 system_mise_provides() {
 	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
-	[[ "$found" == */mise/* ]] || return 1
+	case "$found" in
+	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
+	*) return 1 ;;
+	esac
 	local -a files=("$dir"/*.toml)
 	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
 	grep -qsE "^\"?${tool}\"?[[:space:]]*=" "${files[@]}"
 }
 
+# Uninstall Claude from every location this script's install methods use:
+# npm global, the native install (official script), and the manual binary.
+# Reports "not installed" only when none of them exists, and fails when claude
+# is still on PATH afterwards, so callers (dotf install --remove) never report
+# a removal that did not happen.
 uninstall_claude() {
 	local found=false failed=false remaining
 

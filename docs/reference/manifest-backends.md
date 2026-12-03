@@ -478,8 +478,13 @@ the config file on stderr. Installing dotf's copy as well would only duplicate
 or shadow the system one. `--remove` still runs, so
 `dotf install --remove NAME` deletes a leftover dotf copy. The package's
 installer must leave mise's copy (its shims, wrappers and installs) alone.
-`dotf doctor` reports such leftovers as `packages.system-mise` and does not count
-a system-provided package as drift. The scanned config is `/etc/mise/config.toml`
+Remove dispatches only when dotf's own copy is left over: an existing
+`installed_when` path, a binary in a `$HOME` PATH directory outside mise's shims,
+installs and wrappers, or dotf's own mise fragment entry, which is dropped with
+`--no-prune` so the shared installs stay. `dotf doctor` reports the same
+leftovers as `packages.system-mise`. `status`/`diff`/`doctor` never count a
+system-provided package as drift, and `install --dry-run` lists such packages as
+`skip.system-provided=`. The scanned config is `/etc/mise/config.toml`
 plus `/etc/mise/conf.d/*.toml`, or only `$DOTF_SYSTEM_MISE_CONF_DIR/*.toml` when
 that is set. The installer scripts honor the same variable. The ai-intent agent
 CLIs (`claude`, `codex`, `opencode`, `omp`, `agy`, `muse-code`, `grok-build`) use

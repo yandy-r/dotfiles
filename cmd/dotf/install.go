@@ -285,12 +285,25 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 	// package's tool owns it: installing or updating dotf's own copy would only
 	// duplicate or shadow it. Remove still runs, so a leftover dotf copy can be
 	// cleaned up (the installer leaves mise's copy alone).
-	if action != backend.ActionRemove {
-		if src, ok := backend.SystemMiseProvider(pkg); ok {
+	if src, ok := backend.SystemMiseProvider(pkg); ok {
+		if action != backend.ActionRemove {
 			res.status = "system-provided"
 			res.reason = fmt.Sprintf("provided by the system mise config %s (tool %q); dotf leaves install and updates to it", src, pkg.SystemMise)
 			return res
 		}
+		// The normal probe would see the system copy (a mise shim on PATH)
+		// and report dotf's copy present; only dotf's own leftovers count.
+		if len(backend.SystemMiseLeftovers(pkg)) == 0 {
+			res.status = "already-absent"
+			return res
+		}
+		if err := engine.Perform(action, pkg, info); err != nil {
+			res.status = "failed"
+			res.err = err
+			return res
+		}
+		res.status = actionSuccessStatus(action)
+		return res
 	}
 
 	if action == backend.ActionUpdate {
@@ -755,6 +768,19 @@ func printInstallDryRun(stdout io.Writer, action backend.Action, pkgs []manifest
 	byBackend := groupPackagesByBackendSlice(pkgs)
 	for _, backendName := range sortedBackendKeys(byBackend) {
 		lines = append(lines, fmt.Sprintf("plan.%s=%s", backendName, strings.Join(byBackend[backendName], ",")))
+	}
+	// Install/update skip these at run time (system-provided); say so up front.
+	if action != backend.ActionRemove {
+		var provided []string
+		for _, pkg := range pkgs {
+			if _, ok := backend.SystemMiseProvider(pkg); ok {
+				provided = append(provided, pkg.Name)
+			}
+		}
+		if len(provided) > 0 {
+			sort.Strings(provided)
+			lines = append(lines, "skip.system-provided="+strings.Join(provided, ","))
+		}
 	}
 
 	_, err := io.WriteString(stdout, strings.Join(lines, "\n")+"\n")

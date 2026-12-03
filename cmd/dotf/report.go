@@ -36,6 +36,10 @@ type packageReport struct {
 	// one inferred from the backend. Additive and omitempty, so consumers that
 	// ignore it are unaffected.
 	Class string `json:"class,omitempty"`
+	// SystemProvided marks a package a system-wide mise config provides
+	// (system_mise; Omarchy): it is the system's to install and update, so
+	// status/diff never count it as drift. Additive and omitempty.
+	SystemProvided bool `json:"system_provided,omitempty"`
 	// State is the version-aware installed state (status/diff only):
 	// missing, installed (no version to compare), current, outdated or
 	// foreign. Additive and omitempty.
