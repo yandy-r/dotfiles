@@ -363,6 +363,71 @@ func repoMiseTools(t *testing.T) map[string]any {
 	return cfg.Tools
 }
 
+// npmDoubleOwned returns the tool = "npm" packages whose command (each of
+// provides, or the package name) is also a key of the repo config's [tools].
+// mise installs every repo pin on every host, so such a command would have two
+// installers with independent versions, and shim order would decide which one
+// runs (YAN-1375: railway and stripe).
+func npmDoubleOwned(pkgs []manifest.Package, tools map[string]any) []string {
+	var out []string
+	for _, p := range pkgs {
+		if p.Backend != manifest.BackendToolchain || p.Tool != "npm" {
+			continue
+		}
+		cmds := p.Provides
+		if len(cmds) == 0 {
+			cmds = []string{p.Name}
+		}
+		for _, c := range cmds {
+			if _, ok := tools[c]; ok {
+				out = append(out, p.Name)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// TestNpmDoubleOwned_Detects proves the check against the real repo config: an
+// npm package whose command is pinned there (shellcheck) is flagged, through
+// its name or through provides, and one that is not pinned is not.
+func TestNpmDoubleOwned_Detects(t *testing.T) {
+	pkgs := []manifest.Package{
+		{Name: "shellcheck", Backend: manifest.BackendToolchain, Tool: "npm"},
+		{Name: "sc-wrapper", Backend: manifest.BackendToolchain, Tool: "npm", Provides: []string{"x", "shellcheck"}},
+		{Name: "not-pinned-anywhere", Backend: manifest.BackendToolchain, Tool: "npm"},
+		{Name: "shellcheck-mise", Backend: manifest.BackendToolchain, Tool: "mise", Names: map[string]string{"mise": "shellcheck"}},
+	}
+	if got := npmDoubleOwned(pkgs, repoMiseTools(t)); !slices.Equal(got, []string{"shellcheck", "sc-wrapper"}) {
+		t.Errorf("npmDoubleOwned() = %v, want [shellcheck sc-wrapper]", got)
+	}
+}
+
+// TestNpmToolPackages_NotAlsoPinnedInRepoConfig: no shipped tool = "npm"
+// package may install a command that mise/config.toml [tools] also installs.
+// Known exceptions are listed with the issue that removes them; once that
+// issue lands, the entry must go too.
+func TestNpmToolPackages_NotAlsoPinnedInRepoConfig(t *testing.T) {
+	known := map[string]string{
+		"lefthook": "YAN-2761",
+	}
+	got := npmDoubleOwned(loadEmbeddedManifest(t).Packages, repoMiseTools(t))
+	var unexpected []string
+	for _, name := range got {
+		if _, ok := known[name]; !ok {
+			unexpected = append(unexpected, name)
+		}
+	}
+	if len(unexpected) != 0 {
+		t.Errorf("npm packages %v install a command that mise/config.toml [tools] also pins; keep one owner", unexpected)
+	}
+	for name, issue := range known {
+		if !slices.Contains(got, name) {
+			t.Errorf("%s is no longer double-owned; drop its exception (%s)", name, issue)
+		}
+	}
+}
+
 // TestMiseShadowed_Detects proves the check against the real repo config: a
 // mise-tool package pinned there (shellcheck) is flagged, one keyed through
 // names.mise is matched by its id, and an unpinned one is not.

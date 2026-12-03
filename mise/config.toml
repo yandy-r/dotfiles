@@ -7,9 +7,7 @@ lefthook = "2.1.8"
 node = "26.12.0"
 npm = "latest"
 pnpm = "latest"
-railway = "5.57.7"
 shellcheck = "0.10.0"
-stripe = "latest"
 
 [settings]
 # Leave GOBIN alone. Unset, mise points GOBIN at the per-version install dir
