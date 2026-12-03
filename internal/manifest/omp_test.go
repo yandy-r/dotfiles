@@ -24,7 +24,7 @@ func TestEmbeddedManifest_OMP(t *testing.T) {
 			t.Fatal("omp must justify its rolling installer")
 		}
 		ai := m.Intents["ai"]
-		if ai.Default || !slices.Contains(ai.Packages, "omp") {
+		if ai.Default || !slices.Contains(ai.Members(), "omp") {
 			t.Fatal("omp must belong to the opt-in ai intent")
 		}
 		return

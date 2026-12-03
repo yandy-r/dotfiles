@@ -64,6 +64,8 @@ func PackagesForIntents(m *manifest.Manifest, selected []string) []string {
 			continue
 		}
 
+		// Automatic members only; optional members are not pre-selected
+		// (the wizard offers them unticked in a later change, YAN-2756).
 		packages = append(packages, intent.Packages...)
 	}
 

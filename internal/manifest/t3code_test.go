@@ -32,18 +32,18 @@ func TestEmbeddedManifest_T3Code(t *testing.T) {
 	}
 
 	clients := []string{"t3-code-client", "t3-code-client-arm64", "t3-code-client-debian", "t3-code-client-macos"}
-	if !slices.Contains(m.Intents["ai"].Packages, "t3-code-server") {
+	if !slices.Contains(m.Intents["ai"].Members(), "t3-code-server") {
 		t.Error("ai intent missing t3-code-server")
 	}
 	for _, name := range clients {
-		if !slices.Contains(m.Intents["desktop"].Packages, name) {
+		if !slices.Contains(m.Intents["desktop"].Members(), name) {
 			t.Errorf("desktop intent missing %q", name)
 		}
-		if slices.Contains(m.Intents["ai"].Packages, name) {
+		if slices.Contains(m.Intents["ai"].Members(), name) {
 			t.Errorf("ai intent must not contain client %q", name)
 		}
 	}
-	if slices.Contains(m.Intents["desktop"].Packages, "t3-code-server") {
+	if slices.Contains(m.Intents["desktop"].Members(), "t3-code-server") {
 		t.Error("desktop intent must not contain t3-code-server")
 	}
 

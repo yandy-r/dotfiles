@@ -32,7 +32,7 @@ func TestEmbeddedManifest_Agy(t *testing.T) {
 			t.Fatal("agy must justify its rolling installer")
 		}
 		ai := m.Intents["ai"]
-		if ai.Default || !slices.Contains(ai.Packages, "agy") {
+		if ai.Default || !slices.Contains(ai.Members(), "agy") {
 			t.Fatal("agy must belong to the opt-in ai intent")
 		}
 		return

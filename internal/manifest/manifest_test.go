@@ -412,6 +412,8 @@ func TestEmbeddedManifest_CoreToolsetProvisioned(t *testing.T) {
 		if !ok {
 			t.Fatalf("Intents[%q] missing from embedded manifest", intentName)
 		}
+		// Automatic members only: this pins what a fresh headless apply
+		// installs, and optional members are not installed unless asked for.
 		for _, name := range intent.Packages {
 			defaultSet[name] = true
 		}
@@ -468,7 +470,7 @@ func TestEmbeddedManifest_HerdrRelease(t *testing.T) {
 	}
 
 	for _, name := range names {
-		if !slices.Contains(dev.Packages, name) {
+		if !slices.Contains(dev.Members(), name) {
 			t.Errorf("dev intent does not include %q", name)
 		}
 		pkg, ok := byName[name]
@@ -551,7 +553,7 @@ func TestEmbeddedManifest_UbuntuMissingAptSiblings(t *testing.T) {
 	}
 
 	for _, name := range names {
-		if !slices.Contains(dev.Packages, name) {
+		if !slices.Contains(dev.Members(), name) {
 			t.Errorf("dev intent does not include %q", name)
 		}
 		if _, ok := byName[name]; !ok {
@@ -678,7 +680,7 @@ func TestEmbeddedManifest_ToolsReachableOnSupportedManagers(t *testing.T) {
 
 	referenced := make(map[string]bool)
 	for _, intent := range m.Intents {
-		for _, name := range intent.Packages {
+		for _, name := range intent.Members() {
 			referenced[name] = true
 		}
 	}
@@ -970,8 +972,8 @@ func TestEmbeddedManifest_Phase3Migrations(t *testing.T) {
 			if !ok {
 				t.Fatalf("intent %q missing from embedded manifest", tc.intent)
 			}
-			if !slices.Contains(in.Packages, tc.pkg) {
-				t.Errorf("intent %q packages = %v, want to contain %q", tc.intent, in.Packages, tc.pkg)
+			if !slices.Contains(in.Members(), tc.pkg) {
+				t.Errorf("intent %q members = %v, want to contain %q", tc.intent, in.Members(), tc.pkg)
 			}
 		})
 	}
@@ -1036,8 +1038,8 @@ func TestEmbeddedManifest_PlaywrightCLI(t *testing.T) {
 	if !ok {
 		t.Fatal("intent \"ai\" missing from embedded manifest")
 	}
-	if !slices.Contains(ai.Packages, "playwright-cli") {
-		t.Errorf("intent ai packages = %v, want to contain playwright-cli", ai.Packages)
+	if !slices.Contains(ai.Members(), "playwright-cli") {
+		t.Errorf("intent ai members = %v, want to contain playwright-cli", ai.Members())
 	}
 }
 
@@ -1116,8 +1118,8 @@ func TestEmbeddedManifest_GitHubMCPServer(t *testing.T) {
 	if !ok {
 		t.Fatal("intent \"ai\" missing from embedded manifest")
 	}
-	if !slices.Contains(ai.Packages, "github-mcp-server") {
-		t.Errorf("intent ai packages = %v, want to contain github-mcp-server", ai.Packages)
+	if !slices.Contains(ai.Members(), "github-mcp-server") {
+		t.Errorf("intent ai members = %v, want to contain github-mcp-server", ai.Members())
 	}
 	if ai.Default {
 		t.Error("intent ai must stay opt-in (default = false)")
