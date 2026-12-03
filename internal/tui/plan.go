@@ -1,8 +1,12 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"slices"
+	"strings"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/huh/v2"
@@ -116,28 +120,57 @@ type packageBindings struct {
 	Intents *[]string
 }
 
-// Run drives the interactive multi-step wizard: OS confirmation/override,
-// intent selection, package selection (derived live from the currently
-// selected intents), and a final confirmation. accessible runs the form in
-// huh's screen-reader-friendly mode (no redrawing). applies narrows the
-// Packages step to what can install on the host (see PackagesForHost).
-//
-// Run requires a TTY and must not be called from unit tests; it is covered
-// only via cmd/dotf dispatch and manual validation.
-func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible bool) (Selection, error) {
-	osValue := info.OS
-	osSelect := huh.NewSelect[platform.OS]().
+// ErrNoPackageOptions is returned by the accessible wizard when the selected
+// intents resolve to no package the host can install. Accessible mode refuses
+// instead of letting the user confirm (and apply) an empty package set they
+// were never shown.
+var ErrNoPackageOptions = errors.New("the selected intents offer no installable packages")
+
+// osSelectField builds the wizard's OS override step, bound to value.
+func osSelectField(detected platform.OS, value *platform.OS) *huh.Select[platform.OS] {
+	return huh.NewSelect[platform.OS]().
 		Title("Operating System").
 		Description("Detected automatically — override if it's wrong.").
-		Options(osOptions(info.OS)...).
-		Value(&osValue)
+		Options(osOptions(detected)...).
+		Value(value)
+}
 
-	selectedIntents := make([]string, 0)
-	intentSelect := huh.NewMultiSelect[string]().
+// intentSelectField builds the wizard's intent multiselect, bound to value.
+func intentSelectField(m *manifest.Manifest, value *[]string) *huh.MultiSelect[string] {
+	return huh.NewMultiSelect[string]().
 		Title("Intents").
 		Description("Choose which provisioning intents to apply.").
 		Options(IntentOptions(m)...).
-		Value(&selectedIntents)
+		Value(value)
+}
+
+// confirmField builds the wizard's final confirmation step, bound to value.
+func confirmField(value *bool) *huh.Confirm {
+	return huh.NewConfirm().
+		Title("Apply this selection?").
+		Value(value)
+}
+
+// Run drives the interactive multi-step wizard: OS confirmation/override,
+// intent selection, package selection (derived live from the currently
+// selected intents), and a final confirmation. accessible runs the form in
+// huh's screen-reader-friendly mode (no redrawing); see runAccessible for
+// how that mode resolves the Packages step. applies narrows the Packages
+// step to what can install on the host (see PackagesForHost).
+//
+// The TUI path requires a TTY and is covered only via cmd/dotf dispatch and
+// manual validation; the accessible path is unit-tested through
+// runAccessible with scripted input.
+func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible bool) (Selection, error) {
+	if accessible {
+		return runAccessible(m, info, applies, os.Stdin, os.Stderr)
+	}
+
+	osValue := info.OS
+	osSelect := osSelectField(info.OS, &osValue)
+
+	selectedIntents := make([]string, 0)
+	intentSelect := intentSelectField(m, &selectedIntents)
 
 	// offered remembers every package name a previous OptionsFunc run has
 	// shown, so going back and changing intents re-checks only genuinely new
@@ -159,16 +192,14 @@ func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible b
 		Value(&selectedPackages)
 
 	confirmed := false
-	confirm := huh.NewConfirm().
-		Title("Apply this selection?").
-		Value(&confirmed)
+	confirm := confirmField(&confirmed)
 
 	form := configureWizard(huh.NewForm(
 		huh.NewGroup(osSelect),
 		huh.NewGroup(intentSelect),
 		huh.NewGroup(packageSelect),
 		huh.NewGroup(confirm),
-	), accessible)
+	), false)
 
 	if err := form.Run(); err != nil {
 		return Selection{}, err
@@ -177,6 +208,64 @@ func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible b
 	return Selection{
 		OS:        osValue,
 		Intents:   append([]string(nil), selectedIntents...),
+		Packages:  dedupeSorted(selectedPackages),
+		Confirmed: confirmed,
+	}, nil
+}
+
+// runAccessible drives the wizard in huh's accessible mode, reading answers
+// from in and writing the transcript to out.
+//
+// huh's accessible runner never evaluates a field's OptionsFunc: the dynamic
+// options are only resolved by the TUI event loop, so a single form whose
+// Packages step uses OptionsFunc prints "Select up to 0 options" and confirms
+// an empty set. Accessible mode therefore runs in two stages: the OS and
+// intent steps first, then a second form whose Packages step carries the
+// options resolved from those answers as static Options. When intents are
+// selected but none of their packages can install on the host, it returns
+// ErrNoPackageOptions rather than offering an empty list. With no intents
+// selected there is nothing to offer, so the Packages step is skipped.
+func runAccessible(m *manifest.Manifest, info platform.Info, applies Applies, in io.Reader, out io.Writer) (Selection, error) {
+	osValue := info.OS
+	selectedIntents := make([]string, 0)
+
+	first := configureWizard(huh.NewForm(
+		huh.NewGroup(osSelectField(info.OS, &osValue)),
+		huh.NewGroup(intentSelectField(m, &selectedIntents)),
+	), true).WithInput(in).WithOutput(out)
+	if err := first.Run(); err != nil {
+		return Selection{}, err
+	}
+
+	// huh's accessible mode can double-report pre-selected options
+	// (charmbracelet/huh#547).
+	intents := dedupeSorted(selectedIntents)
+	host := WizardHost(info, osValue)
+	options := PackageOptions(m, intents, host, applies, make(map[string]struct{}), nil)
+	if len(intents) > 0 && len(options) == 0 {
+		return Selection{}, fmt.Errorf("%w: %s on %s", ErrNoPackageOptions, strings.Join(intents, ", "), osValue)
+	}
+
+	selectedPackages := make([]string, 0)
+	confirmed := false
+	groups := make([]*huh.Group, 0, 2)
+	if len(options) > 0 {
+		groups = append(groups, huh.NewGroup(huh.NewMultiSelect[string]().
+			Title("Packages").
+			Description("Packages resolved from the selected intents.").
+			Options(options...).
+			Value(&selectedPackages)))
+	}
+	groups = append(groups, huh.NewGroup(confirmField(&confirmed)))
+
+	second := configureWizard(huh.NewForm(groups...), true).WithInput(in).WithOutput(out)
+	if err := second.Run(); err != nil {
+		return Selection{}, err
+	}
+
+	return Selection{
+		OS:        osValue,
+		Intents:   intents,
 		Packages:  dedupeSorted(selectedPackages),
 		Confirmed: confirmed,
 	}, nil
