@@ -32,7 +32,7 @@ func TestEmbeddedManifest_PythonTools(t *testing.T) {
 			t.Errorf("%s still defined", gone)
 		}
 	}
-	dev := m.Intents["dev"].Packages
+	dev := m.Intents["dev"].Members()
 	for _, name := range []string{"uv", "black", "ruff"} {
 		if n := countOf(dev, name); n != 1 {
 			t.Errorf("dev intent lists %q %d times, want 1", name, n)

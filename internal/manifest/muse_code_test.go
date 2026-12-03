@@ -50,11 +50,11 @@ func TestEmbeddedManifest_MuseCode(t *testing.T) {
 	}
 
 	ai := m.Intents["ai"]
-	if ai.Default || !slices.Contains(ai.Packages, "muse-code") || !slices.Contains(ai.Packages, "muse-code-macos") {
+	if ai.Default || !slices.Contains(ai.Members(), "muse-code") || !slices.Contains(ai.Members(), "muse-code-macos") {
 		t.Fatal("muse-code and muse-code-macos must belong to the opt-in ai intent")
 	}
 	for name, intent := range m.Intents {
-		if intent.Default && (slices.Contains(intent.Packages, "muse-code") || slices.Contains(intent.Packages, "muse-code-macos")) {
+		if intent.Default && (slices.Contains(intent.Members(), "muse-code") || slices.Contains(intent.Members(), "muse-code-macos")) {
 			t.Fatalf("muse-code must stay opt-in; found in default intent %q", name)
 		}
 	}

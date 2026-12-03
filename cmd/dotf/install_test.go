@@ -929,7 +929,7 @@ func TestFilterPackages_DesktopApps(t *testing.T) {
 		t.Errorf("desktop intent = %+v; want opt-in (default = false, not in the headless set)", desktop)
 	}
 	for _, name := range []string{"claude-desktop", "espanso"} {
-		if !slices.Contains(desktop.Packages, name) {
+		if !slices.Contains(desktop.Members(), name) {
 			t.Errorf("desktop intent missing %q", name)
 		}
 	}
@@ -983,12 +983,12 @@ func TestFilterPackages_DesktopApps(t *testing.T) {
 		if !slices.Equal(gotNames, wantNames) {
 			t.Errorf("--only %s = %v, want %v", app, gotNames, wantNames)
 		}
-		if !slices.Contains(desktop.Packages, app) && app != "1password" {
+		if !slices.Contains(desktop.Members(), app) && app != "1password" {
 			t.Errorf("desktop intent missing %q", app)
 		}
 	}
 	for _, name := range []string{"code-insiders", "code-insiders-macos"} {
-		if !slices.Contains(desktop.Packages, name) {
+		if !slices.Contains(desktop.Members(), name) {
 			t.Errorf("desktop intent missing %q", name)
 		}
 	}
