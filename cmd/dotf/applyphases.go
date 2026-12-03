@@ -394,7 +394,7 @@ func mergeSysconfigResults(results ...sysconfig.Result) sysconfig.Result {
 // paths in install.go/sysconfig.go.
 func applyDryRun(stdout, stderr io.Writer, r exec.Runner, m *manifest.Manifest, opts applyOptions, info platform.Info, home, repoRoot string, fwMode sysconfig.FirewallMode, sshMode sysconfig.SSHServerMode) int {
 	intents := resolveIntents(m, opts)
-	pkgs := packagesForInstall(m, intents)
+	pkgs := packagesForIntents(m, intents)
 
 	// Honor package-level --only/--skip in the preview so a dry-run reflects the
 	// exact set a real apply would install. An unknown package name is a usage

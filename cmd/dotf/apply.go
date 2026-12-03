@@ -120,7 +120,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	case opts.DryRun:
 		return applyDryRun(stdout, stderr, r, m, opts, info, home, repoRoot, fwMode, sshMode)
 	case opts.Headless:
-		pkgs = packagesForInstall(m, resolveIntents(m, opts))
+		pkgs = packagesForIntents(m, resolveIntents(m, opts))
 	case stdoutIsTTY(stdout):
 		accessible := os.Getenv("ACCESSIBLE") != ""
 		sel, serr := tui.Run(m, info, wizardApplies(r), accessible)
@@ -131,10 +131,8 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 			_, _ = fmt.Fprintf(stderr, "%s: apply not confirmed\n", progName)
 			return 1
 		}
-		// Honor the user's exact confirmed package set — including deselecting
-		// individual packages within an intent, or all of them. Re-deriving via
-		// packagesForInstall(m, sel.Intents) would ignore per-package unchecks
-		// and, on an empty intent set, wrongly install the entire manifest.
+		// Honor the user's exact confirmed package set, including individual
+		// package deselections within an intent and an empty package set.
 		pkgs = packagesByName(m, sel.Packages)
 	default:
 		return reportFatal(stderr, errors.New("refusing to apply without --headless/--force (non-interactive)"))

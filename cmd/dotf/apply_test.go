@@ -96,13 +96,50 @@ func TestApplyUserToolPath_Idempotent(t *testing.T) {
 	}
 }
 
+func TestRunApply_HeadlessNoDefaultIntents(t *testing.T) {
+	for _, mode := range []string{"dry-run", "execute"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("DOTFILES_ROOT", t.TempDir())
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("ENABLE_GAMING", "false")
+
+			manifestPath := writeTestManifest(t, testToolchainManifest+`
+[intents.runtimes]
+description = "runtimes"
+default = false
+packages = ["rg", "fd"]
+`)
+			f := newApplyFake(t)
+			f.AddPath("cargo", "/usr/bin/cargo")
+			args := []string{"--manifest", manifestPath, "--headless", "--no-user-config"}
+			if mode == "dry-run" {
+				args = append(args, "--dry-run")
+			}
+
+			var stdout, stderr bytes.Buffer
+			if code := runApply(args, &stdout, &stderr, f); code != 0 {
+				t.Fatalf("runApply() code = %d, want 0; stderr=%q", code, stderr.String())
+			}
+			if mode == "dry-run" && !strings.Contains(stdout.String(), "\npackages=\n") {
+				t.Errorf("stdout = %q, want an empty packages line", stdout.String())
+			}
+			calls := f.CallsSnapshot()
+			for _, pkg := range []string{"rg", "fd"} {
+				if cargoInstallIndex(calls, pkg) >= 0 {
+					t.Errorf("ran cargo install %s with no selected intents", pkg)
+				}
+			}
+		})
+	}
+}
+
 func TestRunApply_DryRunNoSudoNoMutation(t *testing.T) {
 	repoRoot := t.TempDir()
 	home := t.TempDir()
 	t.Setenv("DOTFILES_ROOT", repoRoot)
 	t.Setenv("HOME", home)
 
-	manifestPath := writeTestManifest(t, testToolchainManifest)
+	manifestPath := writeTestManifest(t, applyToolchainManifest)
 	f := newApplyFake(t)
 
 	var stdout, stderr bytes.Buffer
@@ -261,7 +298,7 @@ func TestRunApply_SkipFilterHeadless(t *testing.T) {
 	t.Setenv("DOTFILES_ROOT", repoRoot)
 	t.Setenv("HOME", home)
 
-	manifestPath := writeTestManifest(t, testToolchainManifest) // rg, fd
+	manifestPath := writeTestManifest(t, applyToolchainManifest)
 	f := newApplyFake(t)
 
 	var stdout, stderr bytes.Buffer
@@ -399,7 +436,7 @@ func TestRunApply_PackageFailureAccumulatesExit1(t *testing.T) {
 	t.Setenv("DOTFILES_ROOT", repoRoot)
 	t.Setenv("HOME", home)
 
-	manifestPath := writeTestManifest(t, testToolchainManifest) // rg, fd
+	manifestPath := writeTestManifest(t, applyToolchainManifest)
 	f := newApplyFake(t)
 	f.RunErrors[exec.CommandKey("cargo", "install", "rg")] = os.ErrPermission
 
@@ -560,7 +597,7 @@ func TestRunApply_SymlinkBrokenLinkAccumulates(t *testing.T) {
 		t.Fatalf("WriteFile(.bashrc) error = %v", err)
 	}
 
-	manifestPath := writeTestManifest(t, testToolchainManifest) // rg, fd
+	manifestPath := writeTestManifest(t, applyToolchainManifest)
 	f := newApplyFake(t)
 
 	var stdout, stderr bytes.Buffer

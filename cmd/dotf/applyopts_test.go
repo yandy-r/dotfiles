@@ -295,7 +295,7 @@ func TestHeadlessDefaultSet_EmbeddedPinned(t *testing.T) {
 	}
 
 	var pkgs []string
-	for _, pkg := range packagesForInstall(m, intents) {
+	for _, pkg := range packagesForIntents(m, intents) {
 		pkgs = append(pkgs, pkg.Name)
 	}
 	slices.Sort(pkgs)
