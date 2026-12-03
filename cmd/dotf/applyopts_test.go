@@ -373,6 +373,33 @@ func TestHeadlessDefaultSet_EmbeddedPinned(t *testing.T) {
 	}
 }
 
+// TestBaseIntent_EmbeddedPinned pins what `dotf apply --headless --intent base`
+// resolves from the embedded manifest. base must carry delta, neovim and gh
+// because the linked gitconfig uses them as pager, editor and GitHub credential
+// helper (YAN-2744): a base-only host without them breaks `git diff`, commit
+// messages and GitHub HTTPS.
+func TestBaseIntent_EmbeddedPinned(t *testing.T) {
+	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
+	if err != nil {
+		t.Fatalf("load embedded manifest: %v", err)
+	}
+
+	intents := resolveIntents(m, applyOptions{Intents: []string{"base"}})
+	if want := []string{"base"}; !reflect.DeepEqual(intents, want) {
+		t.Fatalf("--intent base intents = %q, want %q", intents, want)
+	}
+
+	var pkgs []string
+	for _, pkg := range packagesForIntents(m, intents) {
+		pkgs = append(pkgs, pkg.Name)
+	}
+	slices.Sort(pkgs)
+	wantPkgs := []string{"delta", "gh", "neovim", "ripgrep", "starship"}
+	if !reflect.DeepEqual(pkgs, wantPkgs) {
+		t.Errorf("--intent base packages = %q, want %q", pkgs, wantPkgs)
+	}
+}
+
 // wizardPreticked returns the intents the guided wizard pre-ticks for m with
 // nothing requested, read from huh.Option's unexported "selected" field (huh
 // has no public getter; tui_test.go's optionSelected does the same).
