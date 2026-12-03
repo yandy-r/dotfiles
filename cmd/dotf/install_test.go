@@ -925,8 +925,8 @@ func TestFilterPackages_DesktopApps(t *testing.T) {
 	}
 
 	desktop := m.Intents["desktop"]
-	if !optInIntents["desktop"] || desktop.Default {
-		t.Errorf("desktop intent = %+v, opt-in %t; want opt-in, non-default", desktop, optInIntents["desktop"])
+	if desktop.Default || slices.Contains(resolveIntents(m, applyOptions{}), "desktop") {
+		t.Errorf("desktop intent = %+v; want opt-in (default = false, not in the headless set)", desktop)
 	}
 	for _, name := range []string{"claude-desktop", "espanso"} {
 		if !slices.Contains(desktop.Packages, name) {

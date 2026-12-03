@@ -60,8 +60,9 @@ type Intent struct {
 	// TUI and CLI help output.
 	Description string `toml:"description"`
 
-	// Default marks whether this intent is pre-selected during
-	// provisioning.
+	// Default marks whether this intent is in the default set: the guided
+	// wizard pre-ticks it and headless `dotf apply` (no --intent) installs it.
+	// Both read this one field; there is no separate headless list.
 	Default bool `toml:"default"`
 
 	// Packages lists the package names (matching Package.Name) included
