@@ -139,6 +139,7 @@ func mergeIntents(merged *Manifest, layer Layer, source map[string]string) []Col
 			Description: base.Description,
 			Default:     base.Default || ov.Default,
 			Packages:    unionStrings(base.Packages, ov.Packages),
+			Optional:    unionStrings(base.Optional, ov.Optional),
 		}
 		if ov.Description != "" && ov.Description != base.Description {
 			next.Description = ov.Description
@@ -305,13 +306,18 @@ func cloneManifest(m *Manifest) *Manifest {
 	return out
 }
 
-// cloneIntent copies in with its own Packages backing array, so unioning an
-// overlay's packages onto a merged intent never mutates the base intent's slice.
+// cloneIntent copies in with its own Packages and Optional backing arrays, so
+// unioning an overlay's lists onto a merged intent never mutates the base
+// intent's slices.
 func cloneIntent(in Intent) Intent {
 	out := in
 	if in.Packages != nil {
 		out.Packages = make([]string, len(in.Packages))
 		copy(out.Packages, in.Packages)
+	}
+	if in.Optional != nil {
+		out.Optional = make([]string, len(in.Optional))
+		copy(out.Optional, in.Optional)
 	}
 	return out
 }

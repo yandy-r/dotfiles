@@ -105,11 +105,11 @@ func ToolchainTools() []string {
 // errors.Join so callers see the full picture in one pass. It returns nil
 // when m is valid.
 //
-// Validate is also where intent contents are checked explicitly: go-toml's
-// DisallowUnknownFields only guards struct-shaped fields, and is a no-op
-// for the map[string]Intent that backs Manifest.Intents, so intent
-// correctness (here, that every referenced package name actually exists)
-// can only be enforced here, not by the decoder.
+// Validate is also where intent contents are checked: the strict decoder
+// rejects an unknown key inside an intent table (Intent is a struct, so
+// DisallowUnknownFields reaches it through the map), but it cannot check
+// that every name an intent lists is a real package, or that its packages
+// and optional lists are disjoint. Those rules are enforced here.
 func Validate(m *Manifest) error {
 	var errs []error
 
@@ -136,15 +136,8 @@ func Validate(m *Manifest) error {
 	}
 	errs = append(errs, validateRequiresCycles(m.Packages)...)
 
-	for intentName, intent := range m.Intents {
-		for _, ref := range intent.Packages {
-			if !names[ref] {
-				errs = append(errs, &ValidationError{
-					Intent: intentName,
-					Msg:    fmt.Sprintf("references unknown package %q", ref),
-				})
-			}
-		}
+	for _, intentName := range sortedIntentNames(m.Intents) {
+		errs = append(errs, validateIntent(intentName, m.Intents[intentName], names)...)
 	}
 
 	errs = append(errs, validateSysconfig(m.Sysconfig)...)
@@ -152,6 +145,41 @@ func Validate(m *Manifest) error {
 	errs = append(errs, validateModules(m, names)...)
 
 	return errors.Join(errs...)
+}
+
+// validateIntent checks one intent's lists: every member must name a defined
+// package, no name may appear twice in one list, and packages and optional
+// must be disjoint. Intents are visited in sorted order by the caller so the
+// aggregated error is deterministic.
+func validateIntent(name string, in Intent, names map[string]bool) []error {
+	var errs []error
+	for _, ref := range in.Members() {
+		if !names[ref] {
+			errs = append(errs, &ValidationError{
+				Intent: name,
+				Msg:    fmt.Sprintf("references unknown package %q", ref),
+			})
+		}
+	}
+
+	automatic := make(map[string]bool, len(in.Packages))
+	for _, ref := range in.Packages {
+		if automatic[ref] {
+			errs = append(errs, &ValidationError{Intent: name, Msg: fmt.Sprintf("lists package %q twice in packages", ref)})
+		}
+		automatic[ref] = true
+	}
+	optional := make(map[string]bool, len(in.Optional))
+	for _, ref := range in.Optional {
+		if optional[ref] {
+			errs = append(errs, &ValidationError{Intent: name, Msg: fmt.Sprintf("lists package %q twice in optional", ref)})
+		}
+		optional[ref] = true
+		if automatic[ref] {
+			errs = append(errs, &ValidationError{Intent: name, Msg: fmt.Sprintf("lists package %q in both packages and optional", ref)})
+		}
+	}
+	return errs
 }
 
 // validateRequiresCycles rejects every requires cycle across ALL packages,
