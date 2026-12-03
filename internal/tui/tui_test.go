@@ -599,4 +599,42 @@ func TestWizardDefaultSet_EmbeddedPinned(t *testing.T) {
 	if !reflect.DeepEqual(pkgs, wantPkgs) {
 		t.Errorf("wizard pre-ticked packages = %q, want %q", pkgs, wantPkgs)
 	}
+
+	headless := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrPacman}
+	if got, want := PackagesForHost(m, intents, headless, engineApplies()), []string{"ripgrep", "starship"}; !slices.Equal(got, want) {
+		t.Errorf("wizard pre-ticked packages on headless Arch = %q, want %q", got, want)
+	}
+}
+
+func TestPackagesForHost_EmbeddedDesktopGates(t *testing.T) {
+	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
+	if err != nil {
+		t.Fatalf("load embedded manifest: %v", err)
+	}
+
+	intents := []string{"dev", "fonts", "gaming"}
+	gated := []string{"jetbrains-mono-nerd-font", "kate", "lib32-vulkan-radeon", "vulkan-radeon"}
+	applies := engineApplies()
+	for _, tt := range []struct {
+		name    string
+		os      platform.OS
+		pkgMgr  platform.PkgMgr
+		desktop bool
+		want    []string
+	}{
+		{name: "headless Arch", os: platform.OSArch, pkgMgr: platform.PkgMgrPacman},
+		{name: "Arch desktop", os: platform.OSArch, pkgMgr: platform.PkgMgrPacman, desktop: true, want: gated},
+		{name: "headless WSL", os: platform.OSWSL, pkgMgr: platform.PkgMgrAPT},
+		{name: "WSLg", os: platform.OSWSL, pkgMgr: platform.PkgMgrAPT, desktop: true, want: []string{"jetbrains-mono-nerd-font", "kate"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			host := platform.Info{OS: tt.os, PkgMgr: tt.pkgMgr, Arch: platform.ArchX86_64, Desktop: tt.desktop}
+			pkgs := PackagesForHost(m, intents, host, applies)
+			for _, pkg := range gated {
+				if got, want := slices.Contains(pkgs, pkg), slices.Contains(tt.want, pkg); got != want {
+					t.Errorf("%s applicable = %t, want %t", pkg, got, want)
+				}
+			}
+		})
+	}
 }

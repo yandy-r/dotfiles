@@ -666,7 +666,8 @@ func TestEmbeddedManifest_NeovimStableRelease(t *testing.T) {
 // intent-referenced pkg package (the SAME manifest-derived subject set the
 // retired test used, so a future pkg entry is covered automatically) and every
 // supported manager host, at least one member of that entry's sibling group must
-// be Applicable there, evaluated through the REAL backend.Engine.Applicable — the
+// be Applicable there when the entry's desktop requirement is met. The test
+// evaluates that through backend.Engine.Applicable, the
 // same predicate `dotf status`, `dotf diff` and `dotf install` use, so the test
 // cannot drift from the engine. This is also the sole guard on ADR-2's one real
 // regression risk: now that `names` is the applicability declaration, a dropped
@@ -727,9 +728,11 @@ func TestEmbeddedManifest_ToolsReachableOnSupportedManagers(t *testing.T) {
 
 		t.Run(key, func(t *testing.T) {
 			for _, host := range supportedManagerHosts {
+				info := host.info
+				info.Desktop = pkg.RequiresDesktop
 				var reachable []string
 				for _, name := range providers {
-					ok, err := engine.Applicable(byName[name], host.info)
+					ok, err := engine.Applicable(byName[name], info)
 					if err != nil {
 						t.Fatalf("Applicable(%q, %s host) error = %v", name, host.mgr, err)
 					}

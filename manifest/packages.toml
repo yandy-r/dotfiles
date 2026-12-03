@@ -456,6 +456,7 @@ names = { homebrew = "zsh-syntax-highlighting" }
 [[package]]
 name = "kate"
 backend = "pkg"
+requires_desktop = true
 names = { pacman = "kate", apt = "kate", dnf = "kate", homebrew = "kate", zypper = "kate" }
 
 # --- github-release: binary downloaded from a GitHub release ----------
@@ -586,6 +587,7 @@ match = { libc = "gnu" }
 [[package]]
 name = "jetbrains-mono-nerd-font"
 backend = "font"
+requires_desktop = true
 names = { pacman = "ttf-jetbrains-mono-nerd", homebrew = "font-jetbrains-mono-nerd-font" }
 repo = "ryanoasis/nerd-fonts"
 tag = "v3.4.0"
@@ -738,12 +740,14 @@ names = { pacman = "protonup-qt" }
 name = "vulkan-radeon"
 backend = "pkg"
 os = "arch"
+requires_desktop = true
 names = { pacman = "vulkan-radeon" }
 
 [[package]]
 name = "lib32-vulkan-radeon"
 backend = "pkg"
 os = "arch"
+requires_desktop = true
 names = { pacman = "lib32-vulkan-radeon" }
 
 # vulkaninfo/vkcube: shows which GPU(s) a game's Vulkan loader sees.

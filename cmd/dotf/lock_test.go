@@ -128,6 +128,20 @@ func TestRunLock_WritesPinnableOnly(t *testing.T) {
 	}
 }
 
+func TestRunLock_EmbeddedFontIsManaged(t *testing.T) {
+	t.Setenv("DOTF_MANIFEST", "")
+	t.Setenv("DOTF_DESKTOP", "0")
+
+	var out, errb bytes.Buffer
+	args := []string{"--no-user-config", "--dry-run", "--only", "jetbrains-mono-nerd-font", "--platform", "wsl/amd64"}
+	if code := runLock(args, &out, &errb, exec.NewFake()); code != 0 {
+		t.Fatalf("runLock() code = %d, want 0 (stderr=%q)", code, errb.String())
+	}
+	if got, want := out.String(), "dry-run=true\nlocked=\n"; got != want {
+		t.Errorf("runLock() output = %q, want %q for a managed font", got, want)
+	}
+}
+
 func TestRunLock_CheckDrift(t *testing.T) {
 	pinned := []byte("#!/bin/sh\necho v1\n")
 	body := pinned
