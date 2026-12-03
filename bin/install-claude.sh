@@ -234,6 +234,19 @@ uninstall_system_binary() {
 # Reports "not installed" only when none of them exists, and fails when claude
 # is still on PATH afterwards, so callers (dotf install --remove) never report
 # a removal that did not happen.
+# A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
+# which keeps its agent CLIs auto-updated) provides TOOL when FOUND is a mise
+# shim, command wrapper or install path and that config declares the tool.
+# Mirrors dotf's system_mise package field (DOTF_SYSTEM_MISE_CONF_DIR overrides
+# the conf.d directory for both).
+system_mise_provides() {
+	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
+	[[ "$found" == */mise/* ]] || return 1
+	local -a files=("$dir"/*.toml)
+	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
+	grep -qsE "^\"?${tool}\"?[[:space:]]*=" "${files[@]}"
+}
+
 uninstall_claude() {
 	local found=false failed=false remaining
 
@@ -272,6 +285,11 @@ uninstall_claude() {
 
 	hash -r
 	remaining="$(command -v claude 2>/dev/null || true)"
+	# The system mise copy is not ours to remove; it is what stays behind.
+	if [[ -n "$remaining" ]] && system_mise_provides "$remaining" claude; then
+		log "Leaving the system mise copy of claude at $remaining in place"
+		remaining=""
+	fi
 
 	if [[ "$found" == false ]]; then
 		if [[ -n "$remaining" ]]; then

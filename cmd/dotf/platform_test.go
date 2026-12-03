@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -24,6 +25,9 @@ func TestMain(m *testing.M) {
 	// developer's real state directory too.
 	stateDir := filepath.Join(dir, "state")
 	_ = os.Setenv("XDG_STATE_HOME", stateDir)
+	// An Omarchy dev host's real /etc/mise/conf.d declares the agent CLIs;
+	// point system_mise detection at an empty dir so tests are hermetic.
+	_ = os.Setenv(backend.SystemMiseConfDirEnv, filepath.Join(dir, "system-mise"))
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

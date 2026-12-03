@@ -468,6 +468,23 @@ matches an Omarchy host (the same detection as `dotf omarchy`, overridable with
 AUR route (`exclude_os = ["omarchy"]`). Give such a sibling the `aur` backend:
 `yay` installs sync-repo packages (the Omarchy repo) before AUR ones, and the
 backend stays applicable when Homebrew is the primary package manager. Setup modules do not accept it.
+
+`system_mise = "<mise tool key>"` defers a package to a system-wide mise config.
+Omarchy ships `/etc/mise/conf.d/omarchy-tools.toml`, which installs and
+auto-updates its agent CLIs through mise. When a system config declares the key
+in its `[tools]` table, `install`, `update` and `apply` skip the package as
+`system-provided`. The skip is counted under `skipped`, never fails, and prints
+the config file on stderr. Installing dotf's copy as well would only duplicate
+or shadow the system one. `--remove` still runs, so
+`dotf install --remove NAME` deletes a leftover dotf copy. The package's
+installer must leave mise's copy (its shims, wrappers and installs) alone.
+`dotf doctor` reports such leftovers as `packages.system-mise` and does not count
+a system-provided package as drift. The scanned config is `/etc/mise/config.toml`
+plus `/etc/mise/conf.d/*.toml`, or only `$DOTF_SYSTEM_MISE_CONF_DIR/*.toml` when
+that is set. The installer scripts honor the same variable. The ai-intent agent
+CLIs (`claude`, `codex`, `opencode`, `omp`, `agy`, `muse-code`, `grok-build`) use
+this. To keep dotf's own copy on such a host, override the package in a user
+overlay without `system_mise`.
 `requires = ["package"]`
 selects prerequisites alongside install (including `--only`); update/remove do
 not implicitly operate on shared prerequisites. `--skip` cannot omit a prerequisite while retaining its dependent.

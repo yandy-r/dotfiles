@@ -273,6 +273,19 @@ parse_args() {
 	fi
 }
 
+# A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
+# which keeps its agent CLIs auto-updated) provides TOOL when FOUND is a mise
+# shim, command wrapper or install path and that config declares the tool.
+# Mirrors dotf's system_mise package field (DOTF_SYSTEM_MISE_CONF_DIR overrides
+# the conf.d directory for both).
+system_mise_provides() {
+	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
+	[[ "$found" == */mise/* ]] || return 1
+	local -a files=("$dir"/*.toml)
+	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
+	grep -qsE "^\"?${tool}\"?[[:space:]]*=" "${files[@]}"
+}
+
 installed_binary() {
 	if [[ -x "$PI_INSTALL_DIR/omp" ]]; then
 		printf '%s\n' "$PI_INSTALL_DIR/omp"
@@ -290,6 +303,10 @@ cleanup_temp() {
 install_binary() {
 	local binary
 	binary="$(installed_binary || true)"
+	if [[ -n "$binary" && "$binary" != "$PI_INSTALL_DIR/omp" ]] && system_mise_provides "$binary" oh-my-pi; then
+		log "omp is provided by the system mise config at $binary; it is installed and updated there, nothing to do"
+		return
+	fi
 	if [[ "$ACTION" == install && "$FORCE_INSTALL" != true && -n "$binary" ]]; then
 		log "Already installed at $binary; use --update or --force to reinstall"
 		ensure_debugger_optional
@@ -336,7 +353,12 @@ install_binary() {
 uninstall_binary() {
 	local target="$PI_INSTALL_DIR/omp"
 	if [[ ! -e "$target" && ! -L "$target" ]]; then
-		if command -v omp >/dev/null 2>&1; then
+		local other
+		if other="$(command -v omp 2>/dev/null)"; then
+			if system_mise_provides "$other" oh-my-pi; then
+				log "No standalone omp at $target; the system mise copy at $other is left in place"
+				return
+			fi
 			error_exit "omp is installed elsewhere; use its package manager to remove it"
 		fi
 		log "omp is not installed at $target"

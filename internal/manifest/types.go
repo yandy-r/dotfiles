@@ -346,6 +346,20 @@ type Package struct {
 	// OS (same defense-in-depth model).
 	RequiresDesktop bool `toml:"requires_desktop"`
 
+	// SystemMise names the mise tool key (e.g. "oh-my-pi", "antigravity-cli")
+	// under which a system-wide mise config may already provide this package.
+	// Omarchy ships /etc/mise/conf.d/omarchy-tools.toml, which installs and
+	// auto-updates its agent CLIs through mise. When that config declares the
+	// tool, install and update skip the package as "system-provided" (the
+	// system config owns it; a second copy would only shadow or duplicate it),
+	// and doctor warns about a leftover dotf-installed copy. Remove still runs,
+	// so `dotf install --remove NAME` cleans that leftover copy up; the
+	// package's installer must leave mise's copy alone. Empty means no system
+	// mise deferral. The config directory is DOTF_SYSTEM_MISE_CONF_DIR when set
+	// (the same override the installers honor), else /etc/mise/conf.d plus
+	// /etc/mise/config.toml.
+	SystemMise string `toml:"system_mise"`
+
 	// Class is the package's update-policy bucket (pinned, rolling, managed).
 	// It is optional: EffectiveClass infers it from the backend when empty. It
 	// is REQUIRED on the custom-script escape hatch, where no safe default
