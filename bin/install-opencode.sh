@@ -724,22 +724,6 @@ update_opencode() {
 	verify_installation
 }
 
-# A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
-# which keeps its agent CLIs auto-updated) provides TOOL when FOUND is a mise
-# shim, command wrapper or install path and that config declares the tool.
-# Mirrors dotf's system_mise package field (DOTF_SYSTEM_MISE_CONF_DIR overrides
-# the conf.d directory for both).
-system_mise_provides() {
-	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
-	case "$found" in
-	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
-	*) return 1 ;;
-	esac
-	local -a files=("$dir"/*.toml)
-	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
-	grep -qsE "^\"?${tool}\"?[[:space:]]*=" "${files[@]}"
-}
-
 uninstall_opencode() {
 	log "Uninstalling OpenCode binaries while preserving configuration and data..."
 
@@ -776,11 +760,14 @@ uninstall_opencode() {
 		# An earlier removal may have taken this entry too (e.g. /bin and
 		# /usr/bin on a merged-/usr host).
 		[[ -e "$binary" || -L "$binary" ]] || continue
-		# Never remove the system mise copy (its shim or install).
-		if system_mise_provides "$binary" opencode; then
-			log "Leaving the system mise copy of OpenCode at $binary in place"
+		# Never remove a mise-managed copy (shim, wrapper or install): this
+		# script never installs there, and the system mise config may own it.
+		case "$binary" in
+		*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*)
+			log "Leaving the mise-managed OpenCode at $binary in place"
 			continue
-		fi
+			;;
+		esac
 		log "Removing remaining OpenCode binary: $binary"
 		rc=0
 		remove_with_privilege "$binary" || rc=$?

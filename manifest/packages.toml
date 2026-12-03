@@ -1945,9 +1945,10 @@ class = "rolling"
 
 [[package]]
 # Arch (and Omarchy, which preinstalls it) ships Obsidian in the extra repo;
-# an AppImage beside it would be a duplicate launcher.
+# an AppImage beside it would be a duplicate launcher. The aur backend (yay
+# resolves sync-repo packages first) stays applicable with Homebrew primary.
 name = "obsidian-arch"
-backend = "pkg"
+backend = "aur"
 os = "arch"
 arch = ["x86_64"]
 requires_desktop = true

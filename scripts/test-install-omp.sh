@@ -234,7 +234,7 @@ export PI_INSTALL_DIR="$HOME/system-mise-case"
 mkdir -p "$TEST_ROOT/mise/shims" "$TEST_ROOT/mise-conf" "$TEST_ROOT/empty-conf"
 printf '#!/bin/sh\necho mise omp\n' >"$TEST_ROOT/mise/shims/omp"
 chmod +x "$TEST_ROOT/mise/shims/omp"
-printf '[tools]\noh-my-pi = { version = "latest" }\n' >"$TEST_ROOT/mise-conf/tools.toml"
+printf '[env]\nx = 1\n[tools] # agents\n  "oh-my-pi" = { version = "latest" }\n' >"$TEST_ROOT/mise-conf/tools.toml"
 : >"$TEST_LOG"
 for action in --install --update --uninstall; do
 	env PATH="$TEST_ROOT/mise/shims:$PATH" DOTF_SYSTEM_MISE_CONF_DIR="$TEST_ROOT/mise-conf" \

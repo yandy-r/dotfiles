@@ -304,7 +304,7 @@ test_uninstall_keeps_system_mise_copy() {
 	mkdir -p "$shims" "$conf"
 	export PATH="$TEST_BIN:$shims:/usr/bin:/bin"
 	export DOTF_SYSTEM_MISE_CONF_DIR="$conf"
-	printf '[tools]\nopencode = { version = "latest" }\n' >"$conf/tools.toml"
+	printf '[env]\nx = 1\n\n[tools]\n  opencode = { version = "latest" }\n' >"$conf/tools.toml"
 
 	write_opencode "2.0.6"
 	cp "$TEST_BIN/opencode" "$shims/opencode"
