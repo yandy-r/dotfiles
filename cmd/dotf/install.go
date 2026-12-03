@@ -422,7 +422,7 @@ func (m *multiFlag) Set(value string) error {
 
 // validateIntents rejects user-typed --intent names that the manifest does not
 // define. Without this gate a typo (--intent devs for dev) would be silently
-// dropped by packagesForInstall, resolve to an empty package set, and exit 0 —
+// dropped by packagesForIntents, resolve to an empty package set, and exit 0 —
 // silent success on a no-op. Only explicit user input goes through here; the
 // the gaming opt-in append in resolveIntents stays tolerant.
 func validateIntents(m *manifest.Manifest, intents []string) error {
@@ -439,14 +439,18 @@ func validateIntents(m *manifest.Manifest, intents []string) error {
 	return nil
 }
 
-// packagesForInstall returns manifest packages to install. With no --intent
-// flags, every package in the manifest is included; otherwise only packages
-// referenced by the named intents are returned (deduplicated, manifest order).
+// packagesForInstall preserves the bare install default of every manifest
+// package when no --intent flags were given.
 func packagesForInstall(m *manifest.Manifest, intents []string) []manifest.Package {
 	if len(intents) == 0 {
 		return m.Packages
 	}
+	return packagesForIntents(m, intents)
+}
 
+// packagesForIntents returns packages referenced by the selected intents in
+// manifest order, deduplicated. An empty intent selection returns no packages.
+func packagesForIntents(m *manifest.Manifest, intents []string) []manifest.Package {
 	names := make(map[string]struct{})
 	for _, intentName := range intents {
 		intent, ok := m.Intents[intentName]
@@ -676,8 +680,7 @@ func withPlatformSiblings(m *manifest.Manifest, names []string) []string {
 // manifest order and deduplicated. It backs dotf apply's guided path, where the
 // user confirms an explicit package set in the TUI (tui.Selection.Packages)
 // that must be honored verbatim — including an empty selection, which installs
-// nothing. This differs from packagesForInstall, whose empty-argument case
-// deliberately means "every package".
+// nothing.
 func packagesByName(m *manifest.Manifest, names []string) []manifest.Package {
 	want := make(map[string]struct{}, len(names))
 	for _, name := range names {

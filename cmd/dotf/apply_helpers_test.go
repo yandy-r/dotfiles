@@ -22,6 +22,20 @@ func brewInstallerCalled(f *exec.Fake) bool {
 	return false
 }
 
+const applyToolchainManifest = testToolchainManifest + `
+[intents.base]
+description = "base"
+default = true
+packages = ["rg", "fd"]
+`
+
+const applyRgIntent = `
+[intents.base]
+description = "base"
+default = true
+packages = ["rg"]
+`
+
 // applyLocalePkgManifest declares a locale (so the identity sysconfig pass emits
 // a `sudo localectl set-locale …` mutation on any Linux family) plus one cargo
 // package (so the packages phase runs a `cargo install rg`). The concrete
@@ -29,7 +43,7 @@ func brewInstallerCalled(f *exec.Fake) bool {
 // and keeps the target at en_US.UTF-8, while on other families the missing
 // locale-gen degrades the target to C. Match it with setLocaleIndex rather than
 // hard-coding a LANG= value.
-const applyLocalePkgManifest = testRustProvider + `
+const applyLocalePkgManifest = testRustProvider + applyRgIntent + `
 [sysconfig]
 locale = "en_US.UTF-8"
 
@@ -42,7 +56,7 @@ tool = "cargo"
 // applyFirewallPkgManifest declares an explicit ufw firewall (so the firewall
 // pass emits ufw steps regardless of the host's distro family) plus one cargo
 // package (so ordering relative to the packages phase is observable).
-const applyFirewallPkgManifest = testRustProvider + `
+const applyFirewallPkgManifest = testRustProvider + applyRgIntent + `
 [sysconfig]
 firewall = "ufw"
 
@@ -54,7 +68,7 @@ tool = "cargo"
 
 // applySSHServerPkgManifest declares ssh_server=on (so the ssh-server pass
 // emits steps regardless of other manifest defaults) plus one cargo package.
-const applySSHServerPkgManifest = testRustProvider + `
+const applySSHServerPkgManifest = testRustProvider + applyRgIntent + `
 [sysconfig]
 ssh_server = "on"
 
@@ -66,7 +80,7 @@ tool = "cargo"
 
 // applySSHServerFirewallPkgManifest declares both ufw and ssh_server=on so
 // applyFirewall and applySSHServer both run and their ordering is observable.
-const applySSHServerFirewallPkgManifest = testRustProvider + `
+const applySSHServerFirewallPkgManifest = testRustProvider + applyRgIntent + `
 [sysconfig]
 firewall = "ufw"
 ssh_server = "on"
