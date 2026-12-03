@@ -56,6 +56,7 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if m != nil {
 		engine := backend.Default(r, nil, os.Getenv("DOTFILES_ROOT"), nil)
 		checks = append(checks, checkPackages(m, engine, info))
+		checks = append(checks, checkSystemMise(m, engine, info)...)
 	}
 
 	home, _ := os.UserHomeDir()
@@ -224,6 +225,11 @@ func missingPackages(m *manifest.Manifest, engine *backend.Engine, info platform
 			continue
 		}
 		applicable++
+		// A package the system mise config provides is the system's to keep
+		// installed (install skips it), so it never counts as drift.
+		if _, provided := backend.SystemMiseProvider(pkg); provided {
+			continue
+		}
 
 		installed, probeErr := engine.Installed(pkg, info)
 		if probeErr != nil {
@@ -548,6 +554,8 @@ func doctorItemLine(it doctorItem) string {
 		return fmt.Sprintf("%s %s", it.Action, it.Dest)
 	case "omarchy":
 		return fmt.Sprintf("%s %s: %s", it.Name, it.Dest, it.Action)
+	case "system-mise":
+		return fmt.Sprintf("%s: %s %s", it.Name, it.Action, it.Dest)
 	default:
 		return it.Name
 	}

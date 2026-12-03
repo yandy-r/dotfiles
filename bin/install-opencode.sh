@@ -760,6 +760,14 @@ uninstall_opencode() {
 		# An earlier removal may have taken this entry too (e.g. /bin and
 		# /usr/bin on a merged-/usr host).
 		[[ -e "$binary" || -L "$binary" ]] || continue
+		# Never remove a mise-managed copy (shim, wrapper or install): this
+		# script never installs there, and the system mise config may own it.
+		case "$binary" in
+		*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*)
+			log "Leaving the mise-managed OpenCode at $binary in place"
+			continue
+			;;
+		esac
 		log "Removing remaining OpenCode binary: $binary"
 		rc=0
 		remove_with_privilege "$binary" || rc=$?

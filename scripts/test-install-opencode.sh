@@ -296,6 +296,29 @@ test_uninstall_removes_all_binaries_and_keeps_config() {
 	assert_contains '"model":"keep"' "$HOME/.config/opencode/opencode.json"
 }
 
+# A system mise config (Omarchy's /etc/mise/conf.d/omarchy-tools.toml) owns
+# its opencode shim: uninstall removes dotf's copy and leaves the shim alone.
+test_uninstall_keeps_system_mise_copy() {
+	setup_case
+	local shims="$TMP_DIR/mise/shims" conf="$TMP_DIR/mise-conf"
+	mkdir -p "$shims" "$conf"
+	export PATH="$TEST_BIN:$shims:/usr/bin:/bin"
+	export DOTF_SYSTEM_MISE_CONF_DIR="$conf"
+	printf '[env]\nx = 1\n\n[tools]\n  opencode = { version = "latest" }\n' >"$conf/tools.toml"
+
+	write_opencode "2.0.6"
+	cp "$TEST_BIN/opencode" "$shims/opencode"
+
+	# shellcheck source=../bin/install-opencode.sh
+	source "$INSTALLER"
+	verify_installation
+	uninstall_opencode
+
+	[[ ! -e "$TEST_BIN/opencode" ]] || fail "dotf copy not removed"
+	[[ -x "$shims/opencode" ]] || fail "system mise shim was removed"
+	unset DOTF_SYSTEM_MISE_CONF_DIR
+}
+
 # A pacman stand-in that owns "$PKG_DIR/opencode", as `extra/opencode` would
 # own /usr/bin/opencode. Records every call so a test can assert no rm ran.
 write_pacman_owner() {
@@ -469,6 +492,7 @@ test_platform_method_order() {
 (test_verification_writes_v2_marker)
 (test_uninstall_removes_all_binaries_and_keeps_config)
 (test_uninstall_keeps_package_owned_binary)
+(test_uninstall_keeps_system_mise_copy)
 (test_v1_migration_keeps_package_owned_binary)
 (test_uninstall_unlinks_user_symlink_to_package_file)
 (test_dpkg_owner_parsing)

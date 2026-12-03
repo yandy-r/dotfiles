@@ -215,9 +215,11 @@ packages = [
     "lm-studio-arm64",
     "lm-studio-macos",
     "obsidian",
+    "obsidian-arch",
     "obsidian-arm64",
     "obsidian-macos",
     "localsend",
+    "localsend-omarchy",
     "appimage-runtime",
     "appimage-libz",
     "localsend-macos",
@@ -1457,8 +1459,12 @@ requires_desktop = true
 names = { homebrew = "whatsapp" }
 
 # ai intent
+# system_mise: Omarchy's /etc/mise/conf.d/omarchy-tools.toml installs and
+# auto-updates these agent CLIs; where a system mise config declares the tool,
+# install/update leave it to that config (see docs/reference/manifest-backends.md).
 [[package]]
 name = "claude"
+system_mise = "claude"
 backend = "custom-script"
 script = "bin/install-claude.sh"
 provides = ["claude"]
@@ -1478,6 +1484,7 @@ justification = "vendor installer tracks latest (CLAUDE_VERSION defaults to late
 # CLI's own self-update does not install.
 [[package]]
 name = "codex"
+system_mise = "codex"
 backend = "custom-script"
 script = "bin/install-codex.sh"
 installed_when = { paths = ["~/.codex/packages/standalone/current/bin/codex", "~/.codex/packages/app-server-daemon/current/bin/codex"] }
@@ -1502,6 +1509,7 @@ justification = "official checksum-verifying standalone installer tracks latest;
 # clears it on remove.
 [[package]]
 name = "opencode"
+system_mise = "opencode"
 backend = "custom-script"
 script = "bin/install-opencode.sh"
 installed_when = { path = "~/.local/state/dotf/opencode-v2" }
@@ -1515,6 +1523,7 @@ justification = "vendor installer tracks latest (OPENCODE_VERSION defaults to la
 # without introducing Bun or touching shell files/configuration.
 [[package]]
 name = "omp"
+system_mise = "oh-my-pi"
 backend = "custom-script"
 script = "bin/install-omp.sh"
 provides = ["omp"]
@@ -1536,6 +1545,7 @@ justification = "official checksum-verifying binary installer plus standalone up
 # Homebrew-cask agy on PATH would otherwise report converged.
 [[package]]
 name = "agy"
+system_mise = "antigravity-cli"
 backend = "custom-script"
 script = "bin/install-agy.sh"
 installed_when = { path = "~/.local/bin/agy" }
@@ -1557,6 +1567,7 @@ justification = "official checksum-verifying installer (native on macOS and Linu
 # `dotf install --only muse-code` selects both (muse-code-macos is a platform sibling).
 [[package]]
 name = "muse-code"
+system_mise = "muse"
 backend = "custom-script"
 os = "linux"
 arch = ["x86_64", "arm64"]
@@ -1626,6 +1637,7 @@ justification = "npm global install of the latest package version (PLAYWRIGHT_CL
 # verification; it tracks `latest` like the other agent CLIs in this intent.
 [[package]]
 name = "grok-build"
+system_mise = "grok"
 backend = "toolchain"
 tool = "mise"
 names = { mise = "grok" }
@@ -1921,16 +1933,29 @@ requires_desktop = true
 names = { homebrew = "lm-studio" }
 
 [[package]]
+# Arch hosts take the distro package (obsidian-arch) instead.
 name = "obsidian"
 requires = ["appimage-runtime"]
 arch = ["x86_64"]
 backend = "app-artifact"
 os = "linux"
+exclude_os = ["arch"]
 requires_desktop = true
 app = { icon = "https://obsidian.md/favicon.svg", desktop_name = "Obsidian" }
 repo = "obsidianmd/obsidian-releases"
 asset = "Obsidian-*.AppImage"
 class = "rolling"
+
+[[package]]
+# Arch (and Omarchy, which preinstalls it) ships Obsidian in the extra repo;
+# an AppImage beside it would be a duplicate launcher. The aur backend (yay
+# resolves sync-repo packages first) stays applicable with Homebrew primary.
+name = "obsidian-arch"
+backend = "aur"
+os = "arch"
+arch = ["x86_64"]
+requires_desktop = true
+names = { pacman = "obsidian" }
 
 [[package]]
 # arm64 sibling of obsidian (selected by `--only obsidian`). Upstream's x86_64
@@ -1955,16 +1980,28 @@ requires_desktop = true
 names = { homebrew = "obsidian" }
 
 [[package]]
+# Omarchy hosts take the Omarchy-repo package (localsend-omarchy) instead.
 name = "localsend"
 requires = ["appimage-runtime"]
 arch = ["x86_64"]
 backend = "app-artifact"
 os = "linux"
+exclude_os = ["omarchy"]
 requires_desktop = true
 app = { icon = "https://raw.githubusercontent.com/localsend/localsend/main/app/assets/img/logo-512.png", desktop_name = "LocalSend" }
 repo = "localsend/localsend"
 asset = "LocalSend-*-linux-x86-64.AppImage"
 class = "rolling"
+
+[[package]]
+# Omarchy preinstalls LocalSend from its own repo; yay resolves sync-repo
+# packages before the AUR, and aur stays applicable with Homebrew primary.
+name = "localsend-omarchy"
+backend = "aur"
+os = "omarchy"
+arch = ["x86_64"]
+requires_desktop = true
+names = { pacman = "localsend" }
 
 [[package]]
 name = "localsend-macos"

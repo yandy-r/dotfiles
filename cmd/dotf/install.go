@@ -27,7 +27,9 @@ type installResult struct {
 	status  string
 	err     error
 	// reason explains a not-applicable status that is not the package's own
-	// host gate (a not-applicable prerequisite); printed on stderr only.
+	// host gate (a not-applicable prerequisite), or where a system-provided
+	// package comes from; printed on stderr only. It is never an error, so
+	// apply's failure collector does not count it.
 	reason string
 }
 
@@ -276,6 +278,31 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 		return res
 	case !applicable:
 		res.status = "not-applicable"
+		return res
+	}
+
+	// A system-wide mise config (Omarchy's /etc/mise/conf.d) that declares the
+	// package's tool owns it: installing or updating dotf's own copy would only
+	// duplicate or shadow it. Remove still runs, so a leftover dotf copy can be
+	// cleaned up (the installer leaves mise's copy alone).
+	if src, ok := backend.SystemMiseProvider(pkg); ok {
+		if action != backend.ActionRemove {
+			res.status = "system-provided"
+			res.reason = fmt.Sprintf("provided by the system mise config %s (tool %q); dotf leaves install and updates to it", src, pkg.SystemMise)
+			return res
+		}
+		// The normal probe would see the system copy (a mise shim on PATH)
+		// and report dotf's copy present; only dotf's own leftovers count.
+		if len(backend.SystemMiseLeftovers(pkg)) == 0 {
+			res.status = "already-absent"
+			return res
+		}
+		if err := engine.Perform(action, pkg, info); err != nil {
+			res.status = "failed"
+			res.err = err
+			return res
+		}
+		res.status = actionSuccessStatus(action)
 		return res
 	}
 
@@ -742,6 +769,19 @@ func printInstallDryRun(stdout io.Writer, action backend.Action, pkgs []manifest
 	for _, backendName := range sortedBackendKeys(byBackend) {
 		lines = append(lines, fmt.Sprintf("plan.%s=%s", backendName, strings.Join(byBackend[backendName], ",")))
 	}
+	// Install/update skip these at run time (system-provided); say so up front.
+	if action != backend.ActionRemove {
+		var provided []string
+		for _, pkg := range pkgs {
+			if _, ok := backend.SystemMiseProvider(pkg); ok {
+				provided = append(provided, pkg.Name)
+			}
+		}
+		if len(provided) > 0 {
+			sort.Strings(provided)
+			lines = append(lines, "skip.system-provided="+strings.Join(provided, ","))
+		}
+	}
 
 	_, err := io.WriteString(stdout, strings.Join(lines, "\n")+"\n")
 	return err
@@ -784,12 +824,12 @@ func printInstallResults(stdout io.Writer, results []installResult) error {
 
 // printInstallSummary writes an aggregate count and per-failure diagnostics
 // to stderr. Platform-inapplicable, already-installed, and no-op skip
-// (already-absent/not-installed) packages are counted in their own buckets so
+// (already-absent/not-installed/system-provided) packages are counted in their own buckets so
 // they are never reported as succeeded or failed. The succeeded bucket spans the
 // action success statuses (ok/updated/removed).
 func printInstallSummary(stderr io.Writer, results []installResult) {
 	var failed, succeeded, notApplicable, alreadyInstalled, skipped int
-	var failures, notes []installResult
+	var failures, notes, systemProvided []installResult
 	for _, res := range results {
 		switch res.status {
 		case "failed":
@@ -804,6 +844,9 @@ func printInstallSummary(stderr io.Writer, results []installResult) {
 		case "foreign", "unsupported":
 			skipped++
 			notes = append(notes, res)
+		case "system-provided":
+			skipped++
+			systemProvided = append(systemProvided, res)
 		default: // ok, updated, removed
 			succeeded++
 		}
@@ -823,6 +866,12 @@ func printInstallSummary(stderr io.Writer, results []installResult) {
 	})
 	for _, res := range notes {
 		_, _ = fmt.Fprintf(stderr, "%s: %s: skipped (%s): %v\n", progName, res.name, res.status, res.err)
+	}
+	sort.Slice(systemProvided, func(i, j int) bool {
+		return systemProvided[i].name < systemProvided[j].name
+	})
+	for _, res := range systemProvided {
+		_, _ = fmt.Fprintf(stderr, "%s: %s: skipped (system-provided): %s\n", progName, res.name, res.reason)
 	}
 	printNotApplicableReasons(stderr, results)
 }

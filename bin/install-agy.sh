@@ -124,9 +124,31 @@ target_path() { printf '%s/agy\n' "$AGY_INSTALL_DIR"; }
 # which keeps its agent CLIs auto-updated) already provides the tool through a
 # mise shim: defer to it instead of failing on a "foreign" install.
 system_mise_provides() {
-	local found="$1" tool="$2"
-	[[ "$found" == */mise/shims/* ]] || return 1
-	grep -qsE "^\"?${tool}\"?[[:space:]]*=" "${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"/*.toml
+	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
+	case "$found" in
+	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
+	*) return 1 ;;
+	esac
+	local -a files=("$dir"/*.toml)
+	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
+	local file
+	for file in "${files[@]}"; do
+		[[ -f "$file" ]] || continue
+		# A key of the [tools] table: bare, "quoted" or 'quoted', any indent.
+		awk -v t="$tool" -v q="'" '
+			function key(line, k, rest) {
+				if (substr(line, 1, length(k)) != k) return 0
+				rest = substr(line, length(k) + 1)
+				sub(/^[ \t]+/, "", rest)
+				return substr(rest, 1, 1) == "="
+			}
+			{ line = $0; sub(/^[ \t]+/, "", line) }
+			line ~ /^\[/ { s = line; sub(/[ \t]*(#.*)?$/, "", s); gsub(/[ \t]/, "", s); tools = (s == "[tools]"); next }
+			tools && (key(line, t) || key(line, "\"" t "\"") || key(line, q t q)) { hit = 1; exit }
+			END { exit !hit }
+		' "$file" && return 0
+	done
+	return 1
 }
 
 foreign_agy() {

@@ -36,6 +36,10 @@ type packageReport struct {
 	// one inferred from the backend. Additive and omitempty, so consumers that
 	// ignore it are unaffected.
 	Class string `json:"class,omitempty"`
+	// SystemProvided marks a package a system-wide mise config provides
+	// (system_mise; Omarchy): it is the system's to install and update, so
+	// status/diff never count it as drift. Additive and omitempty.
+	SystemProvided bool `json:"system_provided,omitempty"`
 	// State is the version-aware installed state (status/diff only):
 	// missing, installed (no version to compare), current, outdated or
 	// foreign. Additive and omitempty.
@@ -140,7 +144,8 @@ const (
 // field and vice versa.
 type doctorItem struct {
 	// Kind discriminates the item: "package", "symlink", "plasma", "t3", "omarchy",
-	// or "binary" (dotf.path: Name and Dest are an absolute binary path, Action
+	// "system-mise" (packages.system-mise: Name is the package, Dest a leftover
+	// dotf-installed path, Action "duplicate"), or "binary" (dotf.path: Name and Dest are an absolute binary path, Action
 	// "runs" or "shadowed").
 	Kind string `json:"kind"`
 	// Name is the manifest package name (package kind).

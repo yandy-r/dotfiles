@@ -133,6 +133,25 @@ make_native_install() {
 	[[ ! -e "$FAKEHOME/.local/share/claude" ]]
 }
 
+@test "uninstall leaves the system mise copy of claude in place" {
+	make_native_install
+	local shims="$BATS_TEST_TMPDIR/mise/shims" conf="$BATS_TEST_TMPDIR/mise-conf"
+	mkdir -p "$shims" "$conf"
+	printf '#!/bin/sh\necho 2.0.0\n' >"$shims/claude"
+	chmod +x "$shims/claude"
+	printf '[tools]\nclaude = { version = "latest" }\n' >"$conf/omarchy-tools.toml"
+	run env -i HOME="$FAKEHOME" \
+		PATH="$FAKEBIN:$FAKEHOME/.local/bin:$shims:/usr/bin:/bin" \
+		STUB_LOG="$STUB_LOG" BATS_TMP="$BATS_TEST_TMPDIR" \
+		CLAUDE_INSTALL_PATH="$SYSTEM_BIN" NON_INTERACTIVE=true \
+		DOTF_SYSTEM_MISE_CONF_DIR="$conf" \
+		bash "$REPO_ROOT/bin/install-claude.sh" --uninstall
+	[[ "$status" -eq 0 ]] || fail "status $status: $output"
+	[[ ! -e "$FAKEHOME/.local/bin/claude" && ! -L "$FAKEHOME/.local/bin/claude" ]]
+	[[ -x "$shims/claude" ]]
+	[[ "$output" == *"Leaving the system mise copy"* ]]
+}
+
 @test "uninstall refuses a ~/.local/bin/claude it did not create" {
 	printf '#!/bin/sh\necho mine\n' >"$FAKEHOME/.local/bin/claude"
 	chmod +x "$FAKEHOME/.local/bin/claude"

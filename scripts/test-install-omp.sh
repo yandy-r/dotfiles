@@ -227,4 +227,25 @@ bash "$INSTALLER" --uninstall
 expect_failure env BROKEN_INSTALL=true bash "$INSTALLER"
 [[ -z "$(ls -A "$TMPDIR")" ]] || fail 'temporary script leaked on verification failure'
 
+# A mise shim that a system mise config declares (Omarchy's
+# /etc/mise/conf.d/omarchy-tools.toml) is the system's copy: install/update
+# defer to it and uninstall leaves it alone, without failing.
+export PI_INSTALL_DIR="$HOME/system-mise-case"
+mkdir -p "$TEST_ROOT/mise/shims" "$TEST_ROOT/mise-conf" "$TEST_ROOT/empty-conf"
+printf '#!/bin/sh\necho mise omp\n' >"$TEST_ROOT/mise/shims/omp"
+chmod +x "$TEST_ROOT/mise/shims/omp"
+printf '[env]\nx = 1\n[tools] # agents\n  "oh-my-pi" = { version = "latest" }\n' >"$TEST_ROOT/mise-conf/tools.toml"
+: >"$TEST_LOG"
+for action in --install --update --uninstall; do
+	env PATH="$TEST_ROOT/mise/shims:$PATH" DOTF_SYSTEM_MISE_CONF_DIR="$TEST_ROOT/mise-conf" \
+		bash "$INSTALLER" "$action" --skip-debugger >"$TEST_ROOT/out" 2>&1 ||
+		fail "system-mise omp failed $action: $(cat "$TEST_ROOT/out")"
+	contains 'system mise' "$TEST_ROOT/out"
+done
+[[ ! -s "$TEST_LOG" ]] || fail 'system-mise omp ran the upstream installer'
+[[ -x "$TEST_ROOT/mise/shims/omp" ]] || fail 'uninstall removed the system mise shim'
+# Without a system config declaring it, the shim is still a foreign install.
+expect_failure env PATH="$TEST_ROOT/mise/shims:$PATH" DOTF_SYSTEM_MISE_CONF_DIR="$TEST_ROOT/empty-conf" bash "$INSTALLER" --update
+expect_failure env PATH="$TEST_ROOT/mise/shims:$PATH" DOTF_SYSTEM_MISE_CONF_DIR="$TEST_ROOT/empty-conf" bash "$INSTALLER" --uninstall
+
 printf 'PASS: install-omp lifecycle tests\n'

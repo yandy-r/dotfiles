@@ -229,6 +229,39 @@ uninstall_system_binary() {
 	return 0
 }
 
+# A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
+# which keeps its agent CLIs auto-updated) provides TOOL when FOUND is a mise
+# shim, command wrapper or install path and that config declares the tool.
+# Mirrors dotf's system_mise package field (DOTF_SYSTEM_MISE_CONF_DIR overrides
+# the conf.d directory for both).
+system_mise_provides() {
+	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
+	case "$found" in
+	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
+	*) return 1 ;;
+	esac
+	local -a files=("$dir"/*.toml)
+	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
+	local file
+	for file in "${files[@]}"; do
+		[[ -f "$file" ]] || continue
+		# A key of the [tools] table: bare, "quoted" or 'quoted', any indent.
+		awk -v t="$tool" -v q="'" '
+			function key(line, k, rest) {
+				if (substr(line, 1, length(k)) != k) return 0
+				rest = substr(line, length(k) + 1)
+				sub(/^[ \t]+/, "", rest)
+				return substr(rest, 1, 1) == "="
+			}
+			{ line = $0; sub(/^[ \t]+/, "", line) }
+			line ~ /^\[/ { s = line; sub(/[ \t]*(#.*)?$/, "", s); gsub(/[ \t]/, "", s); tools = (s == "[tools]"); next }
+			tools && (key(line, t) || key(line, "\"" t "\"") || key(line, q t q)) { hit = 1; exit }
+			END { exit !hit }
+		' "$file" && return 0
+	done
+	return 1
+}
+
 # Uninstall Claude from every location this script's install methods use:
 # npm global, the native install (official script), and the manual binary.
 # Reports "not installed" only when none of them exists, and fails when claude
@@ -272,6 +305,11 @@ uninstall_claude() {
 
 	hash -r
 	remaining="$(command -v claude 2>/dev/null || true)"
+	# The system mise copy is not ours to remove; it is what stays behind.
+	if [[ -n "$remaining" ]] && system_mise_provides "$remaining" claude; then
+		log "Leaving the system mise copy of claude at $remaining in place"
+		remaining=""
+	fi
 
 	if [[ "$found" == false ]]; then
 		if [[ -n "$remaining" ]]; then

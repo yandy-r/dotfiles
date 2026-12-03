@@ -27,8 +27,8 @@ Use repeated `--only` flags for multiple apps. Bare app names select their exact
 | Herdr (`herdr-app`) | Official rolling installer | Official rolling installer (Apple silicon) | Official rolling installer |
 | Zed Preview | Official rolling preview tarball | `zed@preview` cask | Official rolling preview tarball |
 | LM Studio | Official rolling AppImage | Homebrew cask | Official rolling AppImage |
-| Obsidian | Official rolling AppImage | Homebrew cask | Official rolling AppImage |
-| LocalSend | Upstream rolling AppImage | Homebrew cask | Upstream rolling AppImage |
+| Obsidian | Official rolling AppImage | Homebrew cask | Arch `extra` package `obsidian` (Omarchy preinstalls it) |
+| LocalSend | Upstream rolling AppImage | Homebrew cask | Upstream rolling AppImage; Omarchy repo `localsend` on Omarchy |
 | T3 Code client | Official rolling AppImage | Official `t3-code` cask | Official rolling AppImage |
 | Orca | Official rolling AppImage (RPM skipped: Electron build-id conflicts) | Official `stablyai/orca/orca` tap cask | AUR `stably-orca-bin` (named by upstream) |
 | Discord | Official rolling tarball | Homebrew cask | Official rolling tarball |

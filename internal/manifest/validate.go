@@ -364,6 +364,8 @@ func validatePackage(p Package) []error {
 
 	errs = append(errs, validateDNFExclude(p)...)
 
+	errs = append(errs, validateSystemMise(p)...)
+
 	return errs
 }
 
@@ -940,6 +942,20 @@ func validatePackageArch(p Package) []error {
 		}
 	}
 	return errs
+}
+
+// systemMiseToolPattern accepts a mise tool key as it appears in a [tools]
+// table: a registry short name ("oh-my-pi") or a backend-prefixed key
+// ("npm:@kilocode/cli", "http:devin"). No whitespace, quotes or "=", so the key
+// is always a plain TOML key lookup.
+var systemMiseToolPattern = regexp.MustCompile(`^[A-Za-z0-9@][A-Za-z0-9@:/._+-]*$`)
+
+// validateSystemMise checks the optional system_mise deferral key.
+func validateSystemMise(p Package) []error {
+	if p.SystemMise == "" || systemMiseToolPattern.MatchString(p.SystemMise) {
+		return nil
+	}
+	return []error{&ValidationError{Package: p.Name, Msg: fmt.Sprintf("system_mise %q must be a mise tool key (letters, digits, @ : / . _ + -)", p.SystemMise)}}
 }
 
 // validateExcludeOS checks the optional exclude_os static gate: every entry
