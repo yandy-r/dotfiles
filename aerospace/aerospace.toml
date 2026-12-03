@@ -521,6 +521,8 @@ run = ['move-node-to-workspace 2']
 if.app-id = 'dev.herdr.app'
 run = ['move-node-to-workspace 2']
 
+# Grok Build (formerly Cursor). The .app was renamed; the bundle id is unchanged,
+# so this is the same window that used to open in workspace 3.
 [[on-window-detected]]
 if.app-id = 'com.todesktop.230313mzl4w4u92'
 run = ['move-node-to-workspace 3']
