@@ -2,6 +2,9 @@ package brew
 
 import (
 	"errors"
+	"os"
+	osexec "os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,10 +13,20 @@ import (
 )
 
 // installerCalled reports whether the official Homebrew installer was invoked
-// through f (a constant `bash -c <curl … Homebrew/install …>` call).
+// through f (a constant `bash -c <script> bash <Homebrew/install URL>` call).
 func installerCalled(f *exec.Fake) bool {
 	for _, c := range f.CallsSnapshot() {
-		if c.Name == "bash" && len(c.Args) == 2 && c.Args[0] == "-c" && strings.Contains(c.Args[1], "Homebrew/install") {
+		if c.Name == "bash" && len(c.Args) == 4 && c.Args[0] == "-c" && c.Args[1] == installScript && strings.Contains(c.Args[3], "Homebrew/install") {
+			return true
+		}
+	}
+	return false
+}
+
+// brewVerified reports whether the post-install `<bin> --version` check ran.
+func brewVerified(f *exec.Fake, bin string) bool {
+	for _, c := range f.CallsSnapshot() {
+		if c.Name == bin && len(c.Args) == 1 && c.Args[0] == "--version" {
 			return true
 		}
 	}
@@ -57,6 +70,9 @@ func TestBootstrap_MacOSInstallsWhenMissing(t *testing.T) {
 	}
 	if !installerCalled(f) {
 		t.Errorf("installer not invoked; calls=%+v", f.CallsSnapshot())
+	}
+	if !brewVerified(f, "/opt/homebrew/bin/brew") {
+		t.Errorf("post-install check did not run /opt/homebrew/bin/brew --version; calls=%+v", f.CallsSnapshot())
 	}
 }
 
@@ -102,7 +118,7 @@ func TestBootstrap_LinuxOptInInstallsLinuxbrew(t *testing.T) {
 
 func TestBootstrap_InstallerFailurePropagates(t *testing.T) {
 	f := exec.NewFake()
-	f.RunErrors[exec.CommandKey("bash", "-c", installCommand)] = errors.New("boom")
+	f.RunErrors[exec.CommandKey("bash", installArgs(installerURL)...)] = errors.New("boom")
 
 	bootstrapped, err := Bootstrap(f, platform.Info{OS: platform.OSMacOS}, "")
 	if err == nil {
@@ -110,6 +126,67 @@ func TestBootstrap_InstallerFailurePropagates(t *testing.T) {
 	}
 	if bootstrapped {
 		t.Error("Bootstrap() = true on installer failure, want false")
+	}
+}
+
+// An installer that exits 0 without leaving brew at the expected prefix must
+// not be reported as a successful bootstrap.
+func TestBootstrap_MissingBrewAfterInstallFails(t *testing.T) {
+	f := exec.NewFake()
+	f.RunErrors[exec.CommandKey("/usr/local/bin/brew", "--version")] = errors.New("no such file or directory")
+
+	bootstrapped, err := Bootstrap(f, platform.Info{OS: platform.OSMacOS, Arch: platform.ArchX86_64}, "")
+	if err == nil || !strings.Contains(err.Error(), "/usr/local/bin/brew") {
+		t.Fatalf("Bootstrap() err = %v, want a missing-brew error naming /usr/local/bin/brew", err)
+	}
+	if bootstrapped {
+		t.Error("Bootstrap() = true with no brew installed, want false")
+	}
+}
+
+// TestInstallScript runs the real installer script under bash against local
+// file:// URLs, proving a failed download fails the script (the curl | bash
+// form exited 0 here) and the installer's own exit status propagates.
+func TestInstallScript(t *testing.T) {
+	for _, tool := range []string{"bash", "curl"} {
+		if _, err := osexec.LookPath(tool); err != nil {
+			t.Skipf("%s not available", tool)
+		}
+	}
+	if _, err := os.Stat("/bin/bash"); err != nil {
+		t.Skip("/bin/bash not available")
+	}
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return "file://" + p
+	}
+	marker := filepath.Join(dir, "ran")
+	tests := []struct {
+		name    string
+		url     string
+		wantErr bool
+		wantRan bool
+	}{
+		{"download failure fails", "file://" + filepath.Join(dir, "missing.sh"), true, false},
+		{"installer success succeeds", write("ok.sh", "[ \"$NONINTERACTIVE\" = 1 ] || exit 9\ntouch '"+marker+"'\n"), false, true},
+		{"installer failure fails", write("bad.sh", "exit 3\n"), true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_ = os.Remove(marker)
+			err := osexec.Command("bash", installArgs(tt.url)...).Run()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("script err = %v, wantErr %v", err, tt.wantErr)
+			}
+			_, statErr := os.Stat(marker)
+			if ran := statErr == nil; ran != tt.wantRan {
+				t.Errorf("installer ran = %v, want %v", ran, tt.wantRan)
+			}
+		})
 	}
 }
 
