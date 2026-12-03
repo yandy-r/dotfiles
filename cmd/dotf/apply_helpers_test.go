@@ -11,11 +11,11 @@ import (
 )
 
 // brewInstallerCalled reports whether the official Homebrew installer was
-// invoked through f (the constant `bash -c <curl … Homebrew/install …>` call
+// invoked through f (the constant `bash -c <script> bash <Homebrew/install URL>` call
 // issued by the brew-bootstrap step).
 func brewInstallerCalled(f *exec.Fake) bool {
 	for _, c := range f.CallsSnapshot() {
-		if c.Name == "bash" && len(c.Args) == 2 && c.Args[0] == "-c" && strings.Contains(c.Args[1], "Homebrew/install") {
+		if c.Name == "bash" && len(c.Args) == 4 && c.Args[0] == "-c" && strings.Contains(c.Args[3], "Homebrew/install") {
 			return true
 		}
 	}
