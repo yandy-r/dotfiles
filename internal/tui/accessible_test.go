@@ -49,6 +49,7 @@ func TestRunAccessible(t *testing.T) {
 
 	tests := []struct {
 		name         string
+		requested    []string
 		answers      []string
 		applies      Applies
 		wantIntents  []string
@@ -79,6 +80,24 @@ func TestRunAccessible(t *testing.T) {
 			answers:      []string{"", "2", "0", "0", "y"},
 			wantIntents:  []string{"base", "desktop", "dev"},
 			wantPackages: []string{"aerospace", "ghostty", "git", "go", "rustup", "starship", "zsh"},
+			wantConfirm:  true,
+			wantOffered:  true,
+		},
+		{
+			name:         "requested intents are checked alongside defaults",
+			requested:    []string{"desktop", "desktop", "base"},
+			answers:      []string{"", "0", "0", "y"},
+			wantIntents:  []string{"base", "desktop", "dev"},
+			wantPackages: []string{"aerospace", "ghostty", "git", "go", "rustup", "starship", "zsh"},
+			wantConfirm:  true,
+			wantOffered:  true,
+		},
+		{
+			name:         "a requested intent can be unchecked",
+			requested:    []string{"desktop"},
+			answers:      []string{"", "2", "0", "0", "y"},
+			wantIntents:  []string{"base", "dev"},
+			wantPackages: []string{"git", "go", "rustup", "starship", "zsh"},
 			wantConfirm:  true,
 			wantOffered:  true,
 		},
@@ -125,7 +144,7 @@ func TestRunAccessible(t *testing.T) {
 			}
 
 			var out bytes.Buffer
-			sel, err := runAccessible(m, info, tt.applies, newLineReader(tt.answers...), &out)
+			sel, err := runAccessible(m, info, tt.applies, newLineReader(tt.answers...), &out, tt.requested...)
 
 			if tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {

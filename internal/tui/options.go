@@ -18,11 +18,11 @@ import (
 
 // IntentOptions builds one huh.Option per manifest intent, keyed by the
 // intent's name so the caller can round-trip the selected values straight
-// back into manifest.Manifest.Intents lookups. Options whose intent has
-// Default set to true are pre-checked via Option.Selected. Intents are
+// back into manifest.Manifest.Intents lookups. Manifest defaults and explicitly
+// requested intents are pre-checked. Intents are
 // sorted by name for deterministic output, since map iteration order is
 // randomized by the Go runtime.
-func IntentOptions(m *manifest.Manifest) []huh.Option[string] {
+func IntentOptions(m *manifest.Manifest, requested ...string) []huh.Option[string] {
 	names := make([]string, 0, len(m.Intents))
 	for name := range m.Intents {
 		names = append(names, name)
@@ -38,7 +38,7 @@ func IntentOptions(m *manifest.Manifest) []huh.Option[string] {
 			label = fmt.Sprintf("%s — %s", name, intent.Description)
 		}
 
-		options = append(options, huh.NewOption(label, name).Selected(intent.Default))
+		options = append(options, huh.NewOption(label, name).Selected(intent.Default || slices.Contains(requested, name)))
 	}
 
 	return options

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"reflect"
 	"slices"
 	"testing"
@@ -199,6 +200,37 @@ func testIntentsManifest() *manifest.Manifest {
 			"cloud":     {},
 			"git-tools": {},
 		},
+	}
+}
+
+func TestApplyRequestedIntents(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		env  map[string]string
+		want []string
+	}{
+		{name: "no requests"},
+		{name: "repeatable intent flag", args: []string{"--intent", "ai", "--intent", "cloud"}, want: []string{"ai", "cloud"}},
+		{name: "gaming flag", args: []string{"--gaming"}, want: []string{"gaming"}},
+		{name: "gaming env", env: map[string]string{"ENABLE_GAMING": "true"}, want: []string{"gaming"}},
+		{name: "gaming env requires true", env: map[string]string{"ENABLE_GAMING": "1"}},
+		{name: "intent and gaming flags combine", args: []string{"--intent", "ai", "--gaming"}, want: []string{"ai", "gaming"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fs := flag.NewFlagSet("apply", flag.ContinueOnError)
+			flags := setApplyFlags(fs)
+			if err := fs.Parse(tt.args); err != nil {
+				t.Fatal(err)
+			}
+
+			opts := resolveApplyOptions(*flags, mapGetenv(tt.env))
+			if got := opts.requestedIntents(); !slices.Equal(got, tt.want) {
+				t.Errorf("requestedIntents() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
