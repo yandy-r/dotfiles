@@ -566,3 +566,37 @@ func TestPackagesForHost_EmbeddedManifestShowsOneVariantPerApp(t *testing.T) {
 		})
 	}
 }
+
+// TestWizardDefaultSet_EmbeddedPinned pins the guided wizard's pre-ticked set
+// against the embedded manifest: the intents IntentOptions checks by default
+// (`default = true`), and the packages those intents expand to before per-host
+// applicability filtering. Like the headless pin in cmd/dotf (YAN-2742), it
+// fails on any unannounced change to what the wizard offers checked, so a
+// change that means it updates these lists on purpose.
+func TestWizardDefaultSet_EmbeddedPinned(t *testing.T) {
+	sub, err := fs.Sub(dotfiles.ManifestFS, "manifest")
+	if err != nil {
+		t.Fatalf("fs.Sub() error = %v", err)
+	}
+	m, err := manifest.LoadFS(sub, "packages.toml")
+	if err != nil {
+		t.Fatalf("LoadFS(embedded) error = %v", err)
+	}
+
+	var intents []string
+	for _, opt := range IntentOptions(m) {
+		if optionSelected(t, opt) {
+			intents = append(intents, opt.Value)
+		}
+	}
+	wantIntents := []string{"base", "fonts"}
+	if !reflect.DeepEqual(intents, wantIntents) {
+		t.Errorf("wizard pre-ticked intents = %q, want %q", intents, wantIntents)
+	}
+
+	pkgs := PackagesForIntents(m, intents)
+	wantPkgs := []string{"jetbrains-mono-nerd-font", "ripgrep", "starship"}
+	if !reflect.DeepEqual(pkgs, wantPkgs) {
+		t.Errorf("wizard pre-ticked packages = %q, want %q", pkgs, wantPkgs)
+	}
+}
