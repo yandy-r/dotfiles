@@ -409,7 +409,12 @@ ratchet pins. With `--json`, the same aggregate is attached as a `Summary` objec
 menu entry. Declare `url` (HTTPS) or `repo`/`tag`/`asset`, plus `app` metadata
 (`icon`, `desktop_name`, optional `desktop`, `categories`, `exec_args`,
 `startup_wm_class` and `mime_type`; the last three override the same keys from a
-vendor `.desktop` file, and `Exec`/`Icon` always stay dotf-owned). Archives need
+vendor `.desktop` file, and `Exec`/`Icon` always stay dotf-owned). `Exec` gets
+a file/URL field code so launchers can pass files and URLs: one already in
+`exec_args` wins, else the vendor `Exec`'s `%f`/`%F`/`%u`/`%U` is kept, else `%U`
+when `MimeType` lists an `x-scheme-handler/*` and `%F` for any other MIME type.
+A vendor `%f`/`%F` becomes `%u`/`%U` when `MimeType` declares a scheme handler.
+`dotf install --update --only <name>` rewrites an existing entry. Archives need
 `binary` relative to their root. A bare AppImage is stored as
 `<name>.AppImage` (no upstream version in the filename), so apps that update
 themselves in place (electron-updater) keep the dotf launcher valid. SHA256 pins immutable artifacts; rolling

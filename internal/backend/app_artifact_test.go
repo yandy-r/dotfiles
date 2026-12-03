@@ -157,7 +157,7 @@ func TestDesktopEntryManifestLauncherFields(t *testing.T) {
 		"Exec":           "/evil %f", // not in vendorKeys in practice, must never win
 		"Comment":        "Vendor comment",
 	}
-	e, err := desktopEntry(pkg, "/opt/t3/T3.AppImage", "/opt/t3/icon.png", vendor)
+	e, err := desktopEntry(pkg, "/opt/t3/T3.AppImage", "/opt/t3/icon.png", vendor, "")
 	if err != nil {
 		t.Fatalf("desktopEntry() error = %v", err)
 	}
@@ -181,7 +181,7 @@ func TestDesktopEntryManifestLauncherFields(t *testing.T) {
 	}
 
 	// Without manifest fields, vendor StartupWMClass/MimeType are still copied.
-	plain, err := desktopEntry(manifest.Package{Name: "x"}, "/run", "", map[string]string{"StartupWMClass": "v", "MimeType": "a/b;"})
+	plain, err := desktopEntry(manifest.Package{Name: "x"}, "/run", "", map[string]string{"StartupWMClass": "v", "MimeType": "a/b;"}, "")
 	if err != nil {
 		t.Fatalf("desktopEntry() error = %v", err)
 	}
@@ -191,23 +191,171 @@ func TestDesktopEntryManifestLauncherFields(t *testing.T) {
 
 	// A newline in a manifest-supplied value is rejected like any other key.
 	bad := manifest.Package{Name: "x", App: &manifest.AppInstall{MimeType: "a/b;\nExec=evil"}}
-	if _, err := desktopEntry(bad, "/run", "", nil); err == nil {
+	if _, err := desktopEntry(bad, "/run", "", nil, ""); err == nil {
 		t.Error("newline in manifest mime_type: want error")
 	}
 }
 
 func TestDesktopEntryQuotesAndRejectsNewline(t *testing.T) {
-	e, err := desktopEntry(manifest.Package{Name: "x"}, "/opt/my app/run", "", nil)
+	e, err := desktopEntry(manifest.Package{Name: "x"}, "/opt/my app/run", "", nil, "")
 	if err != nil {
 		t.Fatalf("desktopEntry() error = %v", err)
 	}
 	if !bytes.Contains(e, []byte(`Exec="/opt/my app/run"`)) {
 		t.Errorf("Exec not space-quoted: %s", e)
 	}
-	if _, err := desktopEntry(manifest.Package{Name: "x"}, "/a\nc", "", nil); err == nil {
+	if _, err := desktopEntry(manifest.Package{Name: "x"}, "/a\nc", "", nil, ""); err == nil {
 		t.Error("newline in exec path: want error")
 	}
-	if _, err := desktopEntry(manifest.Package{Name: "x"}, "/run", "", map[string]string{"Comment": "a\nb"}); err == nil {
+	if _, err := desktopEntry(manifest.Package{Name: "x"}, "/run", "", map[string]string{"Comment": "a\nb"}, ""); err == nil {
 		t.Error("newline in vendor value: want error")
+	}
+}
+
+// TestDesktopEntryExecFieldCode: Exec always carries the file/URL field code
+// launchers need (GIO reports supports_uris only with %u/%U), outside the
+// quoted path. Manifest exec_args win, then the vendor's code, then a default
+// derived from MimeType.
+func TestDesktopEntryExecFieldCode(t *testing.T) {
+	const path = "/opt/zed/bin/zed"
+	quoted := `Exec="` + path + `"`
+	cases := []struct {
+		name      string
+		app       *manifest.AppInstall
+		vendor    map[string]string
+		fieldCode string
+		want      string
+	}{
+		{"scheme handler defaults to %U", nil,
+			map[string]string{"MimeType": "text/plain;application/x-zerosize;x-scheme-handler/zed;"}, "", quoted + " %U\n"},
+		{"file mime defaults to %F", nil,
+			map[string]string{"MimeType": "text/plain;"}, "", quoted + " %F\n"},
+		{"no mime gets no field code", nil, nil, "", quoted + "\n"},
+		{"blank mime gets no field code", nil, map[string]string{"MimeType": " ; "}, "", quoted + "\n"},
+		{"vendor code preserved over default", nil,
+			map[string]string{"MimeType": "text/plain;"}, "%u", quoted + " %u\n"},
+		{"vendor code preserved without mime", nil, nil, "%f", quoted + " %f\n"},
+		{"vendor url code preserved for scheme handler", nil,
+			map[string]string{"MimeType": "x-scheme-handler/zed;"}, "%u", quoted + " %u\n"},
+		{"vendor file code upgraded for scheme handler", &manifest.AppInstall{MimeType: "text/plain;x-scheme-handler/app;"},
+			nil, "%F", quoted + " %U\n"},
+		{"manifest mime drives default", &manifest.AppInstall{MimeType: "x-scheme-handler/app;"},
+			nil, "", quoted + " %U\n"},
+		{"exec_args field code not doubled", &manifest.AppInstall{ExecArgs: "--new-window %F", MimeType: "x-scheme-handler/app;"},
+			nil, "%U", quoted + " --new-window %F\n"},
+		{"embedded exec_args code not doubled", &manifest.AppInstall{ExecArgs: "--url=%u", MimeType: "x-scheme-handler/app;"},
+			nil, "", quoted + " --url=%u\n"},
+		{"escaped percent is not a code", &manifest.AppInstall{ExecArgs: "--fmt=%%u", MimeType: "x-scheme-handler/app;"},
+			nil, "", quoted + " --fmt=%%u %U\n"},
+		{"exec_args without code still get one", &manifest.AppInstall{ExecArgs: "--ozone-platform=wayland"},
+			map[string]string{"MimeType": "x-scheme-handler/app;"}, "", quoted + " --ozone-platform=wayland %U\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e, err := desktopEntry(manifest.Package{Name: "zed", App: tc.app}, path, "", tc.vendor, tc.fieldCode)
+			if err != nil {
+				t.Fatalf("desktopEntry() error = %v", err)
+			}
+			if !bytes.Contains(e, []byte("\n"+tc.want)) {
+				t.Errorf("want line %q in:\n%s", tc.want, e)
+			}
+		})
+	}
+}
+
+func TestHasFieldCode(t *testing.T) {
+	for in, want := range map[string]bool{
+		`"/opt/app" %U`:         true,
+		`"/opt/app" --url=%u`:   true,
+		`"/opt/app" --x=%f.txt`: true,
+		`"/opt/app" %%u`:        false,
+		`"/opt/app" %%%F`:       true,
+		`"/opt/app" %i %c`:      false,
+		`"/opt/app" 100%`:       false,
+	} {
+		if got := hasFieldCode(in); got != want {
+			t.Errorf("hasFieldCode(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestExecFieldCode(t *testing.T) {
+	for in, want := range map[string]string{
+		"zed %U":                     "%U",
+		"/usr/bin/app --flag %f":     "%f",
+		"app %u %F":                  "%u",
+		"app":                        "",
+		"app --name=%U":              "", // embedded, not a standalone argument
+		"app %i %c %k":               "",
+		`"/opt/my app/run" %F --foo`: "%F",
+	} {
+		if got := execFieldCode(in); got != want {
+			t.Errorf("execFieldCode(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestAppArtifactPreservesVendorFieldCode: a tarball app whose vendor .desktop
+// declares `Exec=zed %u` (distinct from the %U MIME default) gets that code on dotf's Exec, and an Update rewrites a
+// stale pre-fix entry (no field code) and refreshes the desktop database.
+func TestAppArtifactPreservesVendorFieldCode(t *testing.T) {
+	dataHome := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dataHome)
+	elf := make([]byte, 20)
+	copy(elf, "\x7fELF\x02\x01")
+	elf[18] = 62
+	vendorDesktop := "[Desktop Entry]\nName=Zed\nExec=zed %u\n" +
+		"MimeType=text/plain;application/x-zerosize;x-scheme-handler/zed;\n" +
+		"[Desktop Action NewWorkspace]\nExec=zed --new %F\n"
+	archive := buildTarGz(t, map[string]tarEntry{
+		"zed.app/bin/zed": {data: elf, mode: 0o755},
+		"zed.app/share/applications/dev.zed.Zed.desktop": {data: []byte(vendorDesktop), mode: 0o644},
+	})
+	fakeHTTPGet(t, map[string][]byte{"zed-linux-x86_64.tar.gz": archive})
+
+	pkg := manifest.Package{
+		Name:    "zed-test",
+		Backend: manifest.BackendAppArtifact,
+		URL:     "https://vendor.example/zed-linux-x86_64.tar.gz",
+		Binary:  "zed.app/bin/zed",
+		App:     &manifest.AppInstall{Desktop: "zed.app/share/applications/dev.zed.Zed.desktop"},
+	}
+	info := platform.Info{OS: platform.OSRedHat, Arch: platform.ArchX86_64, Desktop: true}
+	fake := exec.NewFake()
+	fake.AddPath("update-desktop-database", "/usr/bin/update-desktop-database")
+	b := newAppArtifactBackend(fake)
+	if err := b.Install(pkg, info); err != nil {
+		t.Fatalf("Install() error = %v", err)
+	}
+	appDir := filepath.Join(dataHome, "dotf", "apps", "zed-test")
+	desktop := filepath.Join(dataHome, "applications", "dotf-zed-test.desktop")
+	wantExec := `Exec="` + filepath.Join(appDir, "zed.app", "bin", "zed") + `" %u` + "\n"
+	entry, _ := os.ReadFile(desktop)
+	if !bytes.Contains(entry, []byte(wantExec)) {
+		t.Fatalf("desktop entry missing %q:\n%s", wantExec, entry)
+	}
+	if bytes.Contains(entry, []byte("--new")) {
+		t.Errorf("action Exec leaked into the main entry:\n%s", entry)
+	}
+
+	// A pre-fix entry (no field code) is rewritten by Update.
+	stale := bytes.Replace(entry, []byte(" %u\n"), []byte("\n"), 1)
+	if err := os.WriteFile(desktop, stale, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Update(pkg, info); err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+	if got, _ := os.ReadFile(desktop); !bytes.Contains(got, []byte(wantExec)) {
+		t.Errorf("Update did not rewrite stale entry:\n%s", got)
+	}
+	refreshes := 0
+	for _, c := range fake.CallsSnapshot() {
+		if c.Name == "update-desktop-database" {
+			refreshes++
+		}
+	}
+	if refreshes != 2 {
+		t.Errorf("update-desktop-database ran %d times, want 2 (install + update)", refreshes)
 	}
 }
