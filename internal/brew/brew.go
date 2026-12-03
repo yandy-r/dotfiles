@@ -8,7 +8,8 @@
 // The installer is executed through the exec.Runner seam so tests assert the
 // argv without touching the network. The installer command is a compile-time
 // constant (no interpolation of caller-controlled input), which is why the
-// otherwise-avoided `bash -c` form is acceptable here.
+// otherwise-avoided `bash -c` form is acceptable here; the installer URL is
+// passed as a positional argument rather than interpolated.
 package brew
 
 import (
@@ -19,11 +20,28 @@ import (
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
-// installCommand runs the official Homebrew installer non-interactively.
-// NONINTERACTIVE=1 is Homebrew's own flag for suppressing its confirmation
-// prompt; the outer `bash -c` is a constant string, never templated with
-// caller input.
-const installCommand = `curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | NONINTERACTIVE=1 /bin/bash`
+// installerURL is the official Homebrew installer script.
+const installerURL = "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
+
+// installScript downloads the installer named by $1 to a temp file and runs it
+// non-interactively. It deliberately does NOT pipe curl into bash: without
+// pipefail a failed download (network down, 404, rate limit) feeds empty stdin
+// to bash, which exits 0 and reports a bootstrap that never happened. Here
+// `set -euo pipefail` plus the separate download step make any curl failure
+// fail the script before the installer runs. NONINTERACTIVE=1 is Homebrew's own
+// flag for suppressing its confirmation prompt. The script is a constant and
+// the URL is passed as a positional argument, never templated into it.
+const installScript = `set -euo pipefail
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+curl -fsSL "$1" -o "$tmp"
+NONINTERACTIVE=1 /bin/bash "$tmp"`
+
+// installArgs is the argv (after "bash") that runs installScript against url;
+// "bash" fills $0 so url lands in $1.
+func installArgs(url string) []string {
+	return []string{"-c", installScript, "bash", url}
+}
 
 // Applicable reports whether a Homebrew bootstrap should run on info given the
 // --homebrew tristate. macOS always bootstraps brew (it is the canonical
@@ -57,8 +75,9 @@ func DeclinedUnsupportedArch(info platform.Info, homebrew string) bool {
 // bootstrap does not apply to this host/tristate. On a successful install it
 // returns (true, nil); the caller should then add BinDir(info) to PATH and
 // re-run platform.Detect so PkgMgrHomebrew is selected for the packages phase.
-// An installer failure returns (false, err) so the caller can record it
-// non-fatally.
+// An installer failure — including a failed download — or an installer that
+// exits 0 without leaving a runnable brew under BinDir(info) returns
+// (false, err) so the caller can record it non-fatally.
 func Bootstrap(r exec.Runner, info platform.Info, homebrew string) (bool, error) {
 	if _, err := r.LookPath("brew"); err == nil {
 		return false, nil // already installed
@@ -66,8 +85,14 @@ func Bootstrap(r exec.Runner, info platform.Info, homebrew string) (bool, error)
 	if !Applicable(info, homebrew) {
 		return false, nil
 	}
-	if err := r.Run("bash", "-c", installCommand); err != nil {
+	if err := r.Run("bash", installArgs(installerURL)...); err != nil {
 		return false, fmt.Errorf("brew: bootstrap Homebrew: %w", err)
+	}
+	// Confirm the installer actually produced a working brew at the prefix the
+	// caller is about to put on PATH, rather than trusting its exit status.
+	bin := filepath.Join(BinDir(info), "brew")
+	if err := r.Run(bin, "--version"); err != nil {
+		return false, fmt.Errorf("brew: bootstrap Homebrew: installer exited 0 but %s does not run: %w", bin, err)
 	}
 	return true, nil
 }
