@@ -1,7 +1,9 @@
 package manifest
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -38,6 +40,19 @@ type Collision struct {
 	// Shadowed names the layer whose value was overridden — "base" or an earlier
 	// overlay's Layer.Name.
 	Shadowed string
+
+	// Member is set only for an intent demotion: the package an overlay moved
+	// from the intent's packages list to its optional list. Key is then the
+	// intent name, and Shadowed the layer that last made the package automatic.
+	Member string
+}
+
+// String renders c as the one-line notice Resolve logs for it.
+func (c Collision) String() string {
+	if c.Member != "" {
+		return fmt.Sprintf("overlay %s makes %q optional in intent %q (was automatic in %s)", c.Won, c.Member, c.Key, c.Shadowed)
+	}
+	return fmt.Sprintf("overlay %s overrides %s %q (shadowed %s)", c.Won, c.Kind, c.Key, c.Shadowed)
 }
 
 // Merge deep-merges one or more overlay Layers onto base and returns the merged,
@@ -50,8 +65,12 @@ type Collision struct {
 //
 // Per-kind policy:
 //   - Intents: deep-merged. An overlay intent of the same name EXTENDS the base
-//     one — its Packages are unioned onto the base list (first-seen order,
-//     deduped), its Default is OR'd (an overlay may promote an intent to default
+//     one — its Packages and Optional are unioned onto the base lists
+//     (first-seen order, deduped). A name keeps one list: one in the overlay's
+//     packages is promoted (made automatic, silently) and one in its optional
+//     is demoted (a Collision with Member set). The last layer wins. A name
+//     in both lists of one fragment is an error, checked before merging. Its
+//     Default is OR'd (an overlay may promote an intent to default
 //     but never demote a curated one — since Default drives both the wizard
 //     pre-ticks and the headless apply set, a promotion adds the intent to
 //     both; a new overlay intent keeps its own Default, so `default = false`
@@ -72,6 +91,10 @@ type Collision struct {
 // the merged whole (not per-fragment) is why an overlay intent may reference a
 // base-only package: cross-references resolve after the merge.
 func Merge(base *Manifest, overlays ...Layer) (*Manifest, []Collision, error) {
+	if err := checkOverlayIntentLists(overlays); err != nil {
+		return nil, nil, err
+	}
+
 	merged := cloneManifest(base)
 
 	pkgSource := make(map[string]string, len(merged.Packages))
@@ -82,6 +105,9 @@ func Merge(base *Manifest, overlays ...Layer) (*Manifest, []Collision, error) {
 	for name := range merged.Intents {
 		intentSource[name] = baseLabel
 	}
+	// automaticSource records which overlay last made a package automatic in an
+	// intent, keyed by memberKey; an absent key means the base manifest did.
+	automaticSource := make(map[string]string)
 	moduleSource := make(map[string]string, len(merged.Modules))
 	for _, mod := range merged.Modules {
 		moduleSource[mod.Name] = baseLabel
@@ -92,7 +118,7 @@ func Merge(base *Manifest, overlays ...Layer) (*Manifest, []Collision, error) {
 		if layer.Manifest == nil {
 			continue
 		}
-		collisions = append(collisions, mergeIntents(merged, layer, intentSource)...)
+		collisions = append(collisions, mergeIntents(merged, layer, intentSource, automaticSource)...)
 		collisions = append(collisions, mergePackages(merged, layer, pkgSource)...)
 		collisions = append(collisions, mergeModules(merged, layer, moduleSource)...)
 		mergeSysconfig(merged, layer.Manifest.Sysconfig)
@@ -110,13 +136,17 @@ func Merge(base *Manifest, overlays ...Layer) (*Manifest, []Collision, error) {
 }
 
 // mergeIntents deep-merges layer's intents into merged. A brand-new intent is
-// adopted; an existing intent has its Packages unioned (extend) and its Default
-// OR'd, with its Description replaced only when the overlay provides a non-empty
-// value that differs from the base — the one destructive case, recorded as a
-// Collision. Overlay intents are visited in sorted name order so collision
-// diagnostics stay deterministic under Go's randomized map iteration. source
-// tracks each intent's Description provenance for Collision.Shadowed.
-func mergeIntents(merged *Manifest, layer Layer, source map[string]string) []Collision {
+// adopted; an existing intent has its Packages and Optional unioned (extend)
+// and its Default OR'd, with its Description replaced only when the overlay
+// provides a non-empty value that differs from the base — recorded as a
+// Collision. A name the overlay lists in packages leaves the optional list
+// (promotion, silent); a name it lists in optional leaves the packages list
+// (demotion, recorded as a Collision with Member set). Overlay intents are
+// visited in sorted name order so collision diagnostics stay deterministic
+// under Go's randomized map iteration. source tracks each intent's Description
+// provenance for Collision.Shadowed; automatic tracks, per memberKey, the layer
+// that last made a package automatic, for a demotion's Shadowed.
+func mergeIntents(merged *Manifest, layer Layer, source, automatic map[string]string) []Collision {
 	overlay := layer.Manifest.Intents
 	if len(overlay) == 0 {
 		return nil
@@ -132,14 +162,37 @@ func mergeIntents(merged *Manifest, layer Layer, source map[string]string) []Col
 		if !exists {
 			merged.Intents[name] = cloneIntent(ov)
 			source[name] = layer.Name // record provenance so a later overlay's override chains Shadowed correctly (mirrors mergePackages)
+			for _, pkg := range ov.Packages {
+				automatic[memberKey(name, pkg)] = layer.Name
+			}
 			continue
 		}
 
+		promoted := stringSet(ov.Packages)
+		demoted := stringSet(ov.Optional)
 		next := Intent{
 			Description: base.Description,
 			Default:     base.Default || ov.Default,
-			Packages:    unionStrings(base.Packages, ov.Packages),
-			Optional:    unionStrings(base.Optional, ov.Optional),
+			Packages:    unionStrings(withoutStrings(base.Packages, demoted), ov.Packages),
+			Optional:    unionStrings(withoutStrings(base.Optional, promoted), ov.Optional),
+		}
+		reported := make(map[string]struct{}, len(ov.Optional))
+		for _, pkg := range ov.Optional {
+			if _, dup := reported[pkg]; dup || !slices.Contains(base.Packages, pkg) {
+				continue
+			}
+			reported[pkg] = struct{}{}
+			shadowed, ok := automatic[memberKey(name, pkg)]
+			if !ok {
+				shadowed = baseLabel
+			}
+			collisions = append(collisions, Collision{
+				Kind: "intent", Key: name, Won: layer.Name, Shadowed: shadowed, Member: pkg,
+			})
+			delete(automatic, memberKey(name, pkg))
+		}
+		for _, pkg := range ov.Packages {
+			automatic[memberKey(name, pkg)] = layer.Name
 		}
 		if ov.Description != "" && ov.Description != base.Description {
 			next.Description = ov.Description
@@ -151,6 +204,52 @@ func mergeIntents(merged *Manifest, layer Layer, source map[string]string) []Col
 		merged.Intents[name] = next
 	}
 	return collisions
+}
+
+// checkOverlayIntentLists rejects an overlay fragment that lists one name in
+// both the packages and optional lists of an intent. The merged result could
+// not say which list the fragment meant, so this runs before any merging.
+func checkOverlayIntentLists(overlays []Layer) error {
+	var errs []error
+	for _, layer := range overlays {
+		if layer.Manifest == nil {
+			continue
+		}
+		for _, name := range sortedIntentNames(layer.Manifest.Intents) {
+			in := layer.Manifest.Intents[name]
+			automatic := stringSet(in.Packages)
+			for _, pkg := range in.Optional {
+				if _, ok := automatic[pkg]; ok {
+					errs = append(errs, fmt.Errorf("manifest: overlay %s: intent %q lists package %q in both packages and optional", layer.Name, name, pkg))
+				}
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// memberKey identifies one package within one intent.
+func memberKey(intent, pkg string) string { return intent + "\x00" + pkg }
+
+// stringSet returns the members of list as a set.
+func stringSet(list []string) map[string]struct{} {
+	out := make(map[string]struct{}, len(list))
+	for _, s := range list {
+		out[s] = struct{}{}
+	}
+	return out
+}
+
+// withoutStrings returns a new slice holding list minus every name in drop,
+// in order. It never aliases list.
+func withoutStrings(list []string, drop map[string]struct{}) []string {
+	out := make([]string, 0, len(list))
+	for _, s := range list {
+		if _, ok := drop[s]; !ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // mergePackages appends layer's packages to merged, overriding any existing

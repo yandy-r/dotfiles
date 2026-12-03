@@ -133,7 +133,7 @@ func Resolve(flagPath, envVal string, embedded fs.FS, opts ResolveOptions) (*Man
 	}
 	if opts.Logf != nil {
 		for _, c := range collisions {
-			opts.Logf("overlay %s overrides %s %q (shadowed %s)", c.Won, c.Kind, c.Key, c.Shadowed)
+			opts.Logf("%s", c)
 		}
 	}
 	return merged, nil
