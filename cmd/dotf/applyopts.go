@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"slices"
 	"sort"
 
 	"github.com/yandy-r/dotfiles/internal/manifest"
@@ -52,7 +53,7 @@ func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 	// boolean's env twin through applyFlags→resolveApplyOptions; the usage string
 	// still reuses the shared const so the wording cannot drift.
 	fs.BoolVar(&f.NoUserConfig, "no-user-config", false, noUserConfigFlagUsage)
-	fs.Var(&f.Intents, "intent", "narrow the headless intent set to exactly these (repeatable)")
+	fs.Var(&f.Intents, "intent", "preselect an intent in the wizard or narrow the headless intent set (repeatable)")
 	fs.Var(&f.Only, "only", "install only these named packages, independent of --intent (repeatable)")
 	fs.Var(&f.Skip, "skip", "exclude these named packages after intent/only selection (repeatable)")
 	return f
@@ -137,6 +138,14 @@ func resolveApplyOptions(f applyFlags, getenv func(string) string) applyOptions 
 		Only:         f.Only,
 		Skip:         f.Skip,
 	}
+}
+
+// requestedIntents returns the additional intents to preselect in the wizard.
+func (opts applyOptions) requestedIntents() []string {
+	if opts.Gaming {
+		return append(slices.Clone(opts.Intents), "gaming")
+	}
+	return opts.Intents
 }
 
 // resolveIntents computes the headless intent set. When --intent flags were

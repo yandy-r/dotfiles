@@ -136,11 +136,11 @@ func osSelectField(detected platform.OS, value *platform.OS) *huh.Select[platfor
 }
 
 // intentSelectField builds the wizard's intent multiselect, bound to value.
-func intentSelectField(m *manifest.Manifest, value *[]string) *huh.MultiSelect[string] {
+func intentSelectField(m *manifest.Manifest, value *[]string, requested []string) *huh.MultiSelect[string] {
 	return huh.NewMultiSelect[string]().
 		Title("Intents").
 		Description("Choose which provisioning intents to apply.").
-		Options(IntentOptions(m)...).
+		Options(IntentOptions(m, requested...)...).
 		Value(value)
 }
 
@@ -156,21 +156,22 @@ func confirmField(value *bool) *huh.Confirm {
 // selected intents), and a final confirmation. accessible runs the form in
 // huh's screen-reader-friendly mode (no redrawing); see runAccessible for
 // how that mode resolves the Packages step. applies narrows the Packages
-// step to what can install on the host (see PackagesForHost).
+// step to what can install on the host (see PackagesForHost). Requested
+// intents are preselected alongside manifest defaults.
 //
 // The TUI path requires a TTY and is covered only via cmd/dotf dispatch and
 // manual validation; the accessible path is unit-tested through
 // runAccessible with scripted input.
-func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible bool) (Selection, error) {
+func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible bool, requested ...string) (Selection, error) {
 	if accessible {
-		return runAccessible(m, info, applies, os.Stdin, os.Stderr)
+		return runAccessible(m, info, applies, os.Stdin, os.Stderr, requested...)
 	}
 
 	osValue := info.OS
 	osSelect := osSelectField(info.OS, &osValue)
 
 	selectedIntents := make([]string, 0)
-	intentSelect := intentSelectField(m, &selectedIntents)
+	intentSelect := intentSelectField(m, &selectedIntents, requested)
 
 	// offered remembers every package name a previous OptionsFunc run has
 	// shown, so going back and changing intents re-checks only genuinely new
@@ -225,13 +226,13 @@ func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible b
 // selected but none of their packages can install on the host, it returns
 // ErrNoPackageOptions rather than offering an empty list. With no intents
 // selected there is nothing to offer, so the Packages step is skipped.
-func runAccessible(m *manifest.Manifest, info platform.Info, applies Applies, in io.Reader, out io.Writer) (Selection, error) {
+func runAccessible(m *manifest.Manifest, info platform.Info, applies Applies, in io.Reader, out io.Writer, requested ...string) (Selection, error) {
 	osValue := info.OS
 	selectedIntents := make([]string, 0)
 
 	first := configureWizard(huh.NewForm(
 		huh.NewGroup(osSelectField(info.OS, &osValue)),
-		huh.NewGroup(intentSelectField(m, &selectedIntents)),
+		huh.NewGroup(intentSelectField(m, &selectedIntents, requested)),
 	), true).WithInput(in).WithOutput(out)
 	if err := first.Run(); err != nil {
 		return Selection{}, err
