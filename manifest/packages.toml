@@ -32,7 +32,10 @@
 [intents.base]
 description = "Minimal baseline tools for any machine"
 default = true
-packages = ["ripgrep", "starship"]
+# delta, neovim and gh back the linked gitconfig (pager, editor, GitHub
+# credential helpers), so base carries them too. dev still lists them until
+# the dev package move removes the duplicates (YAN-2744).
+packages = ["ripgrep", "starship", "delta", "neovim", "gh"]
 
 # dev is default for now so the headless set (every `default = true` intent)
 # keeps it; this also pre-ticks dev in the wizard (YAN-2743).
