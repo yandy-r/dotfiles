@@ -69,7 +69,14 @@ EOF
 printf 'Version 0.1.20\n'
 EOF
 
-  chmod +x "$TEST_BIN/node" "$TEST_BIN/npm" "$TEST_BIN/playwright-cli"
+  # Stub mise so the installer's `mise reshim` never reaches a real mise (and
+  # its user config) on the host running the suite.
+  cat >"$TEST_BIN/mise" <<'EOF'
+#!/usr/bin/env bash
+printf 'mise %s\n' "$*" >>"$TEST_LOG"
+EOF
+
+  chmod +x "$TEST_BIN/node" "$TEST_BIN/npm" "$TEST_BIN/playwright-cli" "$TEST_BIN/mise"
   export PATH="$TEST_BIN:$ORIGINAL_PATH"
   hash -r
 }
@@ -177,13 +184,92 @@ test_dry_run_changes_nothing() {
   [[ ! -s "$TEST_LOG" ]] || fail "dry-run executed npm"
 }
 
+# setup_mise_case simulates a host with no usable Node: the node on PATH is an
+# unconfigured mise shim that fails, and a fake mise installs a working node
+# under $TMP_DIR/mise-node when asked (YAN-2737).
+setup_mise_case() {
+  setup_case
+  export DOTFILES_MISE_CONFIG="$TMP_DIR/repo/mise/config.toml"
+  mkdir -p "$(dirname "$DOTFILES_MISE_CONFIG")" "$TMP_DIR/mise-node/bin"
+  printf '[tools]\nnode = "26.12.0"\n' >"$DOTFILES_MISE_CONFIG"
+  unset MISE_GLOBAL_CONFIG_FILE MISE_CONFIG_DIR
+
+  cat >"$TEST_BIN/node" <<'EOF'
+#!/usr/bin/env bash
+echo "mise ERROR No version is set for shim: node" >&2
+exit 1
+EOF
+  rm -f "$TEST_BIN/npm"
+  cat >"$TMP_DIR/mise-node/bin/node" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "-p" ]]; then printf '26\n'; else printf 'v26.12.0\n'; fi
+EOF
+  cat >"$TMP_DIR/mise-node/bin/npm" <<'EOF'
+#!/usr/bin/env bash
+printf 'mise-npm %s\n' "$*" >>"$TEST_LOG"
+if [[ "$*" == "root --global" ]]; then
+  printf '%s\n' "$HOME/.npm-global/lib/node_modules"
+fi
+EOF
+  cat >"$TEST_BIN/mise" <<'EOF'
+#!/usr/bin/env bash
+printf 'mise %s config=%s\n' "$*" "${MISE_GLOBAL_CONFIG_FILE:-}" >>"$TEST_LOG"
+case "$1" in
+where) printf '%s\n' "$TMP_DIR/mise-node" ;;
+esac
+EOF
+  chmod +x "$TEST_BIN/node" "$TEST_BIN/mise" "$TMP_DIR/mise-node/bin/node" "$TMP_DIR/mise-node/bin/npm"
+  export TMP_DIR
+  hash -r
+}
+
+# A first `dotf apply` runs packages before links, so ~/.config/mise does not
+# exist: the installer must install node from the repo's mise config.
+test_installs_node_from_repo_mise_config_before_links() {
+  setup_mise_case
+
+  "$INSTALLER"
+
+  assert_contains "mise install --yes node config=$DOTFILES_MISE_CONFIG" "$TEST_LOG"
+  assert_contains "mise-npm install --global @playwright/cli@latest" "$TEST_LOG"
+  assert_contains "mise reshim" "$TEST_LOG"
+  assert_file "$HOME/.claude/skills/playwright-cli/SKILL.md"
+}
+
+# A linked user config wins: the repo config is not forced on mise.
+test_linked_mise_config_is_used_as_is() {
+  setup_mise_case
+  mkdir -p "$HOME/.config/mise"
+  printf '[tools]\nnode = "26.12.0"\n' >"$HOME/.config/mise/config.toml"
+
+  "$INSTALLER"
+
+  assert_contains "mise install --yes node config=" "$TEST_LOG"
+  if grep -Fq "config=$DOTFILES_MISE_CONFIG" "$TEST_LOG"; then
+    fail "repo mise config overrode the linked user config"
+  fi
+  assert_contains "mise-npm install --global @playwright/cli@latest" "$TEST_LOG"
+}
+
+test_mise_dry_run_installs_nothing() {
+  setup_mise_case
+
+  "$INSTALLER" --dry-run
+
+  assert_missing "$HOME/.claude"
+  [[ ! -s "$TEST_LOG" ]] || fail "dry-run executed a command: $(cat "$TEST_LOG")"
+}
+
 for test_case in \
   test_global_is_default \
   test_local_targets_project \
   test_uninstall_removes_selected_scope \
   test_every_agent_gets_a_native_root \
   test_respects_codex_home_and_xdg_config_home \
-  test_dry_run_changes_nothing; do
+  test_dry_run_changes_nothing \
+  test_installs_node_from_repo_mise_config_before_links \
+  test_linked_mise_config_is_used_as_is \
+  test_mise_dry_run_installs_nothing; do
   "$test_case"
   printf 'PASS: %s\n' "$test_case"
 done
