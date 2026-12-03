@@ -217,7 +217,7 @@ func (b *appArtifactBackend) Install(pkg manifest.Package, info platform.Info) e
 	if err != nil {
 		return fmt.Errorf("app-artifact %q: %w", pkg.Name, err)
 	}
-	vendor, err := vendorDesktopKeys(staging, pkg.App)
+	vendor, fieldCode, err := vendorDesktopKeys(staging, pkg.App)
 	if err != nil {
 		return fmt.Errorf("app-artifact %q: %w", pkg.Name, err)
 	}
@@ -225,7 +225,7 @@ func (b *appArtifactBackend) Install(pkg manifest.Package, info platform.Info) e
 	if err := os.WriteFile(filepath.Join(staging, appMetaFile), meta, 0o644); err != nil {
 		return err
 	}
-	entry, err := desktopEntry(pkg, filepath.Join(appDir, execRel), joinIfSet(appDir, iconRel), vendor)
+	entry, err := desktopEntry(pkg, filepath.Join(appDir, execRel), joinIfSet(appDir, iconRel), vendor, fieldCode)
 	if err != nil {
 		return fmt.Errorf("app-artifact %q: %w", pkg.Name, err)
 	}
@@ -448,27 +448,31 @@ func appIcon(dir string, app *manifest.AppInstall) (string, error) {
 }
 
 // vendorKeys are the only keys copied from a vendor .desktop file; Exec, Icon,
-// TryExec and actions are never trusted.
+// TryExec and actions are never trusted. Only the field code of the vendor Exec
+// (see execFieldCode) is carried over.
 var vendorKeys = []string{"Name", "GenericName", "Comment", "Categories", "MimeType", "StartupWMClass", "Keywords"}
 
-func vendorDesktopKeys(dir string, app *manifest.AppInstall) (map[string]string, error) {
+// vendorDesktopKeys returns the allowlisted [Desktop Entry] keys of the vendor
+// .desktop file plus the file/URL field code of its Exec line ("" = none).
+func vendorDesktopKeys(dir string, app *manifest.AppInstall) (map[string]string, string, error) {
 	out := map[string]string{}
 	if app == nil || app.Desktop == "" {
-		return out, nil
+		return out, "", nil
 	}
 	p, err := safeExtractPath(dir, app.Desktop)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("desktop file %q not found as a regular file in artifact", app.Desktop)
+		return nil, "", fmt.Errorf("desktop file %q not found as a regular file in artifact", app.Desktop)
 	}
 	f, err := os.Open(p)
 	if err != nil {
-		return nil, fmt.Errorf("desktop file %q not found in artifact", app.Desktop)
+		return nil, "", fmt.Errorf("desktop file %q not found in artifact", app.Desktop)
 	}
 	defer func() { _ = f.Close() }()
 	inMain := false
+	fieldCode := ""
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -477,20 +481,57 @@ func vendorDesktopKeys(dir string, app *manifest.AppInstall) (map[string]string,
 			continue
 		}
 		k, v, ok := strings.Cut(line, "=")
-		if inMain && ok {
-			for _, want := range vendorKeys {
-				if k == want {
-					out[k] = v
-				}
+		if !inMain || !ok {
+			continue
+		}
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if k == "Exec" {
+			fieldCode = execFieldCode(v)
+			continue
+		}
+		for _, want := range vendorKeys {
+			if k == want {
+				out[k] = v
 			}
 		}
 	}
-	return out, sc.Err()
+	return out, fieldCode, sc.Err()
+}
+
+// execFieldCode returns the first file/URL field code (%f, %F, %u, %U) that
+// appears as a standalone argument of a desktop-entry Exec value, or "".
+func execFieldCode(exec string) string {
+	for _, arg := range strings.Fields(exec) {
+		switch arg {
+		case "%f", "%F", "%u", "%U":
+			return arg
+		}
+	}
+	return ""
+}
+
+// defaultFieldCode picks the field code for an entry whose upstream supplied
+// none: %U when the app handles a URL scheme (so GIO reports supports_uris and
+// x-scheme-handler launches pass the URL), %F when it declares other MIME
+// types, else none.
+func defaultFieldCode(mimeType string) string {
+	switch {
+	case strings.Contains(mimeType, "x-scheme-handler/"):
+		return "%U"
+	case strings.Trim(mimeType, "; ") != "":
+		return "%F"
+	default:
+		return ""
+	}
 }
 
 // desktopEntry renders the dotf-owned entry. Exec is the quoted absolute path
 // (no shell); characters that would need desktop-spec escaping are rejected.
-func desktopEntry(pkg manifest.Package, execPath, iconPath string, vendor map[string]string) ([]byte, error) {
+// The Exec line always ends in a file/URL field code when the app can take
+// one: manifest exec_args win, then the vendor's field code (fieldCode), then
+// defaultFieldCode of the effective MimeType. Field codes stay outside the
+// quotes so launchers expand them.
+func desktopEntry(pkg manifest.Package, execPath, iconPath string, vendor map[string]string, fieldCode string) ([]byte, error) {
 	for _, s := range []string{execPath, iconPath} {
 		if strings.ContainsAny(s, "\"`$\\%\n\r") {
 			return nil, fmt.Errorf("unsafe character in path %q", s)
@@ -516,6 +557,15 @@ func desktopEntry(pkg manifest.Package, execPath, iconPath string, vendor map[st
 		}
 		if pkg.App.ExecArgs != "" {
 			execLine += " " + pkg.App.ExecArgs
+		}
+	}
+	if execFieldCode(execLine) == "" {
+		code := fieldCode
+		if code == "" {
+			code = defaultFieldCode(keys["MimeType"])
+		}
+		if code != "" {
+			execLine += " " + code
 		}
 	}
 	keys["Exec"] = execLine
