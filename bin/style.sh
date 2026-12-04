@@ -440,12 +440,12 @@ run_rust_format() {
     echo "=== Rust: rustfmt ==="
     local -a rust_relative_files=()
     mapfile -t rust_relative_files < <(relativize_paths "$RUST_PROJECT_DIR" "${rust_files[@]}")
-    (cd "$RUST_PROJECT_DIR" && cargo fmt --all -- "${rust_relative_files[@]}")
+    (cd "$RUST_PROJECT_DIR" && cargo fmt --all -- "${rust_relative_files[@]}") || return 1
     return 0
   fi
 
   echo "=== Rust: rustfmt ==="
-  (cd "$RUST_PROJECT_DIR" && cargo fmt --all)
+  (cd "$RUST_PROJECT_DIR" && cargo fmt --all) || return 1
 }
 
 run_ts_format() {
@@ -477,9 +477,10 @@ run_ts_format() {
     echo "=== TypeScript/JavaScript: biome ==="
     local -a ts_relative_files=()
     mapfile -t ts_relative_files < <(relativize_paths "$TS_PROJECT_DIR" "${ts_files[@]}")
-    (cd "$TS_PROJECT_DIR" && npx @biomejs/biome format --write "${ts_relative_files[@]}")
-    (cd "$TS_PROJECT_DIR" && npx @biomejs/biome check --fix "${ts_relative_files[@]}")
-    return 0
+    local ts_status=0
+    (cd "$TS_PROJECT_DIR" && npx @biomejs/biome format --write "${ts_relative_files[@]}") || ts_status=1
+    (cd "$TS_PROJECT_DIR" && npx @biomejs/biome check --fix "${ts_relative_files[@]}") || ts_status=1
+    return "$ts_status"
   fi
 
   echo "=== TypeScript/JavaScript: biome ==="
@@ -495,8 +496,10 @@ run_ts_format() {
 
   local -a ts_relative_files=()
   mapfile -t ts_relative_files < <(relativize_paths "$TS_PROJECT_DIR" "${ts_files[@]}")
-  (cd "$TS_PROJECT_DIR" && npx @biomejs/biome format --write "${ts_relative_files[@]}")
-  (cd "$TS_PROJECT_DIR" && npx @biomejs/biome check --fix "${ts_relative_files[@]}")
+  local ts_status=0
+  (cd "$TS_PROJECT_DIR" && npx @biomejs/biome format --write "${ts_relative_files[@]}") || ts_status=1
+  (cd "$TS_PROJECT_DIR" && npx @biomejs/biome check --fix "${ts_relative_files[@]}") || ts_status=1
+  return "$ts_status"
 }
 
 run_docs_format() {
@@ -602,10 +605,12 @@ run_go_format() {
   echo "=== Go: gofmt ==="
   local -a go_relative_files=()
   mapfile -t go_relative_files < <(relativize_paths "$GO_PROJECT_DIR" "${go_files[@]}")
-  (cd "$GO_PROJECT_DIR" && gofmt -w "${go_relative_files[@]}")
+  local go_status=0
+  (cd "$GO_PROJECT_DIR" && gofmt -w "${go_relative_files[@]}") || go_status=1
 
   echo "=== Go: goimports ==="
-  (cd "$GO_PROJECT_DIR" && goimports -w "${go_relative_files[@]}")
+  (cd "$GO_PROJECT_DIR" && goimports -w "${go_relative_files[@]}") || go_status=1
+  return "$go_status"
 }
 
 style_usage() {
