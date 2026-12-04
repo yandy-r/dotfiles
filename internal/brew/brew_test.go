@@ -41,7 +41,8 @@ func TestApplicable(t *testing.T) {
 		want     bool
 	}{
 		{"macOS always bootstraps", platform.Info{OS: platform.OSMacOS}, "", true},
-		{"macOS ignores an explicit false", platform.Info{OS: platform.OSMacOS}, "false", true},
+		{"macOS explicit true bootstraps", platform.Info{OS: platform.OSMacOS}, "true", true},
+		{"macOS explicit false skips the bootstrap", platform.Info{OS: platform.OSMacOS}, "false", false},
 		{"linux default is a no-op", platform.Info{OS: platform.OSArch}, "", false},
 		{"linux opt-in bootstraps linuxbrew", platform.Info{OS: platform.OSDebian}, "true", true},
 		{"linux explicit false is a no-op", platform.Info{OS: platform.OSDebian}, "false", false},

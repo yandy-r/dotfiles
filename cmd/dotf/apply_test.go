@@ -872,6 +872,30 @@ func TestRunApply_MacOSBootstrapsHomebrew(t *testing.T) {
 	}
 }
 
+// TestRunApply_MacOSHomebrewFalseSkipsBootstrap asserts that an explicit
+// --homebrew=false is honored on macOS (YAN-1300): the installer must not run
+// even though brew is absent and macOS would otherwise bootstrap it.
+func TestRunApply_MacOSHomebrewFalseSkipsBootstrap(t *testing.T) {
+	repoRoot := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("DOTFILES_ROOT", repoRoot)
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", os.Getenv("PATH")) // restored after the test (applyBrew mutates it)
+
+	manifestPath := writeTestManifest(t, testToolchainManifest)
+	f := newApplyDarwinFake(t) // macOS, brew NOT on PATH
+
+	var stdout, stderr bytes.Buffer
+	code := runApply([]string{"--manifest", manifestPath, "--headless", "--homebrew=false"}, &stdout, &stderr, f)
+
+	if code != 0 {
+		t.Fatalf("runApply(macOS --homebrew=false) code = %d, want 0; stderr=%q", code, stderr.String())
+	}
+	if brewInstallerCalled(f) {
+		t.Errorf("--homebrew=false on macOS must skip the Homebrew bootstrap; calls=%+v", f.CallsSnapshot())
+	}
+}
+
 // TestRunApply_MacOSBrewPresentNoBootstrap asserts the bootstrap is skipped when
 // brew is already installed — the installer must not run on a converged host.
 func TestRunApply_MacOSBrewPresentNoBootstrap(t *testing.T) {

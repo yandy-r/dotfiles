@@ -268,7 +268,7 @@ failures (1), a usage error (2), and a hard abort (3).
 | `--snapper` / `SNAPPER=true`             | Take a snapper pre-apply snapshot (Linux only; no-op otherwise)         |
 | `--plasma` / `PLASMA=true`               | Run the KDE Plasma config sync phase (Linux/KDE only; no-op otherwise)  |
 | `--t3` / `T3=true`                       | Merge the T3 Code settings (no-op when T3 Code is not installed)        |
-| `--homebrew=true\|false`                 | Homebrew tristate (`''` = OS default; Linux `true` is a no-op)          |
+| `--homebrew=true\|false`                 | Homebrew tristate (`''`: macOS on, Linux off; `true`: x86_64 linuxbrew) |
 | `--intent <name>`                        | Narrow the headless intent set (repeatable)                             |
 | `--dry-run`                              | Compose the plan without executing; never primes sudo                   |
 | `--no-backup`                            | Replace real files in `$HOME` without backing them up (flag only)       |

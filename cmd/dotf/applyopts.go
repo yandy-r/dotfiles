@@ -36,7 +36,7 @@ type applyFlags struct {
 func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 	f := &applyFlags{}
 	fs.StringVar(&f.Manifest, "manifest", "", manifestFlagUsage)
-	fs.StringVar(&f.Homebrew, "homebrew", "", "Homebrew tristate: true|false ('' = OS default; Linux true is a no-op)")
+	fs.StringVar(&f.Homebrew, "homebrew", "", "Homebrew bootstrap: true|false ('' = OS default: macOS on, Linux off; true bootstraps linuxbrew on x86_64 Linux; false disables)")
 	fs.BoolVar(&f.Headless, "headless", false, "skip the TUI and all prompts; apply the resolved intent set")
 	fs.BoolVar(&f.Force, "force", false, "imply --headless and reinstall already-installed packages")
 	fs.BoolVar(&f.Gaming, "gaming", false, "add the gaming intent to the packages phase")
