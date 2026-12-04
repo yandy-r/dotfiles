@@ -59,9 +59,13 @@ func (c *linuxConfigurer) planLocale(cfg Config, info platform.Info, p *Plan) {
 // distro family FIRST and tool presence second:
 //   - RedHat: no locale-gen exists; glibc ships pre-generated locales in
 //     `glibc-langpack-<lang>` RPMs, so install that.
-//   - Arch: uncomment the entry in /etc/locale.gen (a file step) then run
-//     bare `locale-gen`.
-//   - everything else: `locale-gen <target>` directly.
+//   - Arch, and Debian with its non-Ubuntu derivatives (BaseDistro
+//     "debian"): uncomment the entry in /etc/locale.gen (a file step) then
+//     run bare `locale-gen`. Debian's locale-gen ignores locale arguments and
+//     only regenerates the uncommented entries, so `locale-gen <target>`
+//     there would never generate a commented-out target.
+//   - everything else (Ubuntu and its derivatives, whose patched locale-gen
+//     accepts locale arguments): `locale-gen <target>` directly.
 //
 // Returns nil when no strategy applies (no locale-gen on PATH, or no derivable
 // langpack); the caller then falls back through resolveLocale.
@@ -82,7 +86,7 @@ func (c *linuxConfigurer) localeGenSteps(target string, info platform.Info) []St
 		return nil
 	}
 
-	if info.OS == platform.OSArch {
+	if info.OS == platform.OSArch || info.BaseDistro == "debian" {
 		var steps []Step
 		content, _ := c.fs.ReadFile("/etc/locale.gen")
 		if newContent, changed := uncommentLocaleGen(content, target); changed {
