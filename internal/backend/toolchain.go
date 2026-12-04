@@ -266,8 +266,8 @@ func (b *toolchainBackend) miseConfigDir(home string) (string, error) {
 // as global config. An existing dir is used as is. The bool reports whether
 // the fragment was redirected into the repo. A dangling ~/.config/mise symlink
 // is treated like an absent dir (the apply link phase replaces it); outside
-// apply it is an error, since
-// mise could not load a fragment under it and MkdirAll would fail obscurely.
+// apply it is an error, since mise could not load a fragment under it and
+// MkdirAll would fail obscurely.
 func (b *toolchainBackend) miseFragment(home string) (string, bool, error) {
 	dir, err := b.miseConfigDir(home)
 	if err != nil {
