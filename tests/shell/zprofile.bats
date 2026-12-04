@@ -39,3 +39,38 @@ zprofile_calls_fix() {
 	[ "$status" -eq 0 ]
 	[ "$output" = called ]
 }
+
+# zprofile_fix_count <setup>: run <setup> in a zsh, then source zprofile twice
+# in it and once in a child zsh; print "<parent-calls> <child-calls>
+# <exported>", where <exported> is yes when the guard reached the child's env.
+zprofile_fix_count() {
+	local root="$BATS_TEST_TMPDIR/root-count"
+	mkdir -p "$root/common"
+	printf 'is_macos() { return 0; }\n' >"$root/common/platform.sh"
+	# shellcheck disable=SC2016 # expanded when the stub is sourced
+	printf 'fix_homebrew_path_order() { FIX_CALLS=$(( ${FIX_CALLS:-0} + 1 )); }\n' >"$root/common/paths.sh"
+	# shellcheck disable=SC2016 # expanded by the child zsh
+	env -i HOME="$BATS_TEST_TMPDIR" PATH=/usr/bin:/bin DOTFILES_ROOT="$root" \
+		"$TEST_ZSH" -f -c '
+			eval "$2"
+			source "$1"; source "$1"
+			child=$("$0" -f -c "source \"\$1\"; echo \${FIX_CALLS:-0}" "$0" "$1")
+			if env | grep -q "^ZPROFILE_LOADED="; then exported=yes; else exported=no; fi
+			echo "${FIX_CALLS:-0} $child $exported"
+		' "$TEST_ZSH" "$REPO_ROOT/zsh/zprofile" "$1"
+}
+
+@test "zprofile: guard is per-shell and not exported (YAN-1377)" {
+	[[ -n "$TEST_ZSH" ]] || skip "zsh not installed"
+	run zprofile_fix_count ':'
+	[ "$status" -eq 0 ]
+	# Re-sourcing is a no-op; the child (a new tmux pane) runs its own fix.
+	[ "$output" = "1 1 no" ] || fail "got: $output"
+}
+
+@test "zprofile: an inherited exported guard does not block the child" {
+	[[ -n "$TEST_ZSH" ]] || skip "zsh not installed"
+	run zprofile_fix_count 'export ZPROFILE_LOADED=1'
+	[ "$status" -eq 0 ]
+	[ "${output%% *}" = 1 ] || fail "got: $output"
+}

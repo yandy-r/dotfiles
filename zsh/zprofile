@@ -17,10 +17,12 @@ if [[ -f "$DOTFILES_ROOT/common/paths.sh" ]]; then
     source "$DOTFILES_ROOT/common/paths.sh"
 fi
 
-# Ensure this file is only run once per session
-if [[ -z "$ZPROFILE_LOADED" ]]; then
-    export ZPROFILE_LOADED=1
-    
+# Run once per shell. Per-process (PID) guard, never exported: a child login
+# shell (e.g. a new tmux pane) runs its own fix, while re-sourcing in the same
+# shell stays a no-op. An exported value from an older release cannot block it.
+if [[ "${ZPROFILE_LOADED:-}" != "$$" ]]; then
+    typeset -g +x ZPROFILE_LOADED=$$
+
     # After macOS path_helper runs, aggressively fix our Homebrew path order
     # This is critical for tmux sessions which start as login shells.
     # macOS only, matching finalize_path: the Linux branch moves every "other"
