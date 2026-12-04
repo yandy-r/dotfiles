@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/backend"
@@ -474,10 +475,20 @@ func applyPlasmaDryRunPlan(stderr io.Writer, r exec.Runner, info platform.Info, 
 // ones that cannot. A probe error is a stderr warning that KEEPS the package
 // in the applicable set: a preview must never hide planned work because a
 // probe was flaky, and hiding is the dangerous direction for a dry run.
+//
+// Like blockedPrerequisite on the real run, a package whose prerequisite is
+// not applicable is not applicable either. pkgs is prerequisite-ordered, so
+// one pass propagates this transitively.
 func partitionApplicableForPreview(stderr io.Writer, engine *backend.Engine, pkgs []manifest.Package, info platform.Info) ([]manifest.Package, []string) {
 	applicable := make([]manifest.Package, 0, len(pkgs))
 	var notApplicable []string
+	excluded := make(map[string]bool)
 	for _, pkg := range pkgs {
+		if slices.ContainsFunc(pkg.Requires, func(dep string) bool { return excluded[dep] }) {
+			notApplicable = append(notApplicable, pkg.Name)
+			excluded[pkg.Name] = true
+			continue
+		}
 		ok, err := engine.Applicable(pkg, info)
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "%s: package %q: %v; previewing as applicable\n", progName, pkg.Name, err)
@@ -486,6 +497,7 @@ func partitionApplicableForPreview(stderr io.Writer, engine *backend.Engine, pkg
 		}
 		if !ok {
 			notApplicable = append(notApplicable, pkg.Name)
+			excluded[pkg.Name] = true
 			continue
 		}
 		applicable = append(applicable, pkg)

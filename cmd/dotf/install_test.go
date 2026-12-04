@@ -542,6 +542,69 @@ func TestRunInstall_NotApplicableBackendExitsZero(t *testing.T) {
 	}
 }
 
+// TestRunInstall_DryRunSplitsNotApplicable is the YAN-1303 regression test:
+// on a pacman host the dry run must not plan docker-ce through repo, because
+// the real run skips it as not-applicable (see
+// TestRunInstall_NotApplicableBackendExitsZero). It shows under
+// plan.not-applicable= instead, and the preview runs no install command.
+func TestRunInstall_DryRunSplitsNotApplicable(t *testing.T) {
+	manifestPath := writeManifestFile(t, cmdApplicabilityManifest)
+	fake := archPacmanFake(t)
+
+	var stdout, stderr bytes.Buffer
+	code := runInstall([]string{"--dry-run", "--manifest", manifestPath}, &stdout, &stderr, fake)
+	if code != 0 {
+		t.Fatalf("runInstall(--dry-run) code = %d, want 0; stderr = %q", code, stderr.String())
+	}
+
+	out := stdout.String()
+	for _, want := range []string{"packages=git\n", "plan.pkg=git\n", "plan.not-applicable=docker-ce\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout = %q, want line %q", out, want)
+		}
+	}
+	if strings.Contains(out, "plan.repo=") {
+		t.Errorf("stdout = %q, want no plan.repo= line on a pacman host", out)
+	}
+	for _, call := range fake.CallsSnapshot() {
+		switch call.Name {
+		case "sudo", "apt-get", "curl", "gpg", "wget":
+			t.Errorf("dry run ran %s %v, want read-only probes only", call.Name, call.Args)
+		}
+	}
+}
+
+// TestRunInstall_DryRunPropagatesNotApplicablePrerequisite: a package whose
+// prerequisite is not applicable is previewed as not-applicable too, directly
+// and transitively, matching blockedPrerequisite on the real run.
+func TestRunInstall_DryRunPropagatesNotApplicablePrerequisite(t *testing.T) {
+	manifestPath := writeManifestFile(t, cmdApplicabilityManifest+`
+[[package]]
+name = "compose"
+backend = "pkg"
+requires = ["docker-ce"]
+names = { pacman = "docker-compose", apt = "docker-compose" }
+
+[[package]]
+name = "compose-extra"
+backend = "pkg"
+requires = ["compose"]
+names = { pacman = "compose-extra", apt = "compose-extra" }
+`)
+
+	var stdout, stderr bytes.Buffer
+	code := runInstall([]string{"--dry-run", "--manifest", manifestPath}, &stdout, &stderr, archPacmanFake(t))
+	if code != 0 {
+		t.Fatalf("runInstall(--dry-run) code = %d, want 0; stderr = %q", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{"packages=git\n", "plan.not-applicable=docker-ce,compose,compose-extra\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout = %q, want line %q", out, want)
+		}
+	}
+}
+
 // TestResolveAction covers the --update/--remove → Action mapping and the
 // mutually-exclusive usage error.
 func TestResolveAction(t *testing.T) {
@@ -1287,8 +1350,11 @@ func TestRunInstall_DryRunSkipsPrerequisiteOfNonApplicableSibling(t *testing.T) 
 	if code != 0 {
 		t.Fatalf("runInstall() code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	if out := stdout.String(); !strings.Contains(out, "packages=tool,tool-macos\n") || strings.Contains(out, "tool-runtime") {
-		t.Errorf("stdout = %q, want packages=tool,tool-macos without tool-runtime", out)
+	// tool-macos is gated off every test host, so the preview reports it as
+	// not-applicable (YAN-1303) rather than planning it.
+	if out := stdout.String(); !strings.Contains(out, "packages=tool\n") ||
+		!strings.Contains(out, "plan.not-applicable=tool-macos\n") || strings.Contains(out, "tool-runtime") {
+		t.Errorf("stdout = %q, want packages=tool and plan.not-applicable=tool-macos without tool-runtime", out)
 	}
 }
 

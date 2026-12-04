@@ -117,7 +117,13 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 	}
 
 	if o.dryRun {
-		if err := printInstallDryRun(stdout, action, pkgs); err != nil {
+		// Split off the packages the real run would skip as not-applicable on
+		// this host, as apply's preview does, so the dry run never plans work
+		// the real run skips. Applicable is a read-only gate: no sudo, no
+		// commands beyond probes.
+		probe := backend.Default(r, nil, resolveRepoRoot(), nil)
+		pkgs, notApplicable := partitionApplicableForPreview(stderr, probe, pkgs, info)
+		if err := printInstallDryRun(stdout, action, pkgs, notApplicable); err != nil {
 			return reportErr(stderr, err)
 		}
 		return 0
@@ -754,8 +760,10 @@ func findRepoRootFromCWD() string {
 
 // printInstallDryRun writes the would-apply package set as greppable key=value
 // lines to stdout without mutating the host. The leading action= line reflects
-// the lifecycle verb (install|update|remove) so the plan is unambiguous.
-func printInstallDryRun(stdout io.Writer, action backend.Action, pkgs []manifest.Package) error {
+// the lifecycle verb (install|update|remove) so the plan is unambiguous. pkgs
+// is already applicability-filtered; the names that filter excluded go on a
+// single plan.not-applicable= line, matching apply's preview.
+func printInstallDryRun(stdout io.Writer, action backend.Action, pkgs []manifest.Package, notApplicable []string) error {
 	names := make([]string, len(pkgs))
 	for i, pkg := range pkgs {
 		names[i] = pkg.Name
@@ -770,6 +778,9 @@ func printInstallDryRun(stdout io.Writer, action backend.Action, pkgs []manifest
 	byBackend := groupPackagesByBackendSlice(pkgs)
 	for _, backendName := range sortedBackendKeys(byBackend) {
 		lines = append(lines, fmt.Sprintf("plan.%s=%s", backendName, strings.Join(byBackend[backendName], ",")))
+	}
+	if len(notApplicable) > 0 {
+		lines = append(lines, "plan.not-applicable="+strings.Join(notApplicable, ","))
 	}
 	// Install/update skip these at run time (system-provided); say so up front.
 	if action != backend.ActionRemove {
