@@ -41,33 +41,33 @@ func renderEtcShells(content []byte, path string) []byte {
 // missing absolute path is NOT blindly returned, since making it the login
 // shell risks locking the user out. A bare name is resolved via r.LookPath,
 // then via a per-OS candidate list (matching bootstrap.sh's zsh candidates).
-// It returns "" (and nil error) when no shell can be found, so the caller can
+// It returns "" when no shell can be found, so the caller can
 // warn and skip rather than fail.
-func resolveShellPath(r exec.Runner, name string, info platform.Info) (string, error) {
+func resolveShellPath(r exec.Runner, name string, info platform.Info) string {
 	if name == "" {
-		return "", nil
+		return ""
 	}
 
 	if filepath.IsAbs(name) {
 		if p, err := r.LookPath(name); err == nil {
-			return p, nil
+			return p
 		}
 		// Absolute path does not exist as an executable — skip rather than
 		// return a login shell that would lock the user out.
-		return "", nil
+		return ""
 	}
 
 	if p, err := r.LookPath(name); err == nil {
-		return p, nil
+		return p
 	}
 
 	for _, candidate := range shellCandidates(name, info) {
 		if _, err := r.LookPath(candidate); err == nil {
-			return candidate, nil
+			return candidate
 		}
 	}
 
-	return "", nil
+	return ""
 }
 
 // shellCandidates returns the per-OS absolute-path candidate list for a shell

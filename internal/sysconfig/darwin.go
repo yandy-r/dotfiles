@@ -1,7 +1,6 @@
 package sysconfig
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -139,10 +138,7 @@ func (c *darwinConfigurer) planShell(cfg Config, info platform.Info, p *Plan) er
 		return nil
 	}
 
-	path, err := resolveShellPath(c.r, cfg.Shell, info)
-	if err != nil {
-		return fmt.Errorf("sysconfig: shell: %w", err)
-	}
+	path := resolveShellPath(c.r, cfg.Shell, info)
 	if path == "" {
 		p.Skipped = append(p.Skipped, "shell")
 		return nil

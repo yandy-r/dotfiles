@@ -137,7 +137,7 @@ func (p *plasmaRun) export() int {
 	p.advise(plan)
 
 	if p.o.dryRun {
-		lines := append(p.header(), plasmaActionLines("plasma", plan.Files)...)
+		lines := append(p.header(), plasmaActionLines(plan.Files)...)
 		sum := plasmaSummary{Managed: len(p.files), Planned: len(plan.Files)}
 		if err := p.emit(lines, p.report(plasmaFileReports(plan.Files), nil, sum)); err != nil {
 			return reportErr(p.stderr, err)
@@ -149,7 +149,7 @@ func (p *plasmaRun) export() int {
 	failures := plasmaErrors(execErr)
 	reported := plasmaExecutedActions(rep)
 
-	lines := append(p.header(), plasmaActionLines("plasma", reported)...)
+	lines := append(p.header(), plasmaActionLines(reported)...)
 	sum := plasmaSummary{
 		Managed: len(p.files),
 		Planned: len(rep.Planned),
@@ -201,7 +201,7 @@ func (p *plasmaRun) apply() int {
 	reloads := plasmaResolvedReloads(plan.Reloads, rep.Reloaded)
 
 	reported := plasmaExecutedActions(rep)
-	lines := append(p.header(), plasmaActionLines("plasma", reported)...)
+	lines := append(p.header(), plasmaActionLines(reported)...)
 	// The change line stays on Applied, not on the reported set: it names the
 	// keys that were actually WRITTEN, and a planned-but-refused merge carries
 	// plan-time keys that never landed.
@@ -293,7 +293,7 @@ func plasmaExecutedActions(rep *plasma.Report) []plasma.FileAction {
 // plan and staying silent about that made "--dry-run to preview" advice that
 // previewed the wrong run.
 func (p *plasmaRun) applyPreview(plan *plasma.Plan) int {
-	lines := append(p.header(), plasmaActionLines("plasma", plan.Files)...)
+	lines := append(p.header(), plasmaActionLines(plan.Files)...)
 	if line := plasmaChangeLine(plan.Files); line != "" {
 		lines = append(lines, line)
 	}

@@ -113,10 +113,7 @@ func TestResolveShellPath(t *testing.T) {
 		t.Parallel()
 		fake := exec.NewFake()
 		fake.AddPath("/usr/bin/zsh", "/usr/bin/zsh")
-		got, err := resolveShellPath(fake, "/usr/bin/zsh", linux)
-		if err != nil {
-			t.Fatalf("resolveShellPath() error = %v", err)
-		}
+		got := resolveShellPath(fake, "/usr/bin/zsh", linux)
 		if got != "/usr/bin/zsh" {
 			t.Errorf("resolveShellPath(abs) = %q, want /usr/bin/zsh", got)
 		}
@@ -127,10 +124,7 @@ func TestResolveShellPath(t *testing.T) {
 		// The absolute path is NOT registered → LookPath fails → resolves to ""
 		// (shell domain skipped) rather than being returned as a login shell
 		// that would lock the user out.
-		got, err := resolveShellPath(exec.NewFake(), "/usr/bin/does-not-exist", linux)
-		if err != nil {
-			t.Fatalf("resolveShellPath() error = %v", err)
-		}
+		got := resolveShellPath(exec.NewFake(), "/usr/bin/does-not-exist", linux)
 		if got != "" {
 			t.Errorf("resolveShellPath(missing abs) = %q, want empty (skip)", got)
 		}
@@ -140,10 +134,7 @@ func TestResolveShellPath(t *testing.T) {
 		t.Parallel()
 		fake := exec.NewFake()
 		fake.AddPath("zsh", "/usr/bin/zsh")
-		got, err := resolveShellPath(fake, "zsh", linux)
-		if err != nil {
-			t.Fatalf("resolveShellPath() error = %v", err)
-		}
+		got := resolveShellPath(fake, "zsh", linux)
 		if got != "/usr/bin/zsh" {
 			t.Errorf("resolveShellPath(zsh) = %q, want /usr/bin/zsh", got)
 		}
@@ -153,10 +144,7 @@ func TestResolveShellPath(t *testing.T) {
 		t.Parallel()
 		fake := exec.NewFake()
 		fake.AddPath("/home/linuxbrew/.linuxbrew/bin/zsh", "/home/linuxbrew/.linuxbrew/bin/zsh")
-		got, err := resolveShellPath(fake, "zsh", linux)
-		if err != nil {
-			t.Fatalf("resolveShellPath() error = %v", err)
-		}
+		got := resolveShellPath(fake, "zsh", linux)
 		if got != "/home/linuxbrew/.linuxbrew/bin/zsh" {
 			t.Errorf("resolveShellPath(zsh) = %q, want linuxbrew candidate", got)
 		}
@@ -166,10 +154,7 @@ func TestResolveShellPath(t *testing.T) {
 		t.Parallel()
 		fake := exec.NewFake()
 		fake.AddPath("/opt/homebrew/bin/zsh", "/opt/homebrew/bin/zsh")
-		got, err := resolveShellPath(fake, "zsh", mac)
-		if err != nil {
-			t.Fatalf("resolveShellPath() error = %v", err)
-		}
+		got := resolveShellPath(fake, "zsh", mac)
 		if got != "/opt/homebrew/bin/zsh" {
 			t.Errorf("resolveShellPath(zsh) = %q, want homebrew candidate", got)
 		}
@@ -177,10 +162,7 @@ func TestResolveShellPath(t *testing.T) {
 
 	t.Run("not found returns empty", func(t *testing.T) {
 		t.Parallel()
-		got, err := resolveShellPath(exec.NewFake(), "fish", linux)
-		if err != nil {
-			t.Fatalf("resolveShellPath() error = %v", err)
-		}
+		got := resolveShellPath(exec.NewFake(), "fish", linux)
 		if got != "" {
 			t.Errorf("resolveShellPath(fish) = %q, want empty", got)
 		}

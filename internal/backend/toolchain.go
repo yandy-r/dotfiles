@@ -254,7 +254,7 @@ func (b *toolchainBackend) miseConfigDir(home string) (string, error) {
 	return filepath.Clean(dir), nil
 }
 
-// miseFragmentPath returns <dir>/conf.d/dotf-managed.toml for the mise config
+// miseFragment returns <dir>/conf.d/dotf-managed.toml for the mise config
 // dir. One exception, only during `dotf apply` (miseLinkPending): when that
 // dir is $HOME/.config/mise and does not exist yet, the apply's symlink phase
 // (which runs after packages) will link it to <repoRoot>/mise, and would
@@ -263,15 +263,10 @@ func (b *toolchainBackend) miseConfigDir(home string) (string, error) {
 // <repoRoot>/mise/conf.d/dotf-managed.toml (gitignored), which is live once
 // the link exists. A standalone `dotf install` never links, so it always
 // writes under the real mise config dir (created as needed), which mise loads
-// as global config. An existing dir is used as is.
-func (b *toolchainBackend) miseFragmentPath(home string) (string, error) {
-	path, _, err := b.miseFragment(home)
-	return path, err
-}
-
-// miseFragment is miseFragmentPath plus whether the fragment was redirected
-// into the repo. A dangling ~/.config/mise symlink is treated like an absent
-// dir (the apply link phase replaces it); outside apply it is an error, since
+// as global config. An existing dir is used as is. The bool reports whether
+// the fragment was redirected into the repo. A dangling ~/.config/mise symlink
+// is treated like an absent dir (the apply link phase replaces it); outside
+// apply it is an error, since
 // mise could not load a fragment under it and MkdirAll would fail obscurely.
 func (b *toolchainBackend) miseFragment(home string) (string, bool, error) {
 	dir, err := b.miseConfigDir(home)

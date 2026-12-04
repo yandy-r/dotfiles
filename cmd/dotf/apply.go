@@ -281,7 +281,7 @@ func applySummary(stdout, stderr io.Writer, syscfg sysconfig.Result, results []i
 		return reportErr(stderr, err)
 	}
 	if plasmaReport != nil {
-		if err := writePlasmaLines(stdout, plasmaActionLines("plasma", plasmaReport.Applied)); err != nil {
+		if err := writePlasmaLines(stdout, plasmaActionLines(plasmaReport.Applied)); err != nil {
 			return reportErr(stderr, err)
 		}
 	}

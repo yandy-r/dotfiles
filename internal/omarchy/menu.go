@@ -181,21 +181,6 @@ func RemoveMenuBlock(content string) (string, bool) {
 	return content[:start] + content[end:], true
 }
 
-// HasMenuBlock reports whether content holds a managed block, and the block
-// text when it does (always with the plain start marker, so it compares equal
-// to MenuBlock's output).
-func HasMenuBlock(content string) (string, bool) {
-	start, end, joined, ok := findMenuBlock(content)
-	if !ok {
-		return "", false
-	}
-	block := content[start:end]
-	if nl := strings.IndexByte(block, '\n'); joined && nl >= 0 {
-		block = MenuBlockStart + block[nl:]
-	}
-	return block, true
-}
-
 // findMenuBlock locates the managed block as whole lines: start is the offset
 // of the start-marker line, end the offset just past the end-marker line's
 // newline (or the end of content), and joined whether the start marker is the

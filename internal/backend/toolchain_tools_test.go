@@ -159,9 +159,9 @@ func TestToolchain_MiseFragmentPath(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			b := &toolchainBackend{getenv: func(k string) string { return tt.env[k] }}
-			got, err := b.miseFragmentPath("/h")
+			got, _, err := b.miseFragment("/h")
 			if err != nil || got != tt.want {
-				t.Errorf("miseFragmentPath() = %q, %v; want %q", got, err, tt.want)
+				t.Errorf("miseFragment() = %q, %v; want %q", got, err, tt.want)
 			}
 		})
 	}
@@ -678,15 +678,15 @@ func TestToolchain_MiseFragmentPath_FirstApply(t *testing.T) {
 			if tt.noRepo {
 				b.repoRoot = ""
 			}
-			got, err := b.miseFragmentPath(home)
+			got, _, err := b.miseFragment(home)
 			if tt.want == nil {
 				if err == nil || !strings.Contains(err.Error(), "dangling symlink") {
-					t.Errorf("miseFragmentPath() = %q, %v; want a dangling-symlink error", got, err)
+					t.Errorf("miseFragment() = %q, %v; want a dangling-symlink error", got, err)
 				}
 				return
 			}
 			if err != nil || got != tt.want(home, repo) {
-				t.Errorf("miseFragmentPath() = %q, %v; want %q", got, err, tt.want(home, repo))
+				t.Errorf("miseFragment() = %q, %v; want %q", got, err, tt.want(home, repo))
 			}
 		})
 	}

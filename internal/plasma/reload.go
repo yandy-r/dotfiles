@@ -24,18 +24,6 @@ const (
 	DisplayWayland
 )
 
-// String renders a display server for the plasma.display= stdout line.
-func (d DisplayServer) String() string {
-	switch d {
-	case DisplayWayland:
-		return "wayland"
-	case DisplayX11:
-		return "x11"
-	default:
-		return "unknown"
-	}
-}
-
 // DetectDisplayServer classifies the windowing system from the environment.
 // getenv is injected so the engine performs no environment lookups and the CLI
 // passes os.Getenv, matching DetectSession.
