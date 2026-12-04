@@ -254,3 +254,41 @@ func TestRunLink_NoPruneLeavesOrphan(t *testing.T) {
 		t.Errorf("orphan removed without --prune: %v", err)
 	}
 }
+
+// TestRunLink_ReplaceBucket pins YAN-1336: a link that replaces a real file is
+// reported on link.replace=, and only a symlink retarget lands on link.repoint=.
+func TestRunLink_ReplaceBucket(t *testing.T) {
+	repoRoot := t.TempDir()
+	home := t.TempDir()
+	seedRepoFile(t, repoRoot, "bash/bashrc", "# bashrc\n")
+	seedRepoFile(t, repoRoot, "zsh/zshrc", "# zshrc\n")
+	t.Setenv("DOTFILES_ROOT", repoRoot)
+	t.Setenv("HOME", home)
+
+	// .bashrc is a real file; .zshrc is a symlink to somewhere else.
+	if err := os.WriteFile(filepath.Join(home, ".bashrc"), []byte("# local\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, "elsewhere"), filepath.Join(home, ".zshrc")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{"--dry-run"}, nil} {
+		var stdout, stderr bytes.Buffer
+		if code := runLink(args, &stdout, &stderr, exec.NewFake()); code != 0 {
+			t.Fatalf("runLink(%v) code = %d; stderr=%q", args, code, stderr.String())
+		}
+		lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+		if !slices.Contains(lines, "link.replace=.bashrc") {
+			t.Errorf("runLink(%v) stdout = %q, want link.replace=.bashrc", args, stdout.String())
+		}
+		if !slices.Contains(lines, "link.repoint=.zshrc") {
+			t.Errorf("runLink(%v) stdout = %q, want link.repoint=.zshrc", args, stdout.String())
+		}
+		for _, l := range lines {
+			if strings.HasPrefix(l, "link.repoint=") && strings.Contains(l, ".bashrc") {
+				t.Errorf("runLink(%v): real file reported as a repoint: %q", args, l)
+			}
+		}
+	}
+}

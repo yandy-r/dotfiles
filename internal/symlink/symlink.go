@@ -37,7 +37,8 @@ type ActionKind int
 
 // Action kinds produced by Plan.
 const (
-	// ActionLink creates or repoints a symlink Dest -> Src.
+	// ActionLink creates or repoints a symlink Dest -> Src. Its Reason is
+	// ReasonCreate, ReasonRepoint or ReasonReplaceRealFile.
 	ActionLink ActionKind = iota
 	// ActionBackup copies a real file to the backup dir before cleanup.
 	ActionBackup
@@ -322,19 +323,19 @@ func (e *Engine) Plan(specs []LinkSpec, info platform.Info, opts Options) (*Plan
 
 		switch {
 		case err != nil:
-			links = append(links, newAction(spec, ActionLink, srcAbs, destAbs, "create"))
+			links = append(links, newAction(spec, ActionLink, srcAbs, destAbs, ReasonCreate))
 		case fi.Mode()&os.ModeSymlink != 0:
 			if linksTo(destAbs, srcAbs, srcReal) {
 				skips = append(skips, newAction(spec, ActionSkip, srcAbs, destAbs, "already correct"))
 			} else {
-				links = append(links, newAction(spec, ActionLink, srcAbs, destAbs, "repoint"))
+				links = append(links, newAction(spec, ActionLink, srcAbs, destAbs, ReasonRepoint))
 			}
 		default:
 			if opts.Backup {
 				backups = append(backups, newAction(spec, ActionBackup, srcAbs, destAbs, "backup real file"))
 			}
 			removes = append(removes, newAction(spec, ActionRemove, srcAbs, destAbs, "remove real file"))
-			links = append(links, newAction(spec, ActionLink, srcAbs, destAbs, "replace real file"))
+			links = append(links, newAction(spec, ActionLink, srcAbs, destAbs, ReasonReplaceRealFile))
 		}
 	}
 
@@ -412,6 +413,15 @@ func sameContents(a, b string) bool {
 }
 
 // newAction builds an Action with resolved absolute paths and a reason.
+// ActionLink reasons. They tell a fresh link (nothing at Dest), a symlink
+// retarget, and a link that replaces a real file removed just before it apart,
+// so callers can report a clobbered real file separately from a repoint.
+const (
+	ReasonCreate          = "create"
+	ReasonRepoint         = "repoint"
+	ReasonReplaceRealFile = "replace real file"
+)
+
 func newAction(spec LinkSpec, kind ActionKind, srcAbs, destAbs, reason string) Action {
 	return Action{Spec: spec, Kind: kind, SrcAbs: srcAbs, DestAbs: destAbs, Reason: reason}
 }

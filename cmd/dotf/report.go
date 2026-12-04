@@ -154,7 +154,8 @@ type doctorItem struct {
 	Backend string `json:"backend,omitempty"`
 	// Class is the package effective update-policy class, when set (package kind).
 	Class string `json:"class,omitempty"`
-	// Action is the symlink finding (symlink kind): "create" or "repoint" for
+	// Action is the symlink finding (symlink kind): "create", "repoint" or
+	// "replace" (a real file is in the way) for
 	// symlinks.pending, "orphaned" or "dangling" for symlinks.stale.
 	Action string `json:"action,omitempty"`
 	// Dest is the symlink destination, $HOME-relative (symlink kind).

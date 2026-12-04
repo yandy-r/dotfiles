@@ -348,8 +348,9 @@ func symlinkBrokenCheck(eng *symlink.Engine, specs []symlink.LinkSpec, info plat
 	}
 }
 
-// symlinkPendingCheck collects the plan's create/repoint actions — links that
-// are declared but not yet present or point elsewhere — which Validate (a check
+// symlinkPendingCheck collects the plan's create/repoint/replace actions — links
+// that are declared but not yet present, point elsewhere, or are blocked by a
+// real file — which Validate (a check
 // for real-file blockers and dangling/looping links whose source exists) does
 // not flag for missing dests or wrong-target links. Each pending action becomes
 // an item carrying the operation and the $HOME-relative dest (plus repo-relative
@@ -359,7 +360,7 @@ func symlinkPendingCheck(plan *symlink.Plan) doctorCheck {
 	var items []doctorItem
 	for _, a := range plan.Actions {
 		switch bucket := actionBucket(a); bucket {
-		case "create", "repoint":
+		case "create", "repoint", "replace":
 			items = append(items, doctorItem{
 				Kind:   "symlink",
 				Action: bucket,

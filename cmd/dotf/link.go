@@ -215,14 +215,20 @@ func setLinkFlags(fs *flag.FlagSet) *linkOpts {
 }
 
 // actionBucket classifies an Action into a greppable output bucket keyed by
-// the operation the engine will perform.
+// the operation the engine will perform. A link that replaces a real file goes
+// to "replace", not "repoint", so a clobbered real file is never reported as a
+// harmless symlink retarget.
 func actionBucket(a symlink.Action) string {
 	switch a.Kind {
 	case symlink.ActionLink:
-		if a.Reason == "create" {
+		switch a.Reason {
+		case symlink.ReasonCreate:
 			return "create"
+		case symlink.ReasonReplaceRealFile:
+			return "replace"
+		default:
+			return "repoint"
 		}
-		return "repoint"
 	case symlink.ActionBackup:
 		return "backup"
 	case symlink.ActionRemove:
@@ -246,7 +252,7 @@ func linkActionLines(prefix string, actions []symlink.Action) []string {
 		buckets[bucket] = append(buckets[bucket], a.Spec.Dest)
 	}
 
-	order := []string{"create", "repoint", "backup", "remove", "copy", "skip", "unknown"}
+	order := []string{"create", "repoint", "replace", "backup", "remove", "copy", "skip", "unknown"}
 	lines := make([]string, 0, len(order))
 	for _, bucket := range order {
 		dests := buckets[bucket]
