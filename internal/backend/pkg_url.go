@@ -132,7 +132,8 @@ func (b *pkgURLBackend) Install(pkg manifest.Package, info platform.Info) error 
 		}
 	}
 	if format == "deb" {
-		return b.r.Run("sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", path)
+		argv := aptGetArgv("install", "-y", path)
+		return b.r.Run(argv[0], argv[1:]...)
 	}
 	gpgcheck := "localpkg_gpgcheck=1"
 	if pkg.AllowUnsigned {

@@ -136,8 +136,8 @@ func TestRepoBackend_Install_ExactArgv(t *testing.T) {
 				assertSudoCall(t, calls[5], "install", "-d", "-m", "0755", "/etc/apt/keyrings")
 				assertSudoInstallKeyring(t, calls[6], dockerKeyring)
 				assertSudoInstallSources(t, calls[7], dockerSourcesPath)
-				assertSudoCall(t, calls[8], "apt-get", "update")
-				assertSudoCall(t, calls[9], "apt-get", "install", "-y", "docker-ce")
+				assertSudoCall(t, calls[8], "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update")
+				assertSudoCall(t, calls[9], "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "docker-ce")
 			},
 		},
 	}

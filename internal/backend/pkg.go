@@ -87,8 +87,15 @@ func (b *pkgBackend) Update(pkg manifest.Package, info platform.Info) error {
 	return b.runAfterRefresh(argv, info)
 }
 
+// aptGetArgv builds a root apt-get argv with debconf's noninteractive
+// frontend, so no package prompt can block a headless run. Every backend apt-get
+// call goes through it.
+func aptGetArgv(args ...string) []string {
+	return append([]string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get"}, args...)
+}
+
 // aptUpdateArgv refreshes the apt package index non-interactively.
-var aptUpdateArgv = []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update"}
+var aptUpdateArgv = aptGetArgv("update")
 
 // runAfterRefresh runs an install or upgrade argv, first refreshing the apt
 // package index once per run on apt hosts. The other managers need no
@@ -200,7 +207,7 @@ func installArgv(mgr platform.PkgMgr, name string) ([]string, error) {
 	case platform.PkgMgrPacman:
 		return []string{"sudo", "pacman", "-S", "--noconfirm", "--needed", name}, nil
 	case platform.PkgMgrAPT:
-		return []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", name}, nil
+		return aptGetArgv("install", "-y", name), nil
 	case platform.PkgMgrDNF:
 		return []string{"sudo", "dnf", "install", "-y", name}, nil
 	case platform.PkgMgrZypper:
@@ -219,7 +226,7 @@ func upgradeArgv(mgr platform.PkgMgr, name string) ([]string, error) {
 	case platform.PkgMgrPacman:
 		return []string{"sudo", "pacman", "-S", "--noconfirm", "--needed", name}, nil
 	case platform.PkgMgrAPT:
-		return []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "--only-upgrade", "-y", name}, nil
+		return aptGetArgv("install", "--only-upgrade", "-y", name), nil
 	case platform.PkgMgrDNF:
 		return []string{"sudo", "dnf", "upgrade", "-y", name}, nil
 	case platform.PkgMgrZypper:
@@ -238,7 +245,7 @@ func removeArgv(mgr platform.PkgMgr, name string) ([]string, error) {
 	case platform.PkgMgrPacman:
 		return []string{"sudo", "pacman", "-Rns", "--noconfirm", name}, nil
 	case platform.PkgMgrAPT:
-		return []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", name}, nil
+		return aptGetArgv("remove", "-y", name), nil
 	case platform.PkgMgrDNF:
 		return []string{"sudo", "dnf", "remove", "-y", name}, nil
 	case platform.PkgMgrZypper:

@@ -3,6 +3,9 @@ package backend
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -511,5 +514,36 @@ func TestPkgBackend_UnsupportedPkgMgr_ReturnsTypedError(t *testing.T) {
 	}
 	if installed {
 		t.Error("Installed() = true, want false")
+	}
+}
+
+// TestAptGet_AllCallsNoninteractive keeps every backend apt-get call on
+// aptGetArgv (YAN-1371): a bare "apt-get" argv element outside it would run
+// without DEBIAN_FRONTEND=noninteractive, and a debconf prompt would block a
+// headless run.
+func TestAptGet_AllCallsNoninteractive(t *testing.T) {
+	t.Parallel()
+
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			if !strings.Contains(line, `"apt-get"`) {
+				continue
+			}
+			if f == "pkg.go" && strings.Contains(line, `"DEBIAN_FRONTEND=noninteractive", "apt-get"`) {
+				continue // aptGetArgv itself
+			}
+			t.Errorf("%s:%d: apt-get argv outside aptGetArgv: %s", f, i+1, strings.TrimSpace(line))
+		}
 	}
 }
