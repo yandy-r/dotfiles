@@ -34,9 +34,11 @@ main() {
         return 0
     fi
 
+    # Fail, not skip: a 0 exit makes the custom-script backend report the
+    # package ok although tms was never installed (YAN-1402).
     if ! ensure_cargo; then
-        log "cargo not found; install the Rust toolchain first (--intent runtimes). Skipping."
-        return 0
+        log "cargo not found; install the Rust toolchain first (--intent runtimes)."
+        return 1
     fi
 
     log "Installing tmux-sessionizer via cargo (from git)..."
