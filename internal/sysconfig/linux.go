@@ -278,7 +278,8 @@ func sshServiceName(info platform.Info) string {
 // native package manager of info's distro family. It is the single source of
 // truth for every sysconfig-owned package install (ufw, firewalld, openssh),
 // so a new family is added in exactly one place. The apt argv sets debconf's
-// noninteractive frontend, so no package prompt can block a headless run.
+// noninteractive frontend, so no debconf question can block a headless run
+// (it does not answer dpkg conffile prompts).
 func pkgInstallArgv(info platform.Info, name string) []string {
 	switch info.OS {
 	case platform.OSArch:
