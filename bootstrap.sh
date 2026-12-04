@@ -573,6 +573,16 @@ exec_dotf() {
   if [ "$#" -eq 0 ] || [ "${1#-}" != "$1" ]; then
     set -- apply "$@"
   fi
+  # dotf finds the repo through $DOTFILES_ROOT or the cwd's ancestors only, so
+  # running ~/.config/dotfiles/bootstrap.sh from $HOME on a fresh machine would
+  # exit 3. When this script sits in a clone, point dotf at it. An explicit
+  # DOTFILES_ROOT wins. Under curl | sh, SCRIPT_DIR is the cwd: exporting it
+  # only when it holds the manifest matches dotf's own cwd lookup.
+  if [ -z "${DOTFILES_ROOT:-}" ] && [ -n "$SCRIPT_DIR" ] &&
+    [ -f "${SCRIPT_DIR}/manifest/packages.toml" ]; then
+    DOTFILES_ROOT="$SCRIPT_DIR"
+    export DOTFILES_ROOT
+  fi
   exec "${TMP}/${BINARY}" "$@"
 }
 
