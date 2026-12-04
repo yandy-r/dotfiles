@@ -90,10 +90,10 @@ var plasmaBucketOrder = []string{
 }
 
 // plasmaActionLines groups actions by kind and returns one sorted
-// "prefix.bucket=path,path,..." line per non-empty bucket, in plasmaBucketOrder.
+// "plasma.bucket=path,path,..." line per non-empty bucket, in plasmaBucketOrder.
 // It is the single formatter shared by `dotf plasma`'s own output and
 // `dotf apply --dry-run`'s plasma section, so the two can never disagree.
-func plasmaActionLines(prefix string, actions []plasma.FileAction) []string {
+func plasmaActionLines(actions []plasma.FileAction) []string {
 	buckets := make(map[string][]string, len(plasmaBucketOrder))
 	for _, a := range actions {
 		bucket := a.Kind.String()
@@ -107,7 +107,7 @@ func plasmaActionLines(prefix string, actions []plasma.FileAction) []string {
 			continue
 		}
 		sort.Strings(paths)
-		lines = append(lines, fmt.Sprintf("%s.%s=%s", prefix, bucket, strings.Join(paths, ",")))
+		lines = append(lines, fmt.Sprintf("plasma.%s=%s", bucket, strings.Join(paths, ",")))
 	}
 	return lines
 }

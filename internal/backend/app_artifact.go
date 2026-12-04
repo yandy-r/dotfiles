@@ -106,14 +106,14 @@ func managedDir(appDir string) error {
 	return nil
 }
 
-// safeAppExec resolves a meta/staging Exec value: it must be a clean relative
+// checkAppExec checks a meta/staging Exec value: it must be a clean relative
 // path whose every component is a non-symlink and whose leaf is a regular
-// executable file. Returns the absolute path.
-func safeAppExec(appDir, rel string) (string, error) {
+// executable file.
+func checkAppExec(appDir, rel string) error {
 	sep := string(filepath.Separator)
 	if rel == "" || rel == "." || rel == ".." || filepath.IsAbs(rel) ||
 		filepath.Clean(rel) != rel || strings.HasPrefix(rel, ".."+sep) {
-		return "", fmt.Errorf("unsafe exec path %q", rel)
+		return fmt.Errorf("unsafe exec path %q", rel)
 	}
 	parts := strings.Split(rel, sep)
 	p := appDir
@@ -121,20 +121,20 @@ func safeAppExec(appDir, rel string) (string, error) {
 		p = filepath.Join(p, part)
 		fi, err := os.Lstat(p)
 		if err != nil {
-			return "", err
+			return err
 		}
 		if fi.Mode()&os.ModeSymlink != 0 {
-			return "", fmt.Errorf("exec path %q contains a symlink", rel)
+			return fmt.Errorf("exec path %q contains a symlink", rel)
 		}
 		if i < len(parts)-1 {
 			if !fi.IsDir() {
-				return "", fmt.Errorf("exec path %q: %s is not a directory", rel, part)
+				return fmt.Errorf("exec path %q: %s is not a directory", rel, part)
 			}
 		} else if !fi.Mode().IsRegular() || fi.Mode()&0o111 == 0 {
-			return "", fmt.Errorf("exec %q is not a regular executable file", rel)
+			return fmt.Errorf("exec %q is not a regular executable file", rel)
 		}
 	}
-	return p, nil
+	return nil
 }
 
 func (b *appArtifactBackend) applicable(info platform.Info) bool {
@@ -157,7 +157,7 @@ func (b *appArtifactBackend) Installed(pkg manifest.Package, _ platform.Info) (b
 	if json.Unmarshal(raw, &m) != nil {
 		return false, nil
 	}
-	if _, err := safeAppExec(appDir, m.Exec); err != nil {
+	if err := checkAppExec(appDir, m.Exec); err != nil {
 		return false, nil
 	}
 	if fi, err := os.Lstat(desktop); err != nil || !fi.Mode().IsRegular() {
@@ -329,7 +329,7 @@ func appExecutable(dir, pkgName, binary string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if _, err := safeAppExec(dir, rel); err != nil {
+		if err := checkAppExec(dir, rel); err != nil {
 			return "", err
 		}
 		return rel, nil
@@ -355,7 +355,7 @@ func appExecutable(dir, pkgName, binary string) (string, error) {
 	if err := os.Chmod(filepath.Join(dir, name), 0o755); err != nil {
 		return "", err
 	}
-	if _, err := safeAppExec(dir, name); err != nil {
+	if err := checkAppExec(dir, name); err != nil {
 		return "", err
 	}
 	return name, nil

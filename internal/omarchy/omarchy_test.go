@@ -229,8 +229,8 @@ func TestMenuBlock_RoundTrip(t *testing.T) {
 		if items, ok := ParseMenuJSONC(set); !ok || items[MenuScreenshotID]["action"] != "cmd" {
 			t.Errorf("%q: block does not parse: %q", orig, set)
 		}
-		if got, ok := HasMenuBlock(set); !ok || got != block {
-			t.Errorf("%q: HasMenuBlock = %q, %v", orig, got, ok)
+		if got, ok := hasMenuBlock(set); !ok || got != block {
+			t.Errorf("%q: hasMenuBlock = %q, %v", orig, got, ok)
 		}
 		replaced, err := SetMenuBlock(set, block2)
 		if err != nil {
@@ -429,7 +429,7 @@ func TestCheck_Drift(t *testing.T) {
 		t.Errorf("drift = %+v", rep.Drift)
 	}
 
-	if err := os.WriteFile(p.Bindings, []byte("-- x\n"+HookLine+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(p.Bindings, []byte("-- x\n"+hookLine+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(p.HyprFile); err != nil {
@@ -564,3 +564,22 @@ func TestApply_DirFailureWritesNothing(t *testing.T) {
 		t.Fatalf("state written despite dir failure: %v", err)
 	}
 }
+
+// hasMenuBlock reports whether content holds a managed block, and the block
+// text when it does (always with the plain start marker, so it compares equal
+// to MenuBlock's output).
+func hasMenuBlock(content string) (string, bool) {
+	start, end, joined, ok := findMenuBlock(content)
+	if !ok {
+		return "", false
+	}
+	block := content[start:end]
+	if nl := strings.IndexByte(block, '\n'); joined && nl >= 0 {
+		block = MenuBlockStart + block[nl:]
+	}
+	return block, true
+}
+
+// hookLine is the statement omarchy/hypr/bindings.lua ends with to load the
+// generated module; require_optional makes a missing file a no-op.
+const hookLine = `require("default.hypr.require_optional").module("` + HyprModule + `")`

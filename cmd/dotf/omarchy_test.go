@@ -419,7 +419,7 @@ func TestCheckOmarchy(t *testing.T) {
 	if _, err := plan.Apply(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p.Bindings, []byte(omarchy.HookLine+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(p.Bindings, []byte(`require("default.hypr.require_optional").module("`+omarchy.HyprModule+`")`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	rows = checkOmarchy(platform.Info{Omarchy: true}, p, func(string) bool { return true })

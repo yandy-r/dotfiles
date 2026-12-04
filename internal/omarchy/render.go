@@ -14,10 +14,6 @@ const HyprModule = "hypr.dotf-omarchy"
 // HyprModuleFile is the generated module's file name in ~/.config/hypr.
 const HyprModuleFile = "dotf-omarchy.lua"
 
-// HookLine is the statement hypr/bindings.lua must end with to load the
-// generated module. require_optional makes a missing file a no-op.
-const HookLine = `require("default.hypr.require_optional").module("` + HyprModule + `")`
-
 // Env variable names Omarchy's capture tools read.
 const (
 	EnvScreenshotDir   = "OMARCHY_SCREENSHOT_DIR"

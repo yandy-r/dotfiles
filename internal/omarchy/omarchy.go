@@ -52,9 +52,6 @@ var Tools = []Tool{
 	},
 }
 
-// Roles is the ordered set of replaceable roles.
-var Roles = []string{RoleScreenshot}
-
 // ToolNames lists the registry's tool names in order.
 func ToolNames() []string {
 	names := make([]string, 0, len(Tools))

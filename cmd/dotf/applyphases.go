@@ -534,7 +534,7 @@ func printApplyDryRun(stdout io.Writer, intents []string, pkgs []manifest.Packag
 	if plasmaPlan != nil {
 		// The SAME formatter `dotf plasma apply --dry-run` uses, so there is
 		// deliberately no second plasma renderer to drift from.
-		lines = append(lines, plasmaActionLines("plasma", plasmaPlan.Files)...)
+		lines = append(lines, plasmaActionLines(plasmaPlan.Files)...)
 	}
 
 	lines = append(lines, t3ActionLines(t3Plan)...)

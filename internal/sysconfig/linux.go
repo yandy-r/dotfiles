@@ -125,10 +125,7 @@ func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) err
 		return nil
 	}
 
-	path, err := resolveShellPath(c.r, cfg.Shell, info)
-	if err != nil {
-		return fmt.Errorf("sysconfig: shell: %w", err)
-	}
+	path := resolveShellPath(c.r, cfg.Shell, info)
 	if path == "" {
 		// No shell found — warn (via Skipped) and skip rather than fail.
 		p.Skipped = append(p.Skipped, "shell")
