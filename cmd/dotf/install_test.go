@@ -574,6 +574,37 @@ func TestRunInstall_DryRunSplitsNotApplicable(t *testing.T) {
 	}
 }
 
+// TestRunInstall_DryRunPropagatesNotApplicablePrerequisite: a package whose
+// prerequisite is not applicable is previewed as not-applicable too, directly
+// and transitively, matching blockedPrerequisite on the real run.
+func TestRunInstall_DryRunPropagatesNotApplicablePrerequisite(t *testing.T) {
+	manifestPath := writeManifestFile(t, cmdApplicabilityManifest+`
+[[package]]
+name = "compose"
+backend = "pkg"
+requires = ["docker-ce"]
+names = { pacman = "docker-compose", apt = "docker-compose" }
+
+[[package]]
+name = "compose-extra"
+backend = "pkg"
+requires = ["compose"]
+names = { pacman = "compose-extra", apt = "compose-extra" }
+`)
+
+	var stdout, stderr bytes.Buffer
+	code := runInstall([]string{"--dry-run", "--manifest", manifestPath}, &stdout, &stderr, archPacmanFake(t))
+	if code != 0 {
+		t.Fatalf("runInstall(--dry-run) code = %d, want 0; stderr = %q", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{"packages=git\n", "plan.not-applicable=docker-ce,compose,compose-extra\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout = %q, want line %q", out, want)
+		}
+	}
+}
+
 // TestResolveAction covers the --update/--remove → Action mapping and the
 // mutually-exclusive usage error.
 func TestResolveAction(t *testing.T) {
