@@ -281,14 +281,14 @@ func TestPrintInstallDryRun_SystemProvided(t *testing.T) {
 		{Name: "fabric", Backend: manifest.BackendToolchain},
 	}
 	var out bytes.Buffer
-	if err := printInstallDryRun(&out, backend.ActionUpdate, pkgs); err != nil {
+	if err := printInstallDryRun(&out, backend.ActionUpdate, pkgs, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "skip.system-provided=omp\n") {
 		t.Errorf("dry-run = %q, want skip.system-provided=omp", out.String())
 	}
 	out.Reset()
-	if err := printInstallDryRun(&out, backend.ActionRemove, pkgs); err != nil {
+	if err := printInstallDryRun(&out, backend.ActionRemove, pkgs, nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "skip.system-provided") {
