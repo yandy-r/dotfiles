@@ -165,7 +165,9 @@ func TestLinux_Locale_GenBeforeSet(t *testing.T) {
 	fake.AddCommand("localectl", []string{"status"}, []byte("System Locale: LANG=en_US.UTF-8\n"), nil)
 
 	cfg := Config{Locale: "de_DE.UTF-8", User: "yandy"}
-	plan, err := newLinuxTest(fake, root).Plan(cfg, platform.Info{OS: platform.OSDebian})
+	// Ubuntu's patched locale-gen accepts locale arguments, so it is handed the
+	// target directly.
+	plan, err := newLinuxTest(fake, root).Plan(cfg, platform.Info{OS: platform.OSDebian, Distro: "ubuntu", BaseDistro: "ubuntu"})
 	if err != nil {
 		t.Fatalf("Plan() error = %v", err)
 	}
@@ -205,6 +207,41 @@ func TestLinux_Locale_ArchUncommentThenGen(t *testing.T) {
 	}
 	assertStepArgv(t, plan.Steps[1], []string{"sudo", "locale-gen"})
 	assertStepArgv(t, plan.Steps[2], []string{"sudo", "localectl", "set-locale", "LANG=de_DE.UTF-8"})
+}
+
+// TestLinux_Locale_DebianUncommentThenGen covers YAN-1330: Debian's locale-gen
+// ignores locale arguments and regenerates only the uncommented entries of
+// /etc/locale.gen, so Debian and its non-Ubuntu derivatives (BaseDistro
+// "debian") take the Arch strategy: uncomment the target, then run bare
+// locale-gen.
+func TestLinux_Locale_DebianUncommentThenGen(t *testing.T) {
+	for _, distro := range []string{"debian", "kali", "raspbian"} {
+		t.Run(distro, func(t *testing.T) {
+			root := t.TempDir()
+			seedFile(t, root, "etc/locale.gen", []byte("# de_DE.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n"))
+
+			fake := exec.NewFake()
+			fake.AddCommand("locale", []string{"-a"}, []byte("C\nC.UTF-8\nen_US.utf8\n"), nil)
+			fake.AddPath("locale-gen", "/usr/sbin/locale-gen")
+			fake.AddCommand("localectl", []string{"status"}, []byte("System Locale: LANG=en_US.UTF-8\n"), nil)
+
+			cfg := Config{Locale: "de_DE.UTF-8", User: "yandy"}
+			info := platform.Info{OS: platform.OSDebian, Distro: distro, BaseDistro: "debian"}
+			plan, err := newLinuxTest(fake, root).Plan(cfg, info)
+			if err != nil {
+				t.Fatalf("Plan() error = %v", err)
+			}
+			if len(plan.Steps) != 3 {
+				t.Fatalf("Plan() steps = %d, want 3 (uncomment file, locale-gen, set):\n%s", len(plan.Steps), formatSteps(plan.Steps))
+			}
+			assertFileStep(t, plan.Steps[0], "/etc/locale.gen", true, "de_DE.UTF-8 UTF-8\nen_US.UTF-8 UTF-8")
+			if strings.Contains(string(plan.Steps[0].File.Content), "# de_DE.UTF-8") {
+				t.Errorf("locale.gen file still comments de_DE:\n%s", plan.Steps[0].File.Content)
+			}
+			assertStepArgv(t, plan.Steps[1], []string{"sudo", "locale-gen"})
+			assertStepArgv(t, plan.Steps[2], []string{"sudo", "localectl", "set-locale", "LANG=de_DE.UTF-8"})
+		})
+	}
 }
 
 func TestLinux_Locale_FallbackWhenNoLocaleGen(t *testing.T) {
