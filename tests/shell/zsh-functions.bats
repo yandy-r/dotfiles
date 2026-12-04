@@ -108,3 +108,20 @@ check_unidecode() {
 @test "unidecode decodes escapes and keeps UTF-8 input in zsh" {
 	check_unidecode zsh
 }
+
+check_extract_tb2() {
+	mkdir -p "$WORK/src"
+	printf 'hi\n' >"$WORK/src/inner.txt"
+	tar cjf "$WORK/pack.tb2" -C "$WORK/src" inner.txt
+	run_fn "$1" '' 'extract pack.tb2'
+	[[ "$status" -eq 0 ]] || fail "exit $status: $output"
+	[[ $(cat "$WORK/pack/inner.txt") == hi ]] || fail "not extracted: $output"
+}
+
+@test "extract unpacks a .tb2 archive in Bash" {
+	check_extract_tb2 "${TEST_BASH:-bash}"
+}
+
+@test "extract unpacks a .tb2 archive in zsh" {
+	check_extract_tb2 zsh
+}

@@ -366,7 +366,7 @@ extract() {
     mkdir -p "$foldername" && cd "$foldername" || return 1
 
     case "$1" in
-        *.tar.bz2|*.tbz2|*.tbz) tar xjf "$fullpath" ;;
+        *.tar.bz2|*.tbz2|*.tbz|*.tb2) tar xjf "$fullpath" ;;
         *.tar.gz|*.tgz) tar xzf "$fullpath" ;;
         *.tar.xz|*.txz) tar Jxf "$fullpath" ;;
         *.tar.Z|*.taz) tar xzf "$fullpath" ;;
