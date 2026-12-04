@@ -40,9 +40,11 @@ die() {
   exit 1
 }
 
-# Validate and store owner/repo in REPO_SLUG.
+# Validate and store owner/repo in REPO_SLUG. A trailing .git (as in a clone
+# URL copied from the forge) is dropped: release URLs with it 404.
 validate_repo_slug() {
   slug="${1%/}"
+  slug="${slug%.git}"
   case "$slug" in
     */*)
       owner="${slug%%/*}"

@@ -53,3 +53,36 @@ run_exec_dotf() {
 	[[ "$status" -eq 0 ]] || fail "status=$status output=$output"
 	[[ "$output" == *"root=unset"* ]] || fail "output=$output"
 }
+
+# set_repo parses --repo. Lift it, validate_repo_slug and die out of the real
+# script and run them under POSIX sh (YAN-1334).
+run_set_repo() {
+	sed -n -e '/^die() {$/,/^}$/p' -e '/^validate_repo_slug() {$/,/^}$/p' -e '/^set_repo() {$/,/^}$/p' \
+		"$REPO_ROOT/bootstrap.sh" >"$BATS_TEST_TMPDIR/set_repo.sh"
+	run sh -c '. "$1" && set_repo "$2" && printf "slug=%s origin=%s host=%s\n" "$REPO_SLUG" "$REPO_ORIGIN" "$REPO_HOST"' \
+		_ "$BATS_TEST_TMPDIR/set_repo.sh" "$1"
+}
+
+@test "set_repo drops a trailing .git from every --repo form" {
+	local input
+	for input in \
+		https://github.com/owner/repo.git \
+		https://github.com/owner/repo.git/ \
+		git@github.com:owner/repo.git \
+		github.com/owner/repo.git \
+		owner/repo.git \
+		https://github.com/owner/repo \
+		owner/repo; do
+		run_set_repo "$input"
+		[[ "$status" -eq 0 ]] || fail "input=$input status=$status output=$output"
+		[[ "$output" == "slug=owner/repo origin=https://github.com/owner/repo host=github.com" ]] ||
+			fail "input=$input output=$output"
+	done
+}
+
+@test "set_repo keeps .git inside a repo name" {
+	run_set_repo https://gitlab.example/owner/my.github.io.git
+	[[ "$status" -eq 0 ]] || fail "status=$status output=$output"
+	[[ "$output" == "slug=owner/my.github.io origin=https://gitlab.example/owner/my.github.io host=gitlab.example" ]] ||
+		fail "output=$output"
+}
