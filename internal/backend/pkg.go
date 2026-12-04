@@ -1,8 +1,10 @@
 package backend
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
@@ -12,6 +14,14 @@ import (
 // pkgBackend installs packages via the host's native package manager.
 type pkgBackend struct {
 	r exec.Runner
+
+	// aptRefresh guards the once-per-run `apt-get update`. A fresh
+	// Debian/Ubuntu host ships with empty package lists, so the first apt
+	// install or upgrade of a run must refresh the index first; later ones
+	// reuse it. aptRefreshErr keeps the refresh failure so it can be reported
+	// alongside any install/upgrade that then fails.
+	aptRefresh    sync.Once
+	aptRefreshErr error
 }
 
 // newPkgBackend constructs a pkgBackend backed by r.
@@ -57,7 +67,7 @@ func (b *pkgBackend) Install(pkg manifest.Package, info platform.Info) error {
 	}
 
 	argv = withDNFExclude(argv, pkg, info)
-	return b.r.Run(argv[0], argv[1:]...)
+	return b.runAfterRefresh(argv, info)
 }
 
 // Update resolves the manager-specific name and runs the native upgrade command
@@ -74,7 +84,37 @@ func (b *pkgBackend) Update(pkg manifest.Package, info platform.Info) error {
 	}
 
 	argv = withDNFExclude(argv, pkg, info)
-	return b.r.Run(argv[0], argv[1:]...)
+	return b.runAfterRefresh(argv, info)
+}
+
+// aptUpdateArgv refreshes the apt package index non-interactively.
+var aptUpdateArgv = []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update"}
+
+// runAfterRefresh runs an install or upgrade argv, first refreshing the apt
+// package index once per run on apt hosts. The other managers need no
+// explicit refresh: dnf and zypper refresh expired metadata themselves, brew
+// auto-updates, and pacman's `-Sy` without `-u` is an unsupported partial
+// upgrade on Arch.
+//
+// A failed refresh does not stop the install: one unreachable third-party
+// source makes `apt-get update` exit non-zero even when the lists the package
+// needs were fetched. If the install then fails, both errors are returned.
+func (b *pkgBackend) runAfterRefresh(argv []string, info platform.Info) error {
+	if info.PkgMgr != platform.PkgMgrAPT {
+		return b.r.Run(argv[0], argv[1:]...)
+	}
+	b.aptRefresh.Do(func() {
+		if err := b.r.Run(aptUpdateArgv[0], aptUpdateArgv[1:]...); err != nil {
+			b.aptRefreshErr = fmt.Errorf("backend/pkg: apt-get update: %w", err)
+		}
+	})
+	if err := b.r.Run(argv[0], argv[1:]...); err != nil {
+		if b.aptRefreshErr != nil {
+			return errors.Join(err, b.aptRefreshErr)
+		}
+		return err
+	}
+	return nil
 }
 
 // Remove resolves the manager-specific name and runs the native remove command
