@@ -174,8 +174,14 @@ Try these in order; the first that fits is the right one:
    `ref` (the default branch when unset) from `url`, resets the clone to it and re-runs
    `post_install` when the checkout moved. It refuses a clone with uncommitted changes to
    tracked files, and a `dest` that is not the top of its own clone.
-9. **`custom-script`** — **last resort**: a hardened `bin/install-*.sh` for install logic
-   none of the above expresses. Governed (see below).
+9. **`app-artifact`** — a Linux GUI app shipped only as an AppImage or tarball,
+   installed per user with a dotf-owned menu entry. See
+   [Native desktop artifacts](#native-desktop-artifacts).
+10. **`pkg-url`** — an official vendor RPM/DEB downloaded and installed through
+    dnf/apt (no repository to add). See
+    [Native desktop artifacts](#native-desktop-artifacts).
+11. **`custom-script`** — **last resort**: a hardened `bin/install-*.sh` for install logic
+    none of the above expresses. Governed (see below).
 
 Any backend accepts `requires_desktop = true` for GUI apps: the package is
 `applicable=false` unless dotf sees a graphical session (macOS, or Linux with

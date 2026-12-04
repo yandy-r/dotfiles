@@ -890,8 +890,9 @@ dnf_repo = { id = "docker-ce", repofile = "https://download.docker.com/linux/fed
 # starship's install.sh is a rolling vendor installer whose hash rotates;
 # pinning it fails `dotf apply` closed on every fresh machine (verified stale
 # 2026-07-05). Left unpinned deliberately — the backend fetches over HTTPS and
-# runs without a checksum gate. Migrate to a versioned github-release asset
-# once the backend gains x86_64/darwin asset vocabulary (Phase 2).
+# runs without a checksum gate. The github-release asset matcher now covers
+# starship's x86_64/darwin asset names, so a versioned github-release entry is
+# possible; that migration is tracked as YAN-3061.
 #
 # `args = ["--yes"]` is required, not cosmetic: without it install.sh prompts
 # "Install Starship latest to /usr/local/bin? [y/N]" by reading /dev/tty, which
