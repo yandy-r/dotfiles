@@ -31,6 +31,9 @@ func runPlan(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if rejectStrayArgs(fs, "plan", stderr) {
+		return 2
+	}
 
 	m, err := manifest.Resolve(*manifestPath, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS,
 		manifestOverlayOptions(noUserConfigEnabled(*noUserConfig), stderr))

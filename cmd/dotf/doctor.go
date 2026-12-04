@@ -37,6 +37,9 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if rejectStrayArgs(fs, "doctor", stderr) {
+		return 2
+	}
 
 	info := platform.Detect(r)
 	var checks []doctorCheck

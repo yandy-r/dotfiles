@@ -51,6 +51,13 @@ func runDriftWithCount(args []string, stdout, stderr io.Writer, r exec.Runner, o
 	if err := fs.Parse(args); err != nil {
 		return 2, nil
 	}
+	cmd := "status"
+	if onlyMissing {
+		cmd = "diff"
+	}
+	if rejectStrayArgs(fs, cmd, stderr) {
+		return 2, nil
+	}
 
 	m, err := manifest.Resolve(*manifestPath, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS,
 		manifestOverlayOptions(noUserConfigEnabled(*noUserConfig), stderr))
