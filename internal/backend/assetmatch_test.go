@@ -436,9 +436,9 @@ func TestMatchAsset_AstralCargoDist(t *testing.T) {
 	}
 }
 
-// starshipAssets is the starship v1.27.0 release asset list (YAN-3061). Linux
-// arm64 has no gnu build, so the gnu preference must fall back to musl there,
-// while the 32-bit arm, i686, riscv64gc, freebsd and windows assets never match.
+// starshipAssets is the starship v1.27.0 release asset list (YAN-3061). The
+// manifest prefers musl, so x86_64 Linux must pick the static musl build over
+// the glibc one; i686, riscv64gc, freebsd and windows assets never match.
 var starshipAssets = []string{
 	"starship-aarch64-apple-darwin.tar.gz",
 	"starship-aarch64-apple-darwin.tar.gz.sha256",
@@ -464,13 +464,14 @@ var starshipAssets = []string{
 func TestMatchAsset_Starship(t *testing.T) {
 	t.Parallel()
 
-	prefs := matchPrefs{name: "starship"}
+	prefs := matchPrefs{name: "starship", libc: "musl"}
 	tests := []struct {
 		host platform.Info
 		want string
 	}{
-		{linuxAMD64, "starship-x86_64-unknown-linux-gnu.tar.gz"},
+		{linuxAMD64, "starship-x86_64-unknown-linux-musl.tar.gz"},
 		{linuxARM64, "starship-aarch64-unknown-linux-musl.tar.gz"},
+		{linuxARM, "starship-arm-unknown-linux-musleabihf.tar.gz"},
 		{darwinAMD, "starship-x86_64-apple-darwin.tar.gz"},
 		{darwinARM, "starship-aarch64-apple-darwin.tar.gz"},
 	}
