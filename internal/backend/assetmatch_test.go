@@ -435,3 +435,50 @@ func TestMatchAsset_AstralCargoDist(t *testing.T) {
 		}
 	}
 }
+
+// starshipAssets is the starship v1.27.0 release asset list (YAN-3061). The
+// manifest prefers musl, so x86_64 Linux must pick the static musl build over
+// the glibc one; i686, riscv64gc, freebsd and windows assets never match.
+var starshipAssets = []string{
+	"starship-aarch64-apple-darwin.tar.gz",
+	"starship-aarch64-apple-darwin.tar.gz.sha256",
+	"starship-aarch64-pc-windows-msvc.msi",
+	"starship-aarch64-pc-windows-msvc.zip",
+	"starship-aarch64-unknown-linux-musl.tar.gz",
+	"starship-aarch64-unknown-linux-musl.tar.gz.sha256",
+	"starship-arm-unknown-linux-musleabihf.tar.gz",
+	"starship-i686-pc-windows-msvc.zip",
+	"starship-i686-unknown-linux-musl.tar.gz",
+	"starship-riscv64gc-unknown-linux-musl.tar.gz",
+	"starship-x86_64-apple-darwin.tar.gz",
+	"starship-x86_64-apple-darwin.tar.gz.sha256",
+	"starship-x86_64-pc-windows-msvc.msi",
+	"starship-x86_64-pc-windows-msvc.zip",
+	"starship-x86_64-unknown-freebsd.tar.gz",
+	"starship-x86_64-unknown-linux-gnu.tar.gz",
+	"starship-x86_64-unknown-linux-gnu.tar.gz.sha256",
+	"starship-x86_64-unknown-linux-musl.tar.gz",
+	"starship-x86_64-unknown-linux-musl.tar.gz.sha256",
+}
+
+func TestMatchAsset_Starship(t *testing.T) {
+	t.Parallel()
+
+	prefs := matchPrefs{name: "starship", libc: "musl"}
+	tests := []struct {
+		host platform.Info
+		want string
+	}{
+		{linuxAMD64, "starship-x86_64-unknown-linux-musl.tar.gz"},
+		{linuxARM64, "starship-aarch64-unknown-linux-musl.tar.gz"},
+		{linuxARM, "starship-arm-unknown-linux-musleabihf.tar.gz"},
+		{darwinAMD, "starship-x86_64-apple-darwin.tar.gz"},
+		{darwinARM, "starship-aarch64-apple-darwin.tar.gz"},
+	}
+	for _, tt := range tests {
+		got, err := matchAsset(starshipAssets, tt.host, prefs)
+		if err != nil || got != tt.want {
+			t.Errorf("matchAsset(%s/%s) = %q, %v; want %q", tt.host.OS, tt.host.Arch, got, err, tt.want)
+		}
+	}
+}
