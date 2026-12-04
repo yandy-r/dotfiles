@@ -886,24 +886,25 @@ names = { apt = "docker-ce", dnf = "docker-ce" }
 apt_repo = { key_url = "https://download.docker.com/linux/ubuntu/gpg", key_fingerprint = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88", keyring = "/etc/apt/keyrings/docker.gpg", repo_line = "deb [arch={{.Arch}} signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/{{.BaseDistro}} {{.BaseCodename}} stable", sources_path = "/etc/apt/sources.list.d/docker.list" }
 dnf_repo = { id = "docker-ce", repofile = "https://download.docker.com/linux/fedora/docker-ce.repo" }
 
-# --- script-url: downloads and executes an install script over HTTPS --------
-# starship's install.sh is a rolling vendor installer whose hash rotates;
-# pinning it fails `dotf apply` closed on every fresh machine (verified stale
-# 2026-07-05). Left unpinned deliberately — the backend fetches over HTTPS and
-# runs without a checksum gate. The github-release asset matcher now covers
-# starship's x86_64/darwin asset names, so a versioned github-release entry is
-# possible; that migration is tracked as YAN-3061.
-#
-# `args = ["--yes"]` is required, not cosmetic: without it install.sh prompts
-# "Install Starship latest to /usr/local/bin? [y/N]" by reading /dev/tty, which
-# a headless `dotf apply` has no answer for — the read fails and the installer
-# exits 1.
+# starship: a pinned, checksum-verified github-release for every Linux and macOS
+# host (YAN-3061). It used to run starship.rs/install.sh, a rolling installer
+# whose hash rotates, so it ran unpinned. Upstream publishes one Rust-triple
+# tarball per target and a per-asset .sha256 file holding a bare hash with no
+# filename column, which checksums_asset cannot read, so the shas are pinned
+# inline per "<ReleaseOS>/<canonical-arch>" target. Each one was computed from
+# the downloaded v1.27.0 asset and matched against upstream's .sha256 file.
+# Linux arm64 has only a musl build (aarch64-unknown-linux-musl); the default
+# gnu preference picks the gnu tarball on x86_64 and falls back to musl there.
+# To bump: change `tag` and all four shas together.
 [[package]]
 name = "starship"
-backend = "script-url"
-url = "https://starship.rs/install.sh"
-args = ["--yes"]
+backend = "github-release"
+repo = "starship/starship"
+tag = "v1.27.0"
+binary = "starship"
+checksums = { "darwin/arm64" = "5362da8cb2928f98f3ce0ffda697cf0f8de70081db000dae316d6d3a404f6cf0", "darwin/x86_64" = "344e4d38787e0aa86dd522ae5462e6fb6da1227691f81a79ffed480a4563ccb3", "linux/arm64" = "341f5cbf24699fa0b27ec88965ad25f862ea09e15d35a543fd6ffdff1d2aa00d", "linux/x86_64" = "3b94758850901717eb36aa1b53f8492c1322506ec6d41273bc6151e79ed8e4a1" }
 
+# --- script-url: downloads and executes an install script over HTTPS --------
 # Official Herdr GUI installer: handles the app, launcher and initial core
 # bootstrap. The installer tracks latest and rotates, so do not pin its hash.
 # Keep these separate from the existing herdr/herdr-macos CLI packages.

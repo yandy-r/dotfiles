@@ -304,9 +304,9 @@ font = { family = "JetBrainsMono Nerd Font", archive = "JetBrainsMono" }
 
 # 7. script-url — a rolling vendor install script, run headlessly
 [[package]]
-name = "starship"
+name = "some-tool"
 backend = "script-url"
-url = "https://starship.rs/install.sh"
+url = "https://example.com/install.sh"
 args = ["--yes"]                    # literal argv appended to the installer
 
 # 8. git-clone — the install is a clone into $HOME
@@ -318,7 +318,7 @@ dest = ".tmux/plugins/tpm"          # doubles as the installed-state probe
 ```
 
 A `script-url` installer runs under `sh`, not `bash` — these are POSIX vendor
-scripts, and some (starship's) refuse a non-POSIX shell outright. Anything the
+scripts, and some refuse a non-POSIX shell outright. Anything the
 installer needs in order to run **non-interactively** goes in `args`, which is
 passed as literal argv and never through a shell. Without it a prompting
 installer reads `/dev/tty`, which a headless `dotf apply` cannot answer, and the
