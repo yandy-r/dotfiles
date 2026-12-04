@@ -310,11 +310,13 @@ func findReleaseBinary(root, target string) (string, error) {
 	}
 }
 
-// replaceFile installs src at dest by copying it to a temp file beside dest
-// and renaming it into place. Unlike truncating dest in place, the rename
-// works while the old binary is running (an in-place write fails with
-// ETXTBSY — `dotf install --update herdr` from inside herdr) and never
-// leaves a half-written binary behind on a failed copy.
+// replaceFile installs src at dest by copying it to a temp file beside dest,
+// flushing it to disk, and renaming it into place. Unlike truncating dest in
+// place, the rename works while the old binary is running (an in-place write
+// fails with ETXTBSY — `dotf install --update herdr` from inside herdr) and
+// never leaves a half-written binary behind on a failed or interrupted copy:
+// dest is either the old file or the complete new one. The fsync before the
+// rename keeps a crash from leaving a renamed but empty file.
 func replaceFile(src, dest string, mode os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(dest), "."+filepath.Base(dest)+".dotf-*")
 	if err != nil {
@@ -322,7 +324,7 @@ func replaceFile(src, dest string, mode os.FileMode) error {
 	}
 	tmpPath := tmp.Name()
 	_ = tmp.Close()
-	if err := copyFile(src, tmpPath, mode); err != nil {
+	if err := copyFileSync(src, tmpPath, mode); err != nil {
 		_ = os.Remove(tmpPath)
 		return err
 	}
@@ -334,10 +336,25 @@ func replaceFile(src, dest string, mode os.FileMode) error {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("rename into %q: %w", dest, err)
 	}
+	// Best effort: persist the directory entry too. Some filesystems cannot
+	// fsync a directory, and the rename itself already succeeded.
+	if d, err := os.Open(filepath.Dir(dest)); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
 	return nil
 }
 
 func copyFile(src, dest string, mode os.FileMode) error {
+	return copyFileOpts(src, dest, mode, false)
+}
+
+// copyFileSync is copyFile plus an fsync of dest before it is closed.
+func copyFileSync(src, dest string, mode os.FileMode) error {
+	return copyFileOpts(src, dest, mode, true)
+}
+
+func copyFileOpts(src, dest string, mode os.FileMode, sync bool) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return fmt.Errorf("open %q: %w", src, err)
@@ -352,6 +369,12 @@ func copyFile(src, dest string, mode os.FileMode) error {
 	if _, err := io.Copy(out, in); err != nil {
 		_ = out.Close()
 		return fmt.Errorf("copy to %q: %w", dest, err)
+	}
+	if sync {
+		if err := out.Sync(); err != nil {
+			_ = out.Close()
+			return fmt.Errorf("sync %q: %w", dest, err)
+		}
 	}
 	if err := out.Close(); err != nil {
 		return fmt.Errorf("close %q: %w", dest, err)
