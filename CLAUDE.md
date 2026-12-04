@@ -613,7 +613,7 @@ Apply labels from the families in [`.github/labels.md`](.github/labels.md). Neve
 
 ### Performance Optimization
 
-- Use lazy loading for expensive operations (NVM, completions)
+- Use lazy loading for expensive operations (mise activation, completions)
 - Cache expensive computations when possible
 - Minimize shell startup time with conditional loading
 - Use modern tools for better performance when available

@@ -86,8 +86,8 @@ Worth doing, but off the first-boot path:
   ones — `bash/bashrc`, `zsh/zshrc`, `zsh/zprofile`, `bash/profile` — are linted by neither CI nor the pre-commit hook.
 - **Priming sudo in `dotf apply`'s sysconfig phases.** `cmd/dotf/apply.go` never consults `FirewallPlanNeedsSudo` or
   `SSHServerPlanNeedsSudo`; only `cmd/dotf/sysconfig.go:76` does. This is pre-existing, but the firewalld tri-state
-  read widened its blast radius: `dotf apply --firewall auto` on Fedora now plans against an unprimed sudo and defers
-  the domain as UNKNOWN.
+  read widened its blast radius: `dotf apply` with `firewall = "auto"` in the manifest's `[sysconfig]` table on Fedora
+  now plans against an unprimed sudo and defers the domain as UNKNOWN.
 
 ## Explicitly deferred
 
