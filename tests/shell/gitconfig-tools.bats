@@ -14,12 +14,15 @@ setup() {
 	CALLS="$BATS_TEST_TMPDIR/calls"
 	mkdir -p "$STUBS"
 	GIT_BIN="$(command -v git)"
-	# A PATH of git's own dir plus /usr/bin:/bin could hold a real code or nvim,
-	# so expose only git and the coreutils the commands need through links.
+	# /usr/bin:/bin could hold a real code or nvim, so expose only git, the
+	# utilities git's mergetool/difftool shell scripts run, and the stubs'
+	# needs, through links.
 	mkdir -p "$BATS_TEST_TMPDIR/sysbin"
-	local tool
-	for tool in git sh cat; do
-		ln -s "$(command -v "$tool")" "$BATS_TEST_TMPDIR/sysbin/$tool"
+	local tool path
+	for tool in git sh cat basename dirname sed mv cp rm mkdir touch cmp tr expr grep mktemp printf env uname head tail wc cut sort ls chmod; do
+		path="$(command -v "$tool" 2>/dev/null)" || continue
+		[[ "$path" == /* ]] || continue # a builtin with no binary
+		ln -s "$path" "$BATS_TEST_TMPDIR/sysbin/$tool"
 	done
 	TEST_PATH="$STUBS:$BATS_TEST_TMPDIR/sysbin"
 
@@ -46,7 +49,7 @@ stub() {
 echo "\$0" >"$CALLS"
 for a in "\$@"; do echo "\$a" >>"$CALLS"; done
 [ "\$2" = --merge ] && echo resolved >"\$6"
-[ "\$1" = -d ] && [ \$# -ge 8 ] && echo resolved >"\$5"
+[ "\$1" = -d ] && [ \$# -ge 10 ] && echo resolved >"\${10}"
 exit 0
 STUB
 	chmod 755 "$STUBS/$1"
@@ -69,7 +72,7 @@ make_conflict() {
 @test "mergetool: falls back to code and passes REMOTE LOCAL BASE MERGED" {
 	stub code
 	make_conflict
-	run env PATH="$TEST_PATH" git mergetool f
+	run env PATH="$TEST_PATH" git mergetool f </dev/null
 	[ "$status" -eq 0 ] || fail "git mergetool failed: $output"
 	read_argv
 	[ "$(basename "${argv[0]}")" = code ] || fail "ran ${argv[0]}, want code"
@@ -77,7 +80,7 @@ make_conflict() {
 	[[ "${argv[3]}" == *REMOTE* ]] || fail "incoming arg ${argv[3]} is not REMOTE"
 	[[ "${argv[4]}" == *LOCAL* ]] || fail "current arg ${argv[4]} is not LOCAL"
 	[[ "${argv[5]}" == *BASE* ]] || fail "base arg ${argv[5]} is not BASE"
-	[ "${argv[6]}" = f ] || fail "result arg ${argv[6]}, want f"
+	[ "${argv[6]}" = ./f ] || fail "result arg ${argv[6]}, want ./f"
 	[ "$(cat f)" = resolved ]
 }
 
@@ -85,7 +88,7 @@ make_conflict() {
 	stub code-insiders
 	stub code
 	make_conflict
-	run env PATH="$TEST_PATH" git mergetool f
+	run env PATH="$TEST_PATH" git mergetool f </dev/null
 	[ "$status" -eq 0 ] || fail "git mergetool failed: $output"
 	[ "$(basename "$(head -n1 "$CALLS")")" = code-insiders ]
 }
@@ -93,12 +96,14 @@ make_conflict() {
 @test "mergetool: falls back to nvim with all four files" {
 	stub nvim
 	make_conflict
-	run env PATH="$TEST_PATH" git mergetool f
+	run env PATH="$TEST_PATH" git mergetool f </dev/null
 	[ "$status" -eq 0 ] || fail "git mergetool failed: $output"
 	read_argv
 	[ "$(basename "${argv[0]}")" = nvim ] && [ "${argv[1]}" = -d ] || fail "argv: ${argv[*]}"
-	[[ "${argv[2]}" == *LOCAL* && "${argv[3]}" == *BASE* && "${argv[4]}" == *REMOTE* ]] || fail "argv: ${argv[*]}"
-	[ "${argv[5]}" = f ] || fail "argv: ${argv[*]}"
+	[ "${argv[6]}" = -- ] || fail "no -- before the files: ${argv[*]}"
+	[[ "${argv[7]}" == *LOCAL* && "${argv[8]}" == *BASE* && "${argv[9]}" == *REMOTE* ]] || fail "argv: ${argv[*]}"
+	[ "${argv[10]}" = ./f ] || fail "argv: ${argv[*]}"
+	[ "$(cat f)" = resolved ]
 }
 
 @test "mergetool: no editor at all fails with a clear message" {
@@ -114,9 +119,33 @@ make_conflict() {
 	stub vim
 	echo one >f && git add f && git commit -qm one
 	echo two >f
-	run env PATH="$TEST_PATH" git difftool f
+	run env PATH="$TEST_PATH" git difftool f </dev/null
 	[ "$status" -eq 0 ] || fail "git difftool failed: $output"
 	read_argv
-	[ "$(basename "${argv[0]}")" = vim ] && [ "${argv[1]}" = -d ] || fail "argv: ${argv[*]}"
-	[ "${#argv[@]}" -eq 4 ] || fail "argv: ${argv[*]}"
+	[ "$(basename "${argv[0]}")" = vim ] && [ "${argv[1]}" = -d ] && [ "${argv[2]}" = -- ] || fail "argv: ${argv[*]}"
+	[ "${#argv[@]}" -eq 5 ] || fail "argv: ${argv[*]}"
+}
+
+# A repository path must reach the editor as a file name: vim reads a leading
+# "+" as an Ex command (+!cmd runs a shell) and VS Code a leading "-" as an
+# option.
+@test "difftool: repository paths are never passed as editor commands or options" {
+	local name
+	for name in '+!touch pwned' '--extensions-dir=x'; do
+		echo one >"$name" && git add -- "$name" && git commit -qm "add $name"
+		echo two >"$name"
+	done
+
+	stub vim
+	run env PATH="$TEST_PATH" git difftool -- '+!touch pwned' </dev/null
+	[ "$status" -eq 0 ] || fail "git difftool failed: $output"
+	read_argv
+	[ "${argv[2]}" = -- ] && [ "${argv[4]}" = './+!touch pwned' ] || fail "argv: ${argv[*]}"
+
+	rm "$STUBS/vim"
+	stub code
+	run env PATH="$TEST_PATH" git difftool -- '--extensions-dir=x' </dev/null
+	[ "$status" -eq 0 ] || fail "git difftool failed: $output"
+	read_argv
+	[ "${argv[4]}" = './--extensions-dir=x' ] || fail "argv: ${argv[*]}"
 }

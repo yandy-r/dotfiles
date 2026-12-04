@@ -159,15 +159,18 @@
 # PATH, so mergetool/difftool work on hosts without code-insiders. VS Code's
 # --merge takes <incoming> <current> <base> <result>; nvim/vim get git's
 # vimdiff layout (LOCAL BASE REMOTE on top, MERGED below).
+# Relative paths get a ./ prefix (and vim a --) so a repository path such as
+# "+!cmd" or "--flag" is always read as a file name, never as an editor
+# command or option.
 [mergetool "editor"]
-	cmd = "for c in code-insiders code; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" --wait --merge \"$REMOTE\" \"$LOCAL\" \"$BASE\" \"$MERGED\"; fi; done; for c in nvim vim; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" -d \"$LOCAL\" \"$BASE\" \"$REMOTE\" \"$MERGED\" -c '$wincmd w' -c 'wincmd J'; fi; done; echo 'git mergetool: no code-insiders, code, nvim or vim on PATH' >&2; exit 1"
+	cmd = "case $LOCAL in /*) ;; *) LOCAL=./$LOCAL;; esac; case $REMOTE in /*) ;; *) REMOTE=./$REMOTE;; esac; case $BASE in /*) ;; *) BASE=./$BASE;; esac; case $MERGED in /*) ;; *) MERGED=./$MERGED;; esac; for c in code-insiders code; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" --wait --merge \"$REMOTE\" \"$LOCAL\" \"$BASE\" \"$MERGED\"; fi; done; for c in nvim vim; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" -d -c '$wincmd w' -c 'wincmd J' -- \"$LOCAL\" \"$BASE\" \"$REMOTE\" \"$MERGED\"; fi; done; echo 'git mergetool: no code-insiders, code, nvim or vim on PATH' >&2; exit 1"
 	trustExitCode = false
 [diff]
 	tool = editor
 	guitool = editor
   colorMoved = default
 [difftool "editor"]
-	cmd = "for c in code-insiders code; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" --wait --diff \"$LOCAL\" \"$REMOTE\"; fi; done; for c in nvim vim; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" -d \"$LOCAL\" \"$REMOTE\"; fi; done; echo 'git difftool: no code-insiders, code, nvim or vim on PATH' >&2; exit 1"
+	cmd = "case $LOCAL in /*) ;; *) LOCAL=./$LOCAL;; esac; case $REMOTE in /*) ;; *) REMOTE=./$REMOTE;; esac; for c in code-insiders code; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" --wait --diff \"$LOCAL\" \"$REMOTE\"; fi; done; for c in nvim vim; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" -d -- \"$LOCAL\" \"$REMOTE\"; fi; done; echo 'git difftool: no code-insiders, code, nvim or vim on PATH' >&2; exit 1"
 
 [difftool "sourcetree"]
 	cmd = opendiff \"$LOCAL\" \"$REMOTE\"
