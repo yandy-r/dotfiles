@@ -30,8 +30,17 @@ run)
 esac
 STUB
 	chmod +x "$FAKEBIN/op"
-	# Only the basics on PATH, so "op missing" means missing.
-	BASE_PATH="/usr/bin:/bin"
+	# Only the tools the loader and these tests exec, linked into a private
+	# dir, so "op missing" means missing even on a host where the real op
+	# lives in /usr/bin (YAN-3070).
+	SYSBIN="$BATS_TEST_TMPDIR/sysbin"
+	mkdir -p "$SYSBIN"
+	local tool path
+	for tool in bash env sh grep sed echo true; do
+		path=$(PATH="${SYSTEM_PATH:-/usr/bin:/bin}" type -P "$tool") || fail "missing system tool: $tool"
+		ln -s "$path" "$SYSBIN/$tool"
+	done
+	BASE_PATH="$SYSBIN"
 }
 
 with_op() {
