@@ -74,10 +74,7 @@ func TestPkgBackend_Install_Argv(t *testing.T) {
 				t.Fatalf("Install() error = %v, want nil", err)
 			}
 
-			calls := fake.CallsSnapshot()
-			if len(calls) != 1 {
-				t.Fatalf("CallsSnapshot() len = %d, want 1", len(calls))
-			}
+			calls := aptRefreshStripped(t, fake.CallsSnapshot(), tt.pkgMgr)
 			if calls[0].Name != tt.want.Name {
 				t.Errorf("call name = %q, want %q", calls[0].Name, tt.want.Name)
 			}
@@ -88,6 +85,83 @@ func TestPkgBackend_Install_Argv(t *testing.T) {
 				t.Error("brew install must never run under sudo")
 			}
 		})
+	}
+}
+
+// aptRefreshStripped asserts the call log holds exactly one command, preceded on
+// apt by the once-per-run `apt-get update`, and returns that one command.
+func aptRefreshStripped(t *testing.T, calls []exec.FakeCall, mgr platform.PkgMgr) []exec.FakeCall {
+	t.Helper()
+	want := 1
+	if mgr == platform.PkgMgrAPT {
+		want = 2
+	}
+	if len(calls) != want {
+		t.Fatalf("CallsSnapshot() len = %d, want %d: %v", len(calls), want, calls)
+	}
+	if mgr == platform.PkgMgrAPT {
+		got := append([]string{calls[0].Name}, calls[0].Args...)
+		if fmt.Sprint(got) != fmt.Sprint(aptUpdateArgv) {
+			t.Fatalf("first apt call = %v, want %v", got, aptUpdateArgv)
+		}
+		return calls[1:]
+	}
+	return calls
+}
+
+func TestPkgBackend_APTRefresh_OncePerRun(t *testing.T) {
+	t.Parallel()
+
+	fake := exec.NewFake()
+	b := newPkgBackend(fake).(*pkgBackend)
+	info := platform.Info{PkgMgr: platform.PkgMgrAPT}
+	for _, name := range []string{"ripgrep", "fd-find"} {
+		pkg := manifest.Package{Name: name, Backend: manifest.BackendPkg, Names: map[string]string{"apt": name}}
+		if err := b.Install(pkg, info); err != nil {
+			t.Fatalf("Install(%s) error = %v", name, err)
+		}
+		if err := b.Update(pkg, info); err != nil {
+			t.Fatalf("Update(%s) error = %v", name, err)
+		}
+	}
+
+	updates := 0
+	for i, c := range fake.CallsSnapshot() {
+		if fmt.Sprint(append([]string{c.Name}, c.Args...)) == fmt.Sprint(aptUpdateArgv) {
+			updates++
+			if i != 0 {
+				t.Errorf("apt-get update ran at call %d, want it first", i)
+			}
+		}
+	}
+	if updates != 1 {
+		t.Errorf("apt-get update ran %d times, want 1", updates)
+	}
+}
+
+func TestPkgBackend_APTRefresh_FailureIsNotFatal(t *testing.T) {
+	t.Parallel()
+
+	refreshErr := errors.New("a source could not be fetched")
+	installErr := errors.New("unable to locate package")
+	pkg := manifest.Package{Name: "ripgrep", Backend: manifest.BackendPkg, Names: map[string]string{"apt": "ripgrep"}}
+	info := platform.Info{PkgMgr: platform.PkgMgrAPT}
+
+	// The install still runs, and succeeds, after a failed refresh.
+	fake := exec.NewFake()
+	fake.RunErrors[exec.CommandKey(aptUpdateArgv[0], aptUpdateArgv[1:]...)] = refreshErr
+	if err := newPkgBackend(fake).Install(pkg, info); err != nil {
+		t.Fatalf("Install() error = %v, want nil after a failed refresh", err)
+	}
+
+	// A failing install reports the refresh failure with it.
+	fake = exec.NewFake()
+	fake.RunErrors[exec.CommandKey(aptUpdateArgv[0], aptUpdateArgv[1:]...)] = refreshErr
+	argv, _ := installArgv(platform.PkgMgrAPT, "ripgrep")
+	fake.RunErrors[exec.CommandKey(argv[0], argv[1:]...)] = installErr
+	err := newPkgBackend(fake).Install(pkg, info)
+	if !errors.Is(err, installErr) || !errors.Is(err, refreshErr) {
+		t.Fatalf("Install() error = %v, want both the install and refresh errors", err)
 	}
 }
 
@@ -177,10 +251,7 @@ func TestPkgBackend_Update_Argv(t *testing.T) {
 			if err := b.Update(pkg, info); err != nil {
 				t.Fatalf("Update() error = %v, want nil", err)
 			}
-			calls := fake.CallsSnapshot()
-			if len(calls) != 1 {
-				t.Fatalf("CallsSnapshot() len = %d, want 1", len(calls))
-			}
+			calls := aptRefreshStripped(t, fake.CallsSnapshot(), tt.pkgMgr)
 			if calls[0].Name != tt.want.Name || fmt.Sprint(calls[0].Args) != fmt.Sprint(tt.want.Args) {
 				t.Errorf("Update() call = %s %v, want %s %v", calls[0].Name, calls[0].Args, tt.want.Name, tt.want.Args)
 			}
