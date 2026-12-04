@@ -60,8 +60,8 @@ func TestDefault_LinuxFamilySharesInstance(t *testing.T) {
 	// drives distro selection.
 	family := map[platform.OS][]string{
 		platform.OSArch:   {"sudo", "pacman", "-S", "--noconfirm", "--needed", "ufw"},
-		platform.OSDebian: {"sudo", "apt-get", "install", "-y", "ufw"},
-		platform.OSWSL:    {"sudo", "apt-get", "install", "-y", "ufw"},
+		platform.OSDebian: {"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "ufw"},
+		platform.OSWSL:    {"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "ufw"},
 	}
 
 	for os, wantInstall := range family {

@@ -392,7 +392,7 @@ func TestLinux_Firewall_UfwSelection(t *testing.T) {
 		wantInstall []string
 	}{
 		{os: platform.OSArch, wantInstall: []string{"sudo", "pacman", "-S", "--noconfirm", "--needed", "ufw"}},
-		{os: platform.OSDebian, wantInstall: []string{"sudo", "apt-get", "install", "-y", "ufw"}},
+		{os: platform.OSDebian, wantInstall: []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "ufw"}},
 	}
 
 	for _, tt := range tests {
@@ -491,7 +491,7 @@ func TestLinux_Firewall_UfwNotInstalledSkipsProbe(t *testing.T) {
 	if len(plan.Steps) != 3 {
 		t.Fatalf("Plan() steps = %d, want 3 (install, allow, enable):\n%s", len(plan.Steps), formatSteps(plan.Steps))
 	}
-	assertStepArgv(t, plan.Steps[0], []string{"sudo", "apt-get", "install", "-y", "ufw"})
+	assertStepArgv(t, plan.Steps[0], []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "ufw"})
 	assertStepArgv(t, plan.Steps[1], []string{"sudo", "ufw", "allow", "OpenSSH"})
 	assertStepArgv(t, plan.Steps[2], []string{"sudo", "ufw", "--force", "enable"})
 
@@ -641,7 +641,7 @@ func TestLinux_SSHServer_InstallArgvPerFamily(t *testing.T) {
 		wantInstall []string
 	}{
 		{os: platform.OSArch, wantInstall: []string{"sudo", "pacman", "-S", "--noconfirm", "--needed", "openssh"}},
-		{os: platform.OSDebian, wantInstall: []string{"sudo", "apt-get", "install", "-y", "openssh-server"}},
+		{os: platform.OSDebian, wantInstall: []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "openssh-server"}},
 		{os: platform.OSRedHat, wantInstall: []string{"sudo", "dnf", "install", "-y", "openssh-server"}},
 		{os: platform.OSSUSE, wantInstall: []string{"sudo", "zypper", "--non-interactive", "install", "openssh-server"}},
 	}

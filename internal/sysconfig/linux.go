@@ -277,7 +277,9 @@ func sshServiceName(info platform.Info) string {
 // pkgInstallArgv builds the non-interactive install argv for name using the
 // native package manager of info's distro family. It is the single source of
 // truth for every sysconfig-owned package install (ufw, firewalld, openssh),
-// so a new family is added in exactly one place.
+// so a new family is added in exactly one place. The apt argv sets debconf's
+// noninteractive frontend, so no debconf question can block a headless run
+// (it does not answer dpkg conffile prompts).
 func pkgInstallArgv(info platform.Info, name string) []string {
 	switch info.OS {
 	case platform.OSArch:
@@ -287,7 +289,7 @@ func pkgInstallArgv(info platform.Info, name string) []string {
 	case platform.OSSUSE:
 		return []string{"sudo", "zypper", "--non-interactive", "install", name}
 	default:
-		return []string{"sudo", "apt-get", "install", "-y", name}
+		return []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", name}
 	}
 }
 
