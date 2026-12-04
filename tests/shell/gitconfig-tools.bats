@@ -33,9 +33,13 @@ setup() {
 	git config user.email test@example.invalid
 	git config commit.gpgsign false
 	local key
-	for key in merge.tool diff.tool mergetool.editor.cmd mergetool.editor.trustExitCode difftool.editor.cmd; do
+	for key in merge.tool diff.tool mergetool.editor.cmd difftool.editor.cmd; do
 		git config "$key" "$(git config -f "$REPO_ROOT/common/gitconfig" --get "$key")"
 	done
+	# git judges an untrusted exit by `test MERGED -nt BACKUP`, which macOS sh
+	# resolves to whole seconds, so a stub that writes at once reads as
+	# "unchanged". Trust the stub's exit status instead.
+	git config mergetool.editor.trustExitCode true
 	git config mergetool.prompt false
 	git config mergetool.keepBackup false
 	git config difftool.prompt false
@@ -108,9 +112,9 @@ make_conflict() {
 
 @test "mergetool: no editor at all fails with a clear message" {
 	make_conflict
-	# trustExitCode is false, so git judges the merge by whether f changed,
-	# not by the exit status: assert the message and an unresolved file.
+	# The fallback exits 1: the merge fails with the message and f unresolved.
 	run env PATH="$TEST_PATH" git mergetool f </dev/null
+	[ "$status" -ne 0 ] || fail "git mergetool succeeded without an editor: $output"
 	[[ "$output" == *"no code-insiders, code, nvim or vim on PATH"* ]] || fail "output: $output"
 	grep -q '^<<<<<<<' f || fail "f no longer has conflict markers"
 }
