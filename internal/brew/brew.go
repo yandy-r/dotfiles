@@ -44,15 +44,18 @@ func installArgs(url string) []string {
 }
 
 // Applicable reports whether a Homebrew bootstrap should run on info given the
-// --homebrew tristate. macOS always bootstraps brew (it is the canonical
-// package manager); a Linux-family host bootstraps linuxbrew only when the
-// caller opted in with --homebrew=true AND the architecture is one Homebrew
-// actually supports. Homebrew publishes no aarch64-Linux bottles and its
-// installer refuses to run there, so an arm64 Linux host is declined rather
+// --homebrew tristate. An explicit --homebrew=false disables the bootstrap on
+// every OS and is checked first. Otherwise macOS bootstraps brew by default (it
+// is the canonical package manager); a Linux-family host bootstraps linuxbrew
+// only when the caller opted in with --homebrew=true AND the architecture is one
+// Homebrew actually supports. Homebrew publishes no aarch64-Linux bottles and
+// its installer refuses to run there, so an arm64 Linux host is declined rather
 // than handed a doomed installer whose failure would fail the whole run.
 // Everything else is a no-op.
 func Applicable(info platform.Info, homebrew string) bool {
 	switch {
+	case homebrew == "false":
+		return false
 	case info.OS == platform.OSMacOS:
 		return true
 	case platform.IsLinuxFamily(info.OS) && homebrew == "true":
