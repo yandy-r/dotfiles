@@ -244,11 +244,15 @@ mkf() {
 }
 
 # Find files by name (uses fd/fdfind if available, falls back to find)
-# Usage: f "*.ts"
+# Usage: f "*.ts"   (a glob goes to fd as --glob; fd reads anything else
+# as a regex)
 f() {
     local _fd_cmd
     if _fd_cmd="$(first_command fd fdfind)"; then
-        "$_fd_cmd" "$@"
+        case "${1-}" in
+            *[*?[]*) "$_fd_cmd" --glob "$@" ;;
+            *) "$_fd_cmd" "$@" ;;
+        esac
     else
         find . -name "*$1*" -type f
     fi
@@ -486,10 +490,15 @@ escape() {
     echo
 }
 
-# Decode Unicode escape sequences (e.g., \u00e9 -> e)
+# Decode \uHHHH, \x{HEX} and \xHH escape sequences (e.g., \u00e9 -> é)
 # Usage: unidecode '\u00e9'
 unidecode() {
-    perl -CSD -e 'print @ARGV' -- "$@"
+    perl -CSDA -e '
+        my $s = join " ", @ARGV;
+        $s =~ s{\\(?:u([0-9A-Fa-f]{4})|x\{([0-9A-Fa-f]+)\}|x([0-9A-Fa-f]{2}))}
+               {chr hex(defined $1 ? $1 : defined $2 ? $2 : $3)}ge;
+        print $s;
+    ' -- "$@"
     echo
 }
 
