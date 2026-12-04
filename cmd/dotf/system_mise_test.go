@@ -58,10 +58,29 @@ func TestPerformPackage_SystemMiseProvided(t *testing.T) {
 	}
 
 	// Remove is not gated: absent → already-absent (it reaches the probe).
+	// The leftover probe scans PATH directories under HOME, so pin both to an
+	// empty temp tree: a host with omp installed must not leak in (YAN-3049).
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	localBin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(localBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", localBin)
 	fake := exec.NewFake()
 	res := performPackage(testDriftEngine(t, fake), backend.ActionRemove, pkg, archInfo(), false)
 	if res.status != "already-absent" {
 		t.Errorf("remove status = %q, want already-absent", res.status)
+	}
+
+	// A dotf leftover on that PATH is removed.
+	if err := os.WriteFile(filepath.Join(localBin, "omp"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fake = exec.NewFake()
+	res = performPackage(testDriftEngine(t, fake), backend.ActionRemove, pkg, archInfo(), false)
+	if res.status != "removed" || res.err != nil {
+		t.Errorf("remove with leftover: status=%q err=%v, want removed", res.status, res.err)
 	}
 
 	// Without the tool in the system config the package installs as before.
