@@ -72,6 +72,9 @@ func runLock(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if rejectStrayArgs(fs, "lock", stderr) {
+		return 2
+	}
 
 	// A scoped check would compare a filtered resolution against the full
 	// committed lock and always report false drift, so the combination is a

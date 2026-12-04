@@ -47,6 +47,9 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if rejectStrayArgs(fs, "apply", stderr) {
+		return 2
+	}
 
 	forceDesktop(f.Desktop)
 	opts := resolveApplyOptions(*f, os.Getenv)
