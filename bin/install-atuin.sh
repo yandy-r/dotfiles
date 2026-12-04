@@ -176,6 +176,14 @@ detect_gui_support() {
     detect_desktop_environment
 }
 
+# Atuin Desktop ships from its GitHub releases. The vendor CDN serves only a
+# subset of platforms (YAN-1403), and there is no AppImage, Intel macOS or
+# Windows build, so the asset is resolved from the latest release instead.
+readonly ATUIN_DESKTOP_API="https://api.github.com/repos/atuinsh/desktop/releases/latest"
+
+# get_desktop_platform prints the Atuin Desktop package kind for this host
+# (dmg-aarch64, deb-amd64, deb-arm64, rpm-x86_64 or rpm-aarch64), or nothing
+# when no release build fits. It returns 1 on Linux without a graphical session.
 get_desktop_platform() {
     local os_type arch
     os_type="$(uname -s)"
@@ -185,7 +193,6 @@ get_desktop_platform() {
         Darwin*)
             case "$arch" in
                 arm64|aarch64) echo "dmg-aarch64" ;;
-                x86_64) echo "dmg-x86_64" ;;
                 *) echo "" ;;
             esac
             ;;
@@ -193,18 +200,21 @@ get_desktop_platform() {
             if ! detect_gui_support; then
                 return 1
             fi
-            case "$arch" in
-                x86_64) echo "appimage-x86_64" ;;
-                aarch64|arm64) echo "appimage-aarch64" ;;
-                *) echo "" ;;
-            esac
-            ;;
-        MINGW*|MSYS*|CYGWIN*)
-            # Windows via Git Bash/MSYS2
-            case "$arch" in
-                x86_64) echo "msi-x86_64" ;;
-                *) echo "" ;;
-            esac
+            if command -v apt-get >/dev/null 2>&1; then
+                case "$arch" in
+                    x86_64) echo "deb-amd64" ;;
+                    aarch64|arm64) echo "deb-arm64" ;;
+                    *) echo "" ;;
+                esac
+            elif command -v dnf >/dev/null 2>&1 || command -v zypper >/dev/null 2>&1; then
+                case "$arch" in
+                    x86_64) echo "rpm-x86_64" ;;
+                    aarch64|arm64) echo "rpm-aarch64" ;;
+                    *) echo "" ;;
+                esac
+            else
+                echo ""
+            fi
             ;;
         *)
             echo ""
@@ -212,38 +222,108 @@ get_desktop_platform() {
     esac
 }
 
+# desktop_asset_suffix maps a package kind to the release asset name suffix.
+desktop_asset_suffix() {
+    case "$1" in
+        dmg-aarch64) echo "_aarch64.dmg" ;;
+        deb-amd64) echo "_amd64.deb" ;;
+        deb-arm64) echo "_arm64.deb" ;;
+        rpm-x86_64) echo ".x86_64.rpm" ;;
+        rpm-aarch64) echo ".aarch64.rpm" ;;
+        *) echo "" ;;
+    esac
+}
 
+# resolve_desktop_asset prints "<name> <url> <sha256>" for the latest release
+# asset whose name ends in suffix, or fails when none matches or the release
+# metadata cannot be read.
+resolve_desktop_asset() {
+    local suffix="$1" json line=""
+    json="$(curl -fsSL -H "Accept: application/vnd.github+json" "$ATUIN_DESKTOP_API")" || return 1
+    if command -v jq >/dev/null 2>&1; then
+        line="$(jq -r --arg s "$suffix" \
+            '[.assets[] | select(.name | endswith($s))][0] // empty | "\(.name) \(.browser_download_url) \(.digest // "")"' \
+            <<<"$json" 2>/dev/null)"
+    elif command -v python3 >/dev/null 2>&1; then
+        line="$(python3 -I -c '
+import json, sys
+suffix = sys.argv[1]
+for a in json.load(sys.stdin).get("assets", []):
+    if a.get("name", "").endswith(suffix):
+        print(a["name"], a.get("browser_download_url", ""), a.get("digest") or "")
+        break
+' "$suffix" <<<"$json" 2>/dev/null)"
+    else
+        log_error "Reading the Atuin Desktop release needs jq or python3"
+        return 1
+    fi
+    [[ -n "$line" ]] || return 1
+    echo "$line"
+}
 
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    else
+        shasum -a 256 "$1" | awk '{print $1}'
+    fi
+}
+
+# install_atuin_desktop installs the latest Atuin Desktop release. It skips
+# (returns 0) on Linux without a graphical session and fails (returns 1) with a
+# clear message on a platform that has no release build.
 install_atuin_desktop() {
-    local platform download_url temp_file
+    local platform suffix asset name url digest tmp file got
 
-    platform="$(get_desktop_platform)"
-
-    if [[ -z "$platform" ]]; then
-        log_warning "Desktop installation not supported on this platform"
+    if ! platform="$(get_desktop_platform)"; then
+        log_warning "Skipping atuin desktop: no graphical session detected"
         return 0
     fi
 
-    log "Installing atuin desktop..."
-    download_url="https://cdn.crabnebula.app/download/atuin/atuin-desktop/latest/platform/$platform"
+    if [[ -z "$platform" ]]; then
+        log_error "Unsupported platform for atuin desktop: $(uname -s)/$(uname -m)." \
+            "Release builds exist for macOS Apple Silicon (dmg), apt hosts on x86_64/arm64 (deb)" \
+            "and dnf/zypper hosts on x86_64/aarch64 (rpm)."
+        return 1
+    fi
+
+    suffix="$(desktop_asset_suffix "$platform")"
+    log "Installing atuin desktop ($platform)..."
+    if ! asset="$(resolve_desktop_asset "$suffix")"; then
+        log_error "No atuin desktop release asset matches *$suffix (see https://github.com/atuinsh/desktop/releases)"
+        return 1
+    fi
+    read -r name url digest <<<"$asset"
+    if [[ "$url" != https://* ]] || [[ "$digest" != sha256:* ]]; then
+        log_error "atuin desktop asset $name has no HTTPS URL or sha256 digest; refusing to install"
+        return 1
+    fi
+
+    tmp="$(mktemp -d)"
+    file="$tmp/$name"
+    log "Downloading atuin desktop from $url..."
+    if ! curl -fL "$url" -o "$file"; then
+        log_error "Failed to download atuin desktop"
+        rm -rf "$tmp"
+        return 1
+    fi
+    got="$(sha256_of "$file")"
+    if [[ "$got" != "${digest#sha256:}" ]]; then
+        log_error "sha256 mismatch for $name (want ${digest#sha256:}, got $got)"
+        rm -rf "$tmp"
+        return 1
+    fi
+    log "sha256 verified: $got"
 
     case "$platform" in
         dmg-*)
-            temp_file="/tmp/atuin-desktop.dmg"
-            log "Downloading atuin desktop from $download_url..."
-
-            if ! curl -L --fail "$download_url" -o "$temp_file"; then
-                log_warning "Failed to download atuin desktop"
-                return 0
-            fi
-
             log "Mounting DMG..."
             local mount_point
-            mount_point=$(hdiutil attach "$temp_file" | grep Volumes | awk '{print $3}')
+            mount_point=$(hdiutil attach "$file" | grep Volumes | awk '{print $3}')
 
             if [[ -z "$mount_point" ]]; then
                 log_error "Failed to mount DMG"
-                rm -f "$temp_file"
+                rm -rf "$tmp"
                 return 1
             fi
 
@@ -251,65 +331,35 @@ install_atuin_desktop() {
             cp -R "$mount_point"/*.app /Applications/ 2>/dev/null || {
                 log_error "Failed to copy app to /Applications"
                 hdiutil detach "$mount_point" 2>/dev/null
-                rm -f "$temp_file"
+                rm -rf "$tmp"
                 return 1
             }
 
             log "Unmounting DMG..."
             hdiutil detach "$mount_point" >/dev/null 2>&1
-            rm -f "$temp_file"
-
-            log_success "atuin desktop installed successfully"
             ;;
-
-        appimage-*)
-            temp_file="$HOME/.local/bin/atuin-desktop.AppImage"
-            mkdir -p "$HOME/.local/bin"
-
-            log "Downloading atuin desktop from $download_url..."
-            if ! curl -L --fail "$download_url" -o "$temp_file"; then
-                log_warning "Failed to download atuin desktop"
-                return 0
+        deb-*)
+            if ! sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$file"; then
+                log_error "apt-get could not install $name"
+                rm -rf "$tmp"
+                return 1
             fi
-
-            chmod +x "$temp_file"
-
-            # Create desktop entry
-            local desktop_file="$HOME/.local/share/applications/atuin-desktop.desktop"
-            mkdir -p "$HOME/.local/share/applications"
-
-            cat > "$desktop_file" << EOF
-[Desktop Entry]
-Name=Atuin Desktop
-Exec=$temp_file
-Icon=atuin
-Type=Application
-Categories=Utility;
-EOF
-
-            log_success "atuin desktop installed successfully"
-            log "You can launch it from your application menu or run: $temp_file"
             ;;
-
-        msi-*)
-            temp_file="/tmp/atuin-desktop.msi"
-            log "Downloading atuin desktop from $download_url..."
-
-            if ! curl -L --fail "$download_url" -o "$temp_file"; then
-                log_warning "Failed to download atuin desktop"
-                return 0
+        rpm-*)
+            if command -v dnf >/dev/null 2>&1; then
+                sudo dnf install -y "$file" || { log_error "dnf could not install $name"; rm -rf "$tmp"; return 1; }
+            else
+                sudo zypper --non-interactive install --allow-unsigned-rpm "$file" || {
+                    log_error "zypper could not install $name"
+                    rm -rf "$tmp"
+                    return 1
+                }
             fi
-
-            log "Please run the downloaded installer: $temp_file"
-            log_warning "Automatic installation on Windows requires administrator privileges"
-            log_success "Installer downloaded successfully"
-            ;;
-
-        *)
-            log_warning "Unsupported desktop platform: $platform"
-            return 0
             ;;
     esac
+
+    rm -rf "$tmp"
+    log_success "atuin desktop installed successfully"
 }
 
 update_atuin() {
@@ -528,10 +578,7 @@ show_next_steps() {
                 log "  - Launch from Applications folder"
                 ;;
             Linux*)
-                log "  - Launch from your application menu or run: ~/.local/bin/atuin-desktop.AppImage"
-                ;;
-            MINGW*|MSYS*|CYGWIN*)
-                log "  - Run the downloaded MSI installer to complete installation"
+                log "  - Launch Atuin Desktop from your application menu"
                 ;;
         esac
     fi
@@ -557,8 +604,9 @@ EXAMPLES:
     $SCRIPT_NAME --desktop         # Request the CLI and desktop application
 
 NOTES:
-    - Desktop installation requires a supported platform
-    - Linux desktop installation requires a detected graphical session
+    - Desktop builds exist for macOS Apple Silicon (dmg), apt hosts (deb) and
+      dnf/zypper hosts (rpm); other platforms fail with an "unsupported" error
+    - Linux desktop installation requires a detected graphical session and sudo
 
 EOF
 }
@@ -599,14 +647,20 @@ main() {
     configure_atuin
     import_existing_history
 
-    # Install desktop application if enabled and supported
+    # Install desktop application if requested. A failure exits non-zero so a
+    # caller does not read a requested-but-missing desktop app as installed.
+    local desktop_status=0
     if [[ "$INSTALL_DESKTOP" == true ]]; then
         echo
-        install_atuin_desktop || log_warning "Desktop installation failed, but CLI installation succeeded"
+        install_atuin_desktop || desktop_status=$?
     fi
 
     show_next_steps
 
+    if [[ "$desktop_status" -ne 0 ]]; then
+        log_error "Desktop installation failed; the CLI was installed"
+        return 1
+    fi
     return 0
 }
 
