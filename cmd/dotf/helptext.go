@@ -236,6 +236,9 @@ var helpRegistry = []commandHelp{
 			"backup list). --no-backup opts out, and --backup is accepted as the explicit\n" +
 			"spelling of the default (--backup=false does NOT disable backups; use\n" +
 			"--no-backup).\n" +
+			"stdout groups destinations per operation: link.create= (nothing there),\n" +
+			"link.repoint= (a symlink retargeted), link.replace= (a real file replaced),\n" +
+			"plus link.backup=, link.remove=, link.copy= and link.skip=.\n" +
 			"After applying, links are validated; a real file where a symlink was expected,\n" +
 			"or a dangling link whose source exists, exits 1. --prune first removes stale\n" +
 			"symlinks into the repo, found in the parent dirs of the table's dests: a\n" +

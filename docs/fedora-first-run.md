@@ -138,7 +138,7 @@ included) is the rollback. **Never** `--snapper`.
 
    `.config/systemd/user/tmux.service` is newly managed here — ADR-12 retagged it from `FacetArch` to `FacetLinux`,
    so on Fedora it was untouched before this change. If Step 0 showed a real file at that path it must appear on
-   **both** `link.remove=` and `link.backup=`; if the path did not exist it appears on `link.create=` instead. It
+   **both** `link.remove=` and `link.backup=` (and on `link.replace=`); if the path did not exist it appears on `link.create=` instead. It
    must never appear on `link.remove=` alone.
 
 5. **`dotf apply --dry-run --headless`** — must exit 0. Among the `plan.*` lines, expect these two verbatim:
