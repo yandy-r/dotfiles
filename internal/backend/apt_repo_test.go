@@ -56,8 +56,8 @@ func TestAptRepoBackend_Install_KeyringSourcesUpdateInstallSequence(t *testing.T
 	assertSudoCall(t, calls[5], "install", "-d", "-m", "0755", "/etc/apt/keyrings")
 	assertSudoInstallKeyring(t, calls[6], keyring)
 	assertSudoInstallSources(t, calls[7], sourcesPath)
-	assertSudoCall(t, calls[8], "apt-get", "update")
-	assertSudoCall(t, calls[9], "apt-get", "install", "-y", aptName)
+	assertSudoCall(t, calls[8], "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update")
+	assertSudoCall(t, calls[9], "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", aptName)
 	if got := r.written[keyring]; got != pinnedKeyExport {
 		t.Errorf("keyring content = %q, want the exported pinned key %q", got, pinnedKeyExport)
 	}
@@ -112,8 +112,8 @@ func TestAptRepoBackend_Install_RerunConverges(t *testing.T) {
 		assertSudoCall(t, calls[base+5], "install", "-d", "-m", "0755", "/etc/apt/keyrings")
 		assertSudoInstallKeyring(t, calls[base+6], keyring)
 		assertSudoInstallSources(t, calls[base+7], sourcesPath)
-		assertSudoCall(t, calls[base+8], "apt-get", "update")
-		assertSudoCall(t, calls[base+9], "apt-get", "install", "-y", aptName)
+		assertSudoCall(t, calls[base+8], "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update")
+		assertSudoCall(t, calls[base+9], "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", aptName)
 	}
 }
 

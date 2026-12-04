@@ -216,7 +216,8 @@ func (b *repoBackend) installAPT(pkg manifest.Package, info platform.Info) error
 		return fmt.Errorf("write apt sources %q: %w", repo.SourcesPath, err)
 	}
 
-	if err := b.r.Run("sudo", "apt-get", "update"); err != nil {
+	updateArgv := aptGetArgv("update")
+	if err := b.r.Run(updateArgv[0], updateArgv[1:]...); err != nil {
 		// A sources entry apt cannot fetch (a 404 suite, a dead mirror) fails
 		// every later apt-get update on the host, including the next apt-repo
 		// package in this run. Roll back the sources file first, then the
@@ -227,7 +228,8 @@ func (b *repoBackend) installAPT(pkg manifest.Package, info platform.Info) error
 			b.restoreAptFile(keyringPrior, "0644"))
 	}
 
-	if err := b.r.Run("sudo", "apt-get", "install", "-y", aptName); err != nil {
+	aptInstall := aptGetArgv("install", "-y", aptName)
+	if err := b.r.Run(aptInstall[0], aptInstall[1:]...); err != nil {
 		return fmt.Errorf("apt-get install %q: %w", aptName, err)
 	}
 

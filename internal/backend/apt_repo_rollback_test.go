@@ -112,7 +112,7 @@ func TestRepoBackend_Install_AptUpdateFailureRollsBack(t *testing.T) {
 
 			r := pinnedKeyFake(dockerKeyFingerprint)
 			r.AddCommand("curl", []string{"-fsSL", rollbackKeyURL}, []byte("key"), nil)
-			r.RunErrors[exec.CommandKey("sudo", "apt-get", "update")] = errors.New("update boom")
+			r.RunErrors[exec.CommandKey("sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update")] = errors.New("update boom")
 
 			b := newRepoBackend(r)
 			b.readFile = tt.readFile
@@ -129,10 +129,10 @@ func TestRepoBackend_Install_AptUpdateFailureRollsBack(t *testing.T) {
 			calls := r.CallsSnapshot()
 			updateAt := -1
 			for i, c := range calls {
-				if c.Name == "sudo" && strings.Join(c.Args, " ") == "apt-get update" {
+				if c.Name == "sudo" && strings.Join(c.Args, " ") == "env DEBIAN_FRONTEND=noninteractive apt-get update" {
 					updateAt = i
 				}
-				if c.Name == "sudo" && len(c.Args) > 0 && c.Args[0] == "apt-get" && c.Args[1] == "install" {
+				if c.Name == "sudo" && strings.HasPrefix(strings.Join(c.Args, " "), "env DEBIAN_FRONTEND=noninteractive apt-get install") {
 					t.Fatalf("apt-get install ran after a failed update: %v", calls)
 				}
 			}
@@ -207,7 +207,7 @@ func TestRepoBackend_Install_AptInstallFailureKeepsRepo(t *testing.T) {
 
 	r := pinnedKeyFake(dockerKeyFingerprint)
 	r.AddCommand("curl", []string{"-fsSL", rollbackKeyURL}, []byte("key"), nil)
-	r.RunErrors[exec.CommandKey("sudo", "apt-get", "install", "-y", "docker-ce")] = errors.New("install boom")
+	r.RunErrors[exec.CommandKey("sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "docker-ce")] = errors.New("install boom")
 
 	b := newRepoBackend(r)
 	b.readFile = readNotExist
