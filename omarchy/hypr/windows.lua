@@ -69,3 +69,11 @@ o.window({ class = "^(1[pP]assword|com\\.onepassword\\.OnePassword)$", tag = "fl
   center = true,
   size = "(monitor_w*0.4) (monitor_h*0.5)",
 })
+
+-- btop (bar click / Super+Shift+T, app-id org.omarchy.btop): Omarchy's
+-- floating-window tag gives it a fixed 875x600. Size it by monitor % instead;
+-- match the tag too so the tag's size rule doesn't win.
+o.window({ class = "^org\\.omarchy\\.btop$", tag = "floating-window" }, {
+  center = true,
+  size = "(monitor_w*0.535) (monitor_h*0.65)",
+})
