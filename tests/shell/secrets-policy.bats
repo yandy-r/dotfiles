@@ -57,12 +57,26 @@ EOF
 }
 
 @test "historical records may mention the retired tool" {
-	mkdir -p "$FIXTURE/docs/plans"
+	mkdir -p "$FIXTURE/docs/plans" "$FIXTURE/docs/releases"
 	printf 'Removed %s.\n' "$RETIRED" >"$FIXTURE/CHANGELOG.md"
 	printf 'Migrate off %s.\n' "$RETIRED" >"$FIXTURE/docs/plans/migrate.md"
+	printf 'Retired %s.\n' "$RETIRED" >"$FIXTURE/docs/releases/v1.0.0.md"
 	track
 	run "$CHECK" "$FIXTURE"
 	[[ $status -eq 0 ]] || fail "status $status: $output"
+}
+
+@test "the release-notes exemption covers docs/releases only" {
+	mkdir -p "$FIXTURE/docs/releases" "$FIXTURE/docs/features"
+	printf 'Retired %s.\n' "$RETIRED" >"$FIXTURE/docs/releases/v1.0.0.md"
+	printf 'Retired %s.\n' "$RETIRED" >"$FIXTURE/docs/features/releases.md"
+	printf 'Retired %s.\n' "$RETIRED" >"$FIXTURE/releases.md"
+	track
+	run "$CHECK" "$FIXTURE"
+	[[ $status -eq 1 ]] || fail "status $status: $output"
+	[[ $output == *"retired env tooling referenced: docs/features/releases.md"* &&
+		$output == *"retired env tooling referenced: releases.md"* ]] || fail "missing hits: $output"
+	[[ $output != *"docs/releases/"* ]] || fail "release notes flagged: $output"
 }
 
 @test "a tracked env file fails" {

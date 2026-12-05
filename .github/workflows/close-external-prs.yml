@@ -7,6 +7,18 @@ name: Close external PRs
 # pull_request_target runs in the base repo with a write token, so this job
 # never checks out or runs PR code, and no PR-controlled text (title, body,
 # branch) reaches the shell: only the PR number and repo name, via env.
+#
+# Repo setting this workflow needs (YAN-3139): since Dec 2 2026 GitHub blocks
+# pull_request_target in public repos unless an Actions event policy allows
+# it. A blocked run ends in startup_failure with 0 jobs and adds no check to
+# the PR, so the PR still looks green while this guard never runs. The YAML
+# cannot opt in. An owner creates the policy under Settings > Actions >
+# Policies, scoped to this file only:
+#   - Enforcement: Active
+#   - Target: workflow path .github/workflows/close-external-prs.yml
+#   - Restrict events: allow pull_request_target
+#   - Leave Restrict actors off: fork PRs run as their outside authors, the
+#     very users this job exists to close.
 
 on:
   # The trigger is the point: it needs a write token on fork PRs. Safe here

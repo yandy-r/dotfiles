@@ -46,8 +46,8 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
 # Released notes, plans and research describe what was true when written. The
 # pattern is assembled so this script does not match itself.
 retired_tool='dotenv''x'
-historical=(':!CHANGELOG.md' ':!docs/prps/**' ':!docs/plans/**' ':!docs/internal/**'
-    ':!docs/research/**' ':!package-lock.json')
+historical=(':!CHANGELOG.md' ':!docs/releases/**' ':!docs/prps/**' ':!docs/plans/**'
+    ':!docs/internal/**' ':!docs/research/**' ':!package-lock.json')
 retired_hit() { fail "retired env tooling referenced: $1"; }
 # -o prints file:line:match only, never the rest of the line: a hit may be a
 # committed key assignment, and CI logs must not copy its value.
