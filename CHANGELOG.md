@@ -6,115 +6,140 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-05
+
+First major release of `dotf`. Adds `dotf t3`, `dotf orca`, `dotf omarchy` and
+`dotf rc`, version-aware installs with receipts, `go`/`uv`/`mise` toolchains,
+optional intents with overlay promote/demote, and 1Password `op://` secret templates.
+See [docs/releases/v1.0.0.md](docs/releases/v1.0.0.md) for full notes and upgrade steps.
+
+PR numbers below refer to this repository's pull requests. Changes merged before the
+repository was re-created on 2026-11-15 carry no PR number.
+
+### Breaking Changes
+
+- `dotf omarchy use|restore|path|status` is now
+  `dotf omarchy screenshot use|restore|path|status` (alias `ss`), and `restore` no
+  longer takes a role operand (#77). The old spelling still runs as a deprecated alias
+  and prints the new command on stderr (#78).
+- 1Password `op://` templates replace dotenvx for project secrets. dotenvx is no longer
+  installed or pinned. `bin/with-secrets` runs a command with the `op/<env>.env`
+  template, `bin/init-envrc` scaffolds `op/local.env`, and
+  `scripts/secrets-policy-check.sh` (in `npm run lint` and the Secrets policy workflow)
+  fails on dotenvx, `DOTENV_*` keys, `.env.keys`, tracked env files and literal values
+  in templates (#61).
+
 ### Features
 
-- Install the Herdr GUI with `dotf install --intent desktop` or `--only herdr-app`
-  through the official rolling installer on Linux x86_64/arm64 and macOS Apple
-  silicon. Keep the existing Herdr CLI packages; update the app with `--force`
-  reinstall rather than the unsupported `script-url` `--update` action.
-- Install OpenCode 2 through `bin/install-opencode.sh`: remove an OpenCode 1 package
-  install while preserving configuration and data, then install V2 with the official
-  per-OS method. The side-by-side `opencode2` manifest package is retired.
-- Install Codex CLI through `bin/install-codex.sh` with the official standalone installer
-  instead of npm: npm/pnpm/bun/Homebrew installs are removed first, and the manifest
-  `codex` entry moves from `toolchain`/npm to this script (`--update`, `--force`,
-  `--uninstall`, `NON_INTERACTIVE`).
-- Copy live private env directories and a fixed agent and editor file list to other
-  hosts with `bin/sync-configs.sh` (`-n`, `-d`, `-g`, `-l`). This replaces
-  `sync-agent-configs.sh` and `sync-private-env.sh`.
-- Back up a real file before `dotf link` or `dotf apply` replaces it. Each run
-  writes `~/.config/dotfiles_backup_<epoch>` and a `.dotf-backup.json` manifest.
-  `dotf backup list`, `restore`, and `prune` manage those directories (#63, #70).
-- `dotf link` does not modify files inside the repo. The Zed settings copy is
-  written only when the destination is missing, a symlink, or different, and a
-  real file that differs is backed up first. The repo root is resolved to an
-  absolute path before linking (#71).
-- `dotf link --prune` removes stale managed symlinks. `dotf unlink` removes
-  named managed links; `--restore` puts back the newest backup of each one (#77).
-- Bash and zsh load machine-local overrides and secrets last, from
-  `common/local.sh` (#73).
-- Cache the output of eval'd tool init, and run zsh `compinit` once (#78).
-  `_dotfiles_compinit` keeps `~/.zcompdump` from being rewritten on every start
-  when `compaudit` flags `fpath` entries (#85).
-- Platform predicates read the cached `DOTFILES_*` variables (#80).
-  `dotf platform --env` is what the shell uses for platform detection (#82).
-- Each shell setup step has one owner, shared by bash and zsh (fzf, venv
-  auto-activation, aliases). Fabric pattern aliases no longer use `declare -A`,
-  so they load under macOS `/bin/bash` 3.2 (#89).
-- Define kubectl aliases only when `kubectl` is on PATH. Prefer `bat` over
-  `batcat` and `fd` over `fdfind` for the `bat`, `less`, and `fd` aliases,
-  `PAGER`, and the fzf file commands, so the Debian/Ubuntu names work without
-  symlinks (#94).
-- Install graphify with `bin/install-graphify.sh` (uv tool `graphifyy`, extra
-  `all` by default). The `graphify` function routes calls through the tokenhop
-  OpenAI endpoint when `TOKENHOP_OPENAI_API_KEY` is set; `graphify-raw` calls
-  the binary directly.
-- Add Claude aliases `ccdp` and `cc-rc` (permission checks bypassed; `cc-rc`
-  also sets `DO_NOT_TRACK=0` and runs `rc`).
-- Add the Espanso `:projdone` snippet, which asks to finish every remaining
-  issue in a Linear project.
-- Launch-test the arm64 desktop apps on Fedora Asahi Remix. Obsidian's arm64
-  AppImage requires `appimage-libz` so `libz.so` is present (#57).
-- Install ble.sh with the `dev` intent through `bin/install-blesh.sh`. The
-  script copies a prebuilt nightly into
-  `${XDG_DATA_HOME:-~/.local/share}/blesh` (sha256 checked when `jq` or
-  `python3` can read the GitHub release digest) and does not run the upstream
-  installer. Interactive bash sources it with `--attach=none` before the rest
-  of `bash/bashrc` and runs `ble-attach` on the last line. `DOTFILES_NO_BLESH=1`,
-  `TERM=dumb`, or a missing tty skips it. `dotf link` links `blesh/` to
-  `~/.config/blesh`, and ble.sh loads `init.sh` from there: a Catppuccin
-  vi-mode pill on the Starship segment line, a cursor shape per mode, Enter
-  accepting a complete multiline command, and `C-j` inserting a newline.
-- Define `herdr-run-all` in `common/functions.sh` so bash and zsh both load it.
-  It sends one command to other Herdr panes in the current workspace.
-- Add `~/.grok/bin` and `~/.antigravity/antigravity/bin` from
-  `common/paths.sh` when those directories exist, in both shells.
-- `bin/sync-configs.sh -a` limits the agents group to named harnesses
-  (`claude`, `codex`, `opencode`, `antigravity`, `omp`, `cursor`, `zed`;
-  comma-separated and repeatable). `-a` without `-g` sends only that group.
-- `dnf_repo` accepts optional `priority` (1..98, file modes) and
-  `exclude_from` (repo ids, any mode including `copr`). `cursor` sets both so
-  Terra does not block the vendor package. `ghostty-fedora` sets
-  `exclude_from = ["terra"]`. On dnf5, install and update also write
-  dotf-owned drop-ins under `/etc/dnf/repos.override.d/`.
+- `dotf omarchy` replaces Omarchy built-in tools, starting with Satty screenshots
+  (grim/slurp capture and annotation), and manages the capture folders (#75). Omarchy
+  hosts get a file-level Hyprland overlay and Quickshell bar widgets through
+  `dotf link --hyprland` (#64), and share window rules and keybindings with the
+  standalone Hyprland config (#104).
+- `dotf t3` exports and merges the portable T3 Code settings over an allowlist, links
+  keybindings and themes, and adds the opt-in `dotf apply --t3` phase (#81).
+- `dotf orca` backs up and syncs Orca IDE settings from its SQLite profile through a
+  governed key table, and copies `~/.orca/keybindings.json` (#82).
+- `dotf rc` keeps one Claude Code Remote Control server per configured repo in a
+  Herdr tab, with `dotf rc down`, a `dotf-rc.service` systemd user unit, and
+  `[profile.<name>]` tables for multiple Claude subscriptions.
+- Version-aware installs: `github-release`, `script-url`, `git-clone` and font
+  installs write a receipt under `$XDG_STATE_HOME/dotf/receipts/`. `dotf status`
+  reports `current|outdated|foreign`, `dotf diff` reports `declared-outdated`, and
+  `dotf install --update` updates only outdated packages (#92).
+- The toolchain backend installs `go`, `uv` and `mise` tools and adds the provider
+  as an implicit prerequisite (#93). terraform, tflint, skaffold and hadolint install
+  as exact-version mise packages, and the opt-in `k8s` intent adds kubectl, helm and
+  k9s (#95). starship installs from a pinned, checksummed GitHub release (#173).
+- Intents gain an `optional` list (#134), and an overlay can promote a package to
+  automatic or demote it to optional; a demotion is reported as an intent collision
+  (#141). `dotf apply` builds the headless default set from `default = true` (#128).
+  delta, neovim and gh join the `base` intent (#130).
+- New packages: Orca desktop client and server (#3), the Antigravity CLI (#10), Muse
+  Code CLI, grok-bot from the Omarchy repo on Omarchy hosts (#108), the Herdr GUI
+  (`herdr-app`), native T3 Code client and server, github-mcp-server, and
+  graphify (`bin/install-graphify.sh`). The Cursor IDE and CLI follow their rename to
+  Grok Build (`grok-build-app`, `grok-build`) (#106).
+- Codex CLI installs through `bin/install-codex.sh` with the official standalone
+  installer. OpenCode installs V2 through `bin/install-opencode.sh`, and the
+  `opencode2` package is retired.
+- `dotf link` and `dotf apply` back up a real file before replacing it, with a
+  `.dotf-backup.json` manifest per run. `dotf backup list|restore|prune` manage the
+  backups. `dotf link --prune` removes stale managed links, and `dotf unlink`
+  removes named links, with `--restore` to put back the newest backup. `dotf link`
+  never modifies files inside the repo.
+- `dotf doctor` warns when the first `dotf` on `PATH` is not the running binary (#77).
+- ble.sh installs with the `dev` intent through `bin/install-blesh.sh` (prebuilt
+  nightly, sha256 checked), with a Catppuccin vi-mode prompt pill and per-mode cursor
+  shapes. `DOTFILES_NO_BLESH=1` opts out.
+- Bash and zsh load machine-local overrides and secrets last from `common/local.sh`.
+  Shell setup steps have one owner shared by bash and zsh; eval'd tool init output is
+  cached and zsh runs `compinit` once; `dotf platform --env` is the source of shell
+  platform detection.
+- `bin/sync-configs.sh` copies private env directories and agent and editor configs to
+  other hosts (`-a` limits the agent group), replacing `sync-agent-configs.sh` and
+  `sync-private-env.sh`.
+- `dnf_repo` accepts `priority` and `exclude_from`; `grok-build-app` and
+  `ghostty-fedora` use them to keep Terra from shadowing the vendor package.
+- The Herdr app config adds a `ctrl+b` prefix and a `broadcast` mod that sends one
+  command to every terminal in a tab, a space or all spaces, once per git repo.
+- Arm64 desktop apps are provisioned and launch-tested on Fedora Asahi Remix.
+- Gaming setup pins Vulkan drivers and flags a disabled multilib repo (#73).
 
 ### Fixes
 
-- `dotf install --update` no longer fails `github-release` packages (such as
-  `github-mcp-server`) or `coderabbit`: the `github-release` backend now updates by
-  re-installing the pinned or locked asset, and `bin/install-coderabbit.sh` accepts
-  `--update`.
-- `bin/install-blesh.sh` copies the verified nightly tree into place (`mkdir`,
-  `cp -Rf`, empty `cache.d`). It does not run `bash ble.sh --install`. That
-  command reads `/dev/tty` during its environment check and can stop with
-  SIGTTIN, sitting silently after `sha256 verified`, when dotf runs the
-  installer in its own process group (#96).
-- Leave dnf repo files that dotf does not own in place. `repo_gpgcheck = true`
-  on a `baseurl` repo also checks the signed repository metadata (#51).
-- Expand `requires` only from packages that apply to this host (#54). Reject
-  `requires` cycles when the manifest is loaded, on every host (#56).
-- Install only the pinned apt repository key, with its subkeys, into the
-  `signed-by` keyring (#60).
-- Show git branch, status, and virtualenv text literally in the bash fallback
-  prompt. Set the bash terminal title from `$PWD` on every prompt (#64).
-- Pass `--non-interactive` to the atuin installer and install the binary in
-  `~/.atuin/bin`, which is already on PATH.
-- Run `mise reshim` after `bin/install-playwright-cli.sh` installs the npm
-  package when `mise` is on PATH, so a mise-managed Node can see
-  `playwright-cli`.
-- Treat Homebrew Python as user-owned in `bin/install-omp.sh` when ensuring
-  debugpy. It does not install the distro debugpy package, and it prints
-  `$DEBUG_PYTHON -m pip install --user --break-system-packages debugpy`.
-- Non-interactive login bash (`bash -l -c`) sources platform and path setup,
-  so `DOTFILES_OS` is set. Reload guards are per-process, so a nested bash
-  loads its own config (#91).
+- `dotf apply` stops after a signal and keeps child processes able to read the
+  terminal (#98). Dropped-privilege commands run with the invoking user's own groups
+  (#91).
+- `dotf apply --homebrew=false` is honored on macOS (#189). Bootstrap passes the clone
+  to `dotf` as `DOTFILES_ROOT` (#174) and strips a trailing `.git` from every `--repo`
+  form (#179).
+- Commands that take no arguments reject stray ones, so `dotf link <word> --dry-run`
+  no longer applies for real (#177).
+- `dotf install --dry-run` lists not-applicable packages separately (#182). GUI
+  packages are gated on a desktop session (#122), missing prerequisites are declared
+  (#120), and an empty apply intent set selects no packages (#116).
+- apt: every backend call runs noninteractively (#153), the index is refreshed once
+  per run (#147), only the pinned repo key enters the `signed-by` keyring, and
+  docker/dropbox suites resolve per distro (#18). dnf repo files dotf does not own are
+  left in place.
+- `requires` expands only from host-applicable packages, and cycles are rejected at
+  load time on every host. `--skip` applies before prerequisites are expanded.
+- The `github-release` binary is fsynced before it is renamed into place (#155), and
+  `dotf install --update` no longer fails `github-release` packages.
+- `dotf lock` refuses an empty sha256 (#55); overlay `custom-script` steps resolve
+  from the overlay root (#53); `pkg-url` format inference matches the validator (#51).
+- `dotf sysconfig` generates the requested locale on Debian (#193) and installs ufw
+  and openssh-server noninteractively on apt (#161).
+- `dotf link` reports replaced real files in a `link.replace=` bucket (#168).
+- Atuin installs CLI-only by default (#118), and Atuin Desktop resolves from its
+  GitHub release and fails clearly when unsupported (#166).
+- SSH sets a `ControlPath` so connection sharing works (#149). The GitHub credential
+  helpers resolve `gh` from `PATH` (#114). Git mergetool and difftool fall back from
+  `code-insiders` (#157).
+- Shell: zsh `functions.zsh` no longer shadows `extract`, `f` and `unidecode` (#185);
+  `extract` single-file archives land in the new folder (#49); `killport` kills each
+  unique PID (#45); `fix_tmux_path` rebuilds `PATH` (#57); zsh special-parameter and
+  tool-table substitution errors are fixed (#35, #38); the `k` kubectl shortcut keeps
+  working (#33); `bash/profile` is safe under POSIX `sh` (#14). Non-interactive login
+  bash sets `DOTFILES_OS`.
+- `bin/style.sh format` propagates formatter failures (#192).
+- Installers: tmux-sessionizer fails when cargo is missing (#159), Homebrew bootstrap
+  fails when its download fails (#143), install-claude removes the native install on
+  `--uninstall` and honors `--version` (#1), Fabric passes `--noconfirm` headless on
+  Arch (#59), hadolint uses lowercase OS asset names (#40), opencode never deletes
+  binaries owned by a system package (#88), and ble.sh no longer hangs after its
+  sha256 check.
+- Claude Desktop uses the libsecret keyring on all Linux (#68).
 
 ### Tests
 
-- Assert one applicable install route per OS family and architecture for every
-  manifest package family (#50).
-- Run `scripts/test-*.sh` and the bats suite in `tests/shell` on Linux and
-  macOS CI (#85, #91).
+- Shell regression scripts and the bats suite run on Linux and macOS CI; the
+  `python_venv` hook (#187) and the `with-secrets` op-missing case (#183) are covered
+  hermetically.
+- Assert one applicable install route per OS family and architecture, pin the
+  headless and wizard default sets (#112), and require platform variants of an app to
+  share intent lists (#136).
 
 ## [0.3.0] - 2026-09-16
 
@@ -206,6 +231,8 @@ full notes.
 - Resolve AUR home lookup on CI without a passwd entry.
 - Make status and AUR tests pass on Ubuntu CI.
 
-[Unreleased]: https://github.com/yandy-r/dotfiles/compare/v0.2.0-beta...HEAD
-[0.2.0-beta]: https://github.com/yandy-r/dotfiles/compare/v0.1.0-beta...v0.2.0-beta
-[0.1.0-beta]: https://github.com/yandy-r/dotfiles/releases/tag/v0.1.0-beta
+[Unreleased]: https://github.com/yandy-r/dotfiles/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/yandy-r/dotfiles/compare/v0.3.0...v1.0.0
+[0.3.0]: https://github.com/yandy-r/dotfiles/releases/tag/v0.3.0
+[0.2.0-beta]: https://github.com/yandy-r/dotfiles/blob/main/docs/releases/v0.2.0-beta.md
+[0.1.0-beta]: https://github.com/yandy-r/dotfiles/blob/main/docs/releases/v0.1.0-beta.md
