@@ -96,3 +96,30 @@ func TestSystemMiseLeftovers_LocalSystemBin(t *testing.T) {
 		t.Errorf("leftovers = %v, want %s", got, filepath.Join(local, "claude"))
 	}
 }
+
+// With a native-package provider, an npm global under a mise Node is dotf's
+// leftover; with a system mise provider it is the system copy.
+func TestSystemMiseLeftovers_MiseNodeNpmGlobal(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", filepath.Join(home, ".local", "bin"))
+	data := filepath.Join(home, "mise-data")
+	t.Setenv("MISE_DATA_DIR", data)
+	npmBin := filepath.Join(data, "installs", "node", "26.12.0", "bin", "claude")
+	writeFile(t, npmBin, "#!/bin/sh\n", 0o755)
+	old := localSystemBinDir
+	localSystemBinDir = t.TempDir()
+	t.Cleanup(func() { localSystemBinDir = old })
+
+	pkg := manifest.Package{Name: "claude", Backend: manifest.BackendCustomScript, Provides: []string{"claude"}, SystemMise: "claude"}
+	if got := SystemMiseLeftovers(pkg); len(got) != 1 || got[0] != npmBin {
+		t.Errorf("native provider: leftovers = %v, want %s", got, npmBin)
+	}
+
+	conf := t.TempDir()
+	t.Setenv(SystemMiseConfDirEnv, conf)
+	writeFile(t, filepath.Join(conf, "tools.toml"), "[tools]\nclaude = \"latest\"\n", 0o644)
+	if got := SystemMiseLeftovers(pkg); len(got) != 0 {
+		t.Errorf("system mise provider: leftovers = %v, want none", got)
+	}
+}

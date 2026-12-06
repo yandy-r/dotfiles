@@ -129,6 +129,15 @@ func SystemMiseLeftovers(pkg manifest.Package) []string {
 			if p := filepath.Join(localSystemBinDir, bin); isExecutableFile(p) {
 				add(p)
 			}
+			// Under a native-package provider, mise's trees hold no system
+			// copy: an npm global under a mise Node (an earlier npm install
+			// of the CLI) is dotf's leftover. Under a system mise provider
+			// those trees are the system copy and stay excluded.
+			if _, miseProvided := SystemMiseProvider(pkg); !miseProvided {
+				for _, p := range miseNodeGlobalBins(bin) {
+					add(p)
+				}
+			}
 		}
 	}
 
@@ -139,6 +148,30 @@ func SystemMiseLeftovers(pkg manifest.Package) []string {
 // localSystemBinDir is the machine-local system binary directory scanned for
 // leftover dotf copies; a variable so tests can point it at a temp dir.
 var localSystemBinDir = "/usr/local/bin"
+
+// miseNodeGlobalBins returns npm-global executables named bin under every
+// mise-managed Node ($MISE_DATA_DIR, else $XDG_DATA_HOME/mise, else
+// ~/.local/share/mise; installs/node/<version>/bin/<bin>).
+func miseNodeGlobalBins(bin string) []string {
+	dir := os.Getenv("MISE_DATA_DIR")
+	if !filepath.IsAbs(dir) {
+		if x := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(x) {
+			dir = filepath.Join(x, "mise")
+		} else if home, err := os.UserHomeDir(); err == nil && home != "" {
+			dir = filepath.Join(home, ".local", "share", "mise")
+		} else {
+			return nil
+		}
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, "installs", "node", "*", "bin", bin))
+	var out []string
+	for _, p := range matches {
+		if isExecutableFile(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
 
 // isExecutableFile reports whether p is a regular (or symlinked) executable.
 func isExecutableFile(p string) bool {
