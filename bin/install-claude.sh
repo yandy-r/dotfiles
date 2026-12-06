@@ -332,17 +332,30 @@ uninstall_claude() {
 	fi
 
 	hash -r
-	remaining="$(command -v claude 2>/dev/null || true)"
-	# The system mise copy is not ours to remove; it is what stays behind.
-	if [[ -n "$remaining" ]] && system_mise_provides "$remaining" claude; then
-		log "Leaving the system mise copy of claude at $remaining in place"
-		remaining=""
-	fi
-	local owner
-	if [[ -n "$remaining" ]] && owner="$(system_package_owner "$remaining")"; then
-		log "Leaving the system package copy of claude at $remaining (${owner%% *} package ${owner#* }) in place"
-		remaining=""
-	fi
+	# Every claude still on PATH that is not the system's: Omarchy's per-account
+	# wrappers (…/omarchy/agent-accounts/bin, exec shims onto the system copy),
+	# a system mise copy, or a package-manager-owned copy are what stays behind.
+	local candidate owner
+	remaining=""
+	while IFS= read -r candidate; do
+		[[ -n "$candidate" ]] || continue
+		case "$candidate" in
+		*/omarchy/agent-accounts/bin/claude)
+			log "Leaving Omarchy's account wrapper at $candidate in place"
+			continue
+			;;
+		esac
+		if system_mise_provides "$candidate" claude; then
+			log "Leaving the system mise copy of claude at $candidate in place"
+			continue
+		fi
+		if owner="$(system_package_owner "$candidate")"; then
+			log "Leaving the system package copy of claude at $candidate (${owner%% *} package ${owner#* }) in place"
+			continue
+		fi
+		remaining="$candidate"
+		break
+	done < <(type -ap claude 2>/dev/null | awk '!seen[$0]++')
 
 	if [[ "$found" == false ]]; then
 		if [[ -n "$remaining" ]]; then
