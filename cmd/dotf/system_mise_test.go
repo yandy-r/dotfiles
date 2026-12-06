@@ -92,6 +92,37 @@ func TestPerformPackage_SystemMiseProvided(t *testing.T) {
 	}
 }
 
+// An installed system_pkg native package defers install/update exactly like a
+// system mise config, naming the package in the reason.
+func TestPerformPackage_SystemPkgProvided(t *testing.T) {
+	t.Setenv(backend.SystemPkgInstalledEnv, "oh-my-pi")
+	pkg := manifest.Package{
+		Name: "omp", Backend: manifest.BackendCustomScript, Script: "bin/install-omp.sh",
+		Provides: []string{"omp"}, Actions: []string{"update", "remove"},
+		SystemPkg: map[string]string{"pacman": "oh-my-pi"},
+	}
+	for _, action := range []backend.Action{backend.ActionInstall, backend.ActionUpdate} {
+		fake := exec.NewFake()
+		res := performPackage(testDriftEngine(t, fake), action, pkg, archInfo(), true)
+		if res.status != "system-provided" || res.err != nil {
+			t.Fatalf("%v: status=%q err=%v, want system-provided and no error", action, res.status, res.err)
+		}
+		if want := `provided by the system pacman package "oh-my-pi"`; !strings.Contains(res.reason, want) {
+			t.Errorf("%v: reason %q, want containing %q", action, res.reason, want)
+		}
+		if calls := fake.CallsSnapshot(); len(calls) != 0 {
+			t.Errorf("%v: installer dispatched: %+v", action, calls)
+		}
+	}
+
+	t.Setenv(backend.SystemPkgInstalledEnv, "")
+	fake := exec.NewFake()
+	res := performPackage(testDriftEngine(t, fake), backend.ActionInstall, pkg, archInfo(), false)
+	if res.status == "system-provided" {
+		t.Errorf("status = system-provided without the system package installed")
+	}
+}
+
 func TestPrintInstallSummary_SystemProvided(t *testing.T) {
 	var stderr bytes.Buffer
 	printInstallSummary(&stderr, []installResult{
@@ -147,7 +178,7 @@ func TestCheckSystemMise(t *testing.T) {
 		t.Fatalf("checks with a leftover = %+v, want one warn", checks)
 	}
 	c := checks[0]
-	if c.Remedy != "remove the duplicate dotf copies (the system mise copy stays): dotf install --remove claude" {
+	if c.Remedy != "remove the duplicate dotf copies (the system copy stays): dotf install --remove claude" {
 		t.Errorf("remedy = %q", c.Remedy)
 	}
 	if len(c.Items) != 1 || c.Items[0].Dest != filepath.Join(localBin, "claude") || doctorItemLine(c.Items[0]) != "claude: duplicate "+filepath.Join(localBin, "claude") {

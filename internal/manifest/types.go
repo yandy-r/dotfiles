@@ -375,6 +375,17 @@ type Package struct {
 	// /etc/mise/config.toml.
 	SystemMise string `toml:"system_mise"`
 
+	// SystemPkg maps a native package manager (pacman, apt, dnf, zypper) to
+	// the system package that, once installed, supersedes dotf's own copy of
+	// this package, e.g. { pacman = "oh-my-pi" }: Omarchy ships its agent CLIs
+	// as pacman packages from its own repo. When any listed package is
+	// installed (read-only query of the package database), the package is
+	// "system-provided" exactly as with SystemMise: install and update skip
+	// it, status reports no drift, doctor warns about a leftover dotf copy,
+	// and remove cleans only that leftover. DOTF_SYSTEM_PKG_INSTALLED replaces
+	// the live query in tests. Empty means no system package deferral.
+	SystemPkg map[string]string `toml:"system_pkg"`
+
 	// Class is the package's update-policy bucket (pinned, rolling, managed).
 	// It is optional: EffectiveClass infers it from the backend when empty. It
 	// is REQUIRED on the custom-script escape hatch, where no safe default

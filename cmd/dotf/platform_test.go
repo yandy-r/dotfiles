@@ -28,6 +28,8 @@ func TestMain(m *testing.M) {
 	// An Omarchy dev host's real /etc/mise/conf.d declares the agent CLIs;
 	// point system_mise detection at an empty dir so tests are hermetic.
 	_ = os.Setenv(backend.SystemMiseConfDirEnv, filepath.Join(dir, "system-mise"))
+	// Same for system_pkg: never query the host's real package database.
+	_ = os.Setenv(backend.SystemPkgInstalledEnv, "")
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

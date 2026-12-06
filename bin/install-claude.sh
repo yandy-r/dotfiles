@@ -197,6 +197,17 @@ npm_claude_installed() {
 	npm ls -g --depth=0 "$NPM_PACKAGE" &>/dev/null
 }
 
+# Every mise-managed Node's bin dir holding an npm-global $NPM_PACKAGE, active
+# or not (the PATH npm sees only the active version). Mirrors dotf's leftover
+# scan of installs/node/<version>/bin.
+mise_node_claude_dirs() {
+	local data="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}" dir
+	for dir in "$data"/installs/node/*/bin; do
+		[[ -x "$dir/npm" && -d "$dir/../lib/node_modules/$NPM_PACKAGE" ]] || continue
+		printf '%s\n' "$dir"
+	done
+}
+
 # True when symlink $1 points into directory $2 (the native install's data).
 link_points_under() {
 	local target
@@ -262,6 +273,34 @@ system_mise_provides() {
 	return 1
 }
 
+# Prints the owning "<manager> <package>" when the system package manager
+# (pacman, dpkg or rpm) owns FOUND, e.g. Omarchy's pacman claude-code at
+# /usr/bin/claude. Such a copy is the system's, never one this script installs.
+system_package_owner() {
+	local found="$1" resolved owner
+	resolved="$(readlink -f -- "$found" 2>/dev/null)" || resolved="$found"
+	local candidate
+	for candidate in "$found" "$resolved"; do
+		if command -v pacman >/dev/null 2>&1 &&
+			owner="$(pacman -Qqo -- "$candidate" 2>/dev/null)" && [[ -n "$owner" ]]; then
+			printf 'pacman %s\n' "${owner%%$'\n'*}"
+			return 0
+		fi
+		if command -v dpkg-query >/dev/null 2>&1 &&
+			owner="$(LC_ALL=C dpkg-query -S -- "$candidate" 2>/dev/null)" && [[ "$owner" == *": "* && "$owner" != diversion* ]]; then
+			owner="${owner%%: *}"
+			printf 'dpkg %s\n' "${owner%%,*}"
+			return 0
+		fi
+		if command -v rpm >/dev/null 2>&1 &&
+			owner="$(rpm -qf --queryformat '%{NAME}\n' -- "$candidate" 2>/dev/null)" && [[ -n "$owner" ]]; then
+			printf 'rpm %s\n' "${owner%%$'\n'*}"
+			return 0
+		fi
+	done
+	return 1
+}
+
 # Uninstall Claude from every location this script's install methods use:
 # npm global, the native install (official script), and the manual binary.
 # Reports "not installed" only when none of them exists, and fails when claude
@@ -280,6 +319,16 @@ uninstall_claude() {
 			failed=true
 		fi
 	fi
+
+	local node_bin
+	while IFS= read -r node_bin; do
+		found=true
+		log "Removing npm global package $NPM_PACKAGE from mise Node at ${node_bin%/bin}..."
+		if ! PATH="$node_bin:$PATH" npm uninstall -g "$NPM_PACKAGE"; then
+			log "ERROR: npm uninstall -g $NPM_PACKAGE failed for ${node_bin%/bin}"
+			failed=true
+		fi
+	done < <(mise_node_claude_dirs)
 
 	if [[ -L "$CLAUDE_NATIVE_BIN" || -e "$CLAUDE_NATIVE_BIN" ]]; then
 		found=true
@@ -304,12 +353,30 @@ uninstall_claude() {
 	fi
 
 	hash -r
-	remaining="$(command -v claude 2>/dev/null || true)"
-	# The system mise copy is not ours to remove; it is what stays behind.
-	if [[ -n "$remaining" ]] && system_mise_provides "$remaining" claude; then
-		log "Leaving the system mise copy of claude at $remaining in place"
-		remaining=""
-	fi
+	# Every claude still on PATH that is not the system's: Omarchy's per-account
+	# wrappers (…/omarchy/agent-accounts/bin, exec shims onto the system copy),
+	# a system mise copy, or a package-manager-owned copy are what stays behind.
+	local candidate owner
+	remaining=""
+	while IFS= read -r candidate; do
+		[[ -n "$candidate" ]] || continue
+		case "$candidate" in
+		*/omarchy/agent-accounts/bin/claude)
+			log "Leaving Omarchy's account wrapper at $candidate in place"
+			continue
+			;;
+		esac
+		if system_mise_provides "$candidate" claude; then
+			log "Leaving the system mise copy of claude at $candidate in place"
+			continue
+		fi
+		if owner="$(system_package_owner "$candidate")"; then
+			log "Leaving the system package copy of claude at $candidate (${owner%% *} package ${owner#* }) in place"
+			continue
+		fi
+		remaining="$candidate"
+		break
+	done < <(type -ap claude 2>/dev/null | awk '!seen[$0]++')
 
 	if [[ "$found" == false ]]; then
 		if [[ -n "$remaining" ]]; then

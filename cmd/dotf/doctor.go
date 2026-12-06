@@ -230,7 +230,7 @@ func missingPackages(m *manifest.Manifest, engine *backend.Engine, info platform
 		applicable++
 		// A package the system mise config provides is the system's to keep
 		// installed (install skips it), so it never counts as drift.
-		if _, provided := backend.SystemMiseProvider(pkg); provided {
+		if _, provided := backend.SystemProvider(pkg); provided {
 			continue
 		}
 

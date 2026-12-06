@@ -786,8 +786,12 @@ uninstall_opencode() {
 	if ((${#failed[@]} > 0)); then
 		error_exit "Could not remove OpenCode binaries: ${failed[*]}"
 	fi
+	# A system package's copy (e.g. Omarchy's pacman opencode) is not this
+	# script's to remove: report it and succeed, so `dotf install --remove`
+	# can clean dotf's own leftover beside a system-provided OpenCode.
 	if ((${#kept[@]} > 0)); then
-		error_exit "OpenCode is still installed by a system package (${kept[*]}); remove that package to finish uninstalling"
+		log "OpenCode binaries this script manages are removed; the system package copy remains (${kept[*]})"
+		return 0
 	fi
 	log "OpenCode binaries removed. Configuration and data were not changed."
 }

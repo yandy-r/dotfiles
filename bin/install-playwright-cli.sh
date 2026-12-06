@@ -66,6 +66,12 @@ ENVIRONMENT VARIABLES:
     SKILL_SCOPE                  global or local (default: global)
     PROJECT_DIR                  target project for local skills
     SKILLS_ONLY                  true to skip npm package installation
+    PLAYWRIGHT_CLI_SYSTEM_ROOT   system node_modules dir holding a distro-packaged
+                                 @playwright/cli (default: auto-detect a
+                                 package-manager-owned copy in
+                                 /usr/lib/node_modules or /usr/share/nodejs;
+                                 "none" disables). When found, npm is skipped
+                                 and a duplicate npm global copy is removed.
     DRY_RUN                      true to print actions only
     PLAYWRIGHT_CLI_SKILL_SOURCE  override bundled skill source directory
     CODEX_HOME                   Codex config home (default: ~/.codex)
@@ -211,7 +217,83 @@ check_node() {
   ((node_major >= 18)) || error_exit "Node.js 18 or newer is required (found $(node --version))"
 }
 
+# A distro package (Omarchy/Arch: pacman playwright-cli; it lands in
+# /usr/lib/node_modules) already provides the CLI. Installing the npm global
+# copy as well would only duplicate and shadow it, so the system copy is used:
+# no npm install, skills come from the system package, and a leftover npm
+# global copy from an earlier run is removed. PLAYWRIGHT_CLI_SYSTEM_ROOT
+# overrides the detected system node_modules dir ("none" disables detection).
+# Succeeds when pacman, dpkg or rpm owns PATH.
+package_manager_owns() {
+  local path="$1"
+  if command -v pacman >/dev/null 2>&1 && pacman -Qqo -- "$path" >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v dpkg-query >/dev/null 2>&1 && dpkg-query -S -- "$path" >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v rpm >/dev/null 2>&1 && rpm -qf -- "$path" >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+system_package_root() {
+  local override="${PLAYWRIGHT_CLI_SYSTEM_ROOT:-}"
+  if [[ "$override" == "none" ]]; then
+    return 1
+  fi
+  if [[ -n "$override" ]]; then
+    # An explicit override is trusted as the system package location.
+    [[ -f "$override/$PACKAGE_NAME/package.json" ]] || return 1
+    (cd -P -- "$override" && pwd)
+    return
+  fi
+  local root
+  for root in /usr/lib/node_modules /usr/share/nodejs; do
+    # A system npm with prefix /usr also installs here (`sudo npm i -g`), so
+    # only a copy the package manager owns counts as the distro package.
+    if [[ -f "$root/$PACKAGE_NAME/package.json" ]] &&
+      package_manager_owns "$root/$PACKAGE_NAME/package.json"; then
+      (cd -P -- "$root" && pwd)
+      return 0
+    fi
+  done
+  return 1
+}
+
+SYSTEM_ROOT=""
+if SYSTEM_ROOT="$(system_package_root)"; then
+  :
+else
+  SYSTEM_ROOT=""
+fi
+
+# remove_user_npm_copy drops an npm global @playwright/cli outside the system
+# root (dotf's earlier install, e.g. under a mise Node) so it cannot shadow the
+# system package. The system package itself is never touched.
+remove_user_npm_copy() {
+  command -v npm >/dev/null 2>&1 || return 0
+  local npm_root
+  npm_root="$(npm root --global 2>/dev/null)" || return 0
+  [[ -n "$npm_root" && -d "$npm_root/$PACKAGE_NAME" ]] || return 0
+  # Compare physical directories: /usr/lib/node_modules/ and a symlinked
+  # spelling are the system root too, which must never be npm-uninstalled.
+  npm_root="$(cd -P -- "$npm_root" 2>/dev/null && pwd)" || return 0
+  [[ "$npm_root" != "$SYSTEM_ROOT" ]] || return 0
+  log "Removing duplicate npm global $PACKAGE_NAME ($npm_root); the system package provides it"
+  run npm uninstall --global "$PACKAGE_NAME"
+  if command -v mise >/dev/null 2>&1; then
+    run mise reshim
+  fi
+}
+
 install_package() {
+  if [[ -n "$SYSTEM_ROOT" ]]; then
+    log "$PACKAGE_NAME is provided by the system package in $SYSTEM_ROOT; skipping npm install"
+    remove_user_npm_copy
+    return 0
+  fi
   check_node
   log "Installing ${PACKAGE_NAME}@${PLAYWRIGHT_CLI_VERSION} globally"
   run npm install --global "${PACKAGE_NAME}@${PLAYWRIGHT_CLI_VERSION}"
@@ -222,6 +304,11 @@ install_package() {
 }
 
 uninstall_package() {
+  if [[ -n "$SYSTEM_ROOT" ]]; then
+    log "$PACKAGE_NAME is provided by the system package in $SYSTEM_ROOT; remove it with the system package manager"
+    remove_user_npm_copy
+    return 0
+  fi
   command -v npm >/dev/null 2>&1 || error_exit "npm is required to uninstall $PACKAGE_NAME"
   log "Uninstalling $PACKAGE_NAME"
   run npm uninstall --global "$PACKAGE_NAME"
@@ -235,8 +322,10 @@ resolve_skill_source() {
     return
   fi
 
-  local npm_root
-  npm_root="$(npm root --global)"
+  local npm_root="$SYSTEM_ROOT"
+  if [[ -z "$npm_root" ]]; then
+    npm_root="$(npm root --global)"
+  fi
   local candidate
   for candidate in \
     "$npm_root/@playwright/cli/skills/playwright-cli" \
@@ -339,7 +428,7 @@ main() {
   install | update)
     if [[ "$SKILLS_ONLY" != "true" ]]; then
       install_package
-    else
+    elif [[ -z "$SYSTEM_ROOT" ]]; then
       command -v npm >/dev/null 2>&1 || error_exit "npm is required to locate the installed skill"
     fi
     install_skills

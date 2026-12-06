@@ -123,11 +123,60 @@ func SystemMiseLeftovers(pkg manifest.Package) []string {
 			for _, p := range nonMiseOnPath(bin) {
 				add(p)
 			}
+			// /usr/local/bin is never a distro package's (FHS), but dotf's
+			// installers used it for manual copies (install-claude.sh's
+			// /usr/local/bin/claude), which can shadow the system's /usr/bin.
+			if p := filepath.Join(localSystemBinDir, bin); isExecutableFile(p) {
+				add(p)
+			}
+			// Under a native-package provider, mise's trees hold no system
+			// copy: an npm global under a mise Node (an earlier npm install
+			// of the CLI) is dotf's leftover. Under a system mise provider
+			// those trees are the system copy and stay excluded.
+			if _, miseProvided := SystemMiseProvider(pkg); !miseProvided {
+				for _, p := range miseNodeGlobalBins(bin) {
+					add(p)
+				}
+			}
 		}
 	}
 
 	sort.Strings(out)
 	return out
+}
+
+// localSystemBinDir is the machine-local system binary directory scanned for
+// leftover dotf copies; a variable so tests can point it at a temp dir.
+var localSystemBinDir = "/usr/local/bin"
+
+// miseNodeGlobalBins returns npm-global executables named bin under every
+// mise-managed Node ($MISE_DATA_DIR, else $XDG_DATA_HOME/mise, else
+// ~/.local/share/mise; installs/node/<version>/bin/<bin>).
+func miseNodeGlobalBins(bin string) []string {
+	dir := os.Getenv("MISE_DATA_DIR")
+	if !filepath.IsAbs(dir) {
+		if x := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(x) {
+			dir = filepath.Join(x, "mise")
+		} else if home, err := os.UserHomeDir(); err == nil && home != "" {
+			dir = filepath.Join(home, ".local", "share", "mise")
+		} else {
+			return nil
+		}
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, "installs", "node", "*", "bin", bin))
+	var out []string
+	for _, p := range matches {
+		if isExecutableFile(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// isExecutableFile reports whether p is a regular (or symlinked) executable.
+func isExecutableFile(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && !fi.IsDir() && fi.Mode().Perm()&0o111 != 0
 }
 
 // nonMiseOnPath returns every executable named bin in a PATH directory under
@@ -143,7 +192,7 @@ func nonMiseOnPath(bin string) []string {
 	home = filepath.Clean(home) + string(filepath.Separator)
 	var out []string
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if dir == "" || isMisePath(dir) || !strings.HasPrefix(filepath.Clean(dir)+string(filepath.Separator), home) {
+		if dir == "" || isMisePath(dir) || isOmarchyAgentWrapperDir(dir) || !strings.HasPrefix(filepath.Clean(dir)+string(filepath.Separator), home) {
 			continue
 		}
 		p := filepath.Join(dir, bin)
@@ -157,6 +206,14 @@ func nonMiseOnPath(bin string) []string {
 		out = append(out, p)
 	}
 	return out
+}
+
+// isOmarchyAgentWrapperDir reports whether dir is Omarchy's per-account agent
+// wrapper directory (…/omarchy/agent-accounts/bin, under the XDG state dir):
+// its claude/codex/grok are Omarchy's exec shims onto the system copy, never a
+// dotf install.
+func isOmarchyAgentWrapperDir(dir string) bool {
+	return strings.HasSuffix(filepath.ToSlash(filepath.Clean(dir)), "/omarchy/agent-accounts/bin")
 }
 
 // isMisePath reports whether p lies under one of mise's executable trees
