@@ -67,8 +67,9 @@ ENVIRONMENT VARIABLES:
     PROJECT_DIR                  target project for local skills
     SKILLS_ONLY                  true to skip npm package installation
     PLAYWRIGHT_CLI_SYSTEM_ROOT   system node_modules dir holding a distro-packaged
-                                 @playwright/cli (default: auto-detect
-                                 /usr/lib/node_modules, /usr/share/nodejs;
+                                 @playwright/cli (default: auto-detect a
+                                 package-manager-owned copy in
+                                 /usr/lib/node_modules or /usr/share/nodejs;
                                  "none" disables). When found, npm is skipped
                                  and a duplicate npm global copy is removed.
     DRY_RUN                      true to print actions only
@@ -222,18 +223,38 @@ check_node() {
 # no npm install, skills come from the system package, and a leftover npm
 # global copy from an earlier run is removed. PLAYWRIGHT_CLI_SYSTEM_ROOT
 # overrides the detected system node_modules dir ("none" disables detection).
+# Succeeds when pacman, dpkg or rpm owns PATH.
+package_manager_owns() {
+  local path="$1"
+  if command -v pacman >/dev/null 2>&1 && pacman -Qqo -- "$path" >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v dpkg-query >/dev/null 2>&1 && dpkg-query -S -- "$path" >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v rpm >/dev/null 2>&1 && rpm -qf -- "$path" >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
 system_package_root() {
   local override="${PLAYWRIGHT_CLI_SYSTEM_ROOT:-}"
   if [[ "$override" == "none" ]]; then
     return 1
   fi
-  local -a roots=(/usr/lib/node_modules /usr/share/nodejs)
   if [[ -n "$override" ]]; then
-    roots=("$override")
+    # An explicit override is trusted as the system package location.
+    [[ -f "$override/$PACKAGE_NAME/package.json" ]] || return 1
+    (cd -P -- "$override" && pwd)
+    return
   fi
   local root
-  for root in "${roots[@]}"; do
-    if [[ -f "$root/$PACKAGE_NAME/package.json" ]]; then
+  for root in /usr/lib/node_modules /usr/share/nodejs; do
+    # A system npm with prefix /usr also installs here (`sudo npm i -g`), so
+    # only a copy the package manager owns counts as the distro package.
+    if [[ -f "$root/$PACKAGE_NAME/package.json" ]] &&
+      package_manager_owns "$root/$PACKAGE_NAME/package.json"; then
       (cd -P -- "$root" && pwd)
       return 0
     fi
