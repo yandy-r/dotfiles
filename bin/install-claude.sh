@@ -197,6 +197,17 @@ npm_claude_installed() {
 	npm ls -g --depth=0 "$NPM_PACKAGE" &>/dev/null
 }
 
+# Every mise-managed Node's bin dir holding an npm-global $NPM_PACKAGE, active
+# or not (the PATH npm sees only the active version). Mirrors dotf's leftover
+# scan of installs/node/<version>/bin.
+mise_node_claude_dirs() {
+	local data="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}" dir
+	for dir in "$data"/installs/node/*/bin; do
+		[[ -x "$dir/npm" && -d "$dir/../lib/node_modules/$NPM_PACKAGE" ]] || continue
+		printf '%s\n' "$dir"
+	done
+}
+
 # True when symlink $1 points into directory $2 (the native install's data).
 link_points_under() {
 	local target
@@ -308,6 +319,16 @@ uninstall_claude() {
 			failed=true
 		fi
 	fi
+
+	local node_bin
+	while IFS= read -r node_bin; do
+		found=true
+		log "Removing npm global package $NPM_PACKAGE from mise Node at ${node_bin%/bin}..."
+		if ! PATH="$node_bin:$PATH" npm uninstall -g "$NPM_PACKAGE"; then
+			log "ERROR: npm uninstall -g $NPM_PACKAGE failed for ${node_bin%/bin}"
+			failed=true
+		fi
+	done < <(mise_node_claude_dirs)
 
 	if [[ -L "$CLAUDE_NATIVE_BIN" || -e "$CLAUDE_NATIVE_BIN" ]]; then
 		found=true
