@@ -355,7 +355,11 @@ test_uninstall_keeps_package_owned_binary() {
 	# Run the real script so set -euo pipefail is live.
 	local out="$TMP_DIR/uninstall.out" rc=0
 	NON_INTERACTIVE=true bash "$INSTALLER" --uninstall >"$out" 2>&1 </dev/null || rc=$?
-	[[ "$rc" -ne 0 ]] || fail "uninstall reported success while a package-owned binary remains"
+	# The package-owned copy is the system's (e.g. Omarchy's pacman opencode):
+	# uninstall removes this script's copies, reports it, and succeeds so
+	# `dotf install --remove` can clean a leftover beside a system package.
+	[[ "$rc" -eq 0 ]] || fail "uninstall failed ($rc) although only a package-owned binary remains: $(cat "$out")"
+	assert_contains "the system package copy remains" "$out"
 
 	[[ ! -e "$TEST_BIN/opencode" ]] || fail "user-owned binary not removed"
 	[[ ! -e "$HOME/.opencode/bin/opencode2" ]] || fail "opencode2 shim not cleaned up"
