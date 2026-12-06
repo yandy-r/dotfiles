@@ -76,3 +76,23 @@ func TestSystemMiseLeftovers_SkipsOmarchyAgentWrappers(t *testing.T) {
 		t.Errorf("leftovers = %v, want only %s", got, filepath.Join(localBin, "claude"))
 	}
 }
+
+// dotf's old manual copies in /usr/local/bin (install-claude.sh) are leftovers.
+func TestSystemMiseLeftovers_LocalSystemBin(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", filepath.Join(home, ".local", "bin"))
+	local := t.TempDir()
+	old := localSystemBinDir
+	localSystemBinDir = local
+	t.Cleanup(func() { localSystemBinDir = old })
+
+	pkg := manifest.Package{Name: "claude", Backend: manifest.BackendCustomScript, Provides: []string{"claude"}}
+	if got := SystemMiseLeftovers(pkg); len(got) != 0 {
+		t.Fatalf("leftovers = %v, want none", got)
+	}
+	writeFile(t, filepath.Join(local, "claude"), "#!/bin/sh\n", 0o755)
+	if got := SystemMiseLeftovers(pkg); len(got) != 1 || got[0] != filepath.Join(local, "claude") {
+		t.Errorf("leftovers = %v, want %s", got, filepath.Join(local, "claude"))
+	}
+}

@@ -45,7 +45,7 @@ func TestValidate_SystemPkg(t *testing.T) {
 		{value: `{ pacman = "" }`, wantErr: "must be a package name"},
 	} {
 		t.Run(tt.value, func(t *testing.T) {
-			data := "[[package]]\nname = \"tool\"\nbackend = \"pkg\"\nnames = { pacman = \"tool\" }\nsystem_pkg = " + tt.value + "\n"
+			data := "[[package]]\nname = \"tool\"\nbackend = \"custom-script\"\nscript = \"bin/install-tool.sh\"\nclass = \"rolling\"\njustification = \"test\"\nsystem_pkg = " + tt.value + "\n"
 			_, err := manifest.Parse(strings.NewReader(data))
 			if tt.wantErr == "" {
 				if err != nil {
@@ -57,5 +57,15 @@ func TestValidate_SystemPkg(t *testing.T) {
 				t.Fatalf("Parse() error = %v, want containing %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+// A native-package backend's remove would uninstall the package itself, which
+// may be the system package system_pkg names: the combination is rejected.
+func TestValidate_SystemPkgRejectsNativeBackends(t *testing.T) {
+	data := "[[package]]\nname = \"tool\"\nbackend = \"pkg\"\nnames = { pacman = \"tool\" }\nsystem_pkg = { pacman = \"tool\" }\n"
+	_, err := manifest.Parse(strings.NewReader(data))
+	if err == nil || !strings.Contains(err.Error(), "system_pkg is not allowed on the pkg backend") {
+		t.Fatalf("Parse() error = %v, want the native-backend rejection", err)
 	}
 }

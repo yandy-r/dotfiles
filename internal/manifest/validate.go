@@ -998,6 +998,15 @@ var systemPkgNamePattern = regexp.MustCompile(`^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$
 // validateSystemPkg checks the optional system_pkg deferral map.
 func validateSystemPkg(p Package) []error {
 	var errs []error
+	switch p.Backend {
+	case BackendPkg, BackendAUR, BackendRepo, BackendPkgURL:
+		// Remove on these backends uninstalls a native package, which could be
+		// the very system package system_pkg names: deferral is for copies dotf
+		// installs outside the system package manager.
+		if len(p.SystemPkg) > 0 {
+			errs = append(errs, &ValidationError{Package: p.Name, Msg: fmt.Sprintf("system_pkg is not allowed on the %s backend (it already installs a native package)", p.Backend)})
+		}
+	}
 	mgrs := make([]string, 0, len(p.SystemPkg))
 	for mgr := range p.SystemPkg {
 		mgrs = append(mgrs, mgr)

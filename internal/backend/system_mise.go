@@ -123,11 +123,27 @@ func SystemMiseLeftovers(pkg manifest.Package) []string {
 			for _, p := range nonMiseOnPath(bin) {
 				add(p)
 			}
+			// /usr/local/bin is never a distro package's (FHS), but dotf's
+			// installers used it for manual copies (install-claude.sh's
+			// /usr/local/bin/claude), which can shadow the system's /usr/bin.
+			if p := filepath.Join(localSystemBinDir, bin); isExecutableFile(p) {
+				add(p)
+			}
 		}
 	}
 
 	sort.Strings(out)
 	return out
+}
+
+// localSystemBinDir is the machine-local system binary directory scanned for
+// leftover dotf copies; a variable so tests can point it at a temp dir.
+var localSystemBinDir = "/usr/local/bin"
+
+// isExecutableFile reports whether p is a regular (or symlinked) executable.
+func isExecutableFile(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && !fi.IsDir() && fi.Mode().Perm()&0o111 != 0
 }
 
 // nonMiseOnPath returns every executable named bin in a PATH directory under

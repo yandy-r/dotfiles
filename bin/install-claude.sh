@@ -262,6 +262,34 @@ system_mise_provides() {
 	return 1
 }
 
+# Prints the owning "<manager> <package>" when the system package manager
+# (pacman, dpkg or rpm) owns FOUND, e.g. Omarchy's pacman claude-code at
+# /usr/bin/claude. Such a copy is the system's, never one this script installs.
+system_package_owner() {
+	local found="$1" resolved owner
+	resolved="$(readlink -f -- "$found" 2>/dev/null)" || resolved="$found"
+	local candidate
+	for candidate in "$found" "$resolved"; do
+		if command -v pacman >/dev/null 2>&1 &&
+			owner="$(pacman -Qqo -- "$candidate" 2>/dev/null)" && [[ -n "$owner" ]]; then
+			printf 'pacman %s\n' "${owner%%$'\n'*}"
+			return 0
+		fi
+		if command -v dpkg-query >/dev/null 2>&1 &&
+			owner="$(LC_ALL=C dpkg-query -S -- "$candidate" 2>/dev/null)" && [[ "$owner" == *": "* && "$owner" != diversion* ]]; then
+			owner="${owner%%: *}"
+			printf 'dpkg %s\n' "${owner%%,*}"
+			return 0
+		fi
+		if command -v rpm >/dev/null 2>&1 &&
+			owner="$(rpm -qf --queryformat '%{NAME}\n' -- "$candidate" 2>/dev/null)" && [[ -n "$owner" ]]; then
+			printf 'rpm %s\n' "${owner%%$'\n'*}"
+			return 0
+		fi
+	done
+	return 1
+}
+
 # Uninstall Claude from every location this script's install methods use:
 # npm global, the native install (official script), and the manual binary.
 # Reports "not installed" only when none of them exists, and fails when claude
@@ -308,6 +336,11 @@ uninstall_claude() {
 	# The system mise copy is not ours to remove; it is what stays behind.
 	if [[ -n "$remaining" ]] && system_mise_provides "$remaining" claude; then
 		log "Leaving the system mise copy of claude at $remaining in place"
+		remaining=""
+	fi
+	local owner
+	if [[ -n "$remaining" ]] && owner="$(system_package_owner "$remaining")"; then
+		log "Leaving the system package copy of claude at $remaining (${owner%% *} package ${owner#* }) in place"
 		remaining=""
 	fi
 

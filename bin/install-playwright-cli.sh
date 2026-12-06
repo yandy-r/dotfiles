@@ -227,10 +227,14 @@ system_package_root() {
   if [[ "$override" == "none" ]]; then
     return 1
   fi
+  local -a roots=(/usr/lib/node_modules /usr/share/nodejs)
+  if [[ -n "$override" ]]; then
+    roots=("$override")
+  fi
   local root
-  for root in ${override:-/usr/lib/node_modules /usr/share/nodejs}; do
+  for root in "${roots[@]}"; do
     if [[ -f "$root/$PACKAGE_NAME/package.json" ]]; then
-      printf '%s\n' "$root"
+      (cd -P -- "$root" && pwd)
       return 0
     fi
   done
@@ -251,7 +255,11 @@ remove_user_npm_copy() {
   command -v npm >/dev/null 2>&1 || return 0
   local npm_root
   npm_root="$(npm root --global 2>/dev/null)" || return 0
-  [[ -n "$npm_root" && "$npm_root" != "$SYSTEM_ROOT" && -d "$npm_root/$PACKAGE_NAME" ]] || return 0
+  [[ -n "$npm_root" && -d "$npm_root/$PACKAGE_NAME" ]] || return 0
+  # Compare physical directories: /usr/lib/node_modules/ and a symlinked
+  # spelling are the system root too, which must never be npm-uninstalled.
+  npm_root="$(cd -P -- "$npm_root" 2>/dev/null && pwd)" || return 0
+  [[ "$npm_root" != "$SYSTEM_ROOT" ]] || return 0
   log "Removing duplicate npm global $PACKAGE_NAME ($npm_root); the system package provides it"
   run npm uninstall --global "$PACKAGE_NAME"
   if command -v mise >/dev/null 2>&1; then
