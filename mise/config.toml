@@ -3,6 +3,7 @@ bun = "latest"
 deno = "latest"
 go = "1.26"
 golangci-lint = "2.11.4"
+"http:kiro-cli" = { version = "3.8.2", platforms_linux_x64_url = "https://prod.download.cli.kiro.dev/stable/{{version}}/kirocli-x86_64-linux.tar.gz", platforms_linux_arm64_url = "https://prod.download.cli.kiro.dev/stable/{{version}}/kirocli-aarch64-linux.tar.gz", version_list_url = "https://prod.download.cli.kiro.dev/stable/latest/manifest.json", version_json_path = ".version" }
 lefthook = "2.1.8"
 node = "26.12.0"
 npm = "latest"
