@@ -287,18 +287,20 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 		return res
 	}
 
-	// A system-wide mise config (Omarchy's /etc/mise/conf.d) that declares the
-	// package's tool owns it: installing or updating dotf's own copy would only
-	// duplicate or shadow it. Remove still runs, so a leftover dotf copy can be
-	// cleaned up (the installer leaves mise's copy alone).
-	if src, ok := backend.SystemMiseProvider(pkg); ok {
+	// A system-wide mise config (system_mise) or an installed native package
+	// (system_pkg; Omarchy ships its agent CLIs both ways) owns the package:
+	// installing or updating dotf's own copy would only duplicate or shadow
+	// it. Remove still runs, so a leftover dotf copy can be cleaned up (the
+	// installer leaves the system copy alone).
+	if src, ok := backend.SystemProvider(pkg); ok {
 		if action != backend.ActionRemove {
 			res.status = "system-provided"
-			res.reason = fmt.Sprintf("provided by the system mise config %s (tool %q); dotf leaves install and updates to it", src, pkg.SystemMise)
+			res.reason = fmt.Sprintf("provided by %s; dotf leaves install and updates to it", src)
 			return res
 		}
-		// The normal probe would see the system copy (a mise shim on PATH)
-		// and report dotf's copy present; only dotf's own leftovers count.
+		// The normal probe would see the system copy (a mise shim or a
+		// /usr/bin binary on PATH) and report dotf's copy present; only
+		// dotf's own leftovers count.
 		if len(backend.SystemMiseLeftovers(pkg)) == 0 {
 			res.status = "already-absent"
 			return res
@@ -786,7 +788,7 @@ func printInstallDryRun(stdout io.Writer, action backend.Action, pkgs []manifest
 	if action != backend.ActionRemove {
 		var provided []string
 		for _, pkg := range pkgs {
-			if _, ok := backend.SystemMiseProvider(pkg); ok {
+			if _, ok := backend.SystemProvider(pkg); ok {
 				provided = append(provided, pkg.Name)
 			}
 		}

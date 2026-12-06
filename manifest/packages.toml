@@ -1463,12 +1463,15 @@ requires_desktop = true
 names = { homebrew = "whatsapp" }
 
 # ai intent
-# system_mise: Omarchy's /etc/mise/conf.d/omarchy-tools.toml installs and
-# auto-updates these agent CLIs; where a system mise config declares the tool,
-# install/update leave it to that config (see docs/reference/manifest-backends.md).
+# system_mise / system_pkg: Omarchy provides these agent CLIs itself, first via
+# /etc/mise/conf.d/omarchy-tools.toml and now as pacman packages from its own
+# repo (claude-code, openai-codex, oh-my-pi, ...). Where a system mise config
+# declares the tool or the system package is installed, install/update leave it
+# to the system (see docs/reference/manifest-backends.md).
 [[package]]
 name = "claude"
 system_mise = "claude"
+system_pkg = { pacman = "claude-code" }
 backend = "custom-script"
 script = "bin/install-claude.sh"
 provides = ["claude"]
@@ -1489,6 +1492,7 @@ justification = "vendor installer tracks latest (CLAUDE_VERSION defaults to late
 [[package]]
 name = "codex"
 system_mise = "codex"
+system_pkg = { pacman = "openai-codex" }
 backend = "custom-script"
 script = "bin/install-codex.sh"
 installed_when = { paths = ["~/.codex/packages/standalone/current/bin/codex", "~/.codex/packages/app-server-daemon/current/bin/codex"] }
@@ -1514,6 +1518,7 @@ justification = "official checksum-verifying standalone installer tracks latest;
 [[package]]
 name = "opencode"
 system_mise = "opencode"
+system_pkg = { pacman = "opencode" }
 backend = "custom-script"
 script = "bin/install-opencode.sh"
 installed_when = { path = "~/.local/state/dotf/opencode-v2" }
@@ -1528,6 +1533,7 @@ justification = "vendor installer tracks latest (OPENCODE_VERSION defaults to la
 [[package]]
 name = "omp"
 system_mise = "oh-my-pi"
+system_pkg = { pacman = "oh-my-pi" }
 backend = "custom-script"
 script = "bin/install-omp.sh"
 provides = ["omp"]
@@ -1550,6 +1556,7 @@ justification = "official checksum-verifying binary installer plus standalone up
 [[package]]
 name = "agy"
 system_mise = "antigravity-cli"
+system_pkg = { pacman = "antigravity-cli" }
 backend = "custom-script"
 script = "bin/install-agy.sh"
 installed_when = { path = "~/.local/bin/agy" }
@@ -1572,6 +1579,7 @@ justification = "official checksum-verifying installer (native on macOS and Linu
 [[package]]
 name = "muse-code"
 system_mise = "muse"
+system_pkg = { pacman = "muse-code" }
 backend = "custom-script"
 os = "linux"
 arch = ["x86_64", "arm64"]
@@ -1642,6 +1650,7 @@ justification = "npm global install of the latest package version (PLAYWRIGHT_CL
 [[package]]
 name = "grok-build"
 system_mise = "grok"
+system_pkg = { pacman = "grok-cli" }
 backend = "toolchain"
 tool = "mise"
 names = { mise = "grok" }

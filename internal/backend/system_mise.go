@@ -143,7 +143,7 @@ func nonMiseOnPath(bin string) []string {
 	home = filepath.Clean(home) + string(filepath.Separator)
 	var out []string
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if dir == "" || isMisePath(dir) || !strings.HasPrefix(filepath.Clean(dir)+string(filepath.Separator), home) {
+		if dir == "" || isMisePath(dir) || isOmarchyAgentWrapperDir(dir) || !strings.HasPrefix(filepath.Clean(dir)+string(filepath.Separator), home) {
 			continue
 		}
 		p := filepath.Join(dir, bin)
@@ -157,6 +157,14 @@ func nonMiseOnPath(bin string) []string {
 		out = append(out, p)
 	}
 	return out
+}
+
+// isOmarchyAgentWrapperDir reports whether dir is Omarchy's per-account agent
+// wrapper directory (…/omarchy/agent-accounts/bin, under the XDG state dir):
+// its claude/codex/grok are Omarchy's exec shims onto the system copy, never a
+// dotf install.
+func isOmarchyAgentWrapperDir(dir string) bool {
+	return strings.HasSuffix(filepath.ToSlash(filepath.Clean(dir)), "/omarchy/agent-accounts/bin")
 }
 
 // isMisePath reports whether p lies under one of mise's executable trees

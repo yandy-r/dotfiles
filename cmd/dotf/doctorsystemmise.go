@@ -11,8 +11,9 @@ import (
 )
 
 // checkSystemMise emits packages.system-mise: a warning for every applicable
-// package that a system-wide mise config (Omarchy's /etc/mise/conf.d) now
-// provides while a dotf-installed copy is still on disk. That leftover copy
+// package that the system now provides (a system-wide mise config declaring
+// its system_mise tool, or an installed system_pkg native package; Omarchy
+// does both) while a dotf-installed copy is still on disk. That leftover copy
 // duplicates the system one and can shadow it on PATH; `dotf install --remove`
 // removes only dotf's copy. No such package on the host yields no check at
 // all, so non-Omarchy hosts see no new row.
@@ -21,7 +22,7 @@ func checkSystemMise(m *manifest.Manifest, engine *backend.Engine, info platform
 	var items []doctorItem
 	var names []string
 	for _, pkg := range m.Packages {
-		if _, ok := backend.SystemMiseProvider(pkg); !ok {
+		if _, ok := backend.SystemProvider(pkg); !ok {
 			continue
 		}
 		if ok, err := engine.Applicable(pkg, info); err != nil || !ok {
@@ -42,7 +43,7 @@ func checkSystemMise(m *manifest.Manifest, engine *backend.Engine, info platform
 	if len(items) == 0 {
 		return []doctorCheck{{
 			Category: "packages", Name: "system-mise", Status: checkOK,
-			Detail: fmt.Sprintf("%d packages provided by the system mise config; no leftover dotf copies", provided),
+			Detail: fmt.Sprintf("%d packages provided by the system (mise config or native package); no leftover dotf copies", provided),
 		}}
 	}
 	sort.Strings(names)
@@ -54,8 +55,8 @@ func checkSystemMise(m *manifest.Manifest, engine *backend.Engine, info platform
 	})
 	return []doctorCheck{{
 		Category: "packages", Name: "system-mise", Status: checkWarn,
-		Detail: fmt.Sprintf("%d of %d system-mise-provided packages still have a dotf-installed copy", len(names), provided),
-		Remedy: "remove the duplicate dotf copies (the system mise copy stays): dotf install --remove " + strings.Join(names, " "),
+		Detail: fmt.Sprintf("%d of %d system-provided packages still have a dotf-installed copy", len(names), provided),
+		Remedy: "remove the duplicate dotf copies (the system copy stays): dotf install --remove " + strings.Join(names, " "),
 		Items:  items,
 	}}
 }

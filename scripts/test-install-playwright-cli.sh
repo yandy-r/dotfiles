@@ -42,6 +42,8 @@ setup_case() {
   export TEST_BIN="$TMP_DIR/bin"
   export TEST_LOG="$TMP_DIR/commands.log"
   export PLAYWRIGHT_CLI_SKILL_SOURCE="$TMP_DIR/source/playwright-cli"
+  # Never detect the host's own distro-packaged @playwright/cli.
+  export PLAYWRIGHT_CLI_SYSTEM_ROOT=none
   mkdir -p "$HOME" "$TEST_BIN" "$PLAYWRIGHT_CLI_SKILL_SOURCE/references"
   printf '%s\n' '---' 'name: playwright-cli' 'description: test skill' '---' >"$PLAYWRIGHT_CLI_SKILL_SOURCE/SKILL.md"
   printf '%s\n' 'test reference' >"$PLAYWRIGHT_CLI_SKILL_SOURCE/references/test.md"
@@ -260,6 +262,43 @@ test_mise_dry_run_installs_nothing() {
   [[ ! -s "$TEST_LOG" ]] || fail "dry-run executed a command: $(cat "$TEST_LOG")"
 }
 
+setup_system_case() {
+  setup_case
+  local root="$TMP_DIR/system/node_modules"
+  mkdir -p "$root/@playwright/cli/skills/playwright-cli"
+  printf '{"name":"@playwright/cli"}\n' >"$root/@playwright/cli/package.json"
+  printf '%s\n' '---' 'name: playwright-cli' 'description: system skill' '---' >"$root/@playwright/cli/skills/playwright-cli/SKILL.md"
+  export PLAYWRIGHT_CLI_SYSTEM_ROOT="$root"
+  unset PLAYWRIGHT_CLI_SKILL_SOURCE
+}
+
+# A distro package provides the CLI: no npm install, skills come from the
+# system package, and nothing is uninstalled when npm has no copy of its own.
+test_system_package_skips_npm() {
+  setup_system_case
+
+  "$INSTALLER" --update
+
+  assert_file "$HOME/.claude/skills/playwright-cli/SKILL.md"
+  grep -Fq 'system skill' "$HOME/.agents/skills/playwright-cli/SKILL.md" || fail "skill not taken from the system package"
+  if grep -Eq '^npm (install|uninstall)' "$TEST_LOG"; then
+    fail "npm install/uninstall ran with a system package: $(cat "$TEST_LOG")"
+  fi
+}
+
+# A leftover npm global copy beside the system package is removed.
+test_system_package_removes_npm_duplicate() {
+  setup_system_case
+  mkdir -p "$HOME/.npm-global/lib/node_modules/@playwright/cli"
+
+  "$INSTALLER"
+
+  assert_contains "npm uninstall --global @playwright/cli" "$TEST_LOG"
+  if grep -Fq 'npm install --global' "$TEST_LOG"; then
+    fail "npm install ran with a system package"
+  fi
+}
+
 for test_case in \
   test_global_is_default \
   test_local_targets_project \
@@ -269,7 +308,9 @@ for test_case in \
   test_dry_run_changes_nothing \
   test_installs_node_from_repo_mise_config_before_links \
   test_linked_mise_config_is_used_as_is \
-  test_mise_dry_run_installs_nothing; do
+  test_mise_dry_run_installs_nothing \
+  test_system_package_skips_npm \
+  test_system_package_removes_npm_duplicate; do
   "$test_case"
   printf 'PASS: %s\n' "$test_case"
 done
