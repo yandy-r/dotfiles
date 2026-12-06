@@ -145,7 +145,7 @@ function M.apply_bindings()
 	M.bind("SUPER + ALT + L", "Move into group right", hl.dsp.window.move({ into_group = "r" }))
 	M.bind("SUPER + ALT + K", "Move into group up", hl.dsp.window.move({ into_group = "u" }))
 	M.bind("SUPER + ALT + J", "Move into group down", hl.dsp.window.move({ into_group = "d" }))
-	M.bind("SUPER + CTRL + G", "Lock group", hl.dsp.group.lock_active({ action = "toggle" }))
+	M.bind("SUPER + CTRL + G", "Lock group", hl.dsp.group.lock({ action = "toggle" }))
 	M.bind("SUPER + SHIFT + bracketleft", "Cycle group tab left", hl.dsp.group.prev())
 	M.bind("SUPER + SHIFT + bracketright", "Cycle group tab right", hl.dsp.group.next())
 	-- Group tab N by physical key (code:10 is the 1 key), as Omarchy binds it.
