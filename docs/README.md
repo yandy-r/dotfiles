@@ -67,19 +67,20 @@ If you are new to this dotfiles repository, start here:
 
 ### Key Scripts
 
-| Script                          | Purpose                        |
-| ------------------------------- | ------------------------------ |
+| Script                          | Purpose                                                            |
+| ------------------------------- | ------------------------------------------------------------------ |
 | [bootstrap.sh](../bootstrap.sh) | POSIX shim: downloads `dotf` (prerelease-aware), runs `dotf apply` |
-| [bin/](../bin/)                 | Utility and installer scripts  |
+| [bin/](../bin/)                 | Utility and installer scripts                                      |
 
 ### Application Configs
 
-| Application | Directory                   | Description                 |
-| ----------- | --------------------------- | --------------------------- |
-| Neovim      | [nvim/](../nvim/)           | LazyVim-based configuration |
-| WezTerm     | [wezterm/](../wezterm/)     | Terminal emulator config    |
-| Ghostty     | [ghostty/](../ghostty/)     | Terminal emulator config    |
-| AeroSpace   | [aerospace/](../aerospace/) | Window manager (macOS)      |
+| Application | Directory                   | Description                  |
+| ----------- | --------------------------- | ---------------------------- |
+| Neovim      | [nvim/](../nvim/)           | LazyVim-based configuration  |
+| WezTerm     | [wezterm/](../wezterm/)     | Terminal emulator config     |
+| Ghostty     | [ghostty/](../ghostty/)     | Terminal emulator config     |
+| AeroSpace   | [aerospace/](../aerospace/) | Window manager (macOS)       |
+| Rex         | [rex/](../rex/)             | Terminal keybindings (macOS) |
 
 ## Common Tasks
 

@@ -33,14 +33,14 @@ func TestPlan_IdenticalSet_PerOS(t *testing.T) {
 		mustNotHave []string
 	}{
 		{
-			name: "macos", os: platform.OSMacOS, wantCreated: 37,
-			mustHave:    []string{".bashrc", ".config/aerospace", ".config/herdr/config.toml", ".config/herdr-app/keys.json", ".config/herdr-app/mods/prefix", ".config/herdr-app/mods/broadcast", ".config/espanso", ".config/zed/settings.json"},
+			name: "macos", os: platform.OSMacOS, wantCreated: 38,
+			mustHave:    []string{".bashrc", ".config/aerospace", ".config/rex/init.lua", ".config/herdr/config.toml", ".config/herdr-app/keys.json", ".config/herdr-app/mods/prefix", ".config/herdr-app/mods/broadcast", ".config/espanso", ".config/zed/settings.json"},
 			mustNotHave: []string{".config/hypr", ".config/systemd/user/tmux.service", ".config/claude-desktop-flags.conf"},
 		},
 		{
 			name: "arch-no-desktop", os: platform.OSArch, wantCreated: 39,
 			mustHave:    []string{".config/herdr/config.toml", ".config/systemd/user/tmux.service", ".config/claude-desktop-flags.conf"},
-			mustNotHave: []string{".config/aerospace", ".config/hypr"},
+			mustNotHave: []string{".config/aerospace", ".config/rex/init.lua", ".config/hypr"},
 		},
 		{
 			name: "arch-desktop", os: platform.OSArch, ld: true, wantCreated: 50,
@@ -51,7 +51,7 @@ func TestPlan_IdenticalSet_PerOS(t *testing.T) {
 		{
 			name: "debian-no-desktop", os: platform.OSDebian, wantCreated: 39,
 			mustHave:    []string{".bashrc", ".config/herdr/config.toml", ".config/nvim", ".config/systemd/user/tmux.service"},
-			mustNotHave: []string{".config/aerospace", ".config/hypr"},
+			mustNotHave: []string{".config/aerospace", ".config/rex/init.lua", ".config/hypr"},
 		},
 		{
 			// Unchanged by ADR-12, but for a different reason: tmux.service is
@@ -60,31 +60,31 @@ func TestPlan_IdenticalSet_PerOS(t *testing.T) {
 			// false pass.
 			name: "debian-desktop", os: platform.OSDebian, ld: true, wantCreated: 49,
 			mustHave:    []string{".config/herdr/config.toml", ".config/hypr", ".config/waybar", ".config/systemd/user/tmux.service"},
-			mustNotHave: []string{".config/aerospace", ".local/share/applications/arch-update.desktop"},
+			mustNotHave: []string{".config/aerospace", ".config/rex/init.lua", ".local/share/applications/arch-update.desktop"},
 		},
 		{
 			name: "generic-linux", os: platform.OSLinux, ld: true, wantCreated: 36,
 			mustHave:    []string{".config/herdr/config.toml", ".config/espanso"},
-			mustNotHave: []string{".config/hypr", ".config/aerospace"},
+			mustNotHave: []string{".config/hypr", ".config/aerospace", ".config/rex/init.lua"},
 		},
 		{
 			name: "redhat-no-desktop", os: platform.OSRedHat, wantCreated: 39,
 			mustHave:    []string{".bashrc", ".config/herdr/config.toml", ".config/nvim", ".config/systemd/user/tmux.service"},
-			mustNotHave: []string{".config/aerospace", ".config/hypr", ".local/share/applications/arch-update.desktop"},
+			mustNotHave: []string{".config/aerospace", ".config/rex/init.lua", ".config/hypr", ".local/share/applications/arch-update.desktop"},
 		},
 		{
 			name: "suse-no-desktop", os: platform.OSSUSE, wantCreated: 39,
 			mustHave:    []string{".config/herdr/config.toml", ".config/systemd/user/tmux.service"},
-			mustNotHave: []string{".config/aerospace", ".config/hypr"},
+			mustNotHave: []string{".config/aerospace", ".config/rex/init.lua", ".config/hypr"},
 		},
 		{
 			name: "wsl", os: platform.OSWSL, wantCreated: 39,
 			mustHave:    []string{".config/herdr/config.toml", ".config/systemd/user/tmux.service"},
-			mustNotHave: []string{".config/aerospace", ".config/hypr"},
+			mustNotHave: []string{".config/aerospace", ".config/rex/init.lua", ".config/hypr"},
 		},
 		{
 			name: "windows-excludes-herdr", os: platform.OSWindows, wantCreated: 29,
-			mustNotHave: []string{".config/herdr/config.toml", ".config/herdr-app/keys.json", ".config/espanso", ".config/aerospace", ".config/hypr"},
+			mustNotHave: []string{".config/herdr/config.toml", ".config/herdr-app/keys.json", ".config/espanso", ".config/aerospace", ".config/rex/init.lua", ".config/hypr"},
 		},
 	}
 
