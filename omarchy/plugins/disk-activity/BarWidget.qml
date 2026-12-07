@@ -88,7 +88,6 @@ BarWidget {
     bar: root.bar
     text: "󰋊"
     labelText: root.vertical || root.disks.length === 0 ? "" : root.barChar(root.readBps) + root.barChar(root.writeBps)
-    slotSize: Style.bar.iconSlot * (button.labelText !== "" ? 2 : 1)
     active: root.readBps >= 52428800 || root.writeBps >= 52428800
     tooltipText: {
       if (root.disks.length === 0) return strings.t("tooltip.none")

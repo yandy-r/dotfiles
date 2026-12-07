@@ -119,7 +119,6 @@ BarWidget {
     bar: root.bar
     text: root.iface === "" ? "󰲛" : (root.wireless ? "󰖩" : "󰈀")
     labelText: root.vertical || root.iface === "" ? "" : root.barChar(root.rxBps) + root.barChar(root.txBps)
-    slotSize: Style.bar.iconSlot * (button.labelText !== "" ? 2 : 1)
     active: root.rxBps >= 10485760 || root.txBps >= 10485760
     tooltipText: root.iface === ""
       ? strings.t("tooltip.disconnected")
