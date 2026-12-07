@@ -23,29 +23,20 @@
   "promptSuggestionsEnabled": true,
   "providerHealthRefreshInterval": 60000,
   "providerInstances": {
-    "acpRegistry_glm_agent": {
-      "config": {
-        "agentId": "glm-acp-agent",
-        "distribution": "auto",
-        "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/glm-acp-agent.svg"
-      },
-      "displayName": "GLM Agent",
-      "driver": "acpRegistry",
-      "enabled": true
-    },
-    "acpRegistry_kimi_code": {
-      "config": {
-        "agentId": "kimi-code",
-        "distribution": "auto",
-        "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/kimi-code.svg"
-      },
-      "displayName": "Kimi Code",
-      "driver": "acpRegistry",
-      "enabled": true
-    },
     "antigravity": {
       "displayName": "Antigravity",
       "driver": "antigravity",
+      "enabled": true
+    },
+    "claudeAgent": {
+      "driver": "claudeAgent"
+    },
+    "claudeAgent_claude_iot": {
+      "config": {
+        "homePath": "~/.config/claude-iot"
+      },
+      "displayName": "Claude-IOT",
+      "driver": "claudeAgent",
       "enabled": true
     },
     "claudeAgent_claude_itcn": {
@@ -71,7 +62,7 @@
     "cursor": {
       "displayName": "Grok Build",
       "driver": "cursor",
-      "enabled": false
+      "enabled": true
     },
     "muse": {
       "displayName": "Muse Code",
@@ -123,10 +114,6 @@
     "worktreeOnMerge": true,
     "worktreeSettledAfterDays": 8,
     "worktreeUnchanged": true
-  },
-  "textGenerationModelSelection": {
-    "instanceId": "codex",
-    "model": "gpt-6-luna"
   },
   "workflowsEnabled": true
 }
