@@ -114,6 +114,9 @@ func DefaultTable() []LinkSpec {
 
 		// macos_configs (Darwin only)
 		{Src: "aerospace", Dest: ".config/aerospace", IsDir: true, Facet: FacetMacOS},
+		// Rex keeps window, sync-server and session state in its plist, so only
+		// the hand-kept init.lua (keybindings) is linked; the app owns the rest.
+		{Src: "rex/init.lua", Dest: ".config/rex/init.lua", Facet: FacetMacOS},
 
 		// unix_configs (macOS and all Linux families; herdr is a single file so runtime
 		// logs stay local; espanso reads ~/.config/espanso on both)

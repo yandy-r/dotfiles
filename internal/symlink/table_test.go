@@ -7,7 +7,7 @@ import (
 )
 
 func TestTable_Count(t *testing.T) {
-	if got, want := len(DefaultTable()), 64; got != want {
+	if got, want := len(DefaultTable()), 65; got != want {
 		t.Errorf("len(DefaultTable()) = %d, want %d", got, want)
 	}
 }
@@ -20,7 +20,7 @@ func TestTable_FacetCounts(t *testing.T) {
 
 	want := map[Facet]int{
 		FacetAll:         29,
-		FacetMacOS:       1,
+		FacetMacOS:       2,
 		FacetLinux:       3,
 		FacetUnix:        10,
 		FacetHyprland:    10,
@@ -60,6 +60,7 @@ func TestTable_Golden(t *testing.T) {
 		{Src: "alacritty", Dest: ".config/alacritty", IsDir: true, Facet: FacetAll},
 		{Src: "blesh", Dest: ".config/blesh", IsDir: true, Facet: FacetAll},
 		{Src: "aerospace", Dest: ".config/aerospace", IsDir: true, Facet: FacetMacOS},
+		{Src: "rex/init.lua", Dest: ".config/rex/init.lua", Facet: FacetMacOS},
 		{Src: "herdr/config.toml", Dest: ".config/herdr/config.toml", Facet: FacetUnix},
 		{Src: "herdr-app/keys.json", Dest: ".config/herdr-app/keys.json", Facet: FacetUnix},
 		{Src: "herdr-app/settings.json", Dest: ".config/herdr-app/settings.json", Facet: FacetUnix},

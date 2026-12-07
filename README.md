@@ -490,6 +490,7 @@ dotfiles/
 ├── plasma/                # Curated KDE Plasma 6 config set (`dotf plasma`)
 │   ├── files/             # `dotf plasma export` snapshot — never hand-edited
 │   └── recommended/       # Hand-authored opt-in overlay (`--recommended`)
+├── rex/                   # Rex terminal keybindings (init.lua, macOS)
 ├── scripts/               # Utility scripts
 ├── ssh/                   # SSH client configuration
 ├── waybar/                # Waybar status bar config
@@ -726,6 +727,7 @@ See [bin/installers.md](bin/installers.md) for complete documentation.
 - `nvim/`: LazyVim-based Neovim configuration
 - `wezterm/`: Modular WezTerm configuration
 - `aerospace/`: Tiling window manager (macOS)
+- `rex/`: Rex terminal `init.lua` keybindings (macOS; linked file-only into `~/.config/rex`)
 - `plasma/`: Curated KDE Plasma 6 config set — `files/` snapshot plus the opt-in `recommended/`
   overlay
 
