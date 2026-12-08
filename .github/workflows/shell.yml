@@ -141,8 +141,8 @@ jobs:
 
       - name: Install bats
         # bats-core from the pinned upstream release tag, installed under
-        # $HOME (no sudo, no third-party action), so the Forgejo twin can run
-        # the identical install. Local runs use the same commands under /tmp.
+        # $HOME (no sudo, no third-party action). Local runs use the same
+        # commands under /tmp.
         run: |
           set -euo pipefail
           git clone --depth 1 --branch v1.11.1 https://github.com/bats-core/bats-core /tmp/bats-core

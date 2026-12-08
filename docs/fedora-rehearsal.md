@@ -12,7 +12,7 @@ Run the containers before opening a Fedora-touching pull request, not instead of
 
 ## What CI already covers
 
-The `fedora` job in `.github/workflows/go.yml` and `.forgejo/workflows/go.yml` runs inside
+The `fedora` job in `.github/workflows/go.yml` runs inside
 `container: fedora:latest`, against a real `/etc/os-release`, a real dnf5 and a real rpm database. It runs:
 
 - `go vet ./...`
