@@ -1,6 +1,6 @@
 name: Shell
 
-# Shell axis, two jobs:
+# Shell axis jobs:
 #   - shellcheck: runs shellcheck through the repo's single style dispatcher
 #     (bin/lint.sh --shell -> `shellcheck --severity=warning` over every tracked
 #     *.sh), so CI and `npm run lint` cannot drift apart. Fedora's provisioning
@@ -15,6 +15,9 @@ name: Shell
 #     tests run a second time with the shells under test pinned to the system
 #     /bin/bash 3.2. Linux additionally runs the hermetic tool/installer tests
 #     (cursor-export-secrets, install-*, tea-tools).
+#   - bats-bash32: the bats suite again on macOS with the shells under test
+#     pinned to /bin/bash 3.2, in its own job so the macOS regression job stays
+#     inside its timeout.
 
 on:
   pull_request:
@@ -235,9 +238,42 @@ jobs:
       - name: Bats suite
         run: bats tests/shell
 
+  bats-bash32:
+    # The bats suite under the stock macOS /bin/bash 3.2, split out of the
+    # macOS regression job (YAN-3071): running both full bats suites plus the
+    # startup/parity steps in one job overran its 10-minute timeout on slow
+    # macOS runners with every test passing.
+    name: bats (macos-latest, system bash 3.2)
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Install bash 5
+        # Same setup as the regression job: helpers and drivers resolve `bash`
+        # to Homebrew bash 5; only the shells under test use /bin/bash 3.2.
+        run: |
+          set -euo pipefail
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          brew list bash >/dev/null 2>&1 || brew install bash
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+
+      - name: Shell versions
+        run: |
+          bash --version | head -n 1
+          /bin/bash --version | head -n 1
+          zsh --version
+
+      - name: Install bats
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v1.11.1 https://github.com/bats-core/bats-core /tmp/bats-core
+          /tmp/bats-core/install.sh "$HOME/.local"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
       - name: Bats suite (system bash 3.2)
         # TEST_BASH is passed through TEST_ENV and detect_os_result, so the
         # reload guards and detect_os seam run under the stock bash as well;
         # bats itself needs bash >= 3.2 only.
-        if: runner.os == 'macOS'
         run: TEST_BASH=/bin/bash bats tests/shell
