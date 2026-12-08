@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
@@ -426,5 +427,93 @@ steps = [
 	}
 	if len(scripts) != 0 {
 		t.Errorf("escape ran %v, want nothing", scripts)
+	}
+}
+
+// TestEmbeddedModules_StepsResolve pins that every shipped module is runnable as
+// declared: each pkg step names a manifest package and each symlink step a
+// built-in link-table entry, so `dotf setup <name>` never fails on a dangling
+// reference.
+func TestEmbeddedModules_StepsResolve(t *testing.T) {
+	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
+	if err != nil {
+		t.Fatalf("LoadFS(embedded) error = %v", err)
+	}
+	if len(m.Modules) == 0 {
+		t.Fatal("embedded manifest declares no [[module]]; the contract test is vacuous")
+	}
+	for _, mod := range m.Modules {
+		for i, step := range mod.Steps {
+			kind, target, ok := step.Resolve()
+			if !ok {
+				t.Errorf("module %s step %d: does not set exactly one kind", mod.Name, i+1)
+				continue
+			}
+			switch kind {
+			case manifest.StepPkg:
+				if _, found := packageByName(m, target); !found {
+					t.Errorf("module %s step %d: pkg %q is not a manifest package", mod.Name, i+1, target)
+				}
+			case manifest.StepSymlink:
+				if _, found := findLinkSpec(target); !found {
+					t.Errorf("module %s step %d: symlink %q is not in the built-in link table", mod.Name, i+1, target)
+				}
+			}
+		}
+	}
+}
+
+// TestEmbeddedOnedriveModule_InstallsClientOncePerHost pins the onedrive
+// module's pkg steps: on every Linux family exactly one of them applies (so the
+// client is installed once before the setup script runs), and the module
+// itself is gated to Linux.
+func TestEmbeddedOnedriveModule_InstallsClientOncePerHost(t *testing.T) {
+	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
+	if err != nil {
+		t.Fatalf("LoadFS(embedded) error = %v", err)
+	}
+	mod, ok := moduleByName(m, "onedrive")
+	if !ok {
+		t.Fatal("embedded manifest has no onedrive module")
+	}
+	if mod.OS != "linux" {
+		t.Errorf("onedrive module os = %q, want linux", mod.OS)
+	}
+	last, lastTarget, _ := mod.Steps[len(mod.Steps)-1].Resolve()
+	if last != manifest.StepCustomScript || lastTarget != "bin/onedrive-main-setup.sh" {
+		t.Errorf("onedrive module last step = %s:%s, want the setup script after the client install", last, lastTarget)
+	}
+
+	// Engine.Applicable, not just HostAllows: it also checks the backend can
+	// install the package with the host's primary manager.
+	engine := backend.Default(exec.NewFake(), nil, t.TempDir(), nil)
+	hosts := []platform.Info{
+		{OS: platform.OSDebian, PkgMgr: platform.PkgMgrAPT},
+		{OS: platform.OSRedHat, PkgMgr: platform.PkgMgrDNF},
+		{OS: platform.OSSUSE, PkgMgr: platform.PkgMgrZypper},
+		{OS: platform.OSArch, PkgMgr: platform.PkgMgrPacman},
+	}
+	for _, info := range hosts {
+		var applicable []string
+		for _, step := range mod.Steps {
+			kind, target, _ := step.Resolve()
+			if kind != manifest.StepPkg {
+				continue
+			}
+			pkg, found := packageByName(m, target)
+			if !found {
+				t.Fatalf("pkg step %q is not a manifest package", target)
+			}
+			ok, err := engine.Applicable(pkg, info)
+			if err != nil {
+				t.Fatalf("os=%s: Applicable(%s) error = %v", info.OS, target, err)
+			}
+			if ok {
+				applicable = append(applicable, target)
+			}
+		}
+		if len(applicable) != 1 {
+			t.Errorf("os=%s: applicable client packages = %v, want exactly one", info.OS, applicable)
+		}
 	}
 }
