@@ -484,6 +484,9 @@ func TestEmbeddedOnedriveModule_InstallsClientOncePerHost(t *testing.T) {
 		t.Errorf("onedrive module last step = %s:%s, want the setup script after the client install", last, lastTarget)
 	}
 
+	// Engine.Applicable, not just HostAllows: it also checks the backend can
+	// install the package with the host's primary manager.
+	engine := backend.Default(exec.NewFake(), nil, t.TempDir(), nil)
 	hosts := []platform.Info{
 		{OS: platform.OSDebian, PkgMgr: platform.PkgMgrAPT},
 		{OS: platform.OSRedHat, PkgMgr: platform.PkgMgrDNF},
@@ -501,7 +504,11 @@ func TestEmbeddedOnedriveModule_InstallsClientOncePerHost(t *testing.T) {
 			if !found {
 				t.Fatalf("pkg step %q is not a manifest package", target)
 			}
-			if backend.HostAllows(pkg, info) {
+			ok, err := engine.Applicable(pkg, info)
+			if err != nil {
+				t.Fatalf("os=%s: Applicable(%s) error = %v", info.OS, target, err)
+			}
+			if ok {
 				applicable = append(applicable, target)
 			}
 		}

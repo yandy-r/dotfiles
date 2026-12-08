@@ -1910,6 +1910,10 @@ steps = [
 # Client for the `onedrive` module above, referenced by no intent: it installs
 # only through `dotf setup onedrive` (or `dotf install --only onedrive`). The
 # distro repos ship abraunegg's client as `onedrive`; Arch has it in the AUR.
+# Homebrew has no formula for it, so on an x86_64 Linux host whose primary
+# manager is linuxbrew neither entry applies and the setup script stops with
+# "onedrive command not found"; install the client with the distro manager
+# first there.
 [[package]]
 name = "onedrive"
 backend = "pkg"
