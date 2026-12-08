@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"flag"
+	"io"
 	"regexp"
 	"sort"
 	"strings"
@@ -452,7 +453,7 @@ func TestPrintCommandHelp_Link(t *testing.T) {
 
 	for _, want := range []string{
 		"dotf link - ", "Usage:", "Description:", "Flags:", "Examples:",
-		"--backup", "--dry-run", "--hyprland", "--linux-desktop", "--no-backup", "--no-validate",
+		"--backup", "--dry-run", "--hyprland", "--no-backup", "--no-validate",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("printCommandHelp(link) missing %q", want)
@@ -515,7 +516,7 @@ func TestRenderFlags_DoubleDashAndSorted(t *testing.T) {
 		}
 	}
 
-	order := []string{"--backup", "--dry-run", "--hyprland", "--linux-desktop", "--no-backup", "--no-validate"}
+	order := []string{"--backup", "--dry-run", "--hyprland", "--no-backup", "--no-validate"}
 	last := -1
 	for _, name := range order {
 		// Match the flag's own line, not a mention inside another usage string.
@@ -593,9 +594,8 @@ func TestSetLinkFlags_Parses(t *testing.T) {
 	if !o.dryRun || !o.backup {
 		t.Errorf("dryRun=%v backup=%v, want both true", o.dryRun, o.backup)
 	}
-	if o.noValidate || o.hyprland || o.linuxDesktop {
-		t.Errorf("unexpected true flag: noValidate=%v hyprland=%v linuxDesktop=%v",
-			o.noValidate, o.hyprland, o.linuxDesktop)
+	if o.noValidate || o.hyprland {
+		t.Errorf("unexpected true flag: noValidate=%v hyprland=%v", o.noValidate, o.hyprland)
 	}
 }
 
@@ -642,7 +642,7 @@ func TestSetApplyFlags_Parses(t *testing.T) {
 	f := setApplyFlags(fs)
 	args := []string{
 		"--manifest", "m", "--homebrew", "true", "--headless", "--force",
-		"--gaming", "--hyprland", "--linux-desktop", "--snapper", "--plasma",
+		"--gaming", "--hyprland", "--snapper", "--plasma",
 		"--dry-run", "--intent", "core",
 	}
 	if err := fs.Parse(args); err != nil {
@@ -651,7 +651,7 @@ func TestSetApplyFlags_Parses(t *testing.T) {
 	if f.Manifest != "m" || f.Homebrew != "true" {
 		t.Errorf("string fields mismatch: %+v", *f)
 	}
-	if !f.Headless || !f.Force || !f.Gaming || !f.Hyprland || !f.LinuxDesktop || !f.Snapper || !f.Plasma || !f.DryRun {
+	if !f.Headless || !f.Force || !f.Gaming || !f.Hyprland || !f.Snapper || !f.Plasma || !f.DryRun {
 		t.Errorf("bool fields mismatch: %+v", *f)
 	}
 	if got := []string(f.Intents); !equalStringSlices(got, []string{"core"}) {
@@ -694,7 +694,7 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		names []string
 	}{
 		{"link", func(fs *flag.FlagSet) { setLinkFlags(fs) },
-			[]string{"backup", "dry-run", "hyprland", "linux-desktop", "no-backup", "no-validate", "prune"}},
+			[]string{"backup", "dry-run", "hyprland", "no-backup", "no-validate", "prune"}},
 		{"unlink", func(fs *flag.FlagSet) { setUnlinkFlags(fs) },
 			[]string{"all", "dry-run", "restore"}},
 		{"omarchy", func(fs *flag.FlagSet) { setOmarchyFlags(fs) },
@@ -724,7 +724,7 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		// apply registers --no-user-config inside setApplyFlags (its own env-twin
 		// path), so this case does not wrap and just expects the name.
 		{"apply", func(fs *flag.FlagSet) { setApplyFlags(fs) },
-			[]string{"desktop", "dry-run", "force", "gaming", "headless", "homebrew", "hyprland", "intent", "linux-desktop", "manifest", "no-backup", "no-user-config", "only", "plasma", "skip", "snapper", "t3"}},
+			[]string{"desktop", "dry-run", "force", "gaming", "headless", "homebrew", "hyprland", "intent", "manifest", "no-backup", "no-user-config", "only", "plasma", "skip", "snapper", "t3"}},
 		{"lock", func(fs *flag.FlagSet) { setLockFlags(fs); setNoUserConfigFlag(fs) },
 			[]string{"check", "dry-run", "json", "lock", "manifest", "no-user-config", "only", "platform", "skip"}},
 		// self-update is flag-only: four booleans, and deliberately NO
@@ -774,4 +774,20 @@ func equalStringSlices(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// TestRemovedLinuxDesktopFlag pins that the removed --linux-desktop alias is
+// an unknown flag on both commands that used to accept it (use --hyprland).
+func TestRemovedLinuxDesktopFlag(t *testing.T) {
+	for name, set := range map[string]func(*flag.FlagSet){
+		"link":  func(fs *flag.FlagSet) { setLinkFlags(fs) },
+		"apply": func(fs *flag.FlagSet) { setApplyFlags(fs) },
+	} {
+		fs := flag.NewFlagSet(name, flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		set(fs)
+		if err := fs.Parse([]string{"--linux-desktop"}); err == nil {
+			t.Errorf("%s: Parse(--linux-desktop) error = nil, want unknown flag", name)
+		}
+	}
 }

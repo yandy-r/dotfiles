@@ -9,15 +9,12 @@ import (
 )
 
 // applyFlags holds the raw, parsed flag values for `dotf apply` before any
-// environment fallbacks are merged in. Hyprland and LinuxDesktop are separate
-// fields so both parse independently; resolveApplyOptions ORs them into the one
-// resolved Hyprland field.
+// environment fallbacks are merged in.
 type applyFlags struct {
 	Manifest, Homebrew string
 	Headless, Force    bool
 	Gaming             bool
 	Hyprland, Snapper  bool
-	LinuxDesktop       bool
 	Plasma             bool
 	T3                 bool
 	Desktop            bool // applied via forceDesktop (DOTF_DESKTOP), not applyOptions
@@ -41,7 +38,6 @@ func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 	fs.BoolVar(&f.Force, "force", false, "imply --headless and reinstall already-installed packages")
 	fs.BoolVar(&f.Gaming, "gaming", false, "add the gaming intent to the packages phase")
 	fs.BoolVar(&f.Hyprland, "hyprland", false, "manage the opt-in Hyprland/wlroots desktop config set (refused with --no-backup on Linux)")
-	fs.BoolVar(&f.LinuxDesktop, "linux-desktop", false, "deprecated alias for --hyprland")
 	fs.BoolVar(&f.Snapper, "snapper", false, "take a snapper pre-apply snapshot (Linux only, no-op without snapper)")
 	fs.BoolVar(&f.Plasma, "plasma", false, "sync the KDE Plasma config set (Linux/KDE only, no-op elsewhere)")
 	fs.BoolVar(&f.T3, "t3", false, "merge the T3 Code settings set (no-op when T3 Code is not installed)")
@@ -62,8 +58,7 @@ func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 // applyOptions is the resolved view of applyFlags after merging each boolean
 // with its environment equivalent: Headless with NON_INTERACTIVE/FORCE_INSTALL,
 // Force with FORCE_INSTALL, Gaming with ENABLE_GAMING, Hyprland with
-// HYPRLAND (and the deprecated LINUX_DESKTOP
-// alias), Snapper with SNAPPER, Plasma with PLASMA, T3 with T3, and NoUserConfig with
+// HYPRLAND, Snapper with SNAPPER, Plasma with PLASMA, T3 with T3, and NoUserConfig with
 // DOTF_NO_USER_CONFIG. Homebrew is a flag-only tristate, and NoBackup is
 // flag-only (the symlink phase backs up real files by default).
 type applyOptions struct {
@@ -98,14 +93,11 @@ func resolveApplyOptions(f applyFlags, getenv func(string) string) applyOptions 
 		Headless: f.Headless || f.Force || envTrue(getenv("NON_INTERACTIVE")) || envTrue(getenv("FORCE_INSTALL")),
 		Force:    f.Force || envTrue(getenv("FORCE_INSTALL")),
 		Gaming:   f.Gaming || envTrue(getenv("ENABLE_GAMING")),
-		// --hyprland/HYPRLAND is the primary spelling; --linux-desktop and
-		// LINUX_DESKTOP are the retained deprecated aliases, so all four sources
-		// OR into one resolved field.
-		Hyprland: f.Hyprland || f.LinuxDesktop || envTrue(getenv("HYPRLAND")) || envTrue(getenv("LINUX_DESKTOP")),
+		Hyprland: f.Hyprland || envTrue(getenv("HYPRLAND")),
 		Snapper:  f.Snapper || envTrue(getenv("SNAPPER")),
 		// The twin is the unprefixed PLASMA, not DOTF_PLASMA: every apply twin
 		// is unprefixed (NON_INTERACTIVE, FORCE_INSTALL, ENABLE_GAMING,
-		// HYPRLAND and its LINUX_DESKTOP alias, SNAPPER) because
+		// HYPRLAND, SNAPPER) because
 		// they are a bootstrap.sh contract, and a one-off prefix here would break
 		// this uniform getenv(NAME) shape. envTrue is exact-match, so a stray
 		// PLASMA=1 or PLASMA=kde is not truthy.

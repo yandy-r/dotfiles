@@ -62,7 +62,7 @@ What each capture settles:
 
 Three flags are wrong on this host for reasons that are not obvious from their help text.
 
-- **`--hyprland`** — and its deprecated alias `--linux-desktop` — on `dotf link` or `dotf apply`. It deploys the
+- **`--hyprland`** on `dotf link` or `dotf apply`. It deploys the
   Hyprland/wlroots desktop set (`internal/symlink/table.go`, facet `FacetHyprland`) onto a KDE host. The
   CachyOS-branded `arch-update.desktop` is no longer part of that set — it moved to `FacetArchDesktop` — but the rest
   of it (hypr, waybar, swayosd, mako, wlogout, fuzzel, satty) is categorically wrong on Plasma 6. Use `dotf plasma`

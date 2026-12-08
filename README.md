@@ -58,19 +58,19 @@ directory on stderr (`dotf: link backups: <dir>`) and creates it only when somet
 up. `dotf setup` symlink steps back up the same way, and all steps of one setup run share a single
 dir, named once at the end of the run.
 
-| Flag              | Effect                                                                                                                  |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `--dry-run`       | Print the plan without touching the filesystem                                                                          |
-| `--no-backup`     | Replace real files without backing them up first                                                                        |
-| `--backup`        | Explicit spelling of the default; `--backup=false` does not disable backups (use `--no-backup`); not with `--no-backup` |
-| `--linux-desktop` | Manage the opt-in Linux desktop config set (hypr/waybar/swayosd/fuzzel)                                                 |
-| `--prune`         | Remove stale repo links first: dangling, or a managed source at an old spot; table links whose source was deleted       |
+| Flag          | Effect                                                                                                                  |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `--dry-run`   | Print the plan without touching the filesystem                                                                          |
+| `--no-backup` | Replace real files without backing them up first                                                                        |
+| `--backup`    | Explicit spelling of the default; `--backup=false` does not disable backups (use `--no-backup`); not with `--no-backup` |
+| `--hyprland`  | Manage the opt-in Hyprland desktop config set (hypr/waybar/swayosd/fuzzel)                                              |
+| `--prune`     | Remove stale repo links first: dangling, or a managed source at an old spot; table links whose source was deleted       |
 
 ```bash
 dotf link --dry-run          # preview the plan (link.backup= lists what will be copied)
 dotf link                    # apply, backing up real files first
 dotf link --no-backup        # apply without backups
-dotf link --linux-desktop    # include the opt-in Hyprland desktop set
+dotf link --hyprland         # include the opt-in Hyprland desktop set
 dotf link --prune --dry-run  # list stale links (link.prune=) without removing them
 dotf link --prune            # remove stale links, then link as usual
 ```
@@ -259,19 +259,19 @@ no prompts. Non-fatal step failures are accumulated (never aborting the run) and
 end-of-run summary; the exit code distinguishes a converged run (0), a completed run with soft
 failures (1), a usage error (2), and a hard abort (3).
 
-| Flag / env                               | Effect                                                                  |
-| ---------------------------------------- | ----------------------------------------------------------------------- |
-| `--headless` / `NON_INTERACTIVE=true`    | Skip the TUI and all prompts; apply the resolved intent set             |
-| `--force` / `FORCE_INSTALL=true`         | Imply `--headless`; reinstall already-installed packages                |
-| `--gaming` / `ENABLE_GAMING=true`        | Add the `gaming` intent to the packages phase                           |
-| `--linux-desktop` / `LINUX_DESKTOP=true` | Manage the opt-in Linux desktop set (Linux: refused with `--no-backup`) |
-| `--snapper` / `SNAPPER=true`             | Take a snapper pre-apply snapshot (Linux only; no-op otherwise)         |
-| `--plasma` / `PLASMA=true`               | Run the KDE Plasma config sync phase (Linux/KDE only; no-op otherwise)  |
-| `--t3` / `T3=true`                       | Merge the T3 Code settings (no-op when T3 Code is not installed)        |
-| `--homebrew=true\|false`                 | Homebrew tristate (`''`: macOS on, Linux off; `true`: x86_64 linuxbrew) |
-| `--intent <name>`                        | Narrow the headless intent set (repeatable)                             |
-| `--dry-run`                              | Compose the plan without executing; never primes sudo                   |
-| `--no-backup`                            | Replace real files in `$HOME` without backing them up (flag only)       |
+| Flag / env                            | Effect                                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------- |
+| `--headless` / `NON_INTERACTIVE=true` | Skip the TUI and all prompts; apply the resolved intent set             |
+| `--force` / `FORCE_INSTALL=true`      | Imply `--headless`; reinstall already-installed packages                |
+| `--gaming` / `ENABLE_GAMING=true`     | Add the `gaming` intent to the packages phase                           |
+| `--hyprland` / `HYPRLAND=true`        | Manage the opt-in Linux desktop set (Linux: refused with `--no-backup`) |
+| `--snapper` / `SNAPPER=true`          | Take a snapper pre-apply snapshot (Linux only; no-op otherwise)         |
+| `--plasma` / `PLASMA=true`            | Run the KDE Plasma config sync phase (Linux/KDE only; no-op otherwise)  |
+| `--t3` / `T3=true`                    | Merge the T3 Code settings (no-op when T3 Code is not installed)        |
+| `--homebrew=true\                     | false`                                                                  |
+| `--intent <name>`                     | Narrow the headless intent set (repeatable)                             |
+| `--dry-run`                           | Compose the plan without executing; never primes sudo                   |
+| `--no-backup`                         | Replace real files in `$HOME` without backing them up (flag only)       |
 
 ```bash
 dotf apply --dry-run                     # preview the composed plan, mutate nothing
@@ -291,7 +291,7 @@ flag-OR-env, truthy `"true"`). Use `--install-go` to build from source when no a
 
 The repository also includes a repo-owned generic Linux desktop baseline for CachyOS/Arch-style
 Hyprland setups, with `fuzzel`, `waybar`, lock/idle flow, and monitor auto-switch support, activated
-via `--linux-desktop` / `LINUX_DESKTOP=true`.
+via `--hyprland` / `HYPRLAND=true`.
 
 For non-interactive mode details, run `dotf install --help`.
 
@@ -441,11 +441,11 @@ Set `DOTFILES_NO_BLESH=1` to skip it.
   Linux installs
 - **Desktop Runtime**: `fuzzel`, `waybar`, `hyprlock`, `hypridle`, screenshots/recording helpers,
   and monitor auto-switch dependencies install through the Arch package path
-- **Safe Activation**: Desktop config deployment is opt-in via `--linux-desktop` /
-  `LINUX_DESKTOP=true` and is refused with `--no-backup` outside a dry run, so existing
+- **Safe Activation**: Desktop config deployment is opt-in via `--hyprland` /
+  `HYPRLAND=true` and is refused with `--no-backup` outside a dry run, so existing
   `~/.config/hypr`, `~/.config/waybar`, or `~/.config/fuzzel` are always backed up first
 - **Opt-in Deployment**: Generic Linux desktop configs are only deployed when explicitly requested
-  with `--linux-desktop` / `LINUX_DESKTOP=true`
+  with `--hyprland` / `HYPRLAND=true`
 
 ### 🔒 Security & Privacy
 
@@ -545,8 +545,8 @@ packages, symlinks, firewall):
 - **Conflict Resolution**: Handles existing files gracefully
 - **Dry Run Support**: Test changes before applying
 - **Validation**: Post-creation verification
-- **Desktop Activation Gate**: Generic Linux desktop configs are only managed with `--linux-desktop`
-  / `LINUX_DESKTOP=true`
+- **Desktop Activation Gate**: Generic Linux desktop configs are only managed with `--hyprland`
+  / `HYPRLAND=true`
 
 ### 🛠️ Development Environment
 
@@ -622,8 +622,8 @@ If the preview looks correct, apply it (existing real config dirs are backed up 
 dotf link --hyprland
 ```
 
-`--linux-desktop` is retained as a deprecated alias for `--hyprland`; both flags are also accepted
-by `dotf apply`, alongside the `HYPRLAND` and `LINUX_DESKTOP` environment twins.
+`dotf apply` accepts `--hyprland` too, with `HYPRLAND=true` as its environment twin. The old
+`--linux-desktop` / `LINUX_DESKTOP` aliases were removed; use `--hyprland` / `HYPRLAND=true`.
 
 This rollout manages `~/.config/hypr`, `~/.config/waybar`, and `~/.config/fuzzel`. It is opt-in and
 replaces existing config directories after copying them into `~/.config/dotfiles_backup_<epoch>`;
