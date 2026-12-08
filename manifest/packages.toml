@@ -1879,9 +1879,10 @@ justification = "installed via Homebrew on macOS, which owns versioning"
 # is an ordered pipeline of TYPED steps — every step dispatches to one of the
 # shipped engines (symlink / pkg / sysconfig / custom-script), so `setup` is a
 # typed orchestrator over existing primitives, never a second free-form shell
-# escape hatch. These two seeds wrap the retained interactive setup scripts under
-# bin/. (The multi-step `ssh` module — symlink + firewall — is gated on #34 and
-# is intentionally NOT seeded here.)
+# escape hatch. The seeds wrap the retained setup scripts under bin/; `onedrive`
+# is the multi-step one (install the client, then configure it). (The
+# multi-step `ssh` module — symlink + firewall — is gated on #34 and is
+# intentionally NOT seeded here.)
 
 # The PAM fingerprint setup targets the Arch/CachyOS host; there is no supported
 # Linux fingerprint stack on Apple Silicon, so the module is gated off elsewhere.
@@ -1891,10 +1892,36 @@ description = "PAM fingerprint auth for sudo/polkit"
 os = "arch"
 steps = [{ custom-script = "bin/setup-fingerprint.sh" }]
 
+# Installs the abraunegg OneDrive client, then writes the main profile config
+# (bin/onedrive-main-setup.sh, which exits early without the client). Each pkg
+# step is a no-op where its package does not apply (`onedrive` off Arch,
+# `onedrive-aur` on Arch), so exactly one installs the client per host. Linux
+# only: the client and its systemd user service have no macOS build.
 [[module]]
 name = "onedrive"
 description = "OneDrive/SharePoint client setup"
-steps = [{ custom-script = "bin/onedrive-main-setup.sh" }]
+os = "linux"
+steps = [
+    { pkg = "onedrive" },
+    { pkg = "onedrive-aur" },
+    { custom-script = "bin/onedrive-main-setup.sh" },
+]
+
+# Client for the `onedrive` module above, referenced by no intent: it installs
+# only through `dotf setup onedrive` (or `dotf install --only onedrive`). The
+# distro repos ship abraunegg's client as `onedrive`; Arch has it in the AUR.
+[[package]]
+name = "onedrive"
+backend = "pkg"
+os = "linux"
+exclude_os = ["arch"]
+names = { apt = "onedrive", dnf = "onedrive", zypper = "onedrive" }
+
+[[package]]
+name = "onedrive-aur"
+backend = "aur"
+os = "arch"
+names = { pacman = "onedrive-abraunegg" }
 
 # ================================================================
 # SYSTEM CONFIG (optional)
