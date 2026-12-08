@@ -181,7 +181,7 @@ Because notification daemons only receive the metadata supplied by the app, exac
    ```
 
    so that `~/.config/waybar` points at the repo’s `waybar/` directory.
-3. **See errors**: In a terminal under Hyprland run `waybar` and check for missing modules or fonts (e.g. `CaskaydiaCove Nerd Font` or `CaskaydiaMono Nerd Font`). Install any missing fonts or adjust `waybar/style.css` if you don’t use Nerd Fonts.
+3. **See errors**: In a terminal under Hyprland run `waybar` and check for missing modules or fonts (e.g. `CaskaydiaMono Nerd Font`). Install any missing fonts or adjust `waybar/style.css` if you don’t use Nerd Fonts.
 4. **Restart**: After installing or fixing config, run `waybar` once from a terminal or log out and back in so `exec-once` runs again.
 
 ### Screenshots and recording

@@ -139,7 +139,7 @@ packages = [
 [intents.desktop-fonts]
 description = "Additional Nerd Font families used by the Hyprland desktop set"
 default = false
-packages = ["caskaydia-mono-nerd-font", "caskaydia-cove-nerd-font"]
+packages = ["caskaydia-mono-nerd-font"]
 
 # --- opt-in provisioning-parity bundles --------------------------------
 # These wrap the battle-tested bin/install-*.sh scripts via the custom-script
@@ -610,15 +610,6 @@ repo = "ryanoasis/nerd-fonts"
 tag = "v3.4.0"
 checksums_asset = "SHA-256.txt"
 font = { family = "CaskaydiaMono Nerd Font", archive = "CascadiaMono" }
-
-[[package]]
-name = "caskaydia-cove-nerd-font"
-backend = "font"
-names = { pacman = "ttf-cascadia-code-nerd", homebrew = "font-caskaydia-cove-nerd-font" }
-repo = "ryanoasis/nerd-fonts"
-tag = "v3.4.0"
-checksums_asset = "SHA-256.txt"
-font = { family = "CaskaydiaCove Nerd Font", archive = "CascadiaCode" }
 
 # --- aur: installed from the Arch User Repository ----------------------
 [[package]]
