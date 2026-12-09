@@ -85,7 +85,7 @@ runtime requirement to a retained-but-dormant rollback artifact.
   `os.*`. No `internal/privilege` usage, no `Prime`/`KeepAlive`, no password prompt.
 - **Do NOT add `--headless`/`--yes`/`--force` parity flags beyond those listed**, and no
   interactive TUI. Headless/flag-parity is Phase 6 (per `go-cli-patterns.md` §3).
-- **Do NOT implement link *removal*/reconciliation.** Like the Phase 3 drift model, this is
+- **Do NOT implement link _removal_/reconciliation.** Like the Phase 3 drift model, this is
   additive; there is no "unlink everything" mode (the playbook has none either).
 - **Do NOT reimplement the cosmetic Ansible handlers** (`shell config changed`,
   `hyprctl reload`) as hard behavior. Optional post-hook, or omit (`symlink-semantics.md`
@@ -169,6 +169,7 @@ mirror):
 **Maintenance note (load-bearing):** until `playbooks/vars/symlinks.yml` is deleted (a
 future release), `DefaultTable()` and the playbook vars are **two copies of the same data
 and MUST stay in sync**. Guard this with:
+
 - A prominent `// SYNC: keep in lockstep with playbooks/vars/symlinks.yml until the playbook
   is deleted (Phase 4 rollback window).` comment atop `table.go`.
 - **A parity test** (Task 8) — see Test Strategy criterion #1 — that mechanically proves the
@@ -254,6 +255,7 @@ type Engine struct { repoRoot, home string } // constructor: NewEngine(repoRoot,
 ```
 
 Typed errors (implement `Error()`, mirror `backend`/`manifest`):
+
 - `MissingSourceTreeError{Root string}` — `repoRoot` (dotfiles_dir) does not exist (hard
   fail, §3.1 step 3).
 - `LinuxDesktopGuardError` — `is_linux_family && ManageLinuxDesktop && !DryRun && !Backup`
@@ -293,7 +295,7 @@ func (e *Engine) Validate(specs []LinkSpec, info platform.Info, opts Options) ([
 `isLinuxFamily := info.OS ∈ {OSDebian,OSRedHat,OSArch,OSSUSE}`.
 
 **WSL faceting decision (flag explicitly):** per `symlink-semantics.md` §7.3, modern WSL
-resolves to `OSDebian`/etc. and matches Ansible. Only a WSL host *without* `/etc/os-release`
+resolves to `OSDebian`/etc. and matches Ansible. Only a WSL host _without_ `/etc/os-release`
 yields `platform.OSWSL`. **Recommendation: treat `OSWSL` as Linux-family** (`isLinuxFamily`
 returns true for `OSWSL`) for parity, and add a code comment noting the divergence risk. A
 subtest documents this choice.
@@ -489,7 +491,7 @@ in order.
     retired/rollback in the "Symlink Management" and "Stack Overview" sections. **Accuracy
     constraint:** `bootstrap.sh` still shells to the bash provisioning path until the Phase 7
     cutover, so do NOT claim Ansible is entirely removed from provisioning — state that the
-    *symlink mechanism* is now native `dotf link` and the playbook is retired-but-retained.
+    _symlink mechanism_ is now native `dotf link` and the playbook is retired-but-retained.
     Keep edits surgical; do not rewrite unrelated sections.
   - `README.md`: document `dotf link` (`--dry-run`, `--backup`, `--linux-desktop`) as the
     native symlink provisioner; note the playbook is retained for rollback.
@@ -534,6 +536,7 @@ just as firmly.)
 
 Additional required tests (from `symlink-semantics.md` §12 checklist +
 `test-ci-conventions.md`):
+
 - `TestPlan_SourceMissing_Skips`: source absent → `ActionSkip`; a pre-existing real file at
   the dest is **preserved** (not removed).
 - `TestPlan_LinuxDesktopGuard`: linux-family + `--linux-desktop` + `!dryrun` + `!backup` →
@@ -545,7 +548,7 @@ Additional required tests (from `symlink-semantics.md` §12 checklist +
   writes (`os.ReadDir` unchanged).
 - `TestFaceting_WSL`: documents the `OSWSL`→Linux-family decision.
 - Negative CLI tests: `TestRunLink_BadFlag` (code 2, non-empty stderr) and, if the source
-  tree is missing, code 1 with `dotf: ` stderr prefix (`test-ci-conventions.md` §3.4).
+  tree is missing, code 1 with `dotf:` stderr prefix (`test-ci-conventions.md` §3.4).
 - Root/permission guard: skip perm tests under `os.Getuid()==0`; assert graceful typed
   errors, never panic.
 

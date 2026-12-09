@@ -45,7 +45,7 @@ aliases that do exist are thin wrappers and are not identical to what CI runs:
 
 ```bash
 npm run lint          # bin/lint.sh --shell --go
-npm run lint:fix
+bin/lint.sh --fix --shell --go
 ```
 
 Three mutually exclusive git-scope flags narrow the file set: `--modified` (staged + unstaged + untracked),
@@ -53,19 +53,19 @@ Three mutually exclusive git-scope flags narrow the file set: `--modified` (stag
 runs against the full repo tree. `npm run lint` is what `pre-push` runs.
 
 The lefthook `pre-commit` hook runs `bin/lint.sh --staged --shell --go --docs`. Note the trailing `--docs`:
-`npm run lint:staged` is otherwise identical but **omits** it, so the npm script never invokes markdownlint. To
+`bin/lint.sh --staged --shell --go` is otherwise identical but **omits** it, so it never invokes markdownlint. To
 reproduce the hook exactly before committing, run both:
 
 ```bash
-npm run lint:staged      # shell + go
-npm run lint:md:staged   # the --docs half the hook adds
+bin/lint.sh --staged --shell --go   # shell + go
+bin/lint.sh --staged --docs         # the --docs half the hook adds
 ```
 
 ### Markdown
 
 ```bash
 npm run lint:md       # bin/lint.sh --docs
-npm run format:md     # markdownlint-cli2 --fix, then prettier --write
+bin/format.sh --docs  # markdownlint-cli2 --fix, then prettier --write
 ```
 
 `--docs` is **opt-in**. It is excluded from the no-flag default _and_ from `--all`, deliberately, so that

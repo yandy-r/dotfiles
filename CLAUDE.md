@@ -239,7 +239,7 @@ exec $SHELL -l
 Use `--staged` for pre-commit gating of exactly what will be committed (this is what the lefthook pre-commit hook runs). Use `--unstaged` for cleanup of in-progress work before staging. Use `--modified` when you want everything. Omitting the flag runs against the full repo tree.
 
 Markdown linting (`markdownlint-cli2`) is wired through the same dispatcher via the `--docs`
-language flag (`npm run lint:md*` / `npm run format:md*`, or `bin/lint.sh --docs` /
+language flag (`npm run lint:md`, or `bin/lint.sh --docs` /
 `bin/format.sh --docs`). It is **opt-in**: `--docs` is excluded from the no-flag default and from
 `--all` (so `npm run lint` and the pre-push hook stay green against the existing markdown
 backlog), and the pre-commit hook lints only **staged** Markdown. `format --docs` runs

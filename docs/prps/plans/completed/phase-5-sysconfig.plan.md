@@ -95,6 +95,7 @@ Read before implementing. Repo-relative paths.
 ## Patterns to Mirror
 
 ### NAMING_CONVENTION
+
 Exported (and most unexported) identifiers get a doc comment **starting with the identifier
 name** (`revive` enforces this: `// Config is …`, `// ErrNotImplemented is …`). Package doc
 lives on exactly one file (`sysconfig.go`) and states the single responsibility + which
@@ -102,6 +103,7 @@ lives on exactly one file (`sysconfig.go`) and states the single responsibility 
 consts (`FirewallUfw FirewallMode = "ufw"`), matching `manifest.Backend` / `platform.OS`.
 
 ### ERROR_HANDLING
+
 Typed domain errors as structs implementing `Error()` (`UnsupportedOSError{OS platform.OS}`)
 and sentinels via `errors.New` (`ErrNotImplemented`). Wrap with `%w` and a package-prefixed
 message: `fmt.Errorf("sysconfig: hostname: %w", err)`. Aggregate multi-step failures
@@ -109,6 +111,7 @@ message: `fmt.Errorf("sysconfig: hostname: %w", err)`. Aggregate multi-step fail
 `printInstallSummary`. Manifest validation aggregates via `errors.Join`.
 
 ### SERVICE_PATTERN (dependency injection)
+
 Every OS `Configurer` is a struct holding its injected deps (`r exec.Runner`, `fs FileSystem`)
 built by a `newXConfigurer(...)` constructor; the `Engine` wires them in `register.go`. This
 mirrors `newPkgBackend(r)` / `backend.Default`. The command layer (`runSysconfig`) is the ONLY
@@ -116,11 +119,13 @@ place that constructs the real `exec.New()` runner, the real filesystem root, an
 `*privilege.Sudo` (prime + keep-alive) — exactly like `runInstall`.
 
 ### REPOSITORY_PATTERN (read-only probes)
+
 Idempotency reads go through `r.Output(name, args…)` (no sudo prefix, except `sudo ufw status`
 which needs root) and `fs.ReadFile` for `/etc/hosts`, `/etc/shells`, `/etc/locale.gen`,
 `/etc/passwd`. Reads NEVER mutate; a converged host yields an empty `Plan`.
 
 ### TEST_STRUCTURE
+
 Stdlib `testing` only (no testify). Table-driven `(OS × domain)` subtests asserting **exact
 argv** via `f.CallsSnapshot()` + `fmt.Sprint(call.Args)` compare. Filesystem-backed logic
 tested against `t.TempDir()`-rooted `FileSystem`. Read-only paths asserted via an
@@ -254,6 +259,7 @@ precedence flag > manifest > skip.**
 - **Env parity** (`DOTF_HOSTNAME`, …): explicitly **Phase 6**, NOT built here.
 
 Justification for including the manifest table now (vs flags-only):
+
 1. The PRD frames sysconfig as **manifest-driven** ("declarative TOML manifest … and OS-level
    system config", PRD L19) — the manifest is the declarative desired-state source.
 2. `go-cli-patterns.md §14` names this the "schema gap to close for Phase 5", and because the
@@ -301,7 +307,7 @@ still force the same struct-field addition the moment a `[sysconfig]` table is w
 | `cmd/dotf/sysconfig_test.go`                      | CREATE | Direct run-func tests (`bytes.Buffer` + `exec.Fake` + rooted fs): dry-run, idempotent no-op, bad-flag→2, manifest-error→1 |
 | `cmd/dotf/main.go`                                | UPDATE | Add `case "sysconfig"` to the switch; extend `usage`                          |
 | `cmd/dotf/main_test.go`                           | UPDATE | `TestRun_Sysconfig` dispatch smoke (`captureOutput` + `--dry-run`)            |
-| `docs/prps/plans/phase-5-sysconfig.plan.md`       | (this)  | The plan                                                                      |
+| `docs/prps/plans/completed/phase-5-sysconfig.plan.md` | (this)  | The plan                                                                      |
 | `CLAUDE.md`, `AGENTS.md`, `README.md`             | UPDATE | Document `dotf sysconfig` (Stack Overview / subcommand list)                   |
 | `tasks/todo.md`                                   | UPDATE | Mark Phase 5 in-progress → done with an outcome section                       |
 
@@ -330,7 +336,7 @@ still force the same struct-field addition the moment a `[sysconfig]` table is w
   documented as available/advanced only (`sysconfig-privilege.md §4.5`).
 - **Changes to `bootstrap.sh` / `bin/install-*.sh`** — parallel-then-cutover; bash stays
   authoritative and runnable. A `git diff` guard verifies this.
-- **A `privilege.Dropper` path** — every sysconfig op *wants* root (the inverse of AUR). `chsh`
+- **A `privilege.Dropper` path** — every sysconfig op _wants_ root (the inverse of AUR). `chsh`
   runs **as root targeting the real user**, never dropped (`sysconfig-privilege.md §4.4`).
 
 ---
@@ -347,6 +353,7 @@ still force the same struct-field addition the moment a `[sysconfig]` table is w
 - **ACTION**: Add a `Sysconfig` struct + `Manifest.Sysconfig *Sysconfig` field; add validation;
   add fixtures + a commented example.
 - **IMPLEMENT**: In `internal/manifest/types.go`:
+
   ```go
   // Sysconfig holds repo-wide default system-config values. Every field is
   // optional (empty => unmanaged). Hostname is intentionally absent — it is
@@ -358,14 +365,15 @@ still force the same struct-field addition the moment a `[sysconfig]` table is w
       Firewall string `toml:"firewall"` // "ufw"|"firewalld"|"auto"|"off"
   }
   ```
-  Add `Sysconfig *Sysconfig \`toml:"sysconfig"\`` to `Manifest`. In `validate.go`, add
+
+  Add `Sysconfig *Sysconfig \`toml:"sysconfig"\`` to `Manifest`. In`validate.go`, add
   `validateSysconfig(s *Sysconfig) []error` (skip when nil) that rejects a `Firewall` value
   not in `{"", "ufw", "firewalld", "auto", "off"}` with a `&ValidationError{Msg: …}`; wire it
-  into `Validate` before the final `errors.Join`. Timezone/locale/shell shape is
+  into`Validate` before the final `errors.Join`. Timezone/locale/shell shape is
   runtime-validated (zoneinfo/`locale -a`/`/etc/shells`), so no static check beyond firewall.
-  Add a valid `[sysconfig]` block to `testdata/valid.toml`; create
-  `testdata/invalid_sysconfig_firewall.toml` (`firewall = "iptables"`); register it in
-  `manifest_test.go`. Add a **commented** `[sysconfig]` documentation block to
+  Add a valid`[sysconfig]` block to `testdata/valid.toml`; create
+  `testdata/invalid_sysconfig_firewall.toml`(`firewall = "iptables"`); register it in
+  `manifest_test.go`. Add a **commented**`[sysconfig]` documentation block to
   `manifest/packages.toml` (no active values).
 - **MIRROR**: ERROR_HANDLING (`validate.go:115-162` per-field checks + `errors.Join`), the
   additive-only frozen-schema discipline used for `AptRepo`.
@@ -537,6 +545,7 @@ still force the same struct-field addition the moment a `[sysconfig]` table is w
 - **ACTION**: Create `internal/sysconfig/register.go` (+ `register_test.go`) wiring the
   configurers into an `Engine`.
 - **IMPLEMENT**:
+
   ```go
   func Default(r exec.Runner, root string) *Engine {
       fs := NewOSFileSystem(root)
@@ -550,6 +559,7 @@ still force the same struct-field addition the moment a `[sysconfig]` table is w
       return NewEngine(cfgs, r, fs)
   }
   ```
+
 - **MIRROR**: `backend/register.go` `Default(...)` wiring.
 - **IMPORTS**: `internal/exec`, `internal/platform`.
 - **GOTCHA**: The six systemd-family OS values share one `linuxConfigurer` instance. `OSWSL`
@@ -604,7 +614,7 @@ still force the same struct-field addition the moment a `[sysconfig]` table is w
   `"usage: dotf <version|platform|plan|install|status|diff|sysconfig> [args]"`; add
   `case "sysconfig": return runSysconfig(fs.Args()[1:], os.Stdout, os.Stderr, exec.New())` to
   the dispatch switch. Add `TestRun_Sysconfig` mirroring `TestRun_Install`: `captureOutput`
-  + a `--dry-run` invocation (with a `--manifest` temp fixture or `--hostname` flag so it does
+  plus a `--dry-run` invocation (with a `--manifest` temp fixture or `--hostname` flag so it does
   not depend on a live host) + a regexp on stdout.
 - **MIRROR**: `main.go:39-57` dispatch, `main_test.go` `TestRun_*`.
 - **IMPORTS**: none new (functions already in `package main`).

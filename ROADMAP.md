@@ -57,8 +57,8 @@ Fedora first-class support then landed as eight workstreams:
   `apt_repo` and `dnf_repo` sub-tables, which is what makes docker-ce install on Fedora.
 
 Alongside the code, `docs/fedora-first-run.md` records the Apple Silicon first-run acceptance checklist,
-`docs/fedora-rehearsal.md` the local container rehearsal loop, and `.docs/fedora-package-mapping.md` the dnf name
-mapping with the release it was verified against.
+and `docs/fedora-rehearsal.md` the local container rehearsal loop; the dnf package names live in
+`manifest/packages.toml`.
 
 ## Near-term
 

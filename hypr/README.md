@@ -41,15 +41,73 @@ That hook is validated by `monitor-auto-switch/scripts/install-monitor-auto-swit
 
 Hyprland 0.55 deprecates hyprlang in favor of Lua. Compositor config lives entirely in `.lua` files; separate ecosystem tools (`hypridle`, `hyprlock`, `hyprpaper`, etc.) still use their own tool-specific configs.
 
-See [`LUA-MIGRATION.md`](./LUA-MIGRATION.md) for the migration tracker, ecosystem config notes, and validation commands.
-
 Hyprland may auto-generate a stub `hyprland.conf` in a live session. It is gitignored and safe to delete; only `hyprland.lua` should own the compositor root.
+
+The ecosystem configs (`hypridle.conf`, `hyprlock.conf`, `hyprpaper.conf`, `hyprsunset.conf`, `xdph.conf`) are deployed with the desktop baseline but are **not** sourced by `hyprland.lua`; keep them separate unless a tool adds native Lua support. `xdph.conf` references `hyprland-preview-share-picker`, which is not installed by default: install it manually or drop the custom picker line.
+
+### hyprlang to Lua mapping
+
+| Legacy hyprlang                        | Lua                                                                                |
+| -------------------------------------- | ---------------------------------------------------------------------------------- |
+| `env = KEY,VALUE`                      | `hl.env("KEY", "VALUE")`                                                           |
+| `exec-once = CMD`                      | `hl.on("hyprland.start", function() hl.exec_cmd("CMD") end)`                       |
+| `exec = CMD`                           | `hl.exec_cmd("CMD")`                                                               |
+| `monitor = OUT, MODE, POS, SCALE`      | `hl.monitor({ output = "OUT", mode = "MODE", position = "POS", scale = "SCALE" })` |
+| `section { key = val }`                | `hl.config({ section = { key = val } })`                                           |
+| `bezier = name, ...`                   | `hl.curve("name", { type = "bezier", points = { ... } })`                          |
+| `animation = leaf, ...`                | `hl.animation({ leaf = "leaf", ... })`                                             |
+| `bindd = ...`                          | `hl.bind(..., hl.dsp.*, { description = "..." })`                                  |
+| `bindmd = ...`                         | `hl.bind(..., ..., { mouse = true, description = "..." })`                         |
+| `bindeld = ...`                        | `hl.bind(..., ..., { locked = true, repeating = true, description = "..." })`      |
+| `bindld = ...`                         | `hl.bind(..., ..., { locked = true, description = "..." })`                        |
+| `windowrule = match:class ..., effect` | `hl.window_rule({ match = { class = "..." }, effect = val })`                      |
+| `gesture = N, dir, action`             | `hl.gesture({ fingers = N, direction = "dir", action = "action" })`                |
+| `device { name = ..., ... }`           | `hl.device({ name = "...", ... })`                                                 |
+| `# hyprlang if VAR`                    | `if os.getenv("VAR") then ... end`                                                 |
+| `source = file.conf`                   | `require("file")` (drop `.lua` extension)                                          |
+
+### Mock-loading fragments
+
+Mock-load without a running Hyprland session:
+
+```bash
+# envs
+lua -e 'package.path="hypr/?.lua;"..package.path; hl={env=function(k,v) print(k,v) end,exec_cmd=print}; dofile("hypr/envs.lua")'
+
+# session-env
+lua -e 'package.path="hypr/?.lua;"..package.path; local session_env=require("session-env"); local env=session_env.derive(); if env then for k,v in pairs(env) do print(k,v) end else print("no dropbox_dir") end'
+
+# show-keybindings (headless)
+hypr/show-keybindings.lua --print | head
+
+# autostart
+lua -e 'package.path="hypr/?.lua;"..package.path; hl={exec_cmd=print,env=function() end,on=function(_,f)f()end}; dofile("hypr/autostart.lua")'
+
+# monitors
+lua -e 'hl={env=function(k,v) print("env",k,v) end,monitor=function(t) for k,v in pairs(t) do print("monitor",k,v) end print("---") end}; dofile("hypr/monitors.lua")'
+
+# input
+lua -e 'hl={config=function() end,window_rule=function(t) print("window_rule",t.name) end,gesture=function(t) print("gesture",t.fingers,t.direction,t.action) end,device=function(t) print("device",t.name,t.sensitivity) end}; dofile("hypr/input.lua")'
+
+# looknfeel
+lua -e 'hl={config=function() end,curve=function(n) print("curve",n) end,animation=function(t) print("animation",t.leaf) end}; dofile("hypr/looknfeel.lua")'
+
+# windows
+lua -e 'hl={config=function() end,window_rule=function(t) print("window_rule",t.name) end}; dofile("hypr/windows.lua")'
+
+# bindings
+lua -e 'local function mk_fn() return function(...) return {} end end; local function mk_ns() return setmetatable({},{__index=function(t,k) t[k]=mk_fn(); return t[k] end}) end; hl={bind=function(k,d,o) print("bind",k,o and o.description or "") end,dsp=setmetatable({},{__index=function(t,k) if k=="window" or k=="group" or k=="workspace" then t[k]=mk_ns() else t[k]=mk_fn() end; return t[k] end})}; dofile("hypr/bindings.lua")'
+
+# root (from hypr/ directory)
+cd hypr && lua -e 'package.path="./?.lua;"..package.path; local function mk_fn() return function(...) return {} end end; local function mk_ns() return setmetatable({},{__index=function(t,k) t[k]=mk_fn(); return t[k] end}) end; hl={config=function()end,curve=function()end,animation=function()end,bind=function()end,window_rule=function()end,gesture=function()end,device=function()end,monitor=function()end,env=function()end,on=function(_,f)f()end,exec_cmd=print,dsp=setmetatable({},{__index=function(t,k) if k=="window" or k=="group" or k=="workspace" then t[k]=mk_ns() else t[k]=mk_fn() end; return t[k] end})}; dofile("hyprland.lua")'
+```
+
+When editing a compositor fragment, update any script that patches its marker blocks (e.g. `bin/gpu-switch.sh`), add a mock-load command above for any new `hl.*` call, and run `hyprctl reload && hyprctl configerrors` in a live session.
 
 ## File Guide
 
 - `hyprland.lua`: root config; `require()` graph plus monitor startup hook ownership
 - `monitors.lua`: monitor fallback/default layout; keep aligned with `monitor-auto-switch/acpi/hypr-utils.sh`
-- `LUA-MIGRATION.md`: migration tracker for Hyprland 0.55+ Lua cutover
 - `bindings.lua`: launcher, terminal, browser, screenshot, recording, and window-group binds
 - `input.lua`: input device configuration
 - `envs.lua`: runtime environment variables, including screenshot and recording paths
@@ -70,7 +128,6 @@ Hyprland may auto-generate a stub `hyprland.conf` in a live session. It is gitig
 - `hyprpaper.conf`: desktop wallpaper config (separate hyprpaper daemon config); add images to `~/.config/wallpapers/desktop`
 - `hyprsunset.conf`: optional display temperature settings (separate hyprsunset config)
 - `xdph.conf`: xdg-desktop-portal-hyprland screencopy settings
-- `verify-symlink.sh`: post-deploy verification for Hypr, Waybar, SwayOSD, and Fuzzel symlinks
 
 ### Desktop wallpapers
 
@@ -178,6 +235,7 @@ Because notification daemons only receive the metadata supplied by the app, exac
    ```
 
    so that `~/.config/waybar` points at the repo’s `waybar/` directory.
+
 3. **See errors**: In a terminal under Hyprland run `waybar` and check for missing modules or fonts (e.g. `CaskaydiaMono Nerd Font`). Install any missing fonts or adjust `waybar/style.css` if you don’t use Nerd Fonts.
 4. **Restart**: After installing or fixing config, run `waybar` once from a terminal or log out and back in so `exec-once` runs again.
 
@@ -203,12 +261,11 @@ If `DROPBOX_DIR` is unset, recordings fall back to `~/Pictures/Recordings`.
 
 ### Shell helpers kept intentionally
 
-Some Hypr-adjacent helpers remain shell scripts because they orchestrate external CLI pipelines, process lifecycle, or deployment checks rather than compositor config:
+Some Hypr-adjacent helpers remain shell scripts because they orchestrate external CLI pipelines or process lifecycle rather than compositor config:
 
 - `calc-copy.sh`: rofi, qalc, wl-copy, and notify-send orchestration
 - `screenshot.sh`: grim, slurp, satty, hyprctl, and jq capture pipeline (includes `quick-region` quick-save mode)
 - `record-screen.sh`: wf-recorder toggling, signal handling, codec fallback, and temp logs
-- `verify-symlink.sh`: standalone post-deploy symlink verification (not compositor config)
 
 Converting these to Lua would mostly replace shell pipelines with `io.popen` and `os.execute` without improving clarity.
 
@@ -284,17 +341,11 @@ The lockscreen styling is derived from the palette in `looknfeel.lua`, but Hyprl
 ### Verify deployment state
 
 ```bash
-bash hypr/verify-symlink.sh
+dotf link --dry-run --hyprland
+dotf doctor
 ```
 
-This checks:
-
-- `~/.config/hypr`
-- `~/.config/waybar`
-- `~/.config/swayosd`
-- `~/.config/mako`
-- `~/.config/fuzzel`
-- the presence of the startup hook in `~/.config/hypr/hyprland.lua`
+`dotf link --dry-run` reports any Hypr, Waybar, SwayOSD, Mako, or Fuzzel link that is missing or broken, and `dotf doctor` flags stale links. The monitor startup hook is checked separately below.
 
 ### Preview changes
 

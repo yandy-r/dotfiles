@@ -468,9 +468,8 @@ requires_desktop = true
 names = { pacman = "kate", apt = "kate", dnf = "kate", homebrew = "kate", zypper = "kate" }
 
 # --- github-release: binary downloaded from a GitHub release ----------
-# Reference examples (commented out — nothing in the default set uses this
-# backend yet; real per-tool migrations with live tags+shas are Phase 3). A
-# `tag` is ALWAYS required once any checksum source is set, because a checksum
+# Reference examples (commented out; live entries pin their own tags and
+# shas). A `tag` is ALWAYS required once any checksum source is set, because a checksum
 # pinned against releases/latest breaks on the next upstream release. At least
 # ONE checksum source is required (fail-closed): a github-release never installs
 # unverified.

@@ -39,10 +39,6 @@ padding.y = 8
 dimensions.columns = 140
 dimensions.lines = 60
 
-# Window position (let OS decide)
-# position.x = 0
-# position.y = 0
-
 # Option as Alt key on macOS (matching WezTerm behavior)
 option_as_alt = "Both"
 
@@ -66,8 +62,6 @@ size = 9
 
 # Font rendering
 builtin_box_drawing = true
-# Note: use_thin_strokes has been removed in newer versions
-# Use macOS system setting instead: defaults write -g AppleFontSmoothing -int 1
 
 # ================================================================
 # CURSOR CONFIGURATION
@@ -91,7 +85,6 @@ history = 10000
 
 # Scrolling behavior
 multiplier = 3
-# Note: auto_scroll has been removed as it's no longer a valid configuration key
 
 # ================================================================
 # MOUSE CONFIGURATION

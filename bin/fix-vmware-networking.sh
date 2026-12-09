@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Manual use only. Not wired into bootstrap, playbooks, or CI.
+# Manual use only.
 #
 # Repairs VMware Workstation networking on Arch / CachyOS after a fresh
 # install or kernel upgrade. Walks the same fix path used to recover from

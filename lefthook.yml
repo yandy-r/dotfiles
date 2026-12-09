@@ -13,8 +13,8 @@ pre-commit:
       stage_fixed: false
       fail_text: |
         ✗ lint failed. Fix with:
-            npm run lint:fix:staged   # code
-            npm run format:md:staged  # markdown
+            bin/lint.sh --fix --staged --shell --go   # code
+            bin/format.sh --staged --docs             # markdown
         Or stage only the files you already cleaned and retry the commit.
 
 commit-msg:
@@ -35,4 +35,4 @@ pre-push:
       run: npm run lint
       fail_text: |
         ✗ full lint failed. Fix with:
-            npm run lint:fix
+            bin/lint.sh --fix --shell --go

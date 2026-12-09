@@ -130,6 +130,7 @@ docs/
 ├── README.md                    # This file - documentation index
 ├── fedora-first-run.md          # Fedora device acceptance checklist
 ├── fedora-rehearsal.md          # Local Fedora container rehearsal
+├── opencode.md                  # OpenCode 2 install and config
 ├── architecture/
 │   ├── overview.md              # System architecture
 │   ├── common-system.md         # common/ directory design
@@ -151,6 +152,7 @@ docs/
 ## Related Documentation
 
 - [Installers Reference](../bin/installers.md) - Installer scripts documentation
+- [OpenCode](opencode.md) - Installing and configuring OpenCode 2 through `dotf`
 - [Renovate (Forgejo)](renovate.md) - Self-hosted dependency updates for the Forgejo origin
 - [Fedora First Run](fedora-first-run.md) - Device acceptance checklist, walked before a release tag is cut
 - [Fedora Rehearsal](fedora-rehearsal.md) - The two local containers that cover what CI cannot

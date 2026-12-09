@@ -87,7 +87,7 @@ backend and for the not-yet-migrated tools), per the conservative scope.
 - **VM dogfood** — the PRD success signal (clone → provisioned on a clean Arch/Debian/macOS VM)
   is a **manual maintainer gate**, not automatable in this PR (no release asset exists to fetch
   until the first tag is cut). Listed under Manual Follow-ups.
-- **Tagging / publishing the first release** — this PR lands the *pipeline*; cutting `v0.1.0`
+- **Tagging / publishing the first release** — this PR lands the _pipeline_; cutting `v0.1.0`
   and pushing it to the `github` remote is a deliberate maintainer action after the shim/asset
   names are locked (the shim verifies against real assets). Manual Follow-up.
 - **Aggressive script deletion** — per brief R2, **SAFE_TO_DELETE is empty**: the manifest is a
@@ -135,7 +135,7 @@ backend and for the not-yet-migrated tools), per the conservative scope.
 - **POSIX `sh`, `set -eu`**: the shim is `#!/bin/sh`, not bash — it must run on a machine with
   nothing but coreutils + curl + tar. Guard every external tool with `command -v`.
 - **Fail-fast at boundaries with an actionable message**: `die`/`guard` helpers print
-  `dotf bootstrap: …` context, never a raw curl/tar error. A 404 (no release) is an *expected*
+  `dotf bootstrap: …` context, never a raw curl/tar error. A 404 (no release) is an _expected_
   Option-A path, so it routes to the multi-line `guard` with both a "cut a release" and a
   "build from source" instruction — not a hard crash.
 - **`apply` injection**: `dotf` has no default subcommand (exit 1 on none). The shim prepends
@@ -429,12 +429,12 @@ entries (one per backend), and the only `bin/install-*.sh` it references at all 
 No script meets the bar "100% absorbed into `packages.toml` via a pure-data backend **and**
 referenced nowhere":
 
-- **`install-atuin.sh`** — tool *is* in the manifest, but via `custom-script`, which *invokes
-  the script itself* (not pure data), and it is referenced by bootstrap, `CLAUDE.md`,
+- **`install-atuin.sh`** — tool _is_ in the manifest, but via `custom-script`, which _invokes
+  the script itself_ (not pure data), and it is referenced by bootstrap, `CLAUDE.md`,
   `common/tools.sh`, and Go tests. **KEEP.**
 - **`install-docker.sh`** — `docker-ce` uses the pure-data `apt-repo` backend
   (`manifest/packages.toml:76`), but the entry is Ubuntu-apt only (`names = { apt = "docker-ce" }`
-  + a hardcoded Ubuntu repo at L80) — it covers none of Arch/Fedora/macOS the script handles, so
+  plus a hardcoded Ubuntu repo at L80) — it covers none of Arch/Fedora/macOS the script handles, so
   it is **partially absorbed only**, and it is still functionally referenced at
   `bootstrap.sh:1404-1405`. **KEEP.**
 
@@ -483,7 +483,7 @@ Follow-up** for a maintainer decision (orphan removal), not part of this cutover
    naming).
 2. **After L203** (end of the Phase 7 detail block), add a `- **Status**` bullet mirroring the
    Phase 6 block at L197:
-   > `- **Status**: **complete** — delivered as `.goreleaser.yml` (`CGO_ENABLED=0`, linux/darwin/windows × amd64/arm64, `-ldflags -X …/internal/version.Version`/`.Commit`, version-free archive names + `checksums.txt`), a GitHub Actions release-on-tag workflow (`.github/workflows/release.yml`, GoReleaser v2), and a ~45-line POSIX `bootstrap.sh` shim (detect OS/arch → download `…/releases/latest/download/<asset>` → sha256-verify → `exec dotf apply`, injecting the mandatory `apply` subcommand). A safe no-release fallback prints an actionable message + a local-build escape hatch (`go build -o dotf ./cmd/dotf`); a fresh clone never hard-crashes. **Conservative (Option A) cutover:** the shim replaces the bash body, but no `bin/install-*.sh` is retired (the manifest is still a 7-package skeleton — SAFE_TO_DELETE is empty), so only ~1.8k bash LOC (~12%) are removed here. VM dogfood and the first `v0.1.0` tag are maintainer gates; the ≥80% bash-LOC-retired metric is deferred to the manifest-population / script-retirement follow-up. See [plan](../plans/phase-7-distribution.plan.md).`
+   > `- **Status**: **complete** — delivered as`.goreleaser.yml`(`CGO_ENABLED=0`, linux/darwin/windows × amd64/arm64,`-ldflags -X …/internal/version.Version`/`.Commit`, version-free archive names +`checksums.txt`), a GitHub Actions release-on-tag workflow (`.github/workflows/release.yml`, GoReleaser v2), and a ~45-line POSIX`bootstrap.sh` shim (detect OS/arch → download `…/releases/latest/download/<asset>` → sha256-verify → `exec dotf apply`, injecting the mandatory`apply`subcommand). A safe no-release fallback prints an actionable message + a local-build escape hatch (`go build -o dotf ./cmd/dotf`); a fresh clone never hard-crashes. **Conservative (Option A) cutover:** the shim replaces the bash body, but no`bin/install-*.sh` is retired (the manifest is still a 7-package skeleton — SAFE_TO_DELETE is empty), so only ~1.8k bash LOC (~12%) are removed here. VM dogfood and the first `v0.1.0`tag are maintainer gates; the ≥80% bash-LOC-retired metric is deferred to the manifest-population / script-retirement follow-up. See [plan](../plans/phase-7-distribution.plan.md).`
 3. **Success Metrics, L39** ("Bash LOC retired") — annotate that this is a **full-cutover target
    not satisfied at Phase 7 landing** (e.g. append "— measured at cutover; ~12% removed at Phase 7
    landing (shim only), ≥80% tracked to manifest-population / script-retirement follow-up").
@@ -491,12 +491,12 @@ Follow-up** for a maintainer decision (orphan removal), not part of this cutover
 ### `CLAUDE.md`
 
 - **L28** ("Accuracy note: `bootstrap.sh` still shells to the bash provisioning path until the
-  Phase 7 cutover; only the **symlink mechanism** …") → replace with: *"As of Phase 7,
+  Phase 7 cutover; only the **symlink mechanism** …") → replace with: _"As of Phase 7,
   `bootstrap.sh` is a ~45-line POSIX shim that downloads the prebuilt, checksum-verified `dotf`
   binary from GitHub Releases and runs `dotf apply`; the bash provisioning path is retired as the
-  entry point (the `bin/install-*.sh` installers are retained — the manifest is still a skeleton)."*
+  entry point (the `bin/install-*.sh` installers are retained — the manifest is still a skeleton)."_
 - **Stack Overview, L745-751** — rewrite the paragraph so `bootstrap.sh` is the shim and
-  `dotf apply` is *the* entry point: drop "still shells to the bash provisioning path until the
+  `dotf apply` is _the_ entry point: drop "still shells to the bash provisioning path until the
   Phase 7 cutover" and "dogfooded but not yet wired into `bootstrap.sh` (that is Phase 7)"; state
   that Phase 7 shipped `.goreleaser.yml` + `release.yml` + the shim and `bootstrap.sh` now execs
   `dotf apply`.
@@ -506,8 +506,8 @@ Follow-up** for a maintainer decision (orphan removal), not part of this cutover
 - **L431** ("`bootstrap.sh`: Cross-platform setup script with intelligent detection") and **L446**
   ("The `bootstrap.sh` script handles initial setup and tool installation") → reframe both as the
   shim that downloads `dotf` and runs `dotf apply`.
-- **L383** ("Update `playbooks/symlinks.yml` to create necessary symlinks") in *Adding New
-  Applications* → replace with adding a `[[symlink]]` entry to `manifest/packages.toml` and
+- **L383** ("Update `playbooks/symlinks.yml` to create necessary symlinks") in _Adding New
+  Applications_ → replace with adding a `[[symlink]]` entry to `manifest/packages.toml` and
   running `dotf link` (this is actively wrong post-Phase-4).
 - **L714-719 / L424 / L546** (validation & debug commands that say
   `ansible-playbook playbooks/symlinks.yml --extra-vars "dryrun=true"`) → de-emphasize; replace
@@ -523,9 +523,9 @@ Follow-up** for a maintainer decision (orphan removal), not part of this cutover
 ### `README.md`
 
 - **L78-79** ("`dotf apply` is dogfooded but not yet the `bootstrap.sh` entry point — the shim
-  cutover is Phase 7.") → *"As of Phase 7, `./bootstrap.sh` is a ~45-line POSIX shim that downloads
+  cutover is Phase 7.") → _"As of Phase 7, `./bootstrap.sh` is a ~45-line POSIX shim that downloads
   the checksum-verified `dotf` binary from GitHub Releases and execs `dotf apply` (booleans still
-  resolve flag-OR-env, truthy `"true"`)."*
+  resolve flag-OR-env, truthy `"true"`)."_
 - **Add a top-level Installation / Quick-start section** (near the top): `git clone … &&
   ./bootstrap.sh` (shim path → guided TUI); `./bootstrap.sh --force` (headless); the no-release
   behavior (clear actionable error, not a raw curl failure); and the local-build escape hatch
@@ -557,9 +557,9 @@ Follow-up** for a maintainer decision (orphan removal), not part of this cutover
 
 ### `.ai/rules/project.md` (L21) and `.cursor/rules/project.mdc` (L29)
 
-- Identical stale line: `Ansible changes: validate with `ansible-playbook
+- Identical stale line: `Ansible changes: validate with`ansible-playbook
   playbooks/symlinks.yml --extra-vars "dryrun=true"`.` → replace both with
-  `Symlink changes: validate with `dotf link --dry-run`.` (and keep the existing Go-validation
+  `Symlink changes: validate with`dotf link --dry-run`.` (and keep the existing Go-validation
   line in the `.mdc`). Update both together.
 
 > **Out of scope:** the many `.docs/plans/**` / `docs/plans/**` historical planning artifacts that
@@ -571,7 +571,7 @@ Follow-up** for a maintainer decision (orphan removal), not part of this cutover
 
 ### Task 1.1: `.goreleaser.yml` — Depends on [none]
 
-- [ ] **BATCH B1.** Create `.goreleaser.yml` **verbatim** from *File 1* above.
+- [ ] **BATCH B1.** Create `.goreleaser.yml` **verbatim** from _File 1_ above.
 - [ ] **VERIFY** locally without cutting a release: `goreleaser check` (schema-validates the
       config) and `goreleaser release --snapshot --clean --skip=publish` (builds all 6 archives +
       `checksums.txt` into `dist/`). Confirm `dist/` contains `dotf_linux_amd64.tar.gz` … and that
@@ -582,7 +582,7 @@ Follow-up** for a maintainer decision (orphan removal), not part of this cutover
 
 ### Task 1.2: `.github/workflows/release.yml` — Depends on [none]
 
-- [ ] **BATCH B1.** Create `.github/workflows/release.yml` **verbatim** from *File 2* above.
+- [ ] **BATCH B1.** Create `.github/workflows/release.yml` **verbatim** from _File 2_ above.
 - [ ] **VERIFY** the three action SHAs: `checkout`/`setup-go` match `.github/workflows/go.yml`;
       `goreleaser-action` is the v7.2.3 SHA `f06c13b6b1a9625abc9e6e439d9c05a8f2190e94`. Confirm
       `permissions: contents: write` and `on.push.tags: ["v*"]`.
@@ -592,7 +592,7 @@ Follow-up** for a maintainer decision (orphan removal), not part of this cutover
 ### Task 2.1: `bootstrap.sh` shim rewrite — Depends on [1.1] (asset names must be final)
 
 - [ ] **BATCH B2.** Replace the entire `bootstrap.sh` (1,848 lines) with the shim **verbatim**
-      from *File 3* above.
+      from _File 3_ above.
 - [ ] **VERIFY** the shim is `#!/bin/sh`, `set -eu`, `shellcheck`-clean, and that the `ASSET`
       string matches the GoReleaser `name_template` character-for-character.
 - [ ] **VERIFY the no-release path is graceful** (this is the live path until a tag exists): run
@@ -684,14 +684,14 @@ of the 12,967 install-script lines. That requires migrating the PRD's "~18/25 sc
 data" (`prd:L82,L177`) and cutting the corresponding `bootstrap.sh` call-sites over to
 `dotf apply`'s package phase — deliberately outside Option A's conservative scope.
 
-State it in the PR exactly as: *"Phase 7 lands the shim + distribution and removes ~1.8k bash
+State it in the PR exactly as: _"Phase 7 lands the shim + distribution and removes ~1.8k bash
 LOC (~12%); the ≥80% metric (PRD Success Metrics 'Bash LOC retired' row, measured `wc -l`
 before/after at cutover, L39) remains an open target tracked to the manifest-population /
-script-retirement work that follows."*
+script-retirement work that follows."_
 
 **Caveat to surface:** the Option-A shim execs `dotf apply`, which currently provisions only the
-7 manifest packages — far less than today's `bootstrap.sh`. This is *why* the cutover is
-conservative and *why* the no-release safe-fallback + local-build escape hatch matter: a fresh
+7 manifest packages — far less than today's `bootstrap.sh`. This is _why_ the cutover is
+conservative and _why_ the no-release safe-fallback + local-build escape hatch matter: a fresh
 clone stays fully provisionable (guided or from source) while the manifest is still a skeleton.
 
 ---
@@ -717,7 +717,7 @@ clone stays fully provisionable (guided or from source) while the manifest is st
    release is live). Do **not** test with a `-rc`/prerelease tag — `prerelease: auto` makes
    `/releases/latest/download` skip it and the shim will hit the guard.
 4. **`bin/install-cursor-agent.sh` orphan decision** (604 LOC, zero references) — decide whether
-   to delete it as dead-code cleanup. It is *not* part of this cutover (never migrated to the
+   to delete it as dead-code cleanup. It is _not_ part of this cutover (never migrated to the
    manifest), so it is a standalone maintainer call.
 5. **Optional `--interactive` alias** — if `./bootstrap.sh --interactive` should keep working,
    add the one-line pre-filter that drops a leading `--interactive` before the `apply`-injection

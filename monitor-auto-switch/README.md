@@ -128,7 +128,8 @@ Use the `Monitor` names from that output, for example `eDP-1`, `DP-2`, or `HDMI-
 2. Verify the deployed config surface:
 
    ```bash
-   bash hypr/verify-symlink.sh
+   dotf link --dry-run --hyprland
+   dotf doctor
    ```
 
 3. Dry-run the monitor installer:
