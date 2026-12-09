@@ -506,9 +506,8 @@ also name those packages (`claude-code`, `openai-codex`, `opencode`,
 database (`pacman -Q`, `dpkg-query -W`, `rpm -q`), and a manager whose query
 tool is absent counts as not installed. Skip, remove, leftover, `status` and
 `doctor` behavior is identical to `system_mise`, and `system_mise` wins when both
-match. `$DOTF_SYSTEM_PKG_INSTALLED` (a comma list of `name` or `manager:name`)
-replaces the live query in tests. To keep dotf's own copy, override the package
-in a user overlay without `system_pkg`.
+match. To keep dotf's own copy, override the package in a user overlay without
+`system_pkg`.
 `requires = ["package"]`
 selects prerequisites alongside install (including `--only`); update/remove do
 not implicitly operate on shared prerequisites. `--skip` cannot omit a prerequisite while retaining its dependent.

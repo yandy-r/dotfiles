@@ -237,21 +237,15 @@ func (b *toolchainBackend) miseCommand(action Action, pkg manifest.Package, id s
 	return toolchainCmd{dir: home, cmd: "mise", args: []string{"use", "--yes", "--path", fragment, id + "@" + versionOr(pkg.Tag, "latest")}}, nil
 }
 
-// miseConfigDir returns the mise config dir: $MISE_CONFIG_DIR, else
-// $XDG_CONFIG_HOME/mise, else $HOME/.config/mise. Relative env values are
-// ignored.
+// miseConfigDir returns the mise config dir (see the package-level
+// miseConfigDir for the precedence), or an error when it cannot be resolved
+// to an absolute path.
 func (b *toolchainBackend) miseConfigDir(home string) (string, error) {
-	dir := filepath.Join(home, ".config", "mise")
-	if v := b.getenv("XDG_CONFIG_HOME"); filepath.IsAbs(v) {
-		dir = filepath.Join(v, "mise")
+	dir := miseConfigDir(b.getenv, home)
+	if dir == "" {
+		return "", fmt.Errorf("mise config dir for home %q is not absolute", home)
 	}
-	if v := b.getenv("MISE_CONFIG_DIR"); filepath.IsAbs(v) {
-		dir = v
-	}
-	if !filepath.IsAbs(dir) {
-		return "", fmt.Errorf("mise config dir %q is not absolute", dir)
-	}
-	return filepath.Clean(dir), nil
+	return dir, nil
 }
 
 // miseFragment returns <dir>/conf.d/dotf-managed.toml for the mise config

@@ -95,7 +95,6 @@ func TestPerformPackage_SystemMiseProvided(t *testing.T) {
 // An installed system_pkg native package defers install/update exactly like a
 // system mise config, naming the package in the reason.
 func TestPerformPackage_SystemPkgProvided(t *testing.T) {
-	t.Setenv(backend.SystemPkgInstalledEnv, "oh-my-pi")
 	pkg := manifest.Package{
 		Name: "omp", Backend: manifest.BackendCustomScript, Script: "bin/install-omp.sh",
 		Provides: []string{"omp"}, Actions: []string{"update", "remove"},
@@ -103,6 +102,8 @@ func TestPerformPackage_SystemPkgProvided(t *testing.T) {
 	}
 	for _, action := range []backend.Action{backend.ActionInstall, backend.ActionUpdate} {
 		fake := exec.NewFake()
+		fake.AddPath("pacman", "/usr/bin/pacman")
+		fake.AddCommand("pacman", []string{"-Q", "oh-my-pi"}, []byte("oh-my-pi 1.0-1\n"), nil)
 		res := performPackage(testDriftEngine(t, fake), action, pkg, archInfo(), true)
 		if res.status != "system-provided" || res.err != nil {
 			t.Fatalf("%v: status=%q err=%v, want system-provided and no error", action, res.status, res.err)
@@ -110,12 +111,14 @@ func TestPerformPackage_SystemPkgProvided(t *testing.T) {
 		if want := `provided by the system pacman package "oh-my-pi"`; !strings.Contains(res.reason, want) {
 			t.Errorf("%v: reason %q, want containing %q", action, res.reason, want)
 		}
-		if calls := fake.CallsSnapshot(); len(calls) != 0 {
-			t.Errorf("%v: installer dispatched: %+v", action, calls)
+		for _, c := range fake.CallsSnapshot() {
+			if c.Name != "pacman" {
+				t.Errorf("%v: installer dispatched: %+v", action, c)
+			}
 		}
 	}
 
-	t.Setenv(backend.SystemPkgInstalledEnv, "")
+	// pacman absent from PATH: the system package counts as not installed.
 	fake := exec.NewFake()
 	res := performPackage(testDriftEngine(t, fake), backend.ActionInstall, pkg, archInfo(), false)
 	if res.status == "system-provided" {
@@ -312,14 +315,14 @@ func TestPrintInstallDryRun_SystemProvided(t *testing.T) {
 		{Name: "fabric", Backend: manifest.BackendToolchain},
 	}
 	var out bytes.Buffer
-	if err := printInstallDryRun(&out, backend.ActionUpdate, pkgs, nil); err != nil {
+	if err := printInstallDryRun(&out, testDriftEngine(t, exec.NewFake()), backend.ActionUpdate, pkgs, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "skip.system-provided=omp\n") {
 		t.Errorf("dry-run = %q, want skip.system-provided=omp", out.String())
 	}
 	out.Reset()
-	if err := printInstallDryRun(&out, backend.ActionRemove, pkgs, nil); err != nil {
+	if err := printInstallDryRun(&out, testDriftEngine(t, exec.NewFake()), backend.ActionRemove, pkgs, nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "skip.system-provided") {

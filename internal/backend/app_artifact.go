@@ -430,7 +430,7 @@ func appIcon(dir string, app *manifest.AppInstall) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ext := ""
+	var ext string
 	switch {
 	case bytes.HasPrefix(raw, []byte("\x89PNG\r\n\x1a\n")):
 		ext = ".png"

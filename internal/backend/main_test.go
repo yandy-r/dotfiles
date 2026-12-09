@@ -19,8 +19,6 @@ func TestMain(m *testing.M) {
 	_ = os.Setenv("XDG_STATE_HOME", dir)
 	// Never read the host's real system mise config (Omarchy's /etc/mise/conf.d).
 	_ = os.Setenv(SystemMiseConfDirEnv, dir+"/system-mise")
-	// Nor the host's real package database (system_pkg).
-	_ = os.Setenv(SystemPkgInstalledEnv, "")
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

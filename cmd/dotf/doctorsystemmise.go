@@ -22,7 +22,7 @@ func checkSystemMise(m *manifest.Manifest, engine *backend.Engine, info platform
 	var items []doctorItem
 	var names []string
 	for _, pkg := range m.Packages {
-		if _, ok := backend.SystemProvider(pkg); !ok {
+		if _, ok := engine.SystemProvider(pkg); !ok {
 			continue
 		}
 		if ok, err := engine.Applicable(pkg, info); err != nil || !ok {

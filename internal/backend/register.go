@@ -13,7 +13,7 @@ import (
 // commands pass nil to keep today's inline-sha256 behavior.
 func Default(r exec.Runner, drop privilege.Dropper, repoRoot string, lock *lockfile.Lock) *Engine {
 	repo := newRepoBackend(r)
-	return NewEngine(map[manifest.Backend]Backend{
+	e := NewEngine(map[manifest.Backend]Backend{
 		manifest.BackendPkg:           newPkgBackend(r),
 		manifest.BackendGitHubRelease: newGitHubReleaseBackend(r, lock),
 		manifest.BackendAUR:           newAURBackend(r, drop),
@@ -27,4 +27,6 @@ func Default(r exec.Runner, drop privilege.Dropper, repoRoot string, lock *lockf
 		manifest.BackendPkgURL:        newPkgURLBackend(r).withLock(lock),
 		manifest.BackendFlatpak:       newFlatpakBackend(r),
 	})
+	e.r = r
+	return e
 }
