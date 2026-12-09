@@ -22,7 +22,6 @@ return {
     "rcarriga/nvim-dap-ui",
     dependencies = {
       "mfussenegger/nvim-dap",
-      "nvim-neotest/nvim-nio",
     },
     opts = {
       -- Custom layout: more useful arrangement for debugging
@@ -86,23 +85,6 @@ return {
         current_frame = "→",
       },
     },
-    config = function(_, opts)
-      local dap = require("dap")
-      local dapui = require("dapui")
-
-      dapui.setup(opts)
-
-      -- Auto open/close UI on debug sessions
-      dap.listeners.after.event_initialized["dapui_config"] = function()
-        dapui.open({})
-      end
-      dap.listeners.before.event_terminated["dapui_config"] = function()
-        dapui.close({})
-      end
-      dap.listeners.before.event_exited["dapui_config"] = function()
-        dapui.close({})
-      end
-    end,
     keys = {
       -- UI toggle keybindings
       {
@@ -345,13 +327,6 @@ return {
     keys = {
       -- Breakpoints
       {
-        "<leader>db",
-        function()
-          require("dap").toggle_breakpoint()
-        end,
-        desc = "Toggle Breakpoint",
-      },
-      {
         "<leader>dB",
         function()
           require("dap").set_breakpoint(vim.fn.input("Breakpoint condition: "))
@@ -390,13 +365,6 @@ return {
         desc = "Continue / Start",
       },
       {
-        "<leader>dC",
-        function()
-          require("dap").run_to_cursor()
-        end,
-        desc = "Run to Cursor",
-      },
-      {
         "<leader>dp",
         function()
           require("dap").pause()
@@ -432,20 +400,6 @@ return {
           require("dap").step_over()
         end,
         desc = "Step Over",
-      },
-      {
-        "<leader>di",
-        function()
-          require("dap").step_into()
-        end,
-        desc = "Step Into",
-      },
-      {
-        "<leader>do",
-        function()
-          require("dap").step_out()
-        end,
-        desc = "Step Out",
       },
       {
         "<leader>dj",
@@ -530,19 +484,6 @@ return {
           widgets.centered_float(widgets.scopes)
         end,
         desc = "Scopes (Float)",
-      },
-    },
-  },
-
-  -- ================================================================
-  -- Which-key Group Registration
-  -- ================================================================
-  {
-    "folke/which-key.nvim",
-    optional = true,
-    opts = {
-      spec = {
-        { "<leader>d", group = "debug" },
       },
     },
   },
