@@ -276,6 +276,16 @@ remove_hyprland_hooks() {
 	  next
 	}
 
+	pending_comment != "" && /^[[:space:]]*-- A bare exec_cmd runs at startup and again on every config reload\.[[:space:]]*$/ {
+	  pending_comment = pending_comment $0 ORS
+	  next
+	}
+
+	pending_comment != "" && /^[[:space:]]*hl\.exec_cmd\("\/etc\/acpi\/check-lid-on-startup\.sh"\)[[:space:]]*$/ {
+	  pending_comment = ""
+	  next
+	}
+
 	pending_comment != "" {
 	  printf "%s", pending_comment
 	  pending_comment = ""

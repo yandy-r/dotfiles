@@ -50,9 +50,6 @@ require("looknfeel")
 require("windows")
 require("autostart")
 
-hl.on("hyprland.start", function()
-  hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
-end)
 hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
 ```
 

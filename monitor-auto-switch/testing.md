@@ -135,9 +135,6 @@ Update `/etc/acpi/hypr-utils.sh` and `hypr/monitors.lua` together so the checked
 Restore these lines in `~/.config/hypr/hyprland.lua`:
 
 ```lua
-hl.on("hyprland.start", function()
-  hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
-end)
 hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
 ```
 

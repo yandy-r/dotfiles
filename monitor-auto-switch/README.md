@@ -20,9 +20,6 @@ The monitor stack is split across three surfaces:
 The installer validates that the Hypr root config already contains:
 
 ```lua
-hl.on("hyprland.start", function()
-  hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
-end)
 hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
 ```
 
