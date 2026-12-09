@@ -149,7 +149,6 @@ unset op_service_account_token
 # `env`) holds one field per variable, labelled with the variable name.
 _op_secret_refs=(
     "TEA_API_TOKEN=op://EnvSecrets/Shell Env Secrets/env/TEA_API_TOKEN"
-    "GREPTILE_API_KEY=op://EnvSecrets/Shell Env Secrets/env/GREPTILE_API_KEY"
     "POSTMAN_API_KEY=op://EnvSecrets/Shell Env Secrets/env/POSTMAN_API_KEY"
     "CONTEXT7_API_KEY=op://EnvSecrets/Shell Env Secrets/env/CONTEXT7_API_KEY"
     "XERO_CLIENT_ID=op://EnvSecrets/Shell Env Secrets/env/XERO_CLIENT_ID"
@@ -162,9 +161,12 @@ _op_secret_refs=(
     "GEMINI_API_KEY=op://EnvSecrets/Shell Env Secrets/env/GEMINI_API_KEY"
     "OPENCODE_PASSWORD=op://EnvSecrets/Shell Env Secrets/env/OPENCODE_PASSWORD"
     "CARTIO_LAB_MCP_TOKEN=op://EnvSecrets/Cartio Lab Secrets/ctrl/CARTIO_LAB_MCP_TOKEN"
-    "META_API_KEY=op://EnvSecrets/Shell Env Secrets/Shell environment/META_API_KEY"
-    "FILMCRAFT_CONTROL_TOKEN=op://EnvSecrets/Shell Env Secrets/Shell environment/FILMCRAFT_CONTROL_TOKEN"
-    "Z_AI_API_KEY=op://EnvSecrets/Shell Env Secrets/Shell environment/Z_AI_API_KEY"
+    "META_API_KEY=op://EnvSecrets/Shell Env Secrets/env/META_API_KEY"
+    "FILMCRAFT_CONTROL_TOKEN=op://EnvSecrets/Shell Env Secrets/env/FILMCRAFT_CONTROL_TOKEN"
+    "Z_AI_API_KEY=op://EnvSecrets/Shell Env Secrets/env/Z_AI_API_KEY"
+    "STRIPE_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/STRIPE_MCP_API_KEY"
+    "STRIPE_SANDBOX_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/STRIPE_SANDBOX_MCP_API_KEY"
+    "LINEAR_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/LINEAR_MCP_API_KEY"
 )
 
 _op_template=""
