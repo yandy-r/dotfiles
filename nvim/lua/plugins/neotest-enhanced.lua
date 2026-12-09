@@ -16,7 +16,6 @@ return {
   {
     "nvim-neotest/neotest",
     dependencies = {
-      "nvim-neotest/nvim-nio",
       -- Additional adapters for JavaScript/TypeScript
       "nvim-neotest/neotest-jest",
       "marilari88/neotest-vitest",
@@ -54,10 +53,6 @@ return {
       -- Vitest adapter for modern JavaScript/TypeScript projects
       -- Auto-detects vitest.config.ts/js files
       table.insert(opts.adapters, require("neotest-vitest"))
-
-      -- Output configuration
-      opts.output = opts.output or {}
-      opts.output.open_on_run = true
 
       -- Summary configuration
       opts.summary = opts.summary or {}

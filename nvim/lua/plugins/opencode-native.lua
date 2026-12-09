@@ -13,14 +13,9 @@ return {
       },
       ft = { "markdown", "Avante", "copilot-chat", "opencode_output" },
     },
-    -- Optional, for file mentions and commands completion, pick only one
+    -- Optional, for file mentions and commands completion
     "saghen/blink.cmp",
-    -- 'hrsh7th/nvim-cmp',
-
-    -- Optional, for file mentions picker, pick only one
+    -- Optional, for the file mentions picker
     "folke/snacks.nvim",
-    -- 'nvim-telescope/telescope.nvim',
-    -- 'ibhagwan/fzf-lua',
-    -- 'nvim_mini/mini.nvim',
   },
 }

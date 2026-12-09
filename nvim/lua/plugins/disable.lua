@@ -9,6 +9,5 @@ return {
       { "<leader>be", false },
     },
   },
-  { "nvim-mini/mini.files", enabled = false },
   { "mistweaverco/kulala.nvim", enabled = false },
 }
