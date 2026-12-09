@@ -194,10 +194,6 @@ function brews() {
   brew install python
   brew install pipx
   brew install ruby-lsp
-  # reattach-to-user-namespace is macOS-only (tmux clipboard integration)
-  if [[ "$(uname)" == "Darwin" ]]; then
-    brew install reattach-to-user-namespace
-  fi
   brew install rg
   brew install rtmpdump
   brew install ruby
