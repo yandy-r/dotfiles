@@ -5,7 +5,10 @@ against the Forgejo origin. The scaffold is **inert by default** and does nothin
 until the maintainer explicitly activates it (see [Activation](#activation)).
 
 - Config: [`renovate.json`](../renovate.json)
-- Workflow: [`.forgejo/workflows/renovate.yml`](../.forgejo/workflows/renovate.yml)
+- Workflow: none. `.forgejo/workflows/renovate.yml` was removed with the rest of
+  the Forgejo CI mirror (YAN-2589), so nothing runs Renovate today. The
+  activation steps below describe that removed workflow and are kept for
+  reference.
 
 ## Why self-hosted on Forgejo
 
@@ -76,8 +79,7 @@ steps. Nothing runs and no pull request is created until they are complete.
 The endpoint and repository are templated from the workflow context
 (`RENOVATE_ENDPOINT: ${{ github.server_url }}/api/v1/`,
 `RENOVATE_REPOSITORIES: ${{ github.repository }}`), so the instance hostname is
-never committed — the same pattern used by
-[`.forgejo/workflows/release.yml`](../.forgejo/workflows/release.yml).
+never committed — the same pattern the removed Forgejo release workflow used.
 
 ## Safety model
 

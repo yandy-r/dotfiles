@@ -111,21 +111,10 @@ read the host's `/etc/os-release`.
 
 ### CI jobs
 
-Every CI edit is a **paired** edit: Forgejo reads workflows from `.forgejo/workflows/` in preference to
-`.github/workflows/` and never merges the two directories, so each workflow exists twice and the pair must stay in
-sync.
-
-| Workflow                       | Jobs                       | Path filters                                                                                                                                                   |
-| ------------------------------ | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/go.yml`     | `test`, `fedora`           | `**.go`, `go.mod`, `go.sum`, `manifest/**`, `bin/**`, `plasma/**`, `bootstrap.sh`, `.goreleaser.yml`, `.goreleaser.forgejo.yml`, its own path, `.golangci.yml` |
-| `.forgejo/workflows/go.yml`    | `test`, `fedora`           | Identical, with `.forgejo/workflows/go.yml` in place of the `.github` path                                                                                     |
-| `.github/workflows/shell.yml`  | `shellcheck`, `regression` | `**.sh`, `common/**`, `bin/**`, `bash/**`, `zsh/**`, `shellcheck/**`, `tests/**`, its own path                                                                 |
-| `.forgejo/workflows/shell.yml` | `shellcheck`, `regression` | Identical, with `.forgejo/workflows/shell.yml` in place of the `.github` path                                                                                  |
-
-The Forgejo twin **cannot use third-party actions**: only `actions/*` and `forgejo/*` resolve from its
-`DEFAULT_ACTIONS_URL` (`data.forgejo.org`). That is why `golangci/golangci-lint-action` is replaced there by a raw
-shell install of the pinned upstream `install.sh`, and why the Forgejo `fedora` job installs one extra package —
-`nodejs` — since `act_runner` needs node _inside_ the container image before any JavaScript action can run.
+| Workflow                      | Jobs                       | Path filters                                                                                                                        |
+| ----------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/go.yml`    | `test`, `fedora`           | `**.go`, `go.mod`, `go.sum`, `manifest/**`, `bin/**`, `plasma/**`, `bootstrap.sh`, `.goreleaser.yml`, its own path, `.golangci.yml` |
+| `.github/workflows/shell.yml` | `shellcheck`, `regression` | `**.sh`, `common/**`, `bin/**`, `bash/**`, `zsh/**`, `shellcheck/**`, `tests/**`, its own path                                      |
 
 #### The Fedora container job
 
@@ -150,14 +139,13 @@ No arm64 runner is bought — architecture variance is rehearsed locally instead
 
 `shell.yml` runs `bin/lint.sh --shell` — the same dispatcher `npm run lint` uses — so CI and local linting cannot
 drift apart. shellcheck is pinned to `v0.9.0` and installed from its upstream tarball under `$HOME` (no sudo, no
-third-party action, so the Forgejo twin needs no divergence here).
+third-party action).
 
 Its `regression` job runs every `scripts/test-*.sh` driver plus the bats-core
 suite in `tests/shell` (bats-core v1.11.1 installed from its pinned upstream
-release tag under `$HOME` — again no sudo and no third-party action, so the
-Forgejo twin runs the identical install). The GitHub job also covers macOS
-with Homebrew bash 5 and re-runs the local-hook, parity, smoke and bats steps
-against the system `/bin/bash` 3.2; the Forgejo twin is Linux-only.
+release tag under `$HOME` — again no sudo and no third-party action). The job
+also covers macOS with Homebrew bash 5 and re-runs the local-hook, parity,
+smoke and bats steps against the system `/bin/bash` 3.2.
 
 The gap: `bin/lint.sh --shell` discovers files by the **`.sh` extension only**. The extensionless shell files are
 therefore never linted by CI or by `npm run lint`:
