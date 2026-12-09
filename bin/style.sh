@@ -32,7 +32,6 @@ BUNDLE_MANAGED_FILES=(
   "go-tools.sh"
   "lib/modified-files.sh"
   "templates/markdownlint.json"
-  "templates/markdownlintignore"
   "templates/prettierrc.json"
   "templates/prettierignore"
   "templates/rustfmt.toml"

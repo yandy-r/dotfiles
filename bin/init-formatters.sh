@@ -3,7 +3,7 @@
 # Formatter Config Initializer
 # ================================================================
 # Initializes formatter and linter configuration files in a target project:
-# - Docs: .markdownlint.json, .markdownlintignore, .prettierrc, .prettierignore
+# - Docs: .markdownlint.json, .prettierrc, .prettierignore
 # - Rust: rustfmt.toml, clippy.toml
 # - TypeScript/Node: biome.json, tsconfig.json, package.json
 # - Go: .golangci.yml via go-tools.sh --generate
@@ -319,7 +319,6 @@ info "Selected initializers:"
 
 if [[ "${INIT_MD}" == true ]]; then
   copy_template "markdownlint.json" ".markdownlint.json"
-  copy_template "markdownlintignore" ".markdownlintignore"
 fi
 
 if [[ "${INIT_PRETTIER}" == true ]]; then
