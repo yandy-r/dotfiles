@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/plasma"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -114,7 +114,7 @@ func TestCheckSysconfig(t *testing.T) {
 }
 
 func TestCheckPrerequisites_AllPresent(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	for _, bin := range []string{"git", "curl", "pacman", "sudo"} {
 		fake.AddPath(bin, "/usr/bin/"+bin)
 	}
@@ -143,7 +143,7 @@ func TestCheckPrerequisites_AllPresent(t *testing.T) {
 }
 
 func TestCheckPrerequisites_MissingGitFails(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("curl", "/usr/bin/curl")
 	fake.AddPath("pacman", "/usr/bin/pacman")
 
@@ -162,7 +162,7 @@ func TestCheckPrerequisites_MissingGitFails(t *testing.T) {
 }
 
 func TestCheckPrerequisites_MissingDownloadWarns(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("git", "/usr/bin/git")
 	fake.AddPath("pacman", "/usr/bin/pacman")
 
@@ -178,7 +178,7 @@ func TestCheckPrerequisites_MissingDownloadWarns(t *testing.T) {
 }
 
 func TestCheckPrerequisites_MacOSHomebrew(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("git", "/usr/bin/git")
 	fake.AddPath("curl", "/usr/bin/curl")
 	// brew intentionally absent.
@@ -202,7 +202,7 @@ func TestCheckPrerequisites_MacOSHomebrew(t *testing.T) {
 }
 
 func TestCheckPrerequisites_UnknownPkgMgrSkipsRow(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	info := platform.Info{OS: platform.OSLinux, PkgMgr: platform.PkgMgrUnknown}
 	checks := checkPrerequisites(fake, info)
 	if _, ok := findCheck(checks, "prerequisites", "pkg-manager"); ok {
@@ -241,7 +241,7 @@ func TestCheckPackages(t *testing.T) {
 		// *UnsupportedPkgMgrError: a real probe error, exercising the fail
 		// branch. (Post-ADR-2, PkgMgrUnknown no longer reaches the probe at all
 		// — it is a clean not-applicable.)
-		engine := testDriftEngine(t, exec.NewFake())
+		engine := testDriftEngine(t, exectest.NewFake())
 		info := platform.Info{OS: platform.OSRedHat, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrYUM}
 		c := checkPackages(parsePkgManifest(t, singlePkgManifest), engine, info)
 		if c.Status != checkFail {
@@ -424,21 +424,21 @@ const (
 
 func TestCheckPlasma(t *testing.T) {
 	t.Run("unsupported-os-skips", func(t *testing.T) {
-		checks := checkPlasma(t.TempDir(), t.TempDir(), t.TempDir(), macInfo(), exec.NewFake())
+		checks := checkPlasma(t.TempDir(), t.TempDir(), t.TempDir(), macInfo(), exectest.NewFake())
 		if len(checks) != 0 {
 			t.Errorf("checkPlasma(macOS) = %+v, want no checks at all", checks)
 		}
 	})
 
 	t.Run("relative-config-dir-skips", func(t *testing.T) {
-		checks := checkPlasma(t.TempDir(), ".config", t.TempDir(), archInfo(), exec.NewFake())
+		checks := checkPlasma(t.TempDir(), ".config", t.TempDir(), archInfo(), exectest.NewFake())
 		if len(checks) != 0 {
 			t.Errorf("checkPlasma(relative config dir) = %+v, want no checks", checks)
 		}
 	})
 
 	t.Run("repo-absent-warns", func(t *testing.T) {
-		checks := checkPlasma(t.TempDir(), t.TempDir(), t.TempDir(), archInfo(), exec.NewFake())
+		checks := checkPlasma(t.TempDir(), t.TempDir(), t.TempDir(), archInfo(), exectest.NewFake())
 
 		repo, ok := findCheck(checks, "plasma", "repo")
 		if !ok {
@@ -463,7 +463,7 @@ func TestCheckPlasma(t *testing.T) {
 		seedPlasmaFile(t, plasmaRepoDir(repoRoot), plasmaManagedFileRel, plasmaRepoKiorc)
 		seedPlasmaFile(t, configDir, plasmaManagedFileRel, plasmaLiveConverged)
 
-		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), exec.NewFake())
+		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), exectest.NewFake())
 
 		drift, ok := findCheck(checks, "plasma", "drift")
 		if !ok {
@@ -486,7 +486,7 @@ func TestCheckPlasma(t *testing.T) {
 		seedPlasmaFile(t, plasmaRepoDir(repoRoot), plasmaManagedFileRel, plasmaRepoKiorc)
 		seedPlasmaFile(t, configDir, plasmaManagedFileRel, plasmaLiveDriftedRc)
 
-		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), exec.NewFake())
+		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), exectest.NewFake())
 
 		drift, ok := findCheck(checks, "plasma", "drift")
 		if !ok {
@@ -514,7 +514,7 @@ func TestCheckPlasma(t *testing.T) {
 		seedPlasmaFile(t, plasmaRepoDir(repoRoot), plasmaManagedFileRel, "not a group header\n")
 		seedPlasmaFile(t, configDir, plasmaManagedFileRel, plasmaLiveConverged)
 
-		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), exec.NewFake())
+		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), exectest.NewFake())
 
 		for _, c := range checks {
 			if c.Status == checkFail {
@@ -574,8 +574,8 @@ func TestManifestFailCheck(t *testing.T) {
 
 // healthyDoctorFake returns a Fake presenting a fully provisioned Linux host:
 // git/curl/pacman/sudo on PATH and `pacman -Q git` reporting git installed.
-func healthyDoctorFake() *exec.Fake {
-	fake := exec.NewFake()
+func healthyDoctorFake() *exectest.Fake {
+	fake := exectest.NewFake()
 	fake.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
 	fake.AddCommand("uname", []string{"-m"}, []byte("x86_64\n"), nil)
 	for _, bin := range []string{"git", "curl", "pacman", "sudo"} {
@@ -693,7 +693,7 @@ func TestRunDoctor_MissingGitExits1(t *testing.T) {
 
 func TestRunDoctor_BadFlag(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := runDoctor([]string{"--bogus"}, &stdout, &stderr, exec.NewFake())
+	code := runDoctor([]string{"--bogus"}, &stdout, &stderr, exectest.NewFake())
 	if code != 2 {
 		t.Errorf("runDoctor(--bogus) code = %d, want 2", code)
 	}

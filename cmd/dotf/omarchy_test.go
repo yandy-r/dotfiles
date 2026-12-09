@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/omarchy"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -48,7 +49,7 @@ func omarchyRunRaw(t *testing.T, r exec.Runner, args ...string) (int, string, st
 
 // fakeInstalled registers pacman -Q results: every package in have is
 // installed, every other package of the satty tool is not.
-func fakeInstalled(f *exec.Fake, have ...string) {
+func fakeInstalled(f *exectest.Fake, have ...string) {
 	t, _ := omarchy.LookupTool("satty")
 	for _, pkg := range t.Packages {
 		var err error
@@ -101,7 +102,7 @@ func TestOmarchy_Usage(t *testing.T) {
 		{"status", "--dry-run"},
 		{"status", "--bogus-flag"},
 	} {
-		if code, _, _ := omarchyRun(t, exec.NewFake(), args...); code != 2 {
+		if code, _, _ := omarchyRun(t, exectest.NewFake(), args...); code != 2 {
 			t.Errorf("omarchy %v exit = %d, want 2", args, code)
 		}
 	}
@@ -123,13 +124,13 @@ func TestOmarchy_Groups(t *testing.T) {
 		// The deprecated spelling with a usage error: warning, then the error.
 		{[]string{"use", "spectacle"}, `unknown tool "spectacle"`},
 	} {
-		code, _, errs := omarchyRunRaw(t, exec.NewFake(), tc.args...)
+		code, _, errs := omarchyRunRaw(t, exectest.NewFake(), tc.args...)
 		if code != 2 || !strings.Contains(errs, tc.want) {
 			t.Errorf("omarchy %v = %d %q, want 2 + %q", tc.args, code, errs, tc.want)
 		}
 	}
 	p := omarchyTestEnv(t, true)
-	code, out, errs := omarchyRunRaw(t, exec.NewFake(), "ss", "status", "--json")
+	code, out, errs := omarchyRunRaw(t, exectest.NewFake(), "ss", "status", "--json")
 	var doc map[string]any
 	if code != 0 || json.Unmarshal([]byte(out), &doc) != nil {
 		t.Fatalf("ss status --json = %d %q %q", code, out, errs)
@@ -153,7 +154,7 @@ func TestOmarchy_LegacySpelling(t *testing.T) {
 		{[]string{"path", "/tmp/a b", "--dry-run"}, "use: dotf omarchy screenshot path '/tmp/a b' --dry-run\n"},
 	} {
 		omarchyTestEnv(t, true)
-		f := exec.NewFake()
+		f := exectest.NewFake()
 		fakeInstalled(f)
 		code, out, errs := omarchyRunRaw(t, f, tc.args...)
 		if code != 0 || !strings.Contains(errs, "deprecated; "+tc.warn) {
@@ -168,12 +169,12 @@ func TestOmarchy_LegacySpelling(t *testing.T) {
 func TestOmarchy_NonOmarchyHost(t *testing.T) {
 	omarchyTestEnv(t, false)
 	for _, args := range [][]string{{"status"}, {"use", "satty", "--dry-run"}, {"path"}} {
-		code, _, errs := omarchyRun(t, exec.NewFake(), args...)
+		code, _, errs := omarchyRun(t, exectest.NewFake(), args...)
 		if code != 1 || !strings.Contains(errs, "not an Omarchy host") {
 			t.Errorf("%v = %d %q, want 1 + not an Omarchy host", args, code, errs)
 		}
 	}
-	code, out, _ := omarchyRun(t, exec.NewFake(), "status", "--json")
+	code, out, _ := omarchyRun(t, exectest.NewFake(), "status", "--json")
 	var doc map[string]any
 	if code != 1 || json.Unmarshal([]byte(out), &doc) != nil || doc["error"] == nil {
 		t.Errorf("status --json on non-Omarchy = %d %q, want an error envelope", code, out)
@@ -182,7 +183,7 @@ func TestOmarchy_NonOmarchyHost(t *testing.T) {
 
 func TestOmarchy_DryRunWritesNothing(t *testing.T) {
 	p := omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f, "grim", "jq")
 	code, out, errs := omarchyRun(t, f, "use", "satty", "--dry-run", "--path", "~/Shots")
 	if code != 0 {
@@ -217,7 +218,7 @@ func TestOmarchy_DryRunWritesNothing(t *testing.T) {
 
 func TestOmarchy_InstallGating(t *testing.T) {
 	omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f, "grim", "slurp", "jq")
 
 	code, out, errs := omarchyRun(t, f, "use", "satty")
@@ -248,9 +249,9 @@ func TestOmarchy_InstallGating(t *testing.T) {
 
 func TestOmarchy_InstallFailureWritesNothing(t *testing.T) {
 	p := omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f)
-	f.RunErrors[exec.CommandKey("sudo", append([]string{"pacman", "-S", "--needed", "--noconfirm"}, allSattyPkgs()...)...)] = errors.New("exit status 1")
+	f.RunErrors[exectest.CommandKey("sudo", append([]string{"pacman", "-S", "--needed", "--noconfirm"}, allSattyPkgs()...)...)] = errors.New("exit status 1")
 	if code, _, errs := omarchyRun(t, f, "use", "satty", "--yes"); code != 1 || !strings.Contains(errs, "install") {
 		t.Fatalf("failed install = %d %s", code, errs)
 	}
@@ -268,7 +269,7 @@ func TestOmarchy_UseRestoreRoundTrip(t *testing.T) {
 	if err := os.WriteFile(p.MenuFile, []byte(menu), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f, allSattyPkgs()...)
 
 	code, out, errs := omarchyRun(t, f, "use", "satty", "--path", "~/Drop box/Shots", "--no-reload")
@@ -333,7 +334,7 @@ func TestOmarchy_UseRestoreRoundTrip(t *testing.T) {
 
 func TestOmarchy_PathChangesDirsNotTool(t *testing.T) {
 	p := omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f, allSattyPkgs()...)
 	if code, _, errs := omarchyRun(t, f, "use", "satty", "--no-reload"); code != 0 {
 		t.Fatalf("use: %s", errs)
@@ -371,7 +372,7 @@ func TestOmarchy_PathChangesDirsNotTool(t *testing.T) {
 
 func TestOmarchy_StatusDrift(t *testing.T) {
 	p := omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	code, out, _ := omarchyRun(t, f, "status")
 	if code != 0 || !strings.Contains(out, "configured=false") || !strings.Contains(out, "omarchy.drift.count=0\n") {
 		t.Fatalf("unconfigured status = %d\n%s", code, out)
@@ -448,7 +449,7 @@ func TestOmarchy_ReloadSteps(t *testing.T) {
 		}
 		return ""
 	}
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f, allSattyPkgs()...)
 	for _, n := range []string{"hyprctl", "dbus-update-activation-environment", "env", "omarchy-menu", "omarchy-restart-shell"} {
 		f.AddPath(n, "/usr/bin/"+n)
@@ -504,7 +505,7 @@ func TestSetOmarchyFlags_Parses(t *testing.T) {
 // --json run keeps stdout a single JSON document.
 func TestOmarchy_PackageOnlyRun(t *testing.T) {
 	omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f) // nothing installed, and it stays that way in the fake
 	if code, _, errs := omarchyRun(t, f, "use", "satty", "--yes", "--no-reload"); code != 0 {
 		t.Fatalf("first use = %d %s", code, errs)
@@ -522,7 +523,7 @@ func TestOmarchy_PackageOnlyRun(t *testing.T) {
 // The drift hint never suggests `use omarchy`, which is not a tool.
 func TestOmarchy_StatusHintAfterRestore(t *testing.T) {
 	p := omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f)
 	if code, _, errs := omarchyRun(t, f, "path", filepath.Join(p.Home, "S"), "--no-reload"); code != 0 {
 		t.Fatalf("path = %d %s", code, errs)
@@ -541,7 +542,7 @@ func TestOmarchy_StatusHintAfterRestore(t *testing.T) {
 // directories are stale.
 func TestOmarchy_ReloadAfterNoReload(t *testing.T) {
 	p := omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f, allSattyPkgs()...)
 	shots := filepath.Join(p.Home, "S")
 	if code, _, errs := omarchyRun(t, f, "path", shots, "--no-reload"); code != 0 {
@@ -612,7 +613,7 @@ func TestOmarchy_RestoreRecoversFromBadState(t *testing.T) {
 	if err := os.WriteFile(p.State, []byte("SCREENSHOT_TOOL='nope'\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	code, _, stderr := omarchyRun(t, exec.NewFake(), "restore", "--no-reload")
+	code, _, stderr := omarchyRun(t, exectest.NewFake(), "restore", "--no-reload")
 	if code != 0 || !strings.Contains(stderr, "using defaults") {
 		t.Fatalf("restore: code=%d stderr=%s", code, stderr)
 	}
@@ -620,14 +621,14 @@ func TestOmarchy_RestoreRecoversFromBadState(t *testing.T) {
 	if err != nil || st.ScreenshotTool != omarchy.ToolOmarchy {
 		t.Fatalf("state not repaired: %+v %v", st, err)
 	}
-	if code, _, _ := omarchyRun(t, exec.NewFake(), "path", filepath.Join(p.Home, "x"), "--no-reload"); code != 0 {
+	if code, _, _ := omarchyRun(t, exectest.NewFake(), "path", filepath.Join(p.Home, "x"), "--no-reload"); code != 0 {
 		t.Fatalf("path after repair: %d", code)
 	}
 }
 
 func TestOmarchy_UseWarnsWithoutHook(t *testing.T) {
 	omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f, "satty", "grim", "slurp", "wl-clipboard", "jq")
 	code, stdout, stderr := omarchyRun(t, f, "use", "satty", "--no-reload")
 	if code != 0 || !strings.Contains(stdout, "omarchy.hook=missing") || !strings.Contains(stderr, "dotf link --hyprland") {
@@ -637,7 +638,7 @@ func TestOmarchy_UseWarnsWithoutHook(t *testing.T) {
 
 func TestOmarchy_JSONRefusalIsJSON(t *testing.T) {
 	omarchyTestEnv(t, true)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	fakeInstalled(f) // nothing installed
 	code, stdout, _ := omarchyRun(t, f, "use", "satty", "--json", "--no-reload")
 	var doc map[string]any

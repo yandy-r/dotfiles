@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
-// assertCall compares a recorded exec.FakeCall against an expected name+argv
+// assertCall compares a recorded exectest.FakeCall against an expected name+argv
 // using the repo's fmt.Sprint slice-compare convention.
-func assertCall(t *testing.T, got exec.FakeCall, wantName string, wantArgs []string) {
+func assertCall(t *testing.T, got exectest.FakeCall, wantName string, wantArgs []string) {
 	t.Helper()
 	if got.Name != wantName {
 		t.Errorf("call name = %q, want %q", got.Name, wantName)
@@ -47,7 +47,7 @@ func seedFile(t *testing.T, root, name string, content []byte) {
 }
 
 func TestEngine_Plan_UnknownOS(t *testing.T) {
-	eng := Default(exec.NewFake(), "")
+	eng := Default(exectest.NewFake(), "")
 
 	_, err := eng.Plan(Config{Hostname: "web01"}, platform.Info{OS: platform.OSUnknown})
 
@@ -61,7 +61,7 @@ func TestEngine_Plan_UnknownOS(t *testing.T) {
 }
 
 func TestEngine_Plan_WindowsNotImplemented(t *testing.T) {
-	eng := Default(exec.NewFake(), "")
+	eng := Default(exectest.NewFake(), "")
 
 	plan, err := eng.Plan(Config{Hostname: "web01"}, platform.Info{OS: platform.OSWindows})
 	if !errors.Is(err, ErrNotImplemented) {
@@ -73,7 +73,7 @@ func TestEngine_Plan_WindowsNotImplemented(t *testing.T) {
 }
 
 func TestEngine_Execute_RunsArgvStepsInOrder(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	eng := NewEngine(nil, fake, NewOSFileSystem(t.TempDir()))
 
 	plan := Plan{
@@ -106,9 +106,9 @@ func TestEngine_Execute_RunsArgvStepsInOrder(t *testing.T) {
 }
 
 func TestEngine_Execute_CollectsStepFailuresNonFatally(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	// Fail the middle step; the last must still run.
-	fake.RunErrors[exec.CommandKey("sudo", "timedatectl", "set-timezone", "America/New_York")] = errors.New("boom")
+	fake.RunErrors[exectest.CommandKey("sudo", "timedatectl", "set-timezone", "America/New_York")] = errors.New("boom")
 
 	eng := NewEngine(nil, fake, NewOSFileSystem(t.TempDir()))
 	plan := Plan{Steps: []Step{
@@ -137,7 +137,7 @@ func TestEngine_Execute_CollectsStepFailuresNonFatally(t *testing.T) {
 }
 
 func TestEngine_Execute_UnknownStepRecordsError(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	eng := NewEngine(nil, fake, NewOSFileSystem(t.TempDir()))
 
 	res := eng.Execute(Plan{Steps: []Step{{Domain: "hostname"}}})
@@ -155,7 +155,7 @@ func TestEngine_Execute_FileStepBacksUpThenInstalls(t *testing.T) {
 	root := t.TempDir()
 	seedFile(t, root, "etc/hosts", []byte("127.0.0.1 localhost\n"))
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	eng := NewEngine(nil, fake, NewOSFileSystem(root))
 
 	plan := Plan{Steps: []Step{{
@@ -185,7 +185,7 @@ func TestEngine_Execute_FileStepSkipsBackupWhenDestMissing(t *testing.T) {
 
 	root := t.TempDir() // no /etc/hosts seeded → Exists is false → no backup
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	eng := NewEngine(nil, fake, NewOSFileSystem(root))
 
 	plan := Plan{Steps: []Step{{

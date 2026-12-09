@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	dotfiles "github.com/yandy-r/dotfiles"
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -112,7 +112,7 @@ func TestRepoBackend_Install_AptUpdateFailureRollsBack(t *testing.T) {
 
 			r := pinnedKeyFake(dockerKeyFingerprint)
 			r.AddCommand("curl", []string{"-fsSL", rollbackKeyURL}, []byte("key"), nil)
-			r.RunErrors[exec.CommandKey("sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update")] = errors.New("update boom")
+			r.RunErrors[exectest.CommandKey("sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update")] = errors.New("update boom")
 
 			b := newRepoBackend(r)
 			b.readFile = tt.readFile
@@ -207,7 +207,7 @@ func TestRepoBackend_Install_AptInstallFailureKeepsRepo(t *testing.T) {
 
 	r := pinnedKeyFake(dockerKeyFingerprint)
 	r.AddCommand("curl", []string{"-fsSL", rollbackKeyURL}, []byte("key"), nil)
-	r.RunErrors[exec.CommandKey("sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "docker-ce")] = errors.New("install boom")
+	r.RunErrors[exectest.CommandKey("sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "docker-ce")] = errors.New("install boom")
 
 	b := newRepoBackend(r)
 	b.readFile = readNotExist

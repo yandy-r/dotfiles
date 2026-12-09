@@ -2,7 +2,6 @@ package manifest_test
 
 import (
 	"errors"
-	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -11,11 +10,13 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
+	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
+
 	toml "github.com/pelletier/go-toml/v2"
 
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
-	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -499,7 +500,7 @@ func TestEmbeddedManifest_HerdrRelease(t *testing.T) {
 		}
 	}
 
-	engine := backend.Default(exec.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
+	engine := backend.Default(exectest.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
 	targets := []struct {
 		name string
 		info platform.Info
@@ -576,7 +577,7 @@ func TestEmbeddedManifest_UbuntuMissingAptSiblings(t *testing.T) {
 		t.Error("yazi pkg still declares an apt name; Ubuntu archives do not ship it")
 	}
 
-	engine := backend.Default(exec.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
+	engine := backend.Default(exectest.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
 	targets := []struct {
 		name string
 		info platform.Info
@@ -701,7 +702,7 @@ func TestEmbeddedManifest_ToolsReachableOnSupportedManagers(t *testing.T) {
 		}
 	}
 
-	engine := backend.Default(exec.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
+	engine := backend.Default(exectest.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
 
 	seen := make(map[string]bool)
 	for _, pkg := range m.Packages {

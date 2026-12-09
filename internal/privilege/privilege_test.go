@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 func TestSudo_Prime_emitsSudoV(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	s := NewSudo()
 
 	if err := s.Prime(f); err != nil {
@@ -31,7 +31,7 @@ func TestSudo_KeepAlive_emitsSudoNVThenStops(t *testing.T) {
 	keepAliveInterval = 50 * time.Millisecond
 	t.Cleanup(func() { keepAliveInterval = old })
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	s := NewSudo()
 	ctx := context.Background()
 
@@ -39,7 +39,7 @@ func TestSudo_KeepAlive_emitsSudoNVThenStops(t *testing.T) {
 	t.Cleanup(cancel)
 
 	deadline := time.Now().Add(500 * time.Millisecond)
-	var calls []exec.FakeCall
+	var calls []exectest.FakeCall
 	for len(calls) == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 		calls = f.CallsSnapshot()
@@ -68,8 +68,8 @@ func TestSudo_KeepAlive_surfacesRefreshFailure(t *testing.T) {
 	t.Cleanup(func() { keepAliveInterval = old })
 
 	wantErr := errors.New("timestamp expired")
-	f := exec.NewFake()
-	f.RunErrors[exec.CommandKey("sudo", "-n", "-v")] = wantErr
+	f := exectest.NewFake()
+	f.RunErrors[exectest.CommandKey("sudo", "-n", "-v")] = wantErr
 
 	s := NewSudo()
 	cancel := s.KeepAlive(context.Background(), f)

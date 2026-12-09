@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -18,39 +18,39 @@ func TestPkgBackend_Install_Argv(t *testing.T) {
 
 	tests := []struct {
 		pkgMgr platform.PkgMgr
-		want   exec.FakeCall
+		want   exectest.FakeCall
 	}{
 		{
 			pkgMgr: platform.PkgMgrPacman,
-			want: exec.FakeCall{
+			want: exectest.FakeCall{
 				Name: "sudo",
 				Args: []string{"pacman", "-S", "--noconfirm", "--needed", "ripgrep"},
 			},
 		},
 		{
 			pkgMgr: platform.PkgMgrAPT,
-			want: exec.FakeCall{
+			want: exectest.FakeCall{
 				Name: "sudo",
 				Args: []string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "ripgrep"},
 			},
 		},
 		{
 			pkgMgr: platform.PkgMgrDNF,
-			want: exec.FakeCall{
+			want: exectest.FakeCall{
 				Name: "sudo",
 				Args: []string{"dnf", "install", "-y", "ripgrep"},
 			},
 		},
 		{
 			pkgMgr: platform.PkgMgrZypper,
-			want: exec.FakeCall{
+			want: exectest.FakeCall{
 				Name: "sudo",
 				Args: []string{"zypper", "--non-interactive", "install", "ripgrep"},
 			},
 		},
 		{
 			pkgMgr: platform.PkgMgrHomebrew,
-			want: exec.FakeCall{
+			want: exectest.FakeCall{
 				Name: "brew",
 				Args: []string{"install", "ripgrep"},
 			},
@@ -61,7 +61,7 @@ func TestPkgBackend_Install_Argv(t *testing.T) {
 		t.Run(string(tt.pkgMgr), func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			b := newPkgBackend(fake)
 
 			pkg := manifest.Package{
@@ -93,7 +93,7 @@ func TestPkgBackend_Install_Argv(t *testing.T) {
 
 // aptRefreshStripped asserts the call log holds exactly one command, preceded on
 // apt by the once-per-run `apt-get update`, and returns that one command.
-func aptRefreshStripped(t *testing.T, calls []exec.FakeCall, mgr platform.PkgMgr) []exec.FakeCall {
+func aptRefreshStripped(t *testing.T, calls []exectest.FakeCall, mgr platform.PkgMgr) []exectest.FakeCall {
 	t.Helper()
 	want := 1
 	if mgr == platform.PkgMgrAPT {
@@ -115,7 +115,7 @@ func aptRefreshStripped(t *testing.T, calls []exec.FakeCall, mgr platform.PkgMgr
 func TestPkgBackend_APTRefresh_OncePerRun(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newPkgBackend(fake).(*pkgBackend)
 	info := platform.Info{PkgMgr: platform.PkgMgrAPT}
 	for _, name := range []string{"ripgrep", "fd-find"} {
@@ -151,17 +151,17 @@ func TestPkgBackend_APTRefresh_FailureIsNotFatal(t *testing.T) {
 	info := platform.Info{PkgMgr: platform.PkgMgrAPT}
 
 	// The install still runs, and succeeds, after a failed refresh.
-	fake := exec.NewFake()
-	fake.RunErrors[exec.CommandKey(aptUpdateArgv[0], aptUpdateArgv[1:]...)] = refreshErr
+	fake := exectest.NewFake()
+	fake.RunErrors[exectest.CommandKey(aptUpdateArgv[0], aptUpdateArgv[1:]...)] = refreshErr
 	if err := newPkgBackend(fake).Install(pkg, info); err != nil {
 		t.Fatalf("Install() error = %v, want nil after a failed refresh", err)
 	}
 
 	// A failing install reports the refresh failure with it.
-	fake = exec.NewFake()
-	fake.RunErrors[exec.CommandKey(aptUpdateArgv[0], aptUpdateArgv[1:]...)] = refreshErr
+	fake = exectest.NewFake()
+	fake.RunErrors[exectest.CommandKey(aptUpdateArgv[0], aptUpdateArgv[1:]...)] = refreshErr
 	argv, _ := installArgv(platform.PkgMgrAPT, "ripgrep")
-	fake.RunErrors[exec.CommandKey(argv[0], argv[1:]...)] = installErr
+	fake.RunErrors[exectest.CommandKey(argv[0], argv[1:]...)] = installErr
 	err := newPkgBackend(fake).Install(pkg, info)
 	if !errors.Is(err, installErr) || !errors.Is(err, refreshErr) {
 		t.Fatalf("Install() error = %v, want both the install and refresh errors", err)
@@ -201,7 +201,7 @@ func TestPkgBackend_DNFExclude_Argv(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			b := newPkgBackend(fake).(*pkgBackend)
 			pkg := manifest.Package{
 				Name:       "vlc",
@@ -229,20 +229,20 @@ func TestPkgBackend_Update_Argv(t *testing.T) {
 
 	tests := []struct {
 		pkgMgr platform.PkgMgr
-		want   exec.FakeCall
+		want   exectest.FakeCall
 	}{
-		{platform.PkgMgrPacman, exec.FakeCall{Name: "sudo", Args: []string{"pacman", "-S", "--noconfirm", "--needed", "ripgrep"}}},
-		{platform.PkgMgrAPT, exec.FakeCall{Name: "sudo", Args: []string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "--only-upgrade", "-y", "ripgrep"}}},
-		{platform.PkgMgrDNF, exec.FakeCall{Name: "sudo", Args: []string{"dnf", "upgrade", "-y", "ripgrep"}}},
-		{platform.PkgMgrZypper, exec.FakeCall{Name: "sudo", Args: []string{"zypper", "--non-interactive", "update", "ripgrep"}}},
-		{platform.PkgMgrHomebrew, exec.FakeCall{Name: "brew", Args: []string{"upgrade", "ripgrep"}}},
+		{platform.PkgMgrPacman, exectest.FakeCall{Name: "sudo", Args: []string{"pacman", "-S", "--noconfirm", "--needed", "ripgrep"}}},
+		{platform.PkgMgrAPT, exectest.FakeCall{Name: "sudo", Args: []string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "--only-upgrade", "-y", "ripgrep"}}},
+		{platform.PkgMgrDNF, exectest.FakeCall{Name: "sudo", Args: []string{"dnf", "upgrade", "-y", "ripgrep"}}},
+		{platform.PkgMgrZypper, exectest.FakeCall{Name: "sudo", Args: []string{"zypper", "--non-interactive", "update", "ripgrep"}}},
+		{platform.PkgMgrHomebrew, exectest.FakeCall{Name: "brew", Args: []string{"upgrade", "ripgrep"}}},
 	}
 
 	for _, tt := range tests {
 		t.Run(string(tt.pkgMgr), func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			b := newPkgBackend(fake).(*pkgBackend)
 			pkg := manifest.Package{
 				Name:    "ripgrep",
@@ -270,20 +270,20 @@ func TestPkgBackend_Remove_Argv(t *testing.T) {
 
 	tests := []struct {
 		pkgMgr platform.PkgMgr
-		want   exec.FakeCall
+		want   exectest.FakeCall
 	}{
-		{platform.PkgMgrPacman, exec.FakeCall{Name: "sudo", Args: []string{"pacman", "-Rns", "--noconfirm", "ripgrep"}}},
-		{platform.PkgMgrAPT, exec.FakeCall{Name: "sudo", Args: []string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "ripgrep"}}},
-		{platform.PkgMgrDNF, exec.FakeCall{Name: "sudo", Args: []string{"dnf", "remove", "-y", "ripgrep"}}},
-		{platform.PkgMgrZypper, exec.FakeCall{Name: "sudo", Args: []string{"zypper", "--non-interactive", "remove", "ripgrep"}}},
-		{platform.PkgMgrHomebrew, exec.FakeCall{Name: "brew", Args: []string{"uninstall", "ripgrep"}}},
+		{platform.PkgMgrPacman, exectest.FakeCall{Name: "sudo", Args: []string{"pacman", "-Rns", "--noconfirm", "ripgrep"}}},
+		{platform.PkgMgrAPT, exectest.FakeCall{Name: "sudo", Args: []string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "ripgrep"}}},
+		{platform.PkgMgrDNF, exectest.FakeCall{Name: "sudo", Args: []string{"dnf", "remove", "-y", "ripgrep"}}},
+		{platform.PkgMgrZypper, exectest.FakeCall{Name: "sudo", Args: []string{"zypper", "--non-interactive", "remove", "ripgrep"}}},
+		{platform.PkgMgrHomebrew, exectest.FakeCall{Name: "brew", Args: []string{"uninstall", "ripgrep"}}},
 	}
 
 	for _, tt := range tests {
 		t.Run(string(tt.pkgMgr), func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			b := newPkgBackend(fake).(*pkgBackend)
 			pkg := manifest.Package{
 				Name:    "ripgrep",
@@ -314,32 +314,32 @@ func TestPkgBackend_Installed_QueryArgv(t *testing.T) {
 
 	tests := []struct {
 		pkgMgr platform.PkgMgr
-		want   exec.FakeCall
+		want   exectest.FakeCall
 		out    string
 	}{
 		{
 			pkgMgr: platform.PkgMgrPacman,
-			want:   exec.FakeCall{Name: "pacman", Args: []string{"-Q", "ripgrep"}},
+			want:   exectest.FakeCall{Name: "pacman", Args: []string{"-Q", "ripgrep"}},
 			out:    "ok",
 		},
 		{
 			pkgMgr: platform.PkgMgrAPT,
-			want:   exec.FakeCall{Name: "dpkg-query", Args: []string{"-W", "-f=${db:Status-Status}", "ripgrep"}},
+			want:   exectest.FakeCall{Name: "dpkg-query", Args: []string{"-W", "-f=${db:Status-Status}", "ripgrep"}},
 			out:    "installed",
 		},
 		{
 			pkgMgr: platform.PkgMgrDNF,
-			want:   exec.FakeCall{Name: "rpm", Args: []string{"-q", "ripgrep"}},
+			want:   exectest.FakeCall{Name: "rpm", Args: []string{"-q", "ripgrep"}},
 			out:    "ok",
 		},
 		{
 			pkgMgr: platform.PkgMgrZypper,
-			want:   exec.FakeCall{Name: "rpm", Args: []string{"-q", "ripgrep"}},
+			want:   exectest.FakeCall{Name: "rpm", Args: []string{"-q", "ripgrep"}},
 			out:    "ok",
 		},
 		{
 			pkgMgr: platform.PkgMgrHomebrew,
-			want:   exec.FakeCall{Name: "brew", Args: []string{"list", "ripgrep"}},
+			want:   exectest.FakeCall{Name: "brew", Args: []string{"list", "ripgrep"}},
 			out:    "ok",
 		},
 	}
@@ -348,7 +348,7 @@ func TestPkgBackend_Installed_QueryArgv(t *testing.T) {
 		t.Run(string(tt.pkgMgr), func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddCommand(tt.want.Name, tt.want.Args, []byte(tt.out), nil)
 
 			b := newPkgBackend(fake)
@@ -399,7 +399,7 @@ func TestPkgBackend_Installed_APTStatus(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", "docker-ce"}, []byte(tt.out), nil)
 
 			b := newPkgBackend(fake)
@@ -423,7 +423,7 @@ func TestPkgBackend_Installed_APTStatus(t *testing.T) {
 func TestPkgBackend_Installed_NotPresent(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("pacman", []string{"-Q", "missing"}, nil, errors.New("not found"))
 
 	b := newPkgBackend(fake)
@@ -445,7 +445,7 @@ func TestPkgBackend_Installed_NotPresent(t *testing.T) {
 func TestPkgBackend_MissingPkgName_ReturnsTypedError(t *testing.T) {
 	t.Parallel()
 
-	b := newPkgBackend(exec.NewFake())
+	b := newPkgBackend(exectest.NewFake())
 	pkg := manifest.Package{
 		Name:  "ripgrep",
 		Names: map[string]string{string(platform.PkgMgrAPT): "ripgrep"},
@@ -484,7 +484,7 @@ func TestPkgBackend_MissingPkgName_ReturnsTypedError(t *testing.T) {
 func TestPkgBackend_UnsupportedPkgMgr_ReturnsTypedError(t *testing.T) {
 	t.Parallel()
 
-	b := newPkgBackend(exec.NewFake())
+	b := newPkgBackend(exectest.NewFake())
 	pkg := manifest.Package{
 		Name:  "ripgrep",
 		Names: map[string]string{string(platform.PkgMgrUnknown): "ripgrep"},

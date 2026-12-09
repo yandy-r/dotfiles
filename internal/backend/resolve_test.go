@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -23,7 +23,7 @@ func TestLockArtifactDirectURLPinnedExactHash(t *testing.T) {
 		Name: "pinned-app", Backend: manifest.BackendAppArtifact,
 		URL: "https://vendor.example/tool.AppImage", SHA256: want,
 	}
-	got, err := newAppArtifactBackend(exec.NewFake()).resolve(appPkg, info)
+	got, err := newAppArtifactBackend(exectest.NewFake()).resolve(appPkg, info)
 	if err != nil {
 		t.Fatalf("app resolve() error = %v", err)
 	}
@@ -35,7 +35,7 @@ func TestLockArtifactDirectURLPinnedExactHash(t *testing.T) {
 		Name: "pinned-pkg", Backend: manifest.BackendPkgURL,
 		URL: "https://vendor.example/tool.rpm", SHA256: want, PkgName: "tool",
 	}
-	got, err = newPkgURLBackend(exec.NewFake()).resolve(rpmPkg, info)
+	got, err = newPkgURLBackend(exectest.NewFake()).resolve(rpmPkg, info)
 	if err != nil {
 		t.Fatalf("pkg-url resolve() error = %v", err)
 	}
@@ -53,7 +53,7 @@ func TestLockArtifactRepoRecordsCoordinates(t *testing.T) {
 		Repo: "owner/tool", Tag: "v1.2.3",
 		Asset: "tool-{{.Arch}}.tar.gz", SHA256: "abc123", Binary: "tool",
 	}
-	got, err := newAppArtifactBackend(exec.NewFake()).resolve(pkg, info)
+	got, err := newAppArtifactBackend(exectest.NewFake()).resolve(pkg, info)
 	if err != nil {
 		t.Fatalf("resolve() error = %v", err)
 	}
@@ -84,10 +84,10 @@ func TestAppArtifactLockOverrideChecksumFailsInstall(t *testing.T) {
 		Name:      "locked-app",
 		Artifacts: []lockfile.Artifact{{SHA256: wrong}},
 	}}}
-	if err := newAppArtifactBackend(exec.NewFake()).withLock(lock).Install(pkg, info); err == nil || !strings.Contains(err.Error(), "SHA256 mismatch") {
+	if err := newAppArtifactBackend(exectest.NewFake()).withLock(lock).Install(pkg, info); err == nil || !strings.Contains(err.Error(), "SHA256 mismatch") {
 		t.Fatalf("Install() error = %v; want SHA256 mismatch", err)
 	}
-	if ok, _ := newAppArtifactBackend(exec.NewFake()).Installed(pkg, info); ok {
+	if ok, _ := newAppArtifactBackend(exectest.NewFake()).Installed(pkg, info); ok {
 		t.Error("Installed() = true after failed locked Install, want false")
 	}
 }

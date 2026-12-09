@@ -2,8 +2,10 @@ package backend
 
 import (
 	"errors"
-	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
 	"testing"
+
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
+	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
@@ -41,7 +43,7 @@ func testLifecycleEngine(r exec.Runner) *Engine {
 func TestEngine_Update_UnsupportedBackend(t *testing.T) {
 	t.Parallel()
 
-	eng := testLifecycleEngine(exec.NewFake())
+	eng := testLifecycleEngine(exectest.NewFake())
 	info := platform.Info{OS: platform.OSArch, PkgMgr: platform.PkgMgrPacman}
 
 	// Every backend now updates except a custom-script that does not declare
@@ -69,7 +71,7 @@ func TestEngine_Update_UnsupportedBackend(t *testing.T) {
 func TestEngine_Remove_UnsupportedBackend(t *testing.T) {
 	t.Parallel()
 
-	eng := testLifecycleEngine(exec.NewFake())
+	eng := testLifecycleEngine(exectest.NewFake())
 	info := platform.Info{OS: platform.OSArch, PkgMgr: platform.PkgMgrPacman}
 
 	backends := []manifest.Backend{
@@ -96,7 +98,7 @@ func TestEngine_Remove_UnsupportedBackend(t *testing.T) {
 func TestEngine_Update_UnknownBackend(t *testing.T) {
 	t.Parallel()
 
-	eng := testLifecycleEngine(exec.NewFake())
+	eng := testLifecycleEngine(exectest.NewFake())
 	err := eng.Update(manifest.Package{Name: "y", Backend: manifest.Backend("bogus")}, platform.Info{})
 	var ub *UnknownBackendError
 	if !errors.As(err, &ub) {
@@ -113,7 +115,7 @@ func TestEngine_Update_UnknownBackend(t *testing.T) {
 func TestEngine_Update_OffPlatformNoop(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	eng := testLifecycleEngine(fake)
 
 	// A macOS-gated pkg on an Arch host: the gate short-circuits before dispatch.
@@ -159,7 +161,7 @@ func TestEngine_Perform_RoutesByAction(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.action.String(), func(t *testing.T) {
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			eng := testLifecycleEngine(fake)
 
 			if err := eng.Perform(tc.action, pkg, info); err != nil {
@@ -184,7 +186,7 @@ func TestEngine_Perform_RoutesByAction(t *testing.T) {
 func TestEngine_RepoAUR_ImplementLifecycle(t *testing.T) {
 	t.Parallel()
 
-	eng := testLifecycleEngine(exec.NewFake())
+	eng := testLifecycleEngine(exectest.NewFake())
 	for _, b := range []manifest.Backend{manifest.BackendRepo, manifest.BackendRepo, manifest.BackendAUR} {
 		be := eng.backends[b]
 		if _, ok := be.(Updater); !ok {

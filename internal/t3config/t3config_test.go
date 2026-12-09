@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/symlink"
 )
 
@@ -223,12 +223,12 @@ func TestMerge_RefusesUnknownShape(t *testing.T) {
 type host struct {
 	eng              *Engine
 	home, base, repo string
-	r                *exec.Fake
+	r                *exectest.Fake
 }
 
 func newHost(t *testing.T) *host {
 	t.Helper()
-	h := &host{home: t.TempDir(), repo: t.TempDir(), r: exec.NewFake()}
+	h := &host{home: t.TempDir(), repo: t.TempDir(), r: exectest.NewFake()}
 	h.base = filepath.Join(h.home, ".t3")
 	h.r.AddPath("t3", "/bin/t3")
 	h.r.AddCommand("t3", []string{"--version"}, []byte("t3 v0.1.14-nightly.1\n"), nil)

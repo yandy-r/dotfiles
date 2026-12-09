@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -46,14 +47,14 @@ func misePkg(tag string) manifest.Package {
 
 // firstNonReshim returns the first recorded call that is not a mise reshim, i.e.
 // the action's own command.
-func firstNonReshim(calls []exec.FakeCall) (exec.FakeCall, bool) {
+func firstNonReshim(calls []exectest.FakeCall) (exectest.FakeCall, bool) {
 	for _, c := range calls {
 		if c.Name == "mise" && len(c.Args) == 1 && c.Args[0] == "reshim" {
 			continue
 		}
 		return c, true
 	}
-	return exec.FakeCall{}, false
+	return exectest.FakeCall{}, false
 }
 
 // TestToolchain_NewTools_Argv pins the install/update/remove argv for the go, uv
@@ -90,7 +91,7 @@ func TestToolchain_NewTools_Argv(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			for _, exe := range []string{"go", "uv", "pipx", "mise"} {
 				fake.AddPath(exe, "/usr/bin/"+exe)
 			}
@@ -187,7 +188,7 @@ func TestToolchain_UV_PipxFallback(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddPath("pipx", "/usr/bin/pipx")
 			b := newTestToolchainBackend(t, fake)
 			if err := b.perform(tt.action, uvPkg(tt.tag)); err != nil {
@@ -204,7 +205,7 @@ func TestToolchain_UV_PipxFallback(t *testing.T) {
 // TestToolchain_UV_PrefersUVOverPipx: with both on PATH, uv runs.
 func TestToolchain_UV_PrefersUVOverPipx(t *testing.T) {
 	t.Parallel()
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("uv", "/usr/bin/uv")
 	fake.AddPath("pipx", "/usr/bin/pipx")
 	b := newTestToolchainBackend(t, fake)
@@ -220,7 +221,7 @@ func TestToolchain_UV_PrefersUVOverPipx(t *testing.T) {
 // with no command run.
 func TestToolchain_UV_NoExecutor(t *testing.T) {
 	t.Parallel()
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("mise", "/usr/bin/mise") // mise is never a uv fallback
 	b := newTestToolchainBackend(t, fake)
 	err := b.Install(uvPkg("26.10.1"), platform.Info{})
@@ -253,7 +254,7 @@ func TestToolchain_EnsureRuntime(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddPath("mise", "/usr/bin/mise")
 			if tt.present {
 				fake.AddPath(tt.pkg.Tool, "/usr/bin/"+tt.pkg.Tool)
@@ -359,7 +360,7 @@ func TestToolchain_Remove_Go(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddPath("go", "/usr/bin/go")
 			if tt.foreign {
 				fake.AddPath("fabric", "/usr/bin/fabric")
@@ -413,7 +414,7 @@ func TestToolchain_Installed_NewTools(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			for _, f := range tt.found {
 				fake.AddPath(f, "/bin/"+f)
 			}
@@ -442,7 +443,7 @@ func TestToolchain_RepoRuntimePin(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(repo, "mise", "config.toml"), []byte("[tools]\ngo = \"1.26\"\nnode = \"26.12.0\"\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddPath("mise", "/usr/bin/mise")
 			fake.AddPath("go", "/home/u/.local/share/mise/shims/go")
 			b := newTestToolchainBackend(t, fake)
@@ -463,11 +464,11 @@ func TestToolchain_RepoRuntimePin(t *testing.T) {
 			}
 			calls := fake.CallsSnapshot()
 			goArgs := []string{"install", "github.com/danielmiessler/fabric/cmd/fabric@v1.4.585"}
-			var want []exec.FakeCall
+			var want []exectest.FakeCall
 			if linked {
-				want = []exec.FakeCall{{Name: "go", Args: goArgs}, {Name: "mise", Args: []string{"reshim"}}}
+				want = []exectest.FakeCall{{Name: "go", Args: goArgs}, {Name: "mise", Args: []string{"reshim"}}}
 			} else {
-				want = []exec.FakeCall{
+				want = []exectest.FakeCall{
 					{Dir: home, Name: "mise", Args: []string{"install", "--yes", "go@1.26"}},
 					{Dir: home, Name: "env", Args: append([]string{"MISE_GO_SET_GOBIN=false", "mise", "exec", "go@1.26", "--", "go"}, goArgs...)},
 					{Name: "mise", Args: []string{"reshim"}},
@@ -492,7 +493,7 @@ func TestToolchain_RepoRuntimePin(t *testing.T) {
 func TestToolchain_ReceiptsAndState(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	for _, exe := range []string{"go", "uv", "black", "fabric", "rg", "cargo"} {
 		fake.AddPath(exe, "/usr/bin/"+exe)
 	}
@@ -574,7 +575,7 @@ func TestToolchain_RepoRuntimePin_GoInstallRemoveAgree(t *testing.T) {
 		t.Fatal(err)
 	}
 	prefix := []string{"MISE_GO_SET_GOBIN=false", "mise", "exec", "go@1.26", "--", "go"}
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("mise", "/usr/bin/mise")
 	fake.AddCommand("env", append(append([]string(nil), prefix...), "env", "GOBIN", "GOPATH", "GOEXE"), []byte("\n"+filepath.Dir(gobin)+"\n\n"), nil)
 	b := newTestToolchainBackend(t, fake)
@@ -704,7 +705,7 @@ func TestToolchain_StandaloneMiseInstall_WritesGlobalFragment(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(repo, "mise"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		fake := exec.NewFake()
+		fake := exectest.NewFake()
 		fake.AddPath("mise", "/usr/bin/mise")
 		tb := newToolchainBackend(fake, repo).(*toolchainBackend)
 		tb.home = func() (string, error) { return home, nil }
@@ -734,7 +735,7 @@ func TestToolchain_StandaloneMiseInstall_WritesGlobalFragment(t *testing.T) {
 // absolute, so it never resolves against $HOME.
 func TestToolchain_RelativeRepoRootResolved(t *testing.T) {
 	t.Parallel()
-	tb := newToolchainBackend(exec.NewFake(), "rel/repo").(*toolchainBackend)
+	tb := newToolchainBackend(exectest.NewFake(), "rel/repo").(*toolchainBackend)
 	if !filepath.IsAbs(tb.repoRoot) || !strings.HasSuffix(tb.repoRoot, filepath.Join("rel", "repo")) {
 		t.Errorf("repoRoot = %q, want an absolute path ending in rel/repo", tb.repoRoot)
 	}
@@ -748,7 +749,7 @@ func TestToolchain_RelativeRepoRootResolved(t *testing.T) {
 // receipt, so a later foreign copy is no longer read as current.
 func TestToolchain_RemoveForgetsReceipt(t *testing.T) {
 	t.Parallel()
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("uv", "/usr/bin/uv")
 	fake.AddPath("black", "/usr/bin/black") // e.g. a later distro copy
 	b := newTestToolchainBackend(t, fake)
@@ -792,7 +793,7 @@ func TestToolchain_State_MovingSelectors(t *testing.T) {
 		{fabricPkg("v1.4.585"), StateCurrent},
 	}
 	for _, tt := range tests {
-		fake := exec.NewFake()
+		fake := exectest.NewFake()
 		for _, exe := range []string{"go", "mise", tt.pkg.Name} {
 			fake.AddPath(exe, "/usr/bin/"+exe)
 		}

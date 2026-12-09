@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // These tests deliver a REAL SIGINT to the test process, so they must not run
@@ -21,7 +21,7 @@ import (
 // sigintOnCargo is a Fake that delivers a real SIGINT to the test process the
 // first time `cargo` runs — the moment a user presses Ctrl+C mid-package.
 type sigintOnCargo struct {
-	*exec.Fake
+	*exectest.Fake
 	sent bool
 }
 

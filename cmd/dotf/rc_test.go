@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/rc"
+	"github.com/yandy-r/dotfiles/internal/rc/rctest"
 )
 
 // rcRun runs `dotf rc <args...> --config <cfg>` with r and returns code,
@@ -56,7 +58,7 @@ func TestRc_Usage(t *testing.T) {
 		{"status", "--now"},
 		{"add", "/a", "/b", "--name", "x"},
 	} {
-		if code, _, _ := rcRun(t, exec.NewFake(), cfg, nil, args...); code != 2 {
+		if code, _, _ := rcRun(t, exectest.NewFake(), cfg, nil, args...); code != 2 {
 			t.Errorf("rc %v exit = %d, want 2", args, code)
 		}
 	}
@@ -64,7 +66,7 @@ func TestRc_Usage(t *testing.T) {
 
 func TestRc_AddListRemove(t *testing.T) {
 	cfg, a, b := rcTestEnv(t)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	if code, out, errs := rcRun(t, f, cfg, nil, "add", a, b); code != 0 || !strings.Contains(out, "rc.add=alpha") {
 		t.Fatalf("add = %d\n%s\n%s", code, out, errs)
 	}
@@ -109,10 +111,10 @@ func TestRc_AddListRemove(t *testing.T) {
 
 func TestRc_UpStartsEachRepo(t *testing.T) {
 	cfg, a, b := rcTestEnv(t)
-	if code, _, _ := rcRun(t, exec.NewFake(), cfg, nil, "add", a, b); code != 0 {
+	if code, _, _ := rcRun(t, exectest.NewFake(), cfg, nil, "add", a, b); code != 0 {
 		t.Fatal("add failed")
 	}
-	h := rc.NewFakeHerdr()
+	h := rctest.NewFakeHerdr()
 	// Exit 1: the fake starts no real claude, so verification fails on a
 	// procfs host; the Herdr side effects are what this test checks.
 	code, out, errs := rcRun(t, h, cfg, nil, "up", "--json")
@@ -134,11 +136,11 @@ func TestRc_UpStartsEachRepo(t *testing.T) {
 		t.Errorf("workspaces=%v typed=%v", h.Workspaces, h.Typed)
 	}
 
-	h2 := rc.NewFakeHerdr()
+	h2 := rctest.NewFakeHerdr()
 	if code, _, _ := rcRun(t, h2, cfg, nil, "up", "--only", "beta"); code > 1 || len(h2.Workspaces) != 1 || h2.Workspaces[0].Label != "beta" {
 		t.Errorf("--only beta: code=%d workspaces=%v", code, h2.Workspaces)
 	}
-	h3 := rc.NewFakeHerdr()
+	h3 := rctest.NewFakeHerdr()
 	if _, out, _ := rcRun(t, h3, cfg, nil, "up", "--only", "beta,beta"); strings.Count(out, "rc.up=beta") != 1 || len(h3.Typed) != 1 {
 		t.Errorf("--only beta,beta acted more than once: %s typed=%v", out, h3.Typed)
 	}
@@ -152,11 +154,11 @@ func TestRc_UpFailsWhenNoServerAppears(t *testing.T) {
 		t.Skip("needs procfs")
 	}
 	cfg, a, _ := rcTestEnv(t)
-	if code, _, _ := rcRun(t, exec.NewFake(), cfg, nil, "add", a); code != 0 {
+	if code, _, _ := rcRun(t, exectest.NewFake(), cfg, nil, "add", a); code != 0 {
 		t.Fatal("add failed")
 	}
 	// The fake types the command but no claude process ever starts.
-	code, out, _ := rcRun(t, rc.NewFakeHerdr(), cfg, nil, "up")
+	code, out, _ := rcRun(t, rctest.NewFakeHerdr(), cfg, nil, "up")
 	if code != 1 || !strings.Contains(out, "verified=false") || !strings.Contains(out, "rc.failed=1") {
 		t.Errorf("up with no server appearing = %d\n%s", code, out)
 	}
@@ -164,10 +166,10 @@ func TestRc_UpFailsWhenNoServerAppears(t *testing.T) {
 
 func TestRc_UpDryRunTouchesNothing(t *testing.T) {
 	cfg, a, _ := rcTestEnv(t)
-	if code, _, _ := rcRun(t, exec.NewFake(), cfg, nil, "add", a); code != 0 {
+	if code, _, _ := rcRun(t, exectest.NewFake(), cfg, nil, "add", a); code != 0 {
 		t.Fatal("add failed")
 	}
-	h := rc.NewFakeHerdr()
+	h := rctest.NewFakeHerdr()
 	code, out, _ := rcRun(t, h, cfg, nil, "up", "--dry-run")
 	if code != 0 || !strings.Contains(out, "rc.up=alpha action=start") || !strings.Contains(out, "rc.command=alpha DO_NOT_TRACK=0") {
 		t.Fatalf("dry-run = %d\n%s", code, out)
@@ -179,10 +181,10 @@ func TestRc_UpDryRunTouchesNothing(t *testing.T) {
 
 func TestRc_UpRequiresHerdr(t *testing.T) {
 	cfg, a, _ := rcTestEnv(t)
-	if code, _, _ := rcRun(t, exec.NewFake(), cfg, nil, "add", a); code != 0 {
+	if code, _, _ := rcRun(t, exectest.NewFake(), cfg, nil, "add", a); code != 0 {
 		t.Fatal("add failed")
 	}
-	if code, _, errs := rcRun(t, exec.NewFake(), cfg, nil, "up"); code != 1 || !strings.Contains(errs, "herdr is not installed") {
+	if code, _, errs := rcRun(t, exectest.NewFake(), cfg, nil, "up"); code != 1 || !strings.Contains(errs, "herdr is not installed") {
 		t.Errorf("up without herdr = %d %s", code, errs)
 	}
 }
@@ -194,12 +196,12 @@ func TestRc_EnableDisable(t *testing.T) {
 	rcExecutable = func() (string, error) { return "/opt/bin/dotf", nil }
 
 	rcGOOS = "darwin"
-	if code, _, errs := rcRun(t, rc.NewFakeHerdr(), cfg, nil, "enable"); code != 1 || !strings.Contains(errs, "systemd") {
+	if code, _, errs := rcRun(t, rctest.NewFakeHerdr(), cfg, nil, "enable"); code != 1 || !strings.Contains(errs, "systemd") {
 		t.Errorf("enable on darwin = %d %s", code, errs)
 	}
 
 	rcGOOS = "linux"
-	h := rc.NewFakeHerdr()
+	h := rctest.NewFakeHerdr()
 	h.Paths["systemctl"] = "/usr/bin/systemctl"
 	unit := rc.UnitPath(os.Getenv("HOME"))
 
@@ -244,10 +246,10 @@ func TestRc_EnableDisable(t *testing.T) {
 
 func TestRc_Down(t *testing.T) {
 	cfg, a, b := rcTestEnv(t)
-	if code, _, _ := rcRun(t, exec.NewFake(), cfg, nil, "add", a, b); code != 0 {
+	if code, _, _ := rcRun(t, exectest.NewFake(), cfg, nil, "add", a, b); code != 0 {
 		t.Fatal("add failed")
 	}
-	h := rc.NewFakeHerdr()
+	h := rctest.NewFakeHerdr()
 	_, _, _ = rcRun(t, h, cfg, nil, "up") // creates an rc tab per repo
 	// An unrelated workspace with its own rc tab must survive down.
 	h.Workspaces = append(h.Workspaces, rc.Workspace{ID: "wX", Label: "other"})
@@ -286,14 +288,14 @@ func TestRc_Down(t *testing.T) {
 
 func TestRc_DownConfirm(t *testing.T) {
 	cfg, a, _ := rcTestEnv(t)
-	if code, _, _ := rcRun(t, exec.NewFake(), cfg, nil, "add", a); code != 0 {
+	if code, _, _ := rcRun(t, exectest.NewFake(), cfg, nil, "add", a); code != 0 {
 		t.Fatal("add failed")
 	}
 	orig := rcInteractive
 	t.Cleanup(func() { rcInteractive = orig })
 	rcInteractive = func(io.Reader, io.Writer) bool { return true }
 
-	h := rc.NewFakeHerdr()
+	h := rctest.NewFakeHerdr()
 	_, _, _ = rcRun(t, h, cfg, nil, "up")
 	if code, out, errs := rcRun(t, h, cfg, strings.NewReader("n\n"), "down"); code != 1 || !strings.Contains(out, "bring down 1 repo(s)?") || !strings.Contains(errs, "not confirmed") {
 		t.Fatalf("declined down = %d\n%s\n%s", code, out, errs)
@@ -308,10 +310,10 @@ func TestRc_DownConfirm(t *testing.T) {
 
 func TestRc_DownWithoutHerdrServer(t *testing.T) {
 	cfg, a, _ := rcTestEnv(t)
-	if code, _, _ := rcRun(t, exec.NewFake(), cfg, nil, "add", a); code != 0 {
+	if code, _, _ := rcRun(t, exectest.NewFake(), cfg, nil, "add", a); code != 0 {
 		t.Fatal("add failed")
 	}
-	h := rc.NewFakeHerdr()
+	h := rctest.NewFakeHerdr()
 	h.Running = false
 	if code, _, _ := rcRun(t, h, cfg, nil, "down", "--yes"); code != 0 || h.Called("herdr workspace") || h.Called("herdr tab") {
 		t.Fatalf("down with no herdr server = %d, calls %v", code, h.Calls)
@@ -321,10 +323,10 @@ func TestRc_DownWithoutHerdrServer(t *testing.T) {
 func TestRc_Profiles(t *testing.T) {
 	cfg, a, b := rcTestEnv(t)
 	home := os.Getenv("HOME")
-	if code, _, _ := rcRun(t, exec.NewFake(), cfg, nil, "add", a); code != 0 {
+	if code, _, _ := rcRun(t, exectest.NewFake(), cfg, nil, "add", a); code != 0 {
 		t.Fatal("add failed")
 	}
-	if code, _, errs := rcRun(t, exec.NewFake(), cfg, nil, "add", b, "--profile", "work"); code != 1 ||
+	if code, _, errs := rcRun(t, exectest.NewFake(), cfg, nil, "add", b, "--profile", "work"); code != 1 ||
 		!strings.Contains(errs, `profile "work" is not defined`) {
 		t.Fatalf("add with undefined profile = %d %s", code, errs)
 	}
@@ -335,18 +337,18 @@ func TestRc_Profiles(t *testing.T) {
 	_, _ = f.WriteString("\n[profile.work]\nconfig_dir = '~/.claude-work'\npermission_mode = 'acceptEdits'\n" +
 		"[profile.work.permissions]\nallow = ['Bash(git *)']\n")
 	_ = f.Close()
-	if code, out, errs := rcRun(t, exec.NewFake(), cfg, nil, "add", b, "--profile", "work"); code != 0 {
+	if code, out, errs := rcRun(t, exectest.NewFake(), cfg, nil, "add", b, "--profile", "work"); code != 0 {
 		t.Fatalf("add --profile work = %d %s %s", code, out, errs)
 	}
 
-	code, out, _ := rcRun(t, exec.NewFake(), cfg, nil, "list")
+	code, out, _ := rcRun(t, exectest.NewFake(), cfg, nil, "list")
 	if code != 0 || !strings.Contains(out, "rc.repo=alpha path="+a+" profile=claude") ||
 		!strings.Contains(out, "rc.repo=beta path="+b+" profile=work") || !strings.Contains(out, "permission_mode=acceptEdits") {
 		t.Fatalf("list = %d\n%s", code, out)
 	}
 
 	settings := filepath.Join(home, ".claude-work", "settings.json")
-	code, out, _ = rcRun(t, rc.NewFakeHerdr(), cfg, nil, "up", "--dry-run")
+	code, out, _ = rcRun(t, rctest.NewFakeHerdr(), cfg, nil, "up", "--dry-run")
 	if code != 0 || !strings.Contains(out, "rc.profile=work settings="+settings+" permissions=would-update") ||
 		!strings.Contains(out, "rc.command=beta CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude-work")+" DO_NOT_TRACK=0 command claude") ||
 		!strings.Contains(out, "rc.command=alpha DO_NOT_TRACK=0 command claude") {
@@ -357,11 +359,11 @@ func TestRc_Profiles(t *testing.T) {
 	}
 
 	// --only alpha does not touch the work profile.
-	if _, out, _ := rcRun(t, rc.NewFakeHerdr(), cfg, nil, "up", "--only", "alpha"); strings.Contains(out, "rc.profile=") {
+	if _, out, _ := rcRun(t, rctest.NewFakeHerdr(), cfg, nil, "up", "--only", "alpha"); strings.Contains(out, "rc.profile=") {
 		t.Errorf("--only alpha synced a profile:\n%s", out)
 	}
 
-	h := rc.NewFakeHerdr()
+	h := rctest.NewFakeHerdr()
 	if code, out, errs := rcRun(t, h, cfg, nil, "up", "--only", "beta"); code > 1 ||
 		!strings.Contains(out, "rc.profile=work settings="+settings+" permissions=updated") {
 		t.Fatalf("up = %d\n%s\n%s", code, out, errs)
@@ -377,7 +379,7 @@ func TestRc_Profiles(t *testing.T) {
 	if len(typed) != 1 || !strings.Contains(typed[0], "CLAUDE_CONFIG_DIR=") {
 		t.Errorf("typed = %v", h.Typed)
 	}
-	if _, out, _ := rcRun(t, rc.NewFakeHerdr(), cfg, nil, "up", "--only", "beta"); !strings.Contains(out, "permissions=unchanged") {
+	if _, out, _ := rcRun(t, rctest.NewFakeHerdr(), cfg, nil, "up", "--only", "beta"); !strings.Contains(out, "permissions=unchanged") {
 		t.Errorf("second up:\n%s", out)
 	}
 
@@ -385,7 +387,7 @@ func TestRc_Profiles(t *testing.T) {
 	if err := os.WriteFile(settings, []byte("{nope"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h = rc.NewFakeHerdr()
+	h = rctest.NewFakeHerdr()
 	code, out, _ = rcRun(t, h, cfg, nil, "up", "--only", "beta")
 	if code != 1 || !strings.Contains(out, "permissions=error") || !strings.Contains(out, "rc.up=beta action=skip") || len(h.Typed) != 0 {
 		t.Errorf("up with broken settings = %d typed=%v\n%s", code, h.Typed, out)

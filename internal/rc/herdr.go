@@ -14,7 +14,7 @@ import (
 )
 
 // Herdr drives the Herdr terminal workspace manager through its CLI. Every
-// call goes through the injected Runner, so tests substitute exec.Fake.
+// call goes through the injected Runner, so tests substitute rctest.FakeHerdr.
 type Herdr struct {
 	R   exec.Runner
 	Bin string // herdr executable (default "herdr")

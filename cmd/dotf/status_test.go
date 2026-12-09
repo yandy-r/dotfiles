@@ -3,14 +3,15 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
+	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
+
 	"github.com/yandy-r/dotfiles/internal/backend"
-	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -61,10 +62,10 @@ func writeStatusTestManifest(t *testing.T) string {
 	return path
 }
 
-func archPacmanFake(t *testing.T) *exec.Fake {
+func archPacmanFake(t *testing.T) *exectest.Fake {
 	t.Helper()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
 	fake.AddCommand("uname", []string{"-m"}, []byte("x86_64\n"), nil)
 	fake.AddPath("pacman", "/usr/bin/pacman")
@@ -72,7 +73,7 @@ func archPacmanFake(t *testing.T) *exec.Fake {
 	return fake
 }
 
-func testDriftEngine(t *testing.T, fake *exec.Fake) *backend.Engine {
+func testDriftEngine(t *testing.T, fake *exectest.Fake) *backend.Engine {
 	t.Helper()
 
 	return backend.Default(fake, privilegetest.NewFakeDropper(), t.TempDir(), nil)
@@ -98,7 +99,7 @@ func archInfo() platform.Info {
 	}
 }
 
-func assertReadOnlyCalls(t *testing.T, calls []exec.FakeCall) {
+func assertReadOnlyCalls(t *testing.T, calls []exectest.FakeCall) {
 	t.Helper()
 
 	for _, call := range calls {
@@ -368,7 +369,7 @@ func TestRunDiff_NoDriftExitZero(t *testing.T) {
 }
 
 func TestRunStatus_BadFlag(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	var stdout, stderr bytes.Buffer
 
 	code := runStatus([]string{"--bogus"}, &stdout, &stderr, fake)
@@ -381,7 +382,7 @@ func TestRunStatus_BadFlag(t *testing.T) {
 }
 
 func TestRunStatus_ManifestResolutionError(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	var stdout, stderr bytes.Buffer
 
 	code := runStatus([]string{"--manifest", "/nonexistent/does-not-exist.toml"}, &stdout, &stderr, fake)
@@ -518,7 +519,7 @@ func TestDriftReport_DiffExcludesNotApplicable_ArchHost(t *testing.T) {
 }
 
 func TestDriftReport_StatusEmitsNotApplicable_DebianHost(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", "git"}, []byte("installed\n"), nil)
 
 	m := parseManifestString(t, applicabilityTestManifest)
@@ -550,7 +551,7 @@ func TestDriftReport_StatusEmitsNotApplicable_DebianHost(t *testing.T) {
 }
 
 func TestDriftReport_DiffExcludesNotApplicable_DebianHost(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", "git"}, []byte("installed\n"), nil)
 
 	m := parseManifestString(t, applicabilityTestManifest)

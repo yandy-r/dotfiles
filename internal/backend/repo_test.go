@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -33,9 +33,9 @@ func TestRepoBackend_Install_ExactArgv(t *testing.T) {
 		name      string
 		pkg       manifest.Package
 		info      platform.Info
-		stub      func(r *exec.Fake)
+		stub      func(r *exectest.Fake)
 		wantCalls int
-		assert    func(t *testing.T, calls []exec.FakeCall, info platform.Info)
+		assert    func(t *testing.T, calls []exectest.FakeCall, info platform.Info)
 	}{
 		{
 			name: "dnf repofile installs the vendor file then the package",
@@ -46,11 +46,11 @@ func TestRepoBackend_Install_ExactArgv(t *testing.T) {
 				DNFRepo: &manifest.DNFRepo{ID: "docker-ce", RepoFile: dockerRepoFile},
 			},
 			info: platform.Info{OS: platform.OSRedHat, PkgMgr: platform.PkgMgrDNF, Arch: platform.ArchARM64, VersionID: "42"},
-			stub: func(r *exec.Fake) {
+			stub: func(r *exectest.Fake) {
 				r.AddCommand("curl", []string{"-fsSL", dockerRepoFile}, []byte("[docker-ce-stable]\n"), nil)
 			},
 			wantCalls: 3,
-			assert: func(t *testing.T, calls []exec.FakeCall, _ platform.Info) {
+			assert: func(t *testing.T, calls []exectest.FakeCall, _ platform.Info) {
 				t.Helper()
 				assertCall(t, calls[0], "curl", "-fsSL", dockerRepoFile)
 				assertSudoInstallSources(t, calls[1], "/etc/yum.repos.d/docker-ce.repo")
@@ -71,7 +71,7 @@ func TestRepoBackend_Install_ExactArgv(t *testing.T) {
 			},
 			info:      platform.Info{OS: platform.OSRedHat, PkgMgr: platform.PkgMgrDNF, Arch: platform.ArchX86_64, VersionID: "42"},
 			wantCalls: 2,
-			assert: func(t *testing.T, calls []exec.FakeCall, info platform.Info) {
+			assert: func(t *testing.T, calls []exectest.FakeCall, info platform.Info) {
 				t.Helper()
 				assertSudoInstallSources(t, calls[0], "/etc/yum.repos.d/example.repo")
 				assertSudoCall(t, calls[1], "dnf", "install", "-y", "example")
@@ -97,11 +97,11 @@ func TestRepoBackend_Install_ExactArgv(t *testing.T) {
 				DNFRepo: &manifest.DNFRepo{COPR: "atim/lazygit"},
 			},
 			info: platform.Info{OS: platform.OSRedHat, PkgMgr: platform.PkgMgrDNF, VersionID: "42"},
-			stub: func(r *exec.Fake) {
+			stub: func(r *exectest.Fake) {
 				r.AddCommand("dnf", []string{"--version"}, []byte("dnf5 version 5.2.6.2\n"), nil)
 			},
 			wantCalls: 4,
-			assert: func(t *testing.T, calls []exec.FakeCall, _ platform.Info) {
+			assert: func(t *testing.T, calls []exectest.FakeCall, _ platform.Info) {
 				t.Helper()
 				assertCall(t, calls[0], "dnf", "--version")
 				assertSudoCall(t, calls[1], "dnf", "install", "-y", "dnf5-plugins")
@@ -125,11 +125,11 @@ func TestRepoBackend_Install_ExactArgv(t *testing.T) {
 				},
 			},
 			info: platform.Info{OS: platform.OSDebian, PkgMgr: platform.PkgMgrAPT, Codename: "noble", Arch: platform.ArchX86_64},
-			stub: func(r *exec.Fake) {
+			stub: func(r *exectest.Fake) {
 				r.AddCommand("curl", []string{"-fsSL", dockerKeyURL}, []byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\n"), nil)
 			},
 			wantCalls: 10,
-			assert: func(t *testing.T, calls []exec.FakeCall, _ platform.Info) {
+			assert: func(t *testing.T, calls []exectest.FakeCall, _ platform.Info) {
 				t.Helper()
 				assertCall(t, calls[0], "curl", "-fsSL", dockerKeyURL)
 				assertAptKeyPinning(t, calls[1:5], dockerKeyFingerprint)
@@ -208,7 +208,7 @@ func TestRepoBackend_Install_NotApplicable(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := newRepoBackend(exec.NewFake()).Install(tt.pkg, tt.info)
+			err := newRepoBackend(exectest.NewFake()).Install(tt.pkg, tt.info)
 			if err == nil {
 				t.Fatal("Install() error = nil, want *UnsupportedPlatformError")
 			}
@@ -226,14 +226,14 @@ func TestRepoBackend_Install_NotApplicable(t *testing.T) {
 // `sudo install -m <mode> <tmp> <dest>` captures the staged file's content
 // into written before the backend's deferred cleanup removes it.
 type gpgFake struct {
-	*exec.Fake
+	*exectest.Fake
 	listing  string
 	exported string
 	written  map[string]string
 }
 
 func newGPGFake(listing, exported string) gpgFake {
-	return gpgFake{Fake: exec.NewFake(), listing: listing, exported: exported, written: map[string]string{}}
+	return gpgFake{Fake: exectest.NewFake(), listing: listing, exported: exported, written: map[string]string{}}
 }
 
 func (g gpgFake) Output(name string, args ...string) ([]byte, error) {
@@ -400,7 +400,7 @@ func TestRepoBackend_UpdateRemove_Argv(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			r := exec.NewFake()
+			r := exectest.NewFake()
 			b := newRepoBackend(r)
 			b.readFile = tt.readFile
 			if err := tt.op(b, tt.info); err != nil {
@@ -416,7 +416,7 @@ func TestRepoBackend_UpdateRemove_Argv(t *testing.T) {
 
 	// Unsupported manager (and sub-table-less host) -> UnsupportedPlatformError, no commands.
 	brew := platform.Info{OS: platform.OSMacOS, PkgMgr: platform.PkgMgrHomebrew}
-	r := exec.NewFake()
+	r := exectest.NewFake()
 	b := newRepoBackend(r)
 	for name, err := range map[string]error{"update": b.Update(pkg, brew), "remove": b.Remove(pkg, brew)} {
 		var u *UnsupportedPlatformError
@@ -436,7 +436,7 @@ func readNotExist(string) ([]byte, error) { return nil, os.ErrNotExist }
 // runs `sudo install -m 644 <tmp> <dest>`, before the deferred cleanup
 // removes it.
 type installCapture struct {
-	*exec.Fake
+	*exectest.Fake
 	written map[string]string
 }
 
@@ -507,7 +507,7 @@ func TestRepoBackend_Install_DNFExistingRepoFile(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			f := exec.NewFake()
+			f := exectest.NewFake()
 			f.AddCommand("curl", []string{"-fsSL", repoFile}, []byte(vendorBody), nil)
 			c := installCapture{Fake: f, written: map[string]string{}}
 			b := newRepoBackend(c)
@@ -614,7 +614,7 @@ func TestRepoBackend_DNFRepoPriority(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			f := exec.NewFake()
+			f := exectest.NewFake()
 			c := installCapture{Fake: f, written: map[string]string{}}
 			b := newRepoBackend(c)
 			b.readFile = func(path string) ([]byte, error) {
@@ -686,7 +686,7 @@ func TestRepoBackend_DNFRepoExcludeFrom(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			f := exec.NewFake()
+			f := exectest.NewFake()
 			c := installCapture{Fake: f, written: map[string]string{}}
 			b := newRepoBackend(c)
 			b.repoIDs = tt.repoIDs

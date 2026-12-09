@@ -24,7 +24,7 @@ Alongside it, `shell.yml` on both forges runs shellcheck over every tracked `*.s
 dispatcher (`bin/lint.sh --shell`).
 
 Nothing else in the repository executes against a real Fedora userspace. Every other Fedora assertion in the tree —
-detection, manifest applicability, backend argv, sysconfig planning — runs against `exec.Fake`, which is exactly why
+detection, manifest applicability, backend argv, sysconfig planning — runs against `exectest.Fake`, which is exactly why
 the two containers below exist.
 
 ## Container A — native amd64, privileged, systemd

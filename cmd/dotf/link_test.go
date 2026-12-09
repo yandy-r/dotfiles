@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 	"github.com/yandy-r/dotfiles/internal/symlink"
 )
@@ -35,7 +35,7 @@ func TestRunLink_DryRun(t *testing.T) {
 	t.Setenv("HOME", home)
 
 	var stdout, stderr bytes.Buffer
-	code := runLink([]string{"--dry-run"}, &stdout, &stderr, exec.NewFake())
+	code := runLink([]string{"--dry-run"}, &stdout, &stderr, exectest.NewFake())
 
 	if code != 0 {
 		t.Fatalf("runLink(--dry-run) code = %d, want 0; stderr=%q", code, stderr.String())
@@ -59,7 +59,7 @@ func TestRunLink_DryRun(t *testing.T) {
 
 func TestRunLink_BadFlag(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := runLink([]string{"--bogus"}, &stdout, &stderr, exec.NewFake())
+	code := runLink([]string{"--bogus"}, &stdout, &stderr, exectest.NewFake())
 
 	if code != 2 {
 		t.Errorf("runLink(--bogus) code = %d, want 2", code)
@@ -75,7 +75,7 @@ func TestRunLink_MissingSourceTree(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	var stdout, stderr bytes.Buffer
-	code := runLink([]string{"--dry-run"}, &stdout, &stderr, exec.NewFake())
+	code := runLink([]string{"--dry-run"}, &stdout, &stderr, exectest.NewFake())
 
 	if code != 1 {
 		t.Errorf("runLink(missing source tree) code = %d, want 1", code)
@@ -96,7 +96,7 @@ func TestRunLink_AppliesToTempHome(t *testing.T) {
 	t.Setenv("HOME", home)
 
 	var stdout, stderr bytes.Buffer
-	code := runLink(nil, &stdout, &stderr, exec.NewFake())
+	code := runLink(nil, &stdout, &stderr, exectest.NewFake())
 
 	if code != 0 {
 		t.Fatalf("runLink() code = %d, want 0; stderr=%q", code, stderr.String())
@@ -134,7 +134,7 @@ func TestRunLink_BackupDefault(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if slices.Contains(tt.args, "--hyprland") && !symlink.DesktopGuardApplies(platform.Detect(exec.NewFake()).OS) {
+			if slices.Contains(tt.args, "--hyprland") && !symlink.DesktopGuardApplies(platform.Detect(exectest.NewFake()).OS) {
 				t.Skip("desktop guard does not apply on this host")
 			}
 			repoRoot := t.TempDir()
@@ -145,7 +145,7 @@ func TestRunLink_BackupDefault(t *testing.T) {
 			t.Setenv("HOME", home)
 
 			var stdout, stderr bytes.Buffer
-			code := runLink(tt.args, &stdout, &stderr, exec.NewFake())
+			code := runLink(tt.args, &stdout, &stderr, exectest.NewFake())
 			if code != tt.wantCode {
 				t.Fatalf("runLink(%v) code = %d, want %d; stderr=%q", tt.args, code, tt.wantCode, stderr.String())
 			}
@@ -210,7 +210,7 @@ func TestRunLink_Prune(t *testing.T) {
 				args = append(args, "--dry-run")
 			}
 			var stdout, stderr bytes.Buffer
-			if code := runLink(args, &stdout, &stderr, exec.NewFake()); code != 0 {
+			if code := runLink(args, &stdout, &stderr, exectest.NewFake()); code != 0 {
 				t.Fatalf("runLink(%v) code = %d, want 0; stderr=%q", args, code, stderr.String())
 			}
 			if !strings.Contains(stdout.String(), "link.prune=.oldrc\n") {
@@ -244,7 +244,7 @@ func TestRunLink_NoPruneLeavesOrphan(t *testing.T) {
 	t.Setenv("HOME", home)
 
 	var stdout, stderr bytes.Buffer
-	if code := runLink(nil, &stdout, &stderr, exec.NewFake()); code != 0 {
+	if code := runLink(nil, &stdout, &stderr, exectest.NewFake()); code != 0 {
 		t.Fatalf("runLink() code = %d; stderr=%q", code, stderr.String())
 	}
 	if strings.Contains(stdout.String(), "link.prune=") {
@@ -275,7 +275,7 @@ func TestRunLink_ReplaceBucket(t *testing.T) {
 
 	for _, args := range [][]string{{"--dry-run"}, nil} {
 		var stdout, stderr bytes.Buffer
-		if code := runLink(args, &stdout, &stderr, exec.NewFake()); code != 0 {
+		if code := runLink(args, &stdout, &stderr, exectest.NewFake()); code != 0 {
 			t.Fatalf("runLink(%v) code = %d; stderr=%q", args, code, stderr.String())
 		}
 		lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")

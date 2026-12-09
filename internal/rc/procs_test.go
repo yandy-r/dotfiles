@@ -128,3 +128,34 @@ func TestStop_RechecksIdentityViaProc(t *testing.T) {
 		t.Error("isServer matched a non-server, wrong dir, or missing pid")
 	}
 }
+
+func TestWaitForServer_RequiresItToStayUp(t *testing.T) {
+	FastPolls(t)
+	ProcRoot = fakeProc(t, map[int][2]any{3: {[]string{"claude", "rc"}, "/p/app"}})
+	t.Cleanup(func() { ProcRoot = "/proc" })
+	origIs := isServer
+	t.Cleanup(func() { isServer = origIs })
+
+	if !waitForServer("/p/app", 20*time.Millisecond) {
+		t.Error("a server that stays up was not verified")
+	}
+	isServer = func(Server) bool { return false } // exits right after it is seen
+	if waitForServer("/p/app", 20*time.Millisecond) {
+		t.Error("a server that exited right after starting was verified")
+	}
+	// The first process exits but a replacement keeps running: still verified.
+	first := true
+	isServer = func(Server) bool {
+		if first {
+			first = false
+			return false
+		}
+		return true
+	}
+	if !waitForServer("/p/app", 50*time.Millisecond) {
+		t.Error("a server replaced after its first process exited was not verified")
+	}
+	if waitForServer("/p/none", 5*time.Millisecond) {
+		t.Error("verified a directory with no server")
+	}
+}

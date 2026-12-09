@@ -1,12 +1,13 @@
 package manifest_test
 
 import (
-	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
 	"slices"
 	"testing"
 
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
+	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
+
 	"github.com/yandy-r/dotfiles/internal/backend"
-	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -113,7 +114,7 @@ func TestEmbeddedManifest_T3Code(t *testing.T) {
 	})
 
 	t.Run("one client route per host", func(t *testing.T) {
-		engine := backend.Default(exec.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
+		engine := backend.Default(exectest.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
 		hosts := []struct {
 			name string
 			info platform.Info

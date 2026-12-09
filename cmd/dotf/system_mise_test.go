@@ -9,7 +9,7 @@ import (
 
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -43,7 +43,7 @@ func TestPerformPackage_SystemMiseProvided(t *testing.T) {
 	}
 
 	for _, action := range []backend.Action{backend.ActionInstall, backend.ActionUpdate} {
-		fake := exec.NewFake()
+		fake := exectest.NewFake()
 		engine := testDriftEngine(t, fake)
 		res := performPackage(engine, action, pkg, archInfo(), true)
 		if res.status != "system-provided" || res.err != nil {
@@ -67,7 +67,7 @@ func TestPerformPackage_SystemMiseProvided(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", localBin)
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	res := performPackage(testDriftEngine(t, fake), backend.ActionRemove, pkg, archInfo(), false)
 	if res.status != "already-absent" {
 		t.Errorf("remove status = %q, want already-absent", res.status)
@@ -77,7 +77,7 @@ func TestPerformPackage_SystemMiseProvided(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(localBin, "omp"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	fake = exec.NewFake()
+	fake = exectest.NewFake()
 	res = performPackage(testDriftEngine(t, fake), backend.ActionRemove, pkg, archInfo(), false)
 	if res.status != "removed" || res.err != nil {
 		t.Errorf("remove with leftover: status=%q err=%v, want removed", res.status, res.err)
@@ -85,7 +85,7 @@ func TestPerformPackage_SystemMiseProvided(t *testing.T) {
 
 	// Without the tool in the system config the package installs as before.
 	systemMiseConf(t, "claude")
-	fake = exec.NewFake()
+	fake = exectest.NewFake()
 	res = performPackage(testDriftEngine(t, fake), backend.ActionInstall, pkg, archInfo(), false)
 	if res.status == "system-provided" {
 		t.Errorf("status = system-provided for a tool the system config does not declare")
@@ -101,7 +101,7 @@ func TestPerformPackage_SystemPkgProvided(t *testing.T) {
 		SystemPkg: map[string]string{"pacman": "oh-my-pi"},
 	}
 	for _, action := range []backend.Action{backend.ActionInstall, backend.ActionUpdate} {
-		fake := exec.NewFake()
+		fake := exectest.NewFake()
 		fake.AddPath("pacman", "/usr/bin/pacman")
 		fake.AddCommand("pacman", []string{"-Q", "oh-my-pi"}, []byte("oh-my-pi 1.0-1\n"), nil)
 		res := performPackage(testDriftEngine(t, fake), action, pkg, archInfo(), true)
@@ -119,7 +119,7 @@ func TestPerformPackage_SystemPkgProvided(t *testing.T) {
 	}
 
 	// pacman absent from PATH: the system package counts as not installed.
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	res := performPackage(testDriftEngine(t, fake), backend.ActionInstall, pkg, archInfo(), false)
 	if res.status == "system-provided" {
 		t.Errorf("status = system-provided without the system package installed")
@@ -159,7 +159,7 @@ func TestCheckSystemMise(t *testing.T) {
 		{Name: "agy", Backend: manifest.BackendCustomScript, Script: "bin/install-agy.sh", InstalledWhen: &manifest.Probe{Path: "~/.local/bin/agy"}, SystemMise: "antigravity-cli"},
 		{Name: "rg", Backend: manifest.BackendCustomScript, Script: "bin/install-rg.sh"},
 	}}
-	engine := testDriftEngine(t, exec.NewFake())
+	engine := testDriftEngine(t, exectest.NewFake())
 
 	// No system config declares anything: no row at all.
 	systemMiseConf(t)
@@ -254,7 +254,7 @@ func TestPerformPackage_SystemMiseRemoveUsesLeftovers(t *testing.T) {
 	pkg := manifest.Package{Name: "grok-build", Backend: manifest.BackendToolchain, Tool: "mise",
 		Names: map[string]string{"mise": "grok"}, Provides: []string{"grok"}, SystemMise: "grok"}
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("mise", "/usr/bin/mise")
 	fake.AddPath("grok", filepath.Join(home, ".local/share/mise/shims/grok")) // the system copy
 	res := performPackage(testDriftEngine(t, fake), backend.ActionRemove, pkg, archInfo(), false)
@@ -292,7 +292,7 @@ func TestDriftReport_SystemProvidedIsNotDrift(t *testing.T) {
 		InstalledWhen: &manifest.Probe{Path: "~/.local/bin/agy"}, SystemMise: "antigravity-cli",
 		Class: manifest.ClassRolling, Justification: "x",
 	}}}
-	engine := testDriftEngine(t, exec.NewFake())
+	engine := testDriftEngine(t, exectest.NewFake())
 
 	var out bytes.Buffer
 	n, err := driftReport(&out, m, engine, archInfo(), true, false, false)
@@ -315,14 +315,14 @@ func TestPrintInstallDryRun_SystemProvided(t *testing.T) {
 		{Name: "fabric", Backend: manifest.BackendToolchain},
 	}
 	var out bytes.Buffer
-	if err := printInstallDryRun(&out, testDriftEngine(t, exec.NewFake()), backend.ActionUpdate, pkgs, nil); err != nil {
+	if err := printInstallDryRun(&out, testDriftEngine(t, exectest.NewFake()), backend.ActionUpdate, pkgs, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "skip.system-provided=omp\n") {
 		t.Errorf("dry-run = %q, want skip.system-provided=omp", out.String())
 	}
 	out.Reset()
-	if err := printInstallDryRun(&out, testDriftEngine(t, exec.NewFake()), backend.ActionRemove, pkgs, nil); err != nil {
+	if err := printInstallDryRun(&out, testDriftEngine(t, exectest.NewFake()), backend.ActionRemove, pkgs, nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "skip.system-provided") {

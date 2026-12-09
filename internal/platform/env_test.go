@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // fixtureInfo is a representative Debian-family host used by the rendering
@@ -231,7 +231,7 @@ func TestHomebrewPrefix(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := exec.NewFake()
+			f := exectest.NewFake()
 			if tt.brew {
 				f.AddPath("brew", "/usr/bin/brew")
 				f.AddCommand("brew", []string{"--prefix"}, []byte(tt.brewOut), tt.brewErr)

@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/failure"
 )
 
 // t3Env sets up a hermetic HOME and repo; repo/live are settings.json bodies.
-func t3Env(t *testing.T, repo, live, ps string) (home string, r *exec.Fake) {
+func t3Env(t *testing.T, repo, live, ps string) (home string, r *exectest.Fake) {
 	t.Helper()
 	home, root := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
@@ -30,7 +30,7 @@ func t3Env(t *testing.T, repo, live, ps string) (home string, r *exec.Fake) {
 			t.Fatal(err)
 		}
 	}
-	r = exec.NewFake()
+	r = exectest.NewFake()
 	r.AddCommand("ps", []string{"-axo", "comm="}, []byte(ps), nil)
 	return home, r
 }
@@ -153,7 +153,7 @@ func TestRunT3_DiffExitAndJSON(t *testing.T) {
 
 func TestRunT3_Usage(t *testing.T) {
 	for _, args := range [][]string{{}, {"bogus"}, {"diff", "apply"}, {"diff", "--force"}, {"apply", "--backup", "--no-backup"}, {"--nope"}} {
-		if code := runT3(args, &bytes.Buffer{}, &bytes.Buffer{}, nil, exec.NewFake()); code != 2 {
+		if code := runT3(args, &bytes.Buffer{}, &bytes.Buffer{}, nil, exectest.NewFake()); code != 2 {
 			t.Errorf("t3 %v exit = %d, want 2", args, code)
 		}
 	}

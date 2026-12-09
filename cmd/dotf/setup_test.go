@@ -10,7 +10,7 @@ import (
 
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 	"github.com/yandy-r/dotfiles/internal/symlink"
@@ -59,7 +59,7 @@ func (f *fakeStepEngines) sysconfig(domain string, _ []string, _ platform.Info) 
 func TestRunSetup_MissingDomain(t *testing.T) {
 	path := writeTestManifest(t, testModuleManifest)
 	var stdout, stderr bytes.Buffer
-	code := runSetup([]string{"--manifest", path, "--no-user-config"}, &stdout, &stderr, exec.NewFake())
+	code := runSetup([]string{"--manifest", path, "--no-user-config"}, &stdout, &stderr, exectest.NewFake())
 
 	if code != 2 {
 		t.Fatalf("runSetup() code = %d, want 2", code)
@@ -81,7 +81,7 @@ func TestRunSetup_MissingDomain(t *testing.T) {
 func TestRunSetup_UnknownDomain(t *testing.T) {
 	path := writeTestManifest(t, testModuleManifest)
 	var stdout, stderr bytes.Buffer
-	code := runSetup([]string{"--manifest", path, "--no-user-config", "bogus"}, &stdout, &stderr, exec.NewFake())
+	code := runSetup([]string{"--manifest", path, "--no-user-config", "bogus"}, &stdout, &stderr, exectest.NewFake())
 
 	if code != 2 {
 		t.Fatalf("runSetup() code = %d, want 2", code)
@@ -98,7 +98,7 @@ func TestRunSetup_UnknownDomain(t *testing.T) {
 func TestRunSetup_TooManyDomains(t *testing.T) {
 	path := writeTestManifest(t, testModuleManifest)
 	var stdout, stderr bytes.Buffer
-	code := runSetup([]string{"--manifest", path, "--no-user-config", "fingerprint", "onedrive"}, &stdout, &stderr, exec.NewFake())
+	code := runSetup([]string{"--manifest", path, "--no-user-config", "fingerprint", "onedrive"}, &stdout, &stderr, exectest.NewFake())
 
 	if code != 2 {
 		t.Fatalf("runSetup() code = %d, want 2", code)
@@ -110,7 +110,7 @@ func TestRunSetup_TooManyDomains(t *testing.T) {
 
 func TestRunSetup_DryRun(t *testing.T) {
 	path := writeTestManifest(t, testModuleManifest)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	var stdout, stderr bytes.Buffer
 	code := runSetup([]string{"--manifest", path, "--no-user-config", "fingerprint", "--dry-run"}, &stdout, &stderr, f)
 
@@ -145,7 +145,7 @@ func TestRunSetup_DryRunOrderIndependent(t *testing.T) {
 		{"--manifest", path, "--dry-run", "--no-user-config", "onedrive"},
 	} {
 		var stdout, stderr bytes.Buffer
-		code := runSetup(args, &stdout, &stderr, exec.NewFake())
+		code := runSetup(args, &stdout, &stderr, exectest.NewFake())
 		if code != 0 {
 			t.Fatalf("runSetup(%v) code = %d, want 0 (stderr=%q)", args, code, stderr.String())
 		}
@@ -323,7 +323,7 @@ func writeScript(t *testing.T, root, rel string) string {
 
 // ranScripts returns the script path of every custom-script invocation
 // (`env NON_INTERACTIVE=true bash <script>`) the fake runner recorded.
-func ranScripts(t *testing.T, fake *exec.Fake) []string {
+func ranScripts(t *testing.T, fake *exectest.Fake) []string {
 	t.Helper()
 	var out []string
 	for _, c := range fake.CallsSnapshot() {
@@ -383,7 +383,7 @@ steps = [
 	}
 
 	run := func(mod manifest.Module) ([]setupStepResult, []string) {
-		fake := exec.NewFake()
+		fake := exectest.NewFake()
 		eng := &realStepEngines{
 			m:        m,
 			engine:   backend.Default(fake, nil, repoRoot, nil),
@@ -486,7 +486,7 @@ func TestEmbeddedOnedriveModule_InstallsClientOncePerHost(t *testing.T) {
 
 	// Engine.Applicable, not just HostAllows: it also checks the backend can
 	// install the package with the host's primary manager.
-	engine := backend.Default(exec.NewFake(), nil, t.TempDir(), nil)
+	engine := backend.Default(exectest.NewFake(), nil, t.TempDir(), nil)
 	hosts := []platform.Info{
 		{OS: platform.OSDebian, PkgMgr: platform.PkgMgrAPT},
 		{OS: platform.OSRedHat, PkgMgr: platform.PkgMgrDNF},

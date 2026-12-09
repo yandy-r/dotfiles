@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -13,7 +13,7 @@ import (
 func TestToolchain_Install_Cargo(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "ripgrep",
@@ -30,7 +30,7 @@ func TestToolchain_Install_Cargo(t *testing.T) {
 	if len(calls) != 1 {
 		t.Fatalf("Install() made %d calls, want 1", len(calls))
 	}
-	want := exec.FakeCall{Name: "cargo", Args: []string{"install", "ripgrep"}}
+	want := exectest.FakeCall{Name: "cargo", Args: []string{"install", "ripgrep"}}
 	if calls[0].Name != want.Name || !stringSliceEqual(calls[0].Args, want.Args) {
 		t.Errorf("Install() call = %+v, want %+v", calls[0], want)
 	}
@@ -44,7 +44,7 @@ func TestToolchain_Install_Cargo(t *testing.T) {
 func TestToolchain_Install_Npm(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "typescript",
@@ -61,7 +61,7 @@ func TestToolchain_Install_Npm(t *testing.T) {
 	if len(calls) != 1 {
 		t.Fatalf("Install() made %d calls, want 1", len(calls))
 	}
-	want := exec.FakeCall{Name: "npm", Args: []string{"install", "-g", "typescript"}}
+	want := exectest.FakeCall{Name: "npm", Args: []string{"install", "-g", "typescript"}}
 	if calls[0].Name != want.Name || !stringSliceEqual(calls[0].Args, want.Args) {
 		t.Errorf("Install() call = %+v, want %+v", calls[0], want)
 	}
@@ -70,7 +70,7 @@ func TestToolchain_Install_Npm(t *testing.T) {
 func TestToolchain_Install_UsesNamesOverride(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "rg",
@@ -85,7 +85,7 @@ func TestToolchain_Install_UsesNamesOverride(t *testing.T) {
 	}
 
 	calls := fake.CallsSnapshot()
-	want := exec.FakeCall{Name: "cargo", Args: []string{"install", "ripgrep"}}
+	want := exectest.FakeCall{Name: "cargo", Args: []string{"install", "ripgrep"}}
 	if calls[0].Name != want.Name || !stringSliceEqual(calls[0].Args, want.Args) {
 		t.Errorf("Install() call = %+v, want %+v", calls[0], want)
 	}
@@ -94,7 +94,7 @@ func TestToolchain_Install_UsesNamesOverride(t *testing.T) {
 func TestToolchain_Install_UnknownTool_ReturnsTypedError(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "example",
@@ -124,16 +124,16 @@ func TestToolchain_Update_Argv(t *testing.T) {
 
 	tests := []struct {
 		tool string
-		want exec.FakeCall
+		want exectest.FakeCall
 	}{
-		{"cargo", exec.FakeCall{Name: "cargo", Args: []string{"install", "--force", "ripgrep"}}},
-		{"npm", exec.FakeCall{Name: "npm", Args: []string{"update", "-g", "ripgrep"}}},
+		{"cargo", exectest.FakeCall{Name: "cargo", Args: []string{"install", "--force", "ripgrep"}}},
+		{"npm", exectest.FakeCall{Name: "npm", Args: []string{"update", "-g", "ripgrep"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.tool, func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			b := newToolchainBackend(fake, "").(*toolchainBackend)
 			pkg := manifest.Package{Name: "ripgrep", Backend: manifest.BackendToolchain, Tool: tt.tool}
 
@@ -161,16 +161,16 @@ func TestToolchain_Remove_Argv(t *testing.T) {
 
 	tests := []struct {
 		tool string
-		want exec.FakeCall
+		want exectest.FakeCall
 	}{
-		{"cargo", exec.FakeCall{Name: "cargo", Args: []string{"uninstall", "ripgrep"}}},
-		{"npm", exec.FakeCall{Name: "npm", Args: []string{"uninstall", "-g", "ripgrep"}}},
+		{"cargo", exectest.FakeCall{Name: "cargo", Args: []string{"uninstall", "ripgrep"}}},
+		{"npm", exectest.FakeCall{Name: "npm", Args: []string{"uninstall", "-g", "ripgrep"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.tool, func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			b := newToolchainBackend(fake, "").(*toolchainBackend)
 			pkg := manifest.Package{Name: "ripgrep", Backend: manifest.BackendToolchain, Tool: tt.tool}
 
@@ -195,7 +195,7 @@ func TestToolchain_Remove_Argv(t *testing.T) {
 func TestToolchain_Install_ReshimsWhenMisePresent(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("mise", "/home/u/.local/bin/mise")
 	fake.AddPath("npm", "/home/u/.local/share/mise/shims/npm")
 	b := newToolchainBackend(fake, "")
@@ -213,7 +213,7 @@ func TestToolchain_Install_ReshimsWhenMisePresent(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("Install() made %d calls, want 2 (npm install, mise reshim)", len(calls))
 	}
-	want := exec.FakeCall{Name: "mise", Args: []string{"reshim"}}
+	want := exectest.FakeCall{Name: "mise", Args: []string{"reshim"}}
 	if calls[1].Name != want.Name || !stringSliceEqual(calls[1].Args, want.Args) {
 		t.Errorf("Install() second call = %+v, want %+v", calls[1], want)
 	}
@@ -224,7 +224,7 @@ func TestToolchain_Install_ReshimsWhenMisePresent(t *testing.T) {
 func TestToolchain_Install_NoReshimWhenMiseAbsent(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "lefthook",
@@ -246,7 +246,7 @@ func TestToolchain_Install_NoReshimWhenMiseAbsent(t *testing.T) {
 func TestToolchain_Installed_LookPathFound(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("ripgrep", "/home/user/.cargo/bin/ripgrep")
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
@@ -268,7 +268,7 @@ func TestToolchain_Installed_LookPathFound(t *testing.T) {
 func TestToolchain_Installed_LookPathMissing(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "ripgrep",
@@ -292,7 +292,7 @@ func TestToolchain_Installed_UsesPackageNameForBinary(t *testing.T) {
 	// The names override carries the crate/npm install identifier, which can
 	// differ from the installed binary (crate "ripgrep" installs binary
 	// "rg"). Installed must probe PATH for pkg.Name, not the install name.
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("rg", "/home/user/.cargo/bin/rg")
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
@@ -318,7 +318,7 @@ func TestToolchain_CoversManifestTools(t *testing.T) {
 	// manifest validation and this backend must agree on the supported tool
 	// set: every tool the manifest accepts has to be executable here.
 	for _, tool := range manifest.ToolchainTools() {
-		fake := exec.NewFake()
+		fake := exectest.NewFake()
 		fake.AddPath("uv", "/usr/bin/uv")
 		b := newTestToolchainBackend(t, fake)
 		pkg := manifest.Package{Name: "example", Backend: manifest.BackendToolchain, Tool: tool, Names: map[string]string{"go": "example.com/x/example"}}
@@ -331,7 +331,7 @@ func TestToolchain_CoversManifestTools(t *testing.T) {
 func TestToolchain_Installed_UnknownTool_ReturnsTypedError(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{
 		Name:    "example",
@@ -359,10 +359,10 @@ func TestToolchain_Installed_UnknownTool_ReturnsTypedError(t *testing.T) {
 func TestToolchain_Install_RunError(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	wantErr := fmt.Errorf("install failed")
 	fake.RunErrors = map[string]error{
-		exec.CommandKey("cargo", "install", "ripgrep"): wantErr,
+		exectest.CommandKey("cargo", "install", "ripgrep"): wantErr,
 	}
 	b := newToolchainBackend(fake, "")
 	pkg := manifest.Package{

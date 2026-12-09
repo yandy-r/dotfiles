@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
-// pkgRunner embeds exec.Fake (Run/LookPath/call recording) but answers Output
+// pkgRunner embeds exectest.Fake (Run/LookPath/call recording) but answers Output
 // dynamically, because the package/key paths are random temp files.
 type pkgRunner struct {
-	*exec.Fake
+	*exectest.Fake
 	name, arch, fpr, sig string
 }
 
@@ -98,7 +98,7 @@ func TestPkgURLEffectiveMgr(t *testing.T) {
 			t.Errorf("%s: effectiveMgr = %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	b := newPkgURLBackend(exec.NewFake())
+	b := newPkgURLBackend(exectest.NewFake())
 	if !b.applicableFor(deb, debianBrew) || !b.applicableFor(deb, debianAPT) {
 		t.Error("deb must be applicable on Debian with apt or Linuxbrew primary")
 	}
@@ -112,12 +112,12 @@ func TestPkgURLEffectiveMgr(t *testing.T) {
 
 func TestPkgURLDebOnDebianLinuxbrewUsesNativeAPT(t *testing.T) {
 	// Installed uses dpkg-query, not brew, and honours the dpkg status.
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", "t3code"}, []byte("installed"), nil)
 	if ok, err := newPkgURLBackend(f).Installed(debPkg(), debianBrew); err != nil || !ok {
 		t.Fatalf("Installed(installed) = (%t, %v), want (true, nil)", ok, err)
 	}
-	f = exec.NewFake()
+	f = exectest.NewFake()
 	f.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", "t3code"}, []byte("config-files"), nil)
 	if ok, err := newPkgURLBackend(f).Installed(debPkg(), debianBrew); err != nil || ok {
 		t.Fatalf("Installed(config-files) = (%t, %v), want (false, nil)", ok, err)
@@ -129,7 +129,7 @@ func TestPkgURLDebOnDebianLinuxbrewUsesNativeAPT(t *testing.T) {
 	}
 
 	// Remove runs apt-get remove through sudo env, never brew.
-	f = exec.NewFake()
+	f = exectest.NewFake()
 	if err := newPkgURLBackend(f).Remove(debPkg(), debianBrew); err != nil {
 		t.Fatalf("Remove() error = %v", err)
 	}
@@ -142,7 +142,7 @@ func TestPkgURLDebOnDebianLinuxbrewUsesNativeAPT(t *testing.T) {
 	// Install (and therefore Update) uses noninteractive apt-get install.
 	sum := sha256.Sum256(debMagic)
 	fakeHTTPGet(t, map[string][]byte{"t3code.deb": debMagic})
-	r := &pkgRunner{Fake: exec.NewFake(), name: "t3code", arch: "amd64"}
+	r := &pkgRunner{Fake: exectest.NewFake(), name: "t3code", arch: "amd64"}
 	pkg := debPkg()
 	pkg.URL, pkg.SHA256 = "https://v.example/t3code.deb", hex.EncodeToString(sum[:])
 	for name, run := range map[string]func(manifest.Package, platform.Info) error{
@@ -169,7 +169,7 @@ func TestPkgURLDebOnDebianLinuxbrewUsesNativeAPT(t *testing.T) {
 	}
 
 	// A non-Debian Linuxbrew host stays unsupported and runs nothing.
-	f = exec.NewFake()
+	f = exectest.NewFake()
 	if err := newPkgURLBackend(f).Remove(debPkg(), fedoraBrew); err == nil {
 		t.Error("Remove(deb, fedora linuxbrew) = nil, want UnsupportedPlatformError")
 	}
@@ -198,7 +198,7 @@ func TestCheckPkgMagic(t *testing.T) {
 }
 
 func TestCheckPkgNameAndArch(t *testing.T) {
-	r := &pkgRunner{Fake: exec.NewFake(), name: "other", arch: "aarch64"}
+	r := &pkgRunner{Fake: exectest.NewFake(), name: "other", arch: "aarch64"}
 	b := newPkgURLBackend(r)
 	p := tmpPkg(t, rpmMagic)
 	if err := b.checkPkgName(p, "rpm", "foo"); err == nil || !strings.Contains(err.Error(), "does not match") {
@@ -219,7 +219,7 @@ func TestCheckPkgNameAndArch(t *testing.T) {
 func TestInstallSignedRejectsBadFingerprintBeforeSudo(t *testing.T) {
 	sum := sha256.Sum256(rpmMagic)
 	fakeHTTPGet(t, map[string][]byte{"foo.rpm": rpmMagic, "key.asc": []byte("KEY")})
-	r := &pkgRunner{Fake: exec.NewFake(), name: "foo", arch: "x86_64", fpr: fprOther}
+	r := &pkgRunner{Fake: exectest.NewFake(), name: "foo", arch: "x86_64", fpr: fprOther}
 	pkg := manifest.Package{
 		Name: "foo", Backend: manifest.BackendPkgURL, PkgName: "foo",
 		URL: "https://v.example/foo.rpm", SHA256: hex.EncodeToString(sum[:]),
@@ -236,7 +236,7 @@ func TestInstallSignedRejectsBadFingerprintBeforeSudo(t *testing.T) {
 
 func TestVerifyRPMSignatureImportsArmoredPinnedKey(t *testing.T) {
 	fakeHTTPGet(t, map[string][]byte{"key.asc": []byte("KEY")})
-	r := &pkgRunner{Fake: exec.NewFake(), fpr: fprWant, sig: "x.rpm: digests signatures OK\n"}
+	r := &pkgRunner{Fake: exectest.NewFake(), fpr: fprWant, sig: "x.rpm: digests signatures OK\n"}
 	pkg := manifest.Package{Name: "x", GPGKeyURL: "https://v.example/key.asc", GPGKeyFingerprint: fprWant}
 	if err := newPkgURLBackend(r).verifyRPMSignature(pkg, "x.rpm"); err != nil {
 		t.Fatalf("verifyRPMSignature err = %v", err)
@@ -254,7 +254,7 @@ func TestVerifyRPMSignatureImportsArmoredPinnedKey(t *testing.T) {
 
 func TestInstallUnsignedRequiresChecksum(t *testing.T) {
 	fakeHTTPGet(t, map[string][]byte{"foo.rpm": rpmMagic})
-	r := &pkgRunner{Fake: exec.NewFake(), name: "foo", arch: "x86_64"}
+	r := &pkgRunner{Fake: exectest.NewFake(), name: "foo", arch: "x86_64"}
 	pkg := manifest.Package{
 		Name: "foo", Backend: manifest.BackendPkgURL, PkgName: "foo",
 		URL: "https://v.example/foo.rpm", AllowUnsigned: true, Justification: "vendor ships no sig",
@@ -279,7 +279,7 @@ func TestVerifyRPMSignatureParsing(t *testing.T) {
 		{"x.rpm: digests signatures OK (NOKEY)\n", false},
 		{"x.rpm: digests OK\n", false},
 	} {
-		r := &pkgRunner{Fake: exec.NewFake(), sig: tc.sig}
+		r := &pkgRunner{Fake: exectest.NewFake(), sig: tc.sig}
 		err := newPkgURLBackend(r).verifyRPMSignature(manifest.Package{Name: "x"}, "x.rpm")
 		if (err == nil) != tc.ok {
 			t.Errorf("verifyRPMSignature(%q) err = %v, want ok=%v", tc.sig, err, tc.ok)
@@ -292,7 +292,7 @@ func TestVerifyRPMSignatureParsing(t *testing.T) {
 // must still resolve rpm/deb, so a validated entry is not silently skipped.
 // An explicit format always wins.
 func TestPkgURLFormatInference(t *testing.T) {
-	b := newPkgURLBackend(exec.NewFake())
+	b := newPkgURLBackend(exectest.NewFake())
 	for _, tc := range []struct {
 		name string
 		pkg  manifest.Package

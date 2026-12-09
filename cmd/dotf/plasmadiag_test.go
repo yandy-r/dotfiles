@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // These tests cover `dotf plasma`'s DIAGNOSTIC surface: what a failed or
@@ -146,7 +146,7 @@ func TestRunPlasmaApply_ReloadCommandsArePrintedResolved(t *testing.T) {
 		env.writeRepoPlasma(t, "kwinrc", "[Windows]\nFocusPolicy=ClickToFocus\n")
 		return env
 	}
-	fake := func(t *testing.T) *exec.Fake {
+	fake := func(t *testing.T) *exectest.Fake {
 		t.Helper()
 		f := newPlasmaFake(t)
 		// Only the Plasma 6 name exists, exactly as on a real host.

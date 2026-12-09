@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
 func TestDefault_RegistersEveryFamily(t *testing.T) {
-	eng := Default(exec.NewFake(), "")
+	eng := Default(exectest.NewFake(), "")
 
 	// Every systemd-family + macOS + windows OS value must dispatch to a
 	// registered Configurer (i.e. NOT return *UnsupportedOSError).
@@ -45,7 +45,7 @@ func TestDefault_RegistersEveryFamily(t *testing.T) {
 }
 
 func TestDefault_UnknownOSUnsupported(t *testing.T) {
-	eng := Default(exec.NewFake(), "")
+	eng := Default(exectest.NewFake(), "")
 
 	_, err := eng.Plan(Config{}, platform.Info{OS: platform.OSUnknown})
 	var unsupported *UnsupportedOSError
@@ -66,7 +66,7 @@ func TestDefault_LinuxFamilySharesInstance(t *testing.T) {
 
 	for os, wantInstall := range family {
 		t.Run(string(os), func(t *testing.T) {
-			eng := Default(exec.NewFake(), t.TempDir())
+			eng := Default(exectest.NewFake(), t.TempDir())
 			plan, err := eng.Plan(Config{Firewall: FirewallAuto, User: "yandy"}, platform.Info{OS: os})
 			if err != nil {
 				t.Fatalf("Plan(%s) error = %v", os, err)

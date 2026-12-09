@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -120,7 +120,7 @@ func TestAptRepoBackend_Install_RerunConverges(t *testing.T) {
 func TestAptRepoBackend_Install_UnsupportedPlatform(t *testing.T) {
 	t.Parallel()
 
-	b := newRepoBackend(exec.NewFake())
+	b := newRepoBackend(exectest.NewFake())
 	pkg := manifest.Package{
 		Name:    "docker-ce",
 		Backend: manifest.BackendRepo,
@@ -153,7 +153,7 @@ func TestAptRepoBackend_Installed_DpkgQuery(t *testing.T) {
 
 	const aptName = "docker-ce"
 
-	r := exec.NewFake()
+	r := exectest.NewFake()
 	r.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", aptName}, []byte("installed\n"), nil)
 
 	b := newRepoBackend(r)
@@ -182,7 +182,7 @@ func TestAptRepoBackend_Installed_ConfigFiles(t *testing.T) {
 
 	const aptName = "docker-ce"
 
-	r := exec.NewFake()
+	r := exectest.NewFake()
 	// Removed-but-not-purged: dpkg exits 0 but the state is "config-files".
 	r.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", aptName}, []byte("config-files\n"), nil)
 
@@ -206,7 +206,7 @@ func TestAptRepoBackend_Installed_NotInstalled(t *testing.T) {
 
 	const aptName = "docker-ce"
 
-	r := exec.NewFake()
+	r := exectest.NewFake()
 	r.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", aptName}, nil, errors.New("dpkg-query: no packages found matching docker-ce"))
 
 	b := newRepoBackend(r)
@@ -227,7 +227,7 @@ func TestAptRepoBackend_Installed_NotInstalled(t *testing.T) {
 func TestAptRepoBackend_Installed_UnsupportedPlatform(t *testing.T) {
 	t.Parallel()
 
-	b := newRepoBackend(exec.NewFake())
+	b := newRepoBackend(exectest.NewFake())
 	pkg := manifest.Package{
 		Name:  "docker-ce",
 		Names: map[string]string{"apt": "docker-ce"},
@@ -403,7 +403,7 @@ func TestAptRepoBackend_Install_MissingCodename_Errors(t *testing.T) {
 	}
 }
 
-func assertCall(t *testing.T, call exec.FakeCall, name string, args ...string) {
+func assertCall(t *testing.T, call exectest.FakeCall, name string, args ...string) {
 	t.Helper()
 	if call.Name != name {
 		t.Fatalf("call name = %q, want %q", call.Name, name)
@@ -418,7 +418,7 @@ func assertCall(t *testing.T, call exec.FakeCall, name string, args ...string) {
 	}
 }
 
-func assertSudoCall(t *testing.T, call exec.FakeCall, cmd string, args ...string) {
+func assertSudoCall(t *testing.T, call exectest.FakeCall, cmd string, args ...string) {
 	t.Helper()
 	wantArgs := append([]string{cmd}, args...)
 	assertCall(t, call, "sudo", wantArgs...)
@@ -438,7 +438,7 @@ func pinnedKeyFake(fp string) gpgFake {
 
 // assertAptKeyPinning checks the four gpg steps that select the pinned key in
 // a throwaway homedir: list, import, binary export of fp, agent teardown.
-func assertAptKeyPinning(t *testing.T, calls []exec.FakeCall, fp string) {
+func assertAptKeyPinning(t *testing.T, calls []exectest.FakeCall, fp string) {
 	t.Helper()
 	if len(calls) != 4 || len(calls[0].Args) != 7 {
 		t.Fatalf("key pinning calls = %v, want gpg show-keys/import/export + gpgconf", calls)
@@ -456,7 +456,7 @@ func assertAptKeyPinning(t *testing.T, calls []exec.FakeCall, fp string) {
 	assertCall(t, calls[3], "gpgconf", "--homedir", home, "--kill", "all")
 }
 
-func assertSudoInstallKeyring(t *testing.T, call exec.FakeCall, keyring string) {
+func assertSudoInstallKeyring(t *testing.T, call exectest.FakeCall, keyring string) {
 	t.Helper()
 	if call.Name != "sudo" || len(call.Args) != 5 ||
 		call.Args[0] != "install" || call.Args[1] != "-m" || call.Args[2] != "0644" || call.Args[4] != keyring {
@@ -467,7 +467,7 @@ func assertSudoInstallKeyring(t *testing.T, call exec.FakeCall, keyring string) 
 	}
 }
 
-func assertSudoInstallSources(t *testing.T, call exec.FakeCall, sourcesPath string) {
+func assertSudoInstallSources(t *testing.T, call exectest.FakeCall, sourcesPath string) {
 	t.Helper()
 	if call.Name != "sudo" {
 		t.Fatalf("call name = %q, want sudo", call.Name)
