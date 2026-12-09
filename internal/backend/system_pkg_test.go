@@ -5,11 +5,42 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
+// systemPkgFake returns a fake runner whose package databases report the
+// given packages installed: pacman (-Q), dpkg (status "installed") and rpm
+// (-q). Every other query fails, and an unregistered manager tool is absent.
+func systemPkgFake(pacman, apt, rpm []string) *exec.Fake {
+	f := exec.NewFake()
+	if pacman != nil {
+		f.AddPath("pacman", "/usr/bin/pacman")
+	}
+	for _, n := range pacman {
+		f.AddCommand("pacman", []string{"-Q", n}, []byte(n+" 1.0-1\n"), nil)
+	}
+	if apt != nil {
+		f.AddPath("dpkg-query", "/usr/bin/dpkg-query")
+	}
+	for _, n := range apt {
+		cmd, args := dpkgInstalledQuery(n)
+		f.AddCommand(cmd, args, []byte("installed"), nil)
+	}
+	if rpm != nil {
+		f.AddPath("rpm", "/usr/bin/rpm")
+	}
+	for _, n := range rpm {
+		f.AddCommand("rpm", []string{"-q", n}, []byte(n+"-1.0-1.x86_64\n"), nil)
+	}
+	return f
+}
+
 func TestSystemPkgProvider(t *testing.T) {
-	t.Setenv(SystemPkgInstalledEnv, "oh-my-pi, apt:python3-x")
+	r := systemPkgFake([]string{"oh-my-pi"}, []string{"python3-x"}, []string{})
+	// A removed-but-not-purged dpkg package is not installed.
+	cmd, args := dpkgInstalledQuery("old-pkg")
+	r.AddCommand(cmd, args, []byte("config-files"), nil)
 	for _, tt := range []struct {
 		name     string
 		sysPkg   map[string]string
@@ -17,14 +48,16 @@ func TestSystemPkgProvider(t *testing.T) {
 		wantDesc string
 	}{
 		{"installed", map[string]string{"pacman": "oh-my-pi"}, true, `pacman package "oh-my-pi"`},
-		{"manager-qualified", map[string]string{"apt": "python3-x"}, true, `apt package "python3-x"`},
-		{"qualifier mismatch", map[string]string{"dnf": "python3-x"}, false, ""},
+		{"apt installed", map[string]string{"apt": "python3-x"}, true, `apt package "python3-x"`},
+		{"apt config-files only", map[string]string{"apt": "old-pkg"}, false, ""},
+		{"other manager", map[string]string{"dnf": "python3-x"}, false, ""},
 		{"absent", map[string]string{"pacman": "claude-code"}, false, ""},
+		{"unknown manager", map[string]string{"brew": "oh-my-pi"}, false, ""},
 		{"none", nil, false, ""},
 		{"sorted managers", map[string]string{"pacman": "oh-my-pi", "apt": "python3-x"}, true, `apt package "python3-x"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			desc, ok := SystemPkgProvider(manifest.Package{Name: "p", SystemPkg: tt.sysPkg})
+			desc, ok := SystemPkgProvider(r, manifest.Package{Name: "p", SystemPkg: tt.sysPkg})
 			if ok != tt.ok || desc != tt.wantDesc {
 				t.Errorf("SystemPkgProvider = (%q, %v), want (%q, %v)", desc, ok, tt.wantDesc, tt.ok)
 			}
@@ -32,27 +65,43 @@ func TestSystemPkgProvider(t *testing.T) {
 	}
 }
 
+// A manager whose query tool is not on PATH counts as not installed and is
+// never run; a nil runner probes nothing.
+func TestSystemPkgProvider_MissingToolAndNilRunner(t *testing.T) {
+	f := exec.NewFake()
+	f.AddCommand("pacman", []string{"-Q", "oh-my-pi"}, []byte("oh-my-pi 1.0-1\n"), nil)
+	pkg := manifest.Package{Name: "omp", SystemPkg: map[string]string{"pacman": "oh-my-pi"}}
+	if _, ok := SystemPkgProvider(f, pkg); ok {
+		t.Error("pacman absent from PATH must not count as installed")
+	}
+	if calls := f.CallsSnapshot(); len(calls) != 0 {
+		t.Errorf("query ran without the tool on PATH: %+v", calls)
+	}
+	if _, ok := SystemPkgProvider(nil, pkg); ok {
+		t.Error("nil runner must probe nothing")
+	}
+}
+
 func TestSystemProvider_MiseWinsThenPkg(t *testing.T) {
 	conf := t.TempDir()
 	t.Setenv(SystemMiseConfDirEnv, conf)
-	t.Setenv(SystemPkgInstalledEnv, "oh-my-pi")
+	r := systemPkgFake([]string{"oh-my-pi"}, nil, nil)
 	pkg := manifest.Package{Name: "omp", SystemMise: "oh-my-pi", SystemPkg: map[string]string{"pacman": "oh-my-pi"}}
 
-	src, ok := SystemProvider(pkg)
+	src, ok := SystemProvider(r, pkg)
 	if !ok || src != `the system pacman package "oh-my-pi"` {
 		t.Fatalf("pkg only: SystemProvider = (%q, %v)", src, ok)
 	}
 
 	writeFile(t, filepath.Join(conf, "tools.toml"), "[tools]\noh-my-pi = \"latest\"\n", 0o644)
-	src, ok = SystemProvider(pkg)
+	src, ok = SystemProvider(r, pkg)
 	want := `the system mise config ` + filepath.Join(conf, "tools.toml") + ` (tool "oh-my-pi")`
 	if !ok || src != want {
 		t.Fatalf("mise+pkg: SystemProvider = (%q, %v), want %q", src, ok, want)
 	}
 
 	t.Setenv(SystemMiseConfDirEnv, filepath.Join(conf, "absent"))
-	t.Setenv(SystemPkgInstalledEnv, "")
-	if _, ok := SystemProvider(pkg); ok {
+	if _, ok := SystemProvider(exec.NewFake(), pkg); ok {
 		t.Error("nothing installed must provide nothing")
 	}
 }

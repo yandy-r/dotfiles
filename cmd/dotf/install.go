@@ -123,7 +123,7 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		// commands beyond probes.
 		probe := backend.Default(r, nil, resolveRepoRoot(), nil)
 		pkgs, notApplicable := partitionApplicableForPreview(stderr, probe, pkgs, info)
-		if err := printInstallDryRun(stdout, action, pkgs, notApplicable); err != nil {
+		if err := printInstallDryRun(stdout, probe, action, pkgs, notApplicable); err != nil {
 			return reportErr(stderr, err)
 		}
 		return 0
@@ -292,7 +292,7 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 	// installing or updating dotf's own copy would only duplicate or shadow
 	// it. Remove still runs, so a leftover dotf copy can be cleaned up (the
 	// installer leaves the system copy alone).
-	if src, ok := backend.SystemProvider(pkg); ok {
+	if src, ok := engine.SystemProvider(pkg); ok {
 		if action != backend.ActionRemove {
 			res.status = "system-provided"
 			res.reason = fmt.Sprintf("provided by %s; dotf leaves install and updates to it", src)
@@ -765,7 +765,7 @@ func findRepoRootFromCWD() string {
 // the lifecycle verb (install|update|remove) so the plan is unambiguous. pkgs
 // is already applicability-filtered; the names that filter excluded go on a
 // single plan.not-applicable= line, matching apply's preview.
-func printInstallDryRun(stdout io.Writer, action backend.Action, pkgs []manifest.Package, notApplicable []string) error {
+func printInstallDryRun(stdout io.Writer, engine *backend.Engine, action backend.Action, pkgs []manifest.Package, notApplicable []string) error {
 	names := make([]string, len(pkgs))
 	for i, pkg := range pkgs {
 		names[i] = pkg.Name
@@ -788,7 +788,7 @@ func printInstallDryRun(stdout io.Writer, action backend.Action, pkgs []manifest
 	if action != backend.ActionRemove {
 		var provided []string
 		for _, pkg := range pkgs {
-			if _, ok := backend.SystemProvider(pkg); ok {
+			if _, ok := engine.SystemProvider(pkg); ok {
 				provided = append(provided, pkg.Name)
 			}
 		}

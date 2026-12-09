@@ -33,9 +33,7 @@ func (c *darwinConfigurer) Plan(cfg Config, info platform.Info) (Plan, error) {
 	c.planTimezone(cfg, &p)
 	p.Skipped = append(p.Skipped, "locale")
 	p.Skipped = append(p.Skipped, "ssh-server")
-	if err := c.planShell(cfg, info, &p); err != nil {
-		return Plan{}, err
-	}
+	c.planShell(cfg, info, &p)
 	c.planFirewall(cfg, &p)
 
 	return p, nil
@@ -124,10 +122,10 @@ func parseSystemsetupTimezone(out string) string {
 // file step that MUST precede chsh), then changes the real user's login shell
 // via chsh run as root. macOS reads the current shell via dscl (getent is
 // absent).
-func (c *darwinConfigurer) planShell(cfg Config, info platform.Info, p *Plan) error {
+func (c *darwinConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 	if cfg.Shell == "" {
 		p.Skipped = append(p.Skipped, "shell")
-		return nil
+		return
 	}
 
 	if cfg.User == "" {
@@ -135,13 +133,13 @@ func (c *darwinConfigurer) planShell(cfg Config, info platform.Info, p *Plan) er
 		// than emit `chsh -s <path> ""`, which errors and exits 1 — the shell
 		// domain is left unmanaged, not fatally attempted.
 		p.Skipped = append(p.Skipped, "shell")
-		return nil
+		return
 	}
 
 	path := resolveShellPath(c.r, cfg.Shell, info)
 	if path == "" {
 		p.Skipped = append(p.Skipped, "shell")
-		return nil
+		return
 	}
 
 	changed := false
@@ -168,7 +166,6 @@ func (c *darwinConfigurer) planShell(cfg Config, info platform.Info, p *Plan) er
 	if !changed {
 		p.Skipped = append(p.Skipped, "shell")
 	}
-	return nil
 }
 
 // planFirewall enables the macOS Application Firewall (socketfilterfw). Any

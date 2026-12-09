@@ -150,18 +150,13 @@ func SystemMiseLeftovers(pkg manifest.Package) []string {
 var localSystemBinDir = "/usr/local/bin"
 
 // miseNodeGlobalBins returns npm-global executables named bin under every
-// mise-managed Node ($MISE_DATA_DIR, else $XDG_DATA_HOME/mise, else
-// ~/.local/share/mise; installs/node/<version>/bin/<bin>).
+// mise-managed Node (<mise data dir>/installs/node/<version>/bin/<bin>; see
+// miseDataDir).
 func miseNodeGlobalBins(bin string) []string {
-	dir := os.Getenv("MISE_DATA_DIR")
-	if !filepath.IsAbs(dir) {
-		if x := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(x) {
-			dir = filepath.Join(x, "mise")
-		} else if home, err := os.UserHomeDir(); err == nil && home != "" {
-			dir = filepath.Join(home, ".local", "share", "mise")
-		} else {
-			return nil
-		}
+	home, _ := os.UserHomeDir()
+	dir := miseDataDir(os.Getenv, home)
+	if dir == "" {
+		return nil
 	}
 	matches, _ := filepath.Glob(filepath.Join(dir, "installs", "node", "*", "bin", bin))
 	var out []string
@@ -230,18 +225,12 @@ func isMisePath(p string) bool {
 }
 
 // userMiseFragment is dotf's mise toolchain fragment in the user's mise config
-// dir ($MISE_CONFIG_DIR, else $XDG_CONFIG_HOME/mise, else ~/.config/mise), or
-// "" when the home dir cannot be resolved.
+// dir (see miseConfigDir), or "" when that dir cannot be resolved.
 func userMiseFragment() string {
-	dir := os.Getenv("MISE_CONFIG_DIR")
-	if !filepath.IsAbs(dir) {
-		if x := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(x) {
-			dir = filepath.Join(x, "mise")
-		} else if home, err := os.UserHomeDir(); err == nil {
-			dir = filepath.Join(home, ".config", "mise")
-		} else {
-			return ""
-		}
+	home, _ := os.UserHomeDir()
+	dir := miseConfigDir(os.Getenv, home)
+	if dir == "" {
+		return ""
 	}
 	return filepath.Join(dir, "conf.d", miseFragmentName)
 }

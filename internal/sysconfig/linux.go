@@ -31,9 +31,7 @@ func (c *linuxConfigurer) Plan(cfg Config, info platform.Info) (Plan, error) {
 		return Plan{}, err
 	}
 	c.planLocale(cfg, info, &p)
-	if err := c.planShell(cfg, info, &p); err != nil {
-		return Plan{}, err
-	}
+	c.planShell(cfg, info, &p)
 	c.planFirewall(cfg, info, &p)
 	c.planSSHServer(cfg, info, &p)
 
@@ -111,10 +109,10 @@ func (c *linuxConfigurer) planTimezone(cfg Config, p *Plan) error {
 // planShell resolves the shell path, ensures it is present in /etc/shells (a
 // file step that MUST precede chsh), then changes the real user's login shell
 // via chsh — or usermod where chsh is absent — run as root.
-func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) error {
+func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 	if cfg.Shell == "" {
 		p.Skipped = append(p.Skipped, "shell")
-		return nil
+		return
 	}
 
 	if cfg.User == "" {
@@ -122,14 +120,14 @@ func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) err
 		// than emit `chsh -s <path> ""`, which errors and exits 1 — the shell
 		// domain is left unmanaged, not fatally attempted.
 		p.Skipped = append(p.Skipped, "shell")
-		return nil
+		return
 	}
 
 	path := resolveShellPath(c.r, cfg.Shell, info)
 	if path == "" {
 		// No shell found — warn (via Skipped) and skip rather than fail.
 		p.Skipped = append(p.Skipped, "shell")
-		return nil
+		return
 	}
 
 	changed := false
@@ -152,7 +150,6 @@ func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) err
 	if !changed {
 		p.Skipped = append(p.Skipped, "shell")
 	}
-	return nil
 }
 
 // loginShellStep builds the login-shell change Step for user. chsh is

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -38,6 +39,10 @@ func (e *UnknownBackendError) Error() string {
 // each package's Backend field.
 type Engine struct {
 	backends map[manifest.Backend]Backend
+	// r runs read-only host probes that are not tied to one backend (the
+	// system_pkg package database query). Default sets it; an Engine built
+	// with NewEngine alone probes nothing.
+	r exec.Runner
 }
 
 // NewEngine constructs an Engine backed by the given dispatch map.

@@ -45,7 +45,7 @@ const (
 	// ArchX86_64's underscore is deliberate, not a naming-convention slip:
 	// it mirrors the raw `x86_64` value exactly (see the "MUST match" note
 	// above). Do not "fix" it to ArchX8664 or ArchX86_64 -> ArchX86-64.
-	ArchX86_64 Arch = "x86_64" //nolint:revive,stylecheck // intentional: mirrors raw x86_64
+	ArchX86_64 Arch = "x86_64" //nolint:revive // intentional: mirrors raw x86_64
 	ArchARM64  Arch = "arm64"
 	ArchARM    Arch = "arm"
 )

@@ -382,8 +382,9 @@ type Package struct {
 	// installed (read-only query of the package database), the package is
 	// "system-provided" exactly as with SystemMise: install and update skip
 	// it, status reports no drift, doctor warns about a leftover dotf copy,
-	// and remove cleans only that leftover. DOTF_SYSTEM_PKG_INSTALLED replaces
-	// the live query in tests. Empty means no system package deferral.
+	// and remove cleans only that leftover. The query runs through the
+	// backend's exec.Runner, so tests use a fake runner. Empty means no system
+	// package deferral.
 	SystemPkg map[string]string `toml:"system_pkg"`
 
 	// Class is the package's update-policy bucket (pinned, rolling, managed).
