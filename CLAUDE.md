@@ -26,12 +26,11 @@ cd ~/.config/dotfiles
 - `dotf unlink <dest...>|--all [--restore] [--dry-run]` removes managed links (only symlinks into the repo; real files are never touched); `--restore` puts back the newest backup holding each dest
 - Backups land in `~/.config/dotfiles_backup_<epoch>` with a `.dotf-backup.json` manifest (one dir per `link`/`apply`/`setup` run); `dotf backup list|restore <id> [path...]|prune` manages them (`restore` refuses to overwrite real files without `--force`, which backs them up first; `prune` keeps the newest 10 and needs `--yes` non-interactively). `dotf doctor` warns above 10 backups
 - Symlinks cover bash, zsh, common configs, and application directories, linked to their expected locations in `$HOME`
-- As of Phase 7, `bootstrap.sh` is a POSIX download-and-exec shim (~608 lines) that downloads the prebuilt, checksum-verified `dotf` binary from GitHub Releases and runs `dotf apply`; the bash provisioning path is retired as the entry point. The `bin/install-*.sh` installers are retained and now driven by the manifest: the `dev`/`base` intents provision the daily-driver toolset, and the opt-in `runtimes`/`ai`/`cloud`/`git-tools`/`system` intents wrap the legacy installers and setup steps via the `custom-script` backend for full provisioning parity (`--intent <name>`); the opt-in `k8s` intent (kubectl/helm/k9s) and the `cloud` IaC/container CLIs (terraform/tflint/skaffold/hadolint) are exact-version aqua-backed `tool = "mise"` toolchain packages. The opt-in `desktop` intent holds `requires_desktop` GUI packages, including Claude Desktop, espanso, 1Password, ChatGPT, WezTerm, Ghostty, Grok Bot, the Grok Build IDE (`grok-build-app`, formerly Cursor; the Grok Build CLI is the `grok-build` package in the `ai` intent), Zed Preview, LM Studio, Obsidian, the T3 Code client (official `.deb` on Debian-family hosts via `exclude_os`, AppImage elsewhere on Linux, cask on macOS; the headless server is the separate opt-in `t3-code-server`, in the `ai` intent), Orca (official `.deb` on Debian-family hosts, AUR `stably-orca-bin` on Arch, AppImage with a dotf launcher elsewhere on Linux including Fedora, the `stablyai/orca/orca` tap cask on macOS; also in the `ai` intent, with the headless `orca-server` via `bin/install-orca-server.sh` in `ai` only) and the reviewed desktop apps documented in `docs/reference/desktop-apps.md`. These packages are not-applicable without a detected graphical session (session env vars, or a live `wayland-*` socket in `$XDG_RUNTIME_DIR` so tmux/herdr/SSH shells on a running desktop qualify); `--desktop` on `install`/`apply` or `DOTF_DESKTOP=1|0` overrides detection. `claude-desktop` resolves to the official apt repo (Debian/Ubuntu), the Homebrew cask (macOS), or `bin/install-claude-desktop-rpm.sh` on Fedora and Fedora remixes (`x86_64` and `arm64`), which repacks the signature-verified official `.deb` into a local RPM (unsupported by Anthropic). `dotf apply` also ensures the standard XDG/dev directories exist (`create_directories` parity)
+- As of Phase 7, `bootstrap.sh` is a POSIX download-and-exec shim that downloads the prebuilt, checksum-verified `dotf` binary from GitHub Releases and runs `dotf apply`; the bash provisioning path is retired as the entry point. The `bin/install-*.sh` installers are retained and now driven by the manifest: the `dev`/`base` intents provision the daily-driver toolset, and the opt-in `runtimes`/`ai`/`cloud`/`git-tools`/`system` intents wrap the legacy installers and setup steps via the `custom-script` backend for full provisioning parity (`--intent <name>`); the opt-in `k8s` intent (kubectl/helm/k9s) and the `cloud` IaC/container CLIs (terraform/tflint/skaffold/hadolint) are exact-version aqua-backed `tool = "mise"` toolchain packages. The opt-in `desktop` intent holds `requires_desktop` GUI packages, including Claude Desktop, espanso, 1Password, ChatGPT, WezTerm, Ghostty, Grok Bot, the Grok Build IDE (`grok-build-app`, formerly Cursor; the Grok Build CLI is the `grok-build` package in the `ai` intent), Zed Preview, LM Studio, Obsidian, the T3 Code client (official `.deb` on Debian-family hosts via `exclude_os`, AppImage elsewhere on Linux, cask on macOS; the headless server is the separate opt-in `t3-code-server`, in the `ai` intent), Orca (official `.deb` on Debian-family hosts, AUR `stably-orca-bin` on Arch, AppImage with a dotf launcher elsewhere on Linux including Fedora, the `stablyai/orca/orca` tap cask on macOS; also in the `ai` intent, with the headless `orca-server` via `bin/install-orca-server.sh` in `ai` only) and the reviewed desktop apps documented in `docs/reference/desktop-apps.md`. These packages are not-applicable without a detected graphical session (session env vars, or a live `wayland-*` socket in `$XDG_RUNTIME_DIR` so tmux/herdr/SSH shells on a running desktop qualify); `--desktop` on `install`/`apply` or `DOTF_DESKTOP=1|0` overrides detection. `claude-desktop` resolves to the official apt repo (Debian/Ubuntu), the Homebrew cask (macOS), or `bin/install-claude-desktop-rpm.sh` on Fedora and Fedora remixes (`x86_64` and `arm64`), which repacks the signature-verified official `.deb` into a local RPM (unsupported by Anthropic). `dotf apply` also ensures the standard XDG/dev directories exist (`create_directories` parity)
 - Interactive steps abort cleanly on **Ctrl+C** — the `plan`/`apply` guided wizard also on **Esc** — printing `dotf: aborted` and exiting **130** (Unix SIGINT convention). Answering "No" at the `sysconfig` confirm is a decline (`sysconfig not confirmed`, exit 1), not an abort. During the `install`/`apply` execution phases the first Ctrl+C, SIGTERM or SIGHUP kills the in-flight command, skips every remaining phase and exits 130 after the summary; a second Ctrl+C force-quits
 
 ### Manual Post-Setup Steps
 
-- Configure Starship: `Starship prompt (already configured)`
 - Update Git configuration with personal details in `~/.gitconfig`
 - Import terminal themes from `iterm2/` directory
 - Configure 1Password CLI service account token if needed
@@ -89,7 +88,7 @@ The repository now uses a unified configuration system that provides feature par
 - Comprehensive tool detection with version checking
 - Automatic installation helpers for missing tools
 - Modern CLI tool setup (FZF, atuin, modern alternatives)
-- Version manager setup (NVM, Rust, Python venvs)
+- Version manager setup (mise, Rust, Python venvs)
 - Shell enhancements (autosuggestions, syntax highlighting)
 - Universal completion system integration
 
@@ -125,7 +124,6 @@ The repository now uses a unified configuration system that provides feature par
   - ble.sh (Bash Line Editor) when installed: loaded `--attach=none` at the top of `bash/bashrc` and attached on its last line; installed by the default `dev` intent (`blesh`, `bin/install-blesh.sh`, prebuilt nightly into `~/.local/share/blesh`); opt out with `DOTFILES_NO_BLESH=1`. Config: `blesh/init.sh` → `~/.config/blesh/init.sh` (Catppuccin vi-mode pills + per-mode cursor shapes)
 
 - **Zsh (`zsh/zshrc`)**: Refactored to use common system
-  - Starship with Starship theme
   - Enhanced zsh options for better UX
   - Advanced completion styling
   - Plugin integration (fzf, git, kubectl, docker, terraform)
@@ -143,9 +141,8 @@ The repository now uses a unified configuration system that provides feature par
 - **Homebrew**: Primary package manager with cross-platform support
   - macOS: `/opt/homebrew` (ARM64) or `/usr/local` (x86_64)
   - Linux: `/home/linuxbrew/.linuxbrew`
-- **Nix**: Additional package management with nix-darwin on macOS
 - **System Package Managers**: Native support for apt, dnf, pacman, zypper
-- **Language Package Managers**: Cargo (Rust), NVM (Node.js), pip (Python)
+- **Language Package Managers**: mise (Node.js and other runtimes), Cargo (Rust), pip (Python)
 - **Claude Code**: Cross-platform installation via `bin/install-claude.sh`
 
 ### Terminal and Development Tools
@@ -439,7 +436,7 @@ dotf link
 
 ### Core System Files
 
-- `bootstrap.sh`: POSIX download-and-exec shim (~608 lines) that downloads the checksum-verified `dotf` binary from GitHub Releases and execs `dotf apply`
+- `bootstrap.sh`: POSIX download-and-exec shim that downloads the checksum-verified `dotf` binary from GitHub Releases and execs `dotf apply`
 - `common/platform.sh`: Platform detection and environment variables
 - `common/tools.sh`: Tool detection, installation, and setup
 - `common/completions.sh`: Universal completion system
@@ -471,7 +468,7 @@ The repository uses a **unified cross-platform configuration system** where:
 - `bash/bashrc`: Modern bash configuration using common system
 - `bash/prompt.sh`: Enhanced bash prompt with git integration
 - `zsh/zshrc`: Enhanced zsh configuration using common system
-- `zsh/starship.toml`: Starship theme configuration
+- `starship.toml`: Starship prompt configuration (linked to `~/.config/starship.toml`, used by both shells)
 
 ### Application Configuration Files
 
@@ -754,7 +751,7 @@ As of Phase 4/5, `dotf link` (`internal/symlink`) natively provisions the symlin
 symlinks → plasma → firewall/ssh-server in one ordered pass with `bootstrap.sh` flag/env parity
 (`--headless`/`--force` + env twins), an opt-in `--snapper` pre-apply snapshot, an opt-in
 `--plasma`/`PLASMA=true` Plasma phase (Linux/KDE only, no-op elsewhere), and a run-wide non-fatal
-failure summary. As of Phase 7, `bootstrap.sh` is a POSIX download-and-exec shim (~608 lines) that downloads the
+failure summary. As of Phase 7, `bootstrap.sh` is a POSIX download-and-exec shim that downloads the
 checksum-verified `dotf` binary from GitHub Releases and execs `dotf apply` — Phase 7 shipped
 `.goreleaser.yml`, `.github/workflows/release.yml`, and the shim, making `dotf apply` the entry
 point. The bash provisioning path is retired as the entry point; the `bin/install-*.sh` installers
