@@ -159,7 +159,6 @@ Git workflow shortcuts for common operations.
 | `grh`      | `git reset --hard`                      | Hard reset HEAD            |
 | `gcp`      | `git cherry-pick`                       | Cherry-pick commit         |
 | `groot`    | `cd "$(git rev-parse --show-toplevel)"` | Go to repository root      |
-| `undopush` | `git push -f origin HEAD^:master`       | Undo last push (dangerous) |
 
 ---
 
@@ -465,10 +464,16 @@ Development environment shortcuts.
 
 ### Claude
 
-| Alias   | Command                                                                                                                                    | Description                                      |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| `ccdp`  | `claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --permission-mode bypassPermissions`                            | Start Claude with permission checks bypassed    |
-| `cc-rc` | `DO_NOT_TRACK=0 claude --dangerously-skip-permissions --allow-dangerously-skip-permissions rc --permission-mode bypassPermissions`         | Same bypass, plus `rc` and `DO_NOT_TRACK=0`     |
+| Alias             | Command                                   | Description                                                                  |
+| ----------------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `acc`             | `claude`                                  | Start Claude Code with the main config (`~/.claude`)                         |
+| `acc-iot`         | `claude-accounts run iot`                 | Sync MCP servers, then start Claude Code as the `iot` account                |
+| `acc-ry`          | `claude-accounts run ry`                  | Same, for the `ry` account                                                   |
+| `acc-apple`       | `claude-accounts run apple`               | Same, for the `apple` account                                                |
+| `acc-itcn`        | `claude-accounts run itcn`                | Same, for the `itcn` account                                                 |
+| `claude-accounts` | `"$DOTFILES_ROOT/bin/claude-accounts.sh"` | Share one Claude Code setup across accounts (`link`, `status`, `run`, `mcp`) |
+
+`claude-accounts` keeps account dirs in `~/.config/claude-<name>` on Linux and in `~/Library/Application Support/claude-accounts/claude-<name>` on macOS. Run `claude-accounts --help` for every option.
 
 Fabric aliases are loaded when either `fabric` or `fabric-ai` is available. If only `fabric-ai` exists, the shell integration normalizes the `fabric` command name to `fabric-ai` for the aliases and helper functions below.
 
