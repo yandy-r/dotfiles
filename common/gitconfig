@@ -199,7 +199,9 @@
 	helper = !gh auth git-credential
 
 # Host-only settings (safe.directory entries, per-machine overrides) belong in
-# ~/.gitconfig.local, which is not tracked. Keep this include last so the
-# local file wins; git skips it when the file does not exist.
+# ~/.gitconfig.local, which is not tracked; git skips it when the file does not
+# exist. It is included last so its single-valued settings override these.
+# Multi-valued keys (url.*.insteadOf, safe.directory, credential helpers) add
+# to the values above instead of replacing them.
 [include]
 	path = ~/.gitconfig.local
