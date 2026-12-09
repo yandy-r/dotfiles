@@ -38,8 +38,7 @@ const envHelp = "DOTF_MANIFEST   default manifest path (--manifest overrides)\n"
 	"DOTFILES_ROOT   dotfiles repo root for source resolution\n" +
 	"ACCESSIBLE      set to force plan/apply into accessible (non-TUI) mode\n" +
 	"apply env twins NON_INTERACTIVE, FORCE_INSTALL, ENABLE_GAMING,\n" +
-	"                HYPRLAND (LINUX_DESKTOP is its deprecated alias), SNAPPER,\n" +
-	"                PLASMA, T3 (each =true mirrors its flag)\n" +
+	"                HYPRLAND, SNAPPER, PLASMA, T3 (each =true mirrors its flag)\n" +
 	"T3CODE_HOME     T3 Code home for dotf t3 (--base-dir overrides; default ~/.t3)"
 
 // helpRegistry is the ordered command catalog: display order in global help,
@@ -355,9 +354,8 @@ var helpRegistry = []commandHelp{
 			"phase is opt-in via --plasma and is a no-op off Linux; the t3 phase is opt-in\n" +
 			"via --t3 and is a no-op when T3 Code is not installed. Boolean flags mirror\n" +
 			"bootstrap.sh environment twins (NON_INTERACTIVE, FORCE_INSTALL, ENABLE_GAMING,\n" +
-			"HYPRLAND with LINUX_DESKTOP as its deprecated alias, SNAPPER,\n" +
-			"PLASMA, T3). Without --headless/--force on a terminal it drops into the guided\n" +
-			"wizard; non-interactively it refuses unless headless. --dry-run composes the\n" +
+			"HYPRLAND, SNAPPER, PLASMA, T3). Without --headless/--force on a terminal it\n" +
+			"drops into the guided wizard; non-interactively it refuses unless headless. --dry-run composes the\n" +
 			"plan and never primes sudo. The symlink phase backs up every real file it\n" +
 			"replaces into ~/.config/dotfiles_backup_<epoch> (flag-only --no-backup opts\n" +
 			"out); recover with dotf backup restore <id>. Exit codes:\n" +

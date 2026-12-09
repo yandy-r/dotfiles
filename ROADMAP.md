@@ -35,8 +35,8 @@ Fedora first-class support then landed as eight workstreams:
   converting the shared entries; `lutris` gained a `lutris-pkg` sibling.
 - **Symlink safety and facets.** Directory destinations are backed up before they are removed — the previous
   un-backed-up recursive delete was a live data-loss risk on a populated daily driver. Facets are now named by
-  capability rather than by distro, and `--hyprland` is the primary flag with `--linux-desktop` retained as a
-  deprecated alias.
+  capability rather than by distro, and `--hyprland` is the flag (the old `--linux-desktop`
+  alias has since been removed).
 - **The per-OS shell module loader (ADR-14).** The three loaders in `common/{aliases,exports,functions}.sh` sourced
   `$SCRIPT_DIR/$DOTFILES_OS/…`, but `DOTFILES_OS` holds a distro token (`debian`, `redhat`, `arch`, `suse`) and never
   `linux` — so `common/linux/aliases.sh` loaded on no Linux distro at all. `os_module_dirs()` in `common/platform.sh`

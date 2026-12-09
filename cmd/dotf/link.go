@@ -59,7 +59,7 @@ func runLink(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	info := platform.Detect(r)
 	// Same scope as the engine's LinuxDesktopGuardError, but reported as a
 	// usage error: the flags contradict each other where the desktop set applies.
-	if (o.hyprland || o.linuxDesktop) && o.noBackup && !o.dryRun && symlink.DesktopGuardApplies(info.OS) {
+	if o.hyprland && o.noBackup && !o.dryRun && symlink.DesktopGuardApplies(info.OS) {
 		_, _ = fmt.Fprintf(stderr, "%s: link: --hyprland cannot be combined with --no-backup (use --dry-run to preview)\n", progName)
 		return 2
 	}
@@ -67,7 +67,7 @@ func runLink(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	opts := symlink.Options{
 		DryRun:         o.dryRun,
 		Backup:         !o.noBackup,
-		ManageHyprland: o.hyprland || o.linuxDesktop,
+		ManageHyprland: o.hyprland,
 	}
 
 	eng := symlink.NewEngine(repoRoot, home)
@@ -193,12 +193,10 @@ func linkValidate(stderr io.Writer, eng *symlink.Engine, specs []symlink.LinkSpe
 	return reportErr(stderr, verr)
 }
 
-// linkOpts holds the parsed flag values for `dotf link`. hyprland and
-// linuxDesktop are OR'd in runLink: --linux-desktop is the deprecated alias.
-// Backups are on by default: backup is the explicit (redundant) spelling of
+// linkOpts holds the parsed flag values for `dotf link`. Backups are on by default: backup is the explicit (redundant) spelling of
 // the default, kept so existing scripts keep working, and noBackup opts out.
 type linkOpts struct {
-	dryRun, backup, noBackup, noValidate, hyprland, linuxDesktop, prune bool
+	dryRun, backup, noBackup, noValidate, hyprland, prune bool
 }
 
 // setLinkFlags registers link's flags on fs and returns the opts pointer they
@@ -213,7 +211,6 @@ func setLinkFlags(fs *flag.FlagSet) *linkOpts {
 	fs.BoolVar(&o.prune, "prune", false,
 		"remove stale symlinks into the repo (dangling, or a managed source at an old location; table links whose source is gone)")
 	fs.BoolVar(&o.hyprland, "hyprland", false, "manage the opt-in Hyprland/wlroots desktop config set")
-	fs.BoolVar(&o.linuxDesktop, "linux-desktop", false, "deprecated alias for --hyprland")
 	return o
 }
 

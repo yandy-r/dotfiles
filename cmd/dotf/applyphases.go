@@ -342,7 +342,7 @@ func identityConfig(m *manifest.Manifest) sysconfig.Config {
 
 // applySymlinkOptions maps resolved apply options onto the symlink engine's
 // Options. Backup is on unless --no-backup, so every real file the phase
-// replaces is copied first; --hyprland (aliased by --linux-desktop) opts into
+// replaces is copied first; --hyprland opts into
 // the desktop set, which the engine guard refuses with backups off outside a
 // dry run; DryRun mirrors opts so a preview
 // never mutates.

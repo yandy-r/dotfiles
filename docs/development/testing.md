@@ -212,7 +212,7 @@ Claims that only the physical device can settle, each with its reason:
 
 ### Two standing DO-NOT-USE warnings
 
-- **`--hyprland`** (and its deprecated alias `--linux-desktop`) on `dotf link` or `dotf apply`. It deploys the
+- **`--hyprland`** on `dotf link` or `dotf apply`. It deploys the
   Hyprland/wlroots desktop set, which is categorically wrong on a KDE host. Use `dotf plasma` instead.
 - **`--snapper`** on `dotf apply`. `cmd/dotf/applyphases.go` states verbatim that snapshot failures are **never**
   recorded in the failure collector, so a host with no snapper and no snapper config exits **0** having protected

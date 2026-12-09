@@ -11,8 +11,8 @@ This directory is intended for a generic CachyOS or Arch-family Hyprland install
 The native symlink engine only manages this config when you opt in:
 
 ```bash
-dotf link --dry-run --linux-desktop
-dotf link --backup --linux-desktop
+dotf link --dry-run --hyprland
+dotf link --backup --hyprland
 ```
 
 Use the dry run first. The live activation path requires `backup=true` because it can replace an existing `~/.config/hypr` tree.
@@ -174,10 +174,10 @@ Because notification daemons only receive the metadata supplied by the app, exac
 **Bar not visible?**
 
 1. **Install Waybar**: `sudo pacman -S waybar` (or your distro’s package).
-2. **Deploy config**: The bar config is only symlinked when you opt in with `--linux-desktop`. Run:
+2. **Deploy config**: The bar config is only symlinked when you opt in with `--hyprland`. Run:
 
    ```bash
-   dotf link --backup --linux-desktop
+   dotf link --backup --hyprland
    ```
 
    so that `~/.config/waybar` points at the repo’s `waybar/` directory.
@@ -302,13 +302,13 @@ This checks:
 ### Preview changes
 
 ```bash
-dotf link --dry-run --linux-desktop
+dotf link --dry-run --hyprland
 ```
 
 ### Apply with backups
 
 ```bash
-dotf link --backup --linux-desktop
+dotf link --backup --hyprland
 ```
 
 ### Monitor hook sanity check

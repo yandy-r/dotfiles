@@ -68,16 +68,10 @@ func TestResolveApplyOptions(t *testing.T) {
 			want: applyOptions{Hyprland: true},
 		},
 		{
-			// --linux-desktop/LINUX_DESKTOP are the deprecated aliases: they
-			// resolve into the same Hyprland field.
-			name:  "linux-desktop flag",
-			flags: applyFlags{LinuxDesktop: true},
-			want:  applyOptions{Hyprland: true},
-		},
-		{
-			name: "linux-desktop env",
+			// The removed LINUX_DESKTOP alias no longer opts in.
+			name: "removed linux-desktop env",
 			env:  map[string]string{"LINUX_DESKTOP": "true"},
-			want: applyOptions{Hyprland: true},
+			want: applyOptions{},
 		},
 		{
 			name:  "snapper flag",
@@ -177,7 +171,6 @@ func TestResolveApplyOptions_TruthinessLock(t *testing.T) {
 				"NON_INTERACTIVE":     v,
 				"FORCE_INSTALL":       v,
 				"HYPRLAND":            v,
-				"LINUX_DESKTOP":       v,
 				"SNAPPER":             v,
 				"PLASMA":              v,
 				"DOTF_NO_USER_CONFIG": v,

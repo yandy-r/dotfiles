@@ -23,7 +23,7 @@ type Options struct {
 	// opts out); false removes real files without a copy.
 	Backup bool
 	// ManageHyprland opts into the Hyprland/wlroots desktop config set. The CLI
-	// spells it --hyprland, with --linux-desktop retained as a back-compat alias.
+	// spells it --hyprland.
 	ManageHyprland bool
 	// BackupDir, when non-empty, is an existing backup dir (an earlier
 	// Apply's Report.BackupDir in the same run) that Apply reuses instead of

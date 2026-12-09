@@ -966,7 +966,7 @@ func TestRunApply_HyprlandOnOmarchyLinksOverlay(t *testing.T) {
 	}
 }
 
-func TestRunApply_LinuxDesktopFlagPassthrough(t *testing.T) {
+func TestRunApply_HyprlandFlagPassthrough(t *testing.T) {
 	repoRoot := t.TempDir()
 	home := t.TempDir()
 	t.Setenv("DOTFILES_ROOT", repoRoot)
@@ -987,20 +987,20 @@ func TestRunApply_LinuxDesktopFlagPassthrough(t *testing.T) {
 	writeRepoFile(t, repoRoot, filepath.Join("hypr", "hyprland.conf"), "# hypr\n")
 
 	var stdout, stderr bytes.Buffer
-	code := runApply([]string{"--manifest", manifestPath, "--headless", "--linux-desktop"}, &stdout, &stderr, f)
+	code := runApply([]string{"--manifest", manifestPath, "--headless", "--hyprland"}, &stdout, &stderr, f)
 
 	if code != 0 {
-		t.Fatalf("runApply(--linux-desktop) code = %d, want 0 (no LinuxDesktopGuardError); stderr=%q", code, stderr.String())
+		t.Fatalf("runApply(--hyprland) code = %d, want 0 (no LinuxDesktopGuardError); stderr=%q", code, stderr.String())
 	}
 
-	// Backups are on by default, so the engine guard admits --linux-desktop and
+	// Backups are on by default, so the engine guard admits --hyprland and
 	// .config/hypr is a real symlink in $HOME.
 	fi, err := os.Lstat(filepath.Join(home, ".config", "hypr"))
 	if err != nil {
 		t.Fatalf("Lstat(.config/hypr) error = %v", err)
 	}
 	if fi.Mode()&os.ModeSymlink == 0 {
-		t.Errorf(".config/hypr mode = %v, want a symlink (linux-desktop set managed)", fi.Mode())
+		t.Errorf(".config/hypr mode = %v, want a symlink (Hyprland set managed)", fi.Mode())
 	}
 	if !strings.Contains(stdout.String(), ".config/hypr") {
 		t.Errorf("stdout = %q, want a .config/hypr link line", stdout.String())

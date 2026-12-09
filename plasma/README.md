@@ -306,9 +306,9 @@ Both desktops live in this one repo and neither knows about the other.
 | --- | --- | --- |
 | Tree | `hypr/`, `waybar/`, `mako/` | `plasma/` |
 | Mechanism | symlinks, via `dotf link` | copy plus per-key merge, via `dotf plasma` |
-| Opt-in flag | `--linux-desktop` (`symlink.FacetLinuxDesktop`) | `dotf plasma`, or `dotf apply --plasma` |
+| Opt-in flag | `--hyprland` (`symlink.FacetHyprland`) | `dotf plasma`, or `dotf apply --plasma` |
 
-There is **no shared file and no shared flag**. `--linux-desktop` does not touch
+There is **no shared file and no shared flag**. `--hyprland` does not touch
 `plasma/`; `--plasma` does not touch `hypr/`. A test asserts that no path
 claimed by `dotf link` is ever claimed by `dotf plasma`, so the two engines can
 never fight over a destination — and a plasma symlink under `--link` can never
