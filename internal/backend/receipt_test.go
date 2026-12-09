@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -147,7 +147,7 @@ func TestGitHubRelease_TagBumpIsOutdatedThenUpdated(t *testing.T) {
 
 	home := t.TempDir()
 	binDir := filepath.Join(home, ".local", "bin")
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("tool", filepath.Join(binDir, "tool"))
 	b := newGitHubReleaseBackend(fake, nil)
 	b.installDir = func() (string, error) { return binDir, nil }
@@ -198,7 +198,7 @@ func TestGitHubRelease_StaleLock(t *testing.T) {
 		Name: "tool", Backend: "github-release", Tag: "v1.0.0",
 		Artifacts: []lockfile.Artifact{{OS: "arch", Arch: "amd64", Asset: "tool.tar.gz", Binary: "tool", SHA256: sha256Hex(fx.archives["v1.0.0"])}},
 	}}}
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("tool", filepath.Join(binDir, "tool"))
 	b := newGitHubReleaseBackend(fake, lock)
 	b.installDir = func() (string, error) { return binDir, nil }
@@ -238,7 +238,7 @@ func TestGitHubRelease_State_InlineChecksumChange(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(binDir, "tool"), []byte("x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("tool", filepath.Join(binDir, "tool"))
 	b := newGitHubReleaseBackend(fake, nil)
 	b.installDir = func() (string, error) { return binDir, nil }
@@ -260,7 +260,7 @@ func TestGitHubRelease_State_InlineChecksumChange(t *testing.T) {
 func TestGitHubRelease_State_ForeignBinary(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("tool", "/usr/bin/tool") // e.g. installed by pacman
 	b := newGitHubReleaseBackend(fake, nil)
 	b.installDir = func() (string, error) { return t.TempDir(), nil }
@@ -386,7 +386,7 @@ func TestGitClone_Update(t *testing.T) {
 }
 
 // ownClone makes dest a real directory that git reports as its own top level.
-func ownClone(t *testing.T, fake *exec.Fake, dest string) {
+func ownClone(t *testing.T, fake *exectest.Fake, dest string) {
 	t.Helper()
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		t.Fatal(err)

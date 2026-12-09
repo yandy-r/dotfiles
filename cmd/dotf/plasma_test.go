@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/plasma"
 )
 
@@ -68,18 +68,18 @@ func writeUnder(t *testing.T, root, rel, content string) {
 
 // newPlasmaFake forces a Linux-family OS via `uname -s`, so Support() passes
 // regardless of the host the test runs on.
-func newPlasmaFake(t *testing.T) *exec.Fake {
+func newPlasmaFake(t *testing.T) *exectest.Fake {
 	t.Helper()
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
 	f.AddCommand("uname", []string{"-m"}, []byte("x86_64\n"), nil)
 	return f
 }
 
 // newPlasmaDarwinFake forces macOS, exercising the hard host gate.
-func newPlasmaDarwinFake(t *testing.T) *exec.Fake {
+func newPlasmaDarwinFake(t *testing.T) *exectest.Fake {
 	t.Helper()
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("uname", []string{"-s"}, []byte("Darwin\n"), nil)
 	f.AddCommand("uname", []string{"-m"}, []byte("arm64\n"), nil)
 	return f
@@ -88,7 +88,7 @@ func newPlasmaDarwinFake(t *testing.T) *exec.Fake {
 // runPlasmaCapture invokes runPlasma with buffered streams. A *bytes.Buffer is
 // definitively non-interactive, so every apply in these tests takes the
 // non-TTY branch unless it passes --yes.
-func runPlasmaCapture(t *testing.T, f *exec.Fake, args ...string) (code int, stdout, stderr string) {
+func runPlasmaCapture(t *testing.T, f *exectest.Fake, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
 	code = runPlasma(args, &out, &errOut, f)

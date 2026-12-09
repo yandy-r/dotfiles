@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // debFixture returns the bytes of a minimal but structurally valid .deb: the ar
@@ -173,7 +173,7 @@ func TestParseControl_SkipsContinuationLines(t *testing.T) {
 func TestFlagLikeMetadataNeverReachesPacmanArgv(t *testing.T) {
 	const evil = "--dbpath=/tmp/evil"
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	// Only the benign dependency may be queried.
 	f.AddCommand("pacman", []string{"-T", "gtk3"}, nil, nil)
 

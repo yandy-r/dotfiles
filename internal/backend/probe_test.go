@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -114,7 +114,7 @@ func TestProbeInstalled(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			for _, name := range tc.found {
 				fake.AddPath(name, "/usr/bin/"+name)
 			}
@@ -148,7 +148,7 @@ func TestCustomScript_Installed_BundleProvides(t *testing.T) {
 	t.Run("provided binary present", func(t *testing.T) {
 		t.Parallel()
 
-		fake := exec.NewFake()
+		fake := exectest.NewFake()
 		fake.AddPath("aws", "/usr/local/bin/aws")
 		b := newCustomScriptBackend(fake, t.TempDir())
 
@@ -164,7 +164,7 @@ func TestCustomScript_Installed_BundleProvides(t *testing.T) {
 	t.Run("provided binary absent", func(t *testing.T) {
 		t.Parallel()
 
-		fake := exec.NewFake()
+		fake := exectest.NewFake()
 		b := newCustomScriptBackend(fake, t.TempDir())
 
 		got, err := b.Installed(pkg, platform.Info{})

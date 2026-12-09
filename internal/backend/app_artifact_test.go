@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -48,7 +48,7 @@ func TestAppArtifactLifecycle(t *testing.T) {
 		App:     &manifest.AppInstall{Icon: "https://vendor.example/icon.png"},
 	}
 	info := platform.Info{OS: platform.OSRedHat, Arch: platform.ArchX86_64, Desktop: true}
-	b := newAppArtifactBackend(exec.NewFake())
+	b := newAppArtifactBackend(exectest.NewFake())
 	if err := b.Install(pkg, platform.Info{OS: platform.OSRedHat, Arch: platform.ArchARM64, Desktop: true}); err == nil {
 		t.Fatal("Install accepted x86_64 ELF on arm64")
 	}
@@ -111,7 +111,7 @@ func TestAppArtifactStableAppImageName(t *testing.T) {
 		URL:     "https://vendor.example/v0.1.7/T3-Code-0.1.7-x86_64.AppImage",
 	}
 	info := platform.Info{OS: platform.OSRedHat, Arch: platform.ArchX86_64, Desktop: true}
-	b := newAppArtifactBackend(exec.NewFake())
+	b := newAppArtifactBackend(exectest.NewFake())
 	if err := b.Install(pkg, info); err != nil {
 		t.Fatalf("Install() error = %v", err)
 	}
@@ -321,7 +321,7 @@ func TestAppArtifactPreservesVendorFieldCode(t *testing.T) {
 		App:     &manifest.AppInstall{Desktop: "zed.app/share/applications/dev.zed.Zed.desktop"},
 	}
 	info := platform.Info{OS: platform.OSRedHat, Arch: platform.ArchX86_64, Desktop: true}
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("update-desktop-database", "/usr/bin/update-desktop-database")
 	b := newAppArtifactBackend(fake)
 	if err := b.Install(pkg, info); err != nil {

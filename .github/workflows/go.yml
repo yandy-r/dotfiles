@@ -59,7 +59,7 @@ jobs:
     # Distro axis (ADR-15). This is the only job that runs the Go suite and dotf
     # itself against a real Fedora userspace -- a real /etc/os-release, real dnf5
     # and a real rpm database. Every other Fedora assertion in the repo runs
-    # against exec.Fake. No arm64 runner is bought: architecture variance is
+    # against exectest.Fake. No arm64 runner is bought: architecture variance is
     # rehearsed locally instead (see docs/fedora-rehearsal.md).
     runs-on: ubuntu-latest
     container: fedora:latest

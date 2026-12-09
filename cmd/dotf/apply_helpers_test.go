@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
 // brewInstallerCalled reports whether the official Homebrew installer was
 // invoked through f (the constant `bash -c <script> bash <Homebrew/install URL>` call
 // issued by the brew-bootstrap step).
-func brewInstallerCalled(f *exec.Fake) bool {
+func brewInstallerCalled(f *exectest.Fake) bool {
 	for _, c := range f.CallsSnapshot() {
 		if c.Name == "bash" && len(c.Args) == 4 && c.Args[0] == "-c" && strings.Contains(c.Args[3], "Homebrew/install") {
 			return true
@@ -120,9 +120,9 @@ justification = "rustup self-updating toolchain"
 // family dispatches to the same sysconfig/snapper/symlink code paths, but the
 // concrete sysconfig mutations those paths emit are family-dependent, so a test
 // must not pin a distro-specific argv (see setLocaleIndex).
-func newApplyFake(t *testing.T) *exec.Fake {
+func newApplyFake(t *testing.T) *exectest.Fake {
 	t.Helper()
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
 	f.AddCommand("uname", []string{"-m"}, []byte("x86_64\n"), nil)
 	return f
@@ -131,9 +131,9 @@ func newApplyFake(t *testing.T) *exec.Fake {
 // newApplyDarwinFake forces macOS via `uname -s`, so snapper is unavailable and
 // the sysconfig identity pass dispatches to the darwin configurer regardless of
 // the host the test runs on.
-func newApplyDarwinFake(t *testing.T) *exec.Fake {
+func newApplyDarwinFake(t *testing.T) *exectest.Fake {
 	t.Helper()
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("uname", []string{"-s"}, []byte("Darwin\n"), nil)
 	f.AddCommand("uname", []string{"-m"}, []byte("arm64\n"), nil)
 	return f
@@ -154,7 +154,7 @@ func writeRepoFile(t *testing.T, root, rel, content string) {
 
 // cargoInstallIndex returns the index of the first `cargo install <name>` call,
 // or -1.
-func cargoInstallIndex(calls []exec.FakeCall, name string) int {
+func cargoInstallIndex(calls []exectest.FakeCall, name string) int {
 	for i, c := range calls {
 		if c.Name == "cargo" && len(c.Args) == 2 && c.Args[0] == "install" && c.Args[1] == name {
 			return i
@@ -168,7 +168,7 @@ func cargoInstallIndex(calls []exec.FakeCall, name string) int {
 // irrespective of the LANG= value, because the locale the sysconfig pass
 // settles on is family-dependent (see applyLocalePkgManifest) — an ordering
 // assertion must not be coupled to the host distro the test runs on.
-func setLocaleIndex(calls []exec.FakeCall) int {
+func setLocaleIndex(calls []exectest.FakeCall) int {
 	for i, c := range calls {
 		if c.Name == "sudo" && len(c.Args) >= 2 && c.Args[0] == "localectl" && c.Args[1] == "set-locale" {
 			return i
@@ -180,7 +180,7 @@ func setLocaleIndex(calls []exec.FakeCall) int {
 // setLocaleLang returns the `LANG=<value>` argument the sysconfig locale step
 // emits on the host family the fake resolves to, so a test can inject a failure
 // keyed to the argv that actually runs.
-func setLocaleLang(f *exec.Fake) string {
+func setLocaleLang(f *exectest.Fake) string {
 	if platform.Detect(f).OS == platform.OSRedHat {
 		return "LANG=en_US.UTF-8"
 	}

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // planOn builds a minimal plan on a given display server whose modified-file
@@ -146,7 +146,7 @@ func TestReloadPlan_OtherComponentsUnaffectedOnWayland(t *testing.T) {
 
 // The skipped command must never reach the Runner — that is the whole point.
 func TestReload_DoesNotRunSkippedCommands(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.Found["systemctl"] = "/usr/bin/systemctl"
 	e := &Engine{r: fake}
 

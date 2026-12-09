@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
@@ -121,7 +121,7 @@ func TestToolchain_MiseRemoveSystemProvidedNoPrune(t *testing.T) {
 	t.Setenv(SystemMiseConfDirEnv, conf)
 	writeFile(t, filepath.Join(conf, "omarchy-tools.toml"), "[tools]\nshellcheck = \"latest\"\n", 0o644)
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("mise", "/usr/bin/mise")
 	b := newTestToolchainBackend(t, fake)
 	pkg := misePkg("0.10.0")

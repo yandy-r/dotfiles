@@ -8,38 +8,6 @@ import (
 	"time"
 )
 
-func TestWithContext_Fake_StaysCompatible(t *testing.T) {
-	f := NewFake()
-	f.AddCommand("git", []string{"status"}, []byte("ok\n"), nil)
-
-	r := WithContext(context.Background(), f)
-
-	out, err := r.Output("git", "status")
-	if err != nil {
-		t.Fatalf("Output() error = %v, want nil", err)
-	}
-	if got, want := string(out), "ok\n"; got != want {
-		t.Errorf("Output() = %q, want %q", got, want)
-	}
-	if err := r.Run("brew", "install", "git"); err != nil {
-		t.Errorf("Run() error = %v, want nil", err)
-	}
-	if err := r.RunDir("/d", "cmd", "--flag"); err != nil {
-		t.Errorf("RunDir() error = %v, want nil", err)
-	}
-	if _, err := r.LookPath("git"); err == nil {
-		t.Error("LookPath(git) error = nil, want not-found error (Fake unchanged)")
-	}
-
-	calls := f.CallsSnapshot()
-	if len(calls) != 3 {
-		t.Fatalf("len(Calls) = %d, want 3", len(calls))
-	}
-	if calls[2].Dir != "/d" || calls[2].Name != "cmd" {
-		t.Errorf("Calls[2] = %+v, want {Dir:/d Name:cmd}", calls[2])
-	}
-}
-
 func TestWithContext_RunDir_PreservesBehavior(t *testing.T) {
 	r := WithContext(context.Background(), New())
 

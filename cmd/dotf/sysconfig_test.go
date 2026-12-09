@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/sysconfig"
 )
@@ -73,7 +73,7 @@ func writeSysconfigManifest(t *testing.T) string {
 
 // assertNoSudoCalls fails when the fake recorded any sudo invocation, proving
 // a read-only path never escalated privilege.
-func assertNoSudoCalls(t *testing.T, f *exec.Fake) {
+func assertNoSudoCalls(t *testing.T, f *exectest.Fake) {
 	t.Helper()
 
 	for _, call := range f.CallsSnapshot() {
@@ -85,7 +85,7 @@ func assertNoSudoCalls(t *testing.T, f *exec.Fake) {
 
 func TestRunSysconfig_DryRun(t *testing.T) {
 	manifestPath := writeSysconfigManifest(t)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	var stdout, stderr bytes.Buffer
 	code := runSysconfig([]string{"--manifest", manifestPath, "--hostname", "web01", "--dry-run"}, &stdout, &stderr, f)
@@ -107,7 +107,7 @@ func TestRunSysconfig_DryRun(t *testing.T) {
 
 func TestRunSysconfig_ConvergedNoOp(t *testing.T) {
 	manifestPath := writeSysconfigManifest(t)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	var stdout, stderr bytes.Buffer
 	code := runSysconfig([]string{"--manifest", manifestPath}, &stdout, &stderr, f)
@@ -123,7 +123,7 @@ func TestRunSysconfig_ConvergedNoOp(t *testing.T) {
 }
 
 func TestRunSysconfig_BadFlag(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	var stdout, stderr bytes.Buffer
 	code := runSysconfig([]string{"--bogus"}, &stdout, &stderr, f)
@@ -173,7 +173,7 @@ func TestResolveSysconfig_SSHServer(t *testing.T) {
 // privilege work.
 func TestRunSysconfig_InvalidSSHServer(t *testing.T) {
 	manifestPath := writeSysconfigManifest(t)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	var stdout, stderr bytes.Buffer
 	code := runSysconfig([]string{"--manifest", manifestPath, "--ssh-server", "bogus"}, &stdout, &stderr, f)
@@ -199,7 +199,7 @@ func TestRunSysconfig_InvalidSSHServer(t *testing.T) {
 // privilege work.
 func TestRunSysconfig_InvalidFirewall(t *testing.T) {
 	manifestPath := writeSysconfigManifest(t)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	var stdout, stderr bytes.Buffer
 	code := runSysconfig([]string{"--manifest", manifestPath, "--firewall", "bogus"}, &stdout, &stderr, f)
@@ -220,7 +220,7 @@ func TestRunSysconfig_InvalidFirewall(t *testing.T) {
 }
 
 func TestRunSysconfig_ManifestResolutionError(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	var stdout, stderr bytes.Buffer
 	code := runSysconfig([]string{"--manifest", "/nonexistent/does-not-exist.toml"}, &stdout, &stderr, f)
@@ -238,7 +238,7 @@ func TestRunSysconfig_ManifestResolutionError(t *testing.T) {
 
 // countSudoCalls returns how many recorded calls match `sudo` with exactly the
 // given args.
-func countSudoCalls(f *exec.Fake, args ...string) int {
+func countSudoCalls(f *exectest.Fake, args ...string) int {
 	n := 0
 	for _, call := range f.CallsSnapshot() {
 		if call.Name != "sudo" || len(call.Args) != len(args) {
@@ -260,7 +260,7 @@ func countSudoCalls(f *exec.Fake, args ...string) int {
 
 // sudoCallIndex returns the index of the first recorded `sudo` call with exactly
 // the given args, or -1.
-func sudoCallIndex(calls []exec.FakeCall, args ...string) int {
+func sudoCallIndex(calls []exectest.FakeCall, args ...string) int {
 	for i, call := range calls {
 		if call.Name != "sudo" || len(call.Args) != len(args) {
 			continue
@@ -286,7 +286,7 @@ func sudoCallIndex(calls []exec.FakeCall, args ...string) int {
 // for issue #11 AC2 (idempotent re-runs).
 func TestRunSysconfig_UfwConvergedPrimesBeforePlan(t *testing.T) {
 	manifestPath := writeSysconfigManifest(t)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil) // force linux-family dispatch
 	f.AddPath("ufw", "/usr/bin/ufw")
 	f.AddCommand("sudo", []string{"-n", "ufw", "status"},
@@ -321,7 +321,7 @@ func TestRunSysconfig_UfwConvergedPrimesBeforePlan(t *testing.T) {
 // defers the firewall domain instead of fabricating allow/enable steps.
 func TestRunSysconfig_UfwDryRunNoPrimeNoFabricate(t *testing.T) {
 	manifestPath := writeSysconfigManifest(t)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
 	f.AddPath("ufw", "/usr/bin/ufw")
 	// `sudo -n ufw status` intentionally NOT registered → probe fails → unknown.
@@ -361,7 +361,7 @@ func TestRunSysconfig_UfwDryRunNoPrimeNoFabricate(t *testing.T) {
 // or executing mutating commands.
 func TestRunSysconfig_SSHServerDryRunNoMutation(t *testing.T) {
 	manifestPath := writeSysconfigManifest(t)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
 	f.AddPath("ufw", "/usr/bin/ufw")
 	f.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: inactive\n"), nil)
@@ -403,7 +403,7 @@ func TestRunSysconfig_SSHServerDryRunNoMutation(t *testing.T) {
 
 func TestRunSysconfig_NonTTYApplyWithoutYes(t *testing.T) {
 	manifestPath := writeSysconfigManifest(t)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	// stdout is a bytes.Buffer (non-TTY); without --yes the apply must refuse.
 	var stdout, stderr bytes.Buffer

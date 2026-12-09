@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
 )
 
@@ -93,7 +93,7 @@ func TestRunLock_WritesPinnableOnly(t *testing.T) {
 	manifestPath := writeLockManifest(t, lockTestManifest(srv.URL))
 
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath}, &out, &errb, exectest.NewFake())
 	if code != 0 {
 		t.Fatalf("runLock() code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
@@ -134,7 +134,7 @@ func TestRunLock_EmbeddedFontIsManaged(t *testing.T) {
 
 	var out, errb bytes.Buffer
 	args := []string{"--no-user-config", "--dry-run", "--only", "jetbrains-mono-nerd-font", "--platform", "wsl/amd64"}
-	if code := runLock(args, &out, &errb, exec.NewFake()); code != 0 {
+	if code := runLock(args, &out, &errb, exectest.NewFake()); code != 0 {
 		t.Fatalf("runLock() code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
 	if got, want := out.String(), "dry-run=true\nlocked=\n"; got != want {
@@ -153,13 +153,13 @@ func TestRunLock_CheckDrift(t *testing.T) {
 	manifestPath := writeLockManifest(t, lockTestManifest(srv.URL))
 
 	// Seed the committed lock.
-	if code := runLock([]string{"--manifest", manifestPath}, &bytes.Buffer{}, &bytes.Buffer{}, exec.NewFake()); code != 0 {
+	if code := runLock([]string{"--manifest", manifestPath}, &bytes.Buffer{}, &bytes.Buffer{}, exectest.NewFake()); code != 0 {
 		t.Fatalf("seeding runLock() code = %d, want 0", code)
 	}
 
 	// --check against the current server is clean.
 	var out, errb bytes.Buffer
-	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exec.NewFake()); code != 0 {
+	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake()); code != 0 {
 		t.Fatalf("check (current) code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
 	if !strings.Contains(out.String(), "check=current") {
@@ -173,7 +173,7 @@ func TestRunLock_CheckDrift(t *testing.T) {
 
 	out.Reset()
 	errb.Reset()
-	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exec.NewFake()); code != 1 {
+	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake()); code != 1 {
 		t.Fatalf("check (drift) code = %d, want 1 (stderr=%q)", code, errb.String())
 	}
 	if !strings.Contains(out.String(), "check=drift") {
@@ -195,7 +195,7 @@ func TestRunLock_JSON(t *testing.T) {
 	manifestPath := writeLockManifest(t, lockTestManifest(srv.URL))
 
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath, "--json"}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath, "--json"}, &out, &errb, exectest.NewFake())
 	if code != 0 {
 		t.Fatalf("runLock(--json) code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
@@ -230,7 +230,7 @@ func TestRunLock_OnlyDryRunWritesNothing(t *testing.T) {
 	manifestPath := writeLockManifest(t, lockTestManifest(srv.URL))
 
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath, "--only", "pinnedtool", "--dry-run"}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath, "--only", "pinnedtool", "--dry-run"}, &out, &errb, exectest.NewFake())
 	if code != 0 {
 		t.Fatalf("runLock(--only --dry-run) code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
@@ -271,7 +271,7 @@ func TestRunLock_DryRunJSON(t *testing.T) {
 	manifestPath := writeLockManifest(t, lockTestManifest(srv.URL))
 
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath, "--dry-run", "--json"}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath, "--dry-run", "--json"}, &out, &errb, exectest.NewFake())
 	if code != 0 {
 		t.Fatalf("runLock(--dry-run --json) code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
@@ -296,7 +296,7 @@ backend = "pkg"
 names = { pacman = "git", apt = "git", dnf = "git", zypper = "git", homebrew = "git" }
 `)
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath, "--check", "--only", "git"}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath, "--check", "--only", "git"}, &out, &errb, exectest.NewFake())
 	if code != 2 {
 		t.Fatalf("runLock(--check --only) code = %d, want 2", code)
 	}
@@ -317,7 +317,7 @@ func TestRunLock_CheckErrorOnResolutionFailure(t *testing.T) {
 	manifestPath := writeLockManifest(t, lockTestManifestTwoPinned(srv.URL))
 
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake())
 	if code != 1 {
 		t.Fatalf("runLock(--check, resolution fails) code = %d, want 1 (stderr=%q)", code, errb.String())
 	}
@@ -343,7 +343,7 @@ func TestRunLock_PartialFailureExits1(t *testing.T) {
 	manifestPath := writeLockManifest(t, lockTestManifestTwoPinned(srv.URL))
 
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath}, &out, &errb, exectest.NewFake())
 	if code != 1 {
 		t.Fatalf("runLock() code = %d, want 1 on a partial failure (stderr=%q)", code, errb.String())
 	}
@@ -379,7 +379,7 @@ func TestRunLock_MultiPlatformDedup(t *testing.T) {
 
 	var out, errb bytes.Buffer
 	code := runLock([]string{"--manifest", manifestPath, "--only", "pinnedtool",
-		"--platform", "linux/amd64", "--platform", "darwin/arm64", "--dry-run"}, &out, &errb, exec.NewFake())
+		"--platform", "linux/amd64", "--platform", "darwin/arm64", "--dry-run"}, &out, &errb, exectest.NewFake())
 	if code != 0 {
 		t.Fatalf("runLock(multi --platform) code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
@@ -396,7 +396,7 @@ backend = "pkg"
 names = { pacman = "git", apt = "git", dnf = "git", zypper = "git", homebrew = "git" }
 `)
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath, "--platform", "notslashed"}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath, "--platform", "notslashed"}, &out, &errb, exectest.NewFake())
 	if code != 2 {
 		t.Fatalf("runLock(--platform notslashed) code = %d, want 2", code)
 	}
@@ -432,7 +432,7 @@ class = "pinned"
 justification = "hand-pinned in the script"
 `)
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath}, &out, &errb, exectest.NewFake())
 	if code != 1 {
 		t.Fatalf("runLock(pinned custom-script) code = %d, want 1 (stderr=%q)", code, errb.String())
 	}
@@ -453,7 +453,7 @@ func TestRunLock_CheckMissingLockIsDrift(t *testing.T) {
 	manifestPath := writeLockManifest(t, lockTestManifest(srv.URL))
 
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake())
 	if code != 1 {
 		t.Fatalf("runLock(--check, no committed lock) code = %d, want 1 (stderr=%q)", code, errb.String())
 	}
@@ -526,7 +526,7 @@ sha256 = "%s"
 	}
 
 	var out, errb bytes.Buffer
-	code := runInstall([]string{"--manifest", manifestPath, "--only", "pinnedtool"}, &out, &errb, exec.NewFake())
+	code := runInstall([]string{"--manifest", manifestPath, "--only", "pinnedtool"}, &out, &errb, exectest.NewFake())
 	if code != 1 {
 		t.Fatalf("runInstall() code = %d, want 1 (locked-sha mismatch); stderr=%q", code, errb.String())
 	}
@@ -551,7 +551,7 @@ names = { pacman = "git", apt = "git", dnf = "git", zypper = "git", homebrew = "
 `)
 
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath}, &out, &errb, exec.NewFake())
+	code := runLock([]string{"--manifest", manifestPath}, &out, &errb, exectest.NewFake())
 	if code == 0 {
 		t.Fatalf("runLock() code = 0, want non-zero when repo root is unresolved")
 	}
@@ -579,7 +579,7 @@ checksums = { "linux/x86_64" = "%s" }
 
 	var out, errb bytes.Buffer
 	code := runLock([]string{"--manifest", manifestPath, "--only", "ghtool",
-		"--platform", "linux/x86_64", "--platform", "linux/arm64"}, &out, &errb, exec.NewFake())
+		"--platform", "linux/x86_64", "--platform", "linux/arm64"}, &out, &errb, exectest.NewFake())
 	if code != 1 {
 		t.Fatalf("runLock() code = %d, want 1 on the uncovered target (stderr=%q)", code, errb.String())
 	}

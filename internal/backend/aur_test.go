@@ -2,7 +2,6 @@ package backend
 
 import (
 	"errors"
-	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -10,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
+	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
+
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 	"github.com/yandy-r/dotfiles/internal/privilege"
@@ -23,7 +24,7 @@ func archInfo() platform.Info {
 func TestAUR_UnsupportedOS_Install(t *testing.T) {
 	t.Parallel()
 
-	b := newAURBackend(exec.NewFake(), privilegetest.NewFakeDropper())
+	b := newAURBackend(exectest.NewFake(), privilegetest.NewFakeDropper())
 	pkg := manifest.Package{Name: "yazi", Backend: manifest.BackendAUR}
 	info := platform.Info{OS: platform.OSDebian}
 
@@ -40,7 +41,7 @@ func TestAUR_UnsupportedOS_Install(t *testing.T) {
 func TestAUR_UnsupportedOS_Installed(t *testing.T) {
 	t.Parallel()
 
-	b := newAURBackend(exec.NewFake(), privilegetest.NewFakeDropper())
+	b := newAURBackend(exectest.NewFake(), privilegetest.NewFakeDropper())
 	pkg := manifest.Package{Name: "yazi", Backend: manifest.BackendAUR}
 	info := platform.Info{OS: platform.OSMacOS}
 
@@ -62,7 +63,7 @@ func TestAUR_Install_yayPresent(t *testing.T) {
 		t.Skip("requires non-root euid")
 	}
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("yay", "/usr/bin/yay")
 
 	b := newAURBackend(f, privilegetest.NewFakeDropper())
@@ -94,7 +95,7 @@ func TestAUR_Install_bootstrapYayWhenAbsent(t *testing.T) {
 
 	t.Setenv("HOME", t.TempDir())
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	// LookPath("yay") returns not found; Run succeeds for bootstrap + install.
 	f.AddPath("makepkg", "/usr/bin/makepkg")
 	b := newAURBackend(f, privilegetest.NewFakeDropper())
@@ -135,7 +136,7 @@ func TestAUR_Install_bootstrapMissingMakepkg(t *testing.T) {
 
 	t.Setenv("HOME", t.TempDir())
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	// Neither yay nor makepkg resolve on PATH.
 	b := newAURBackend(f, privilegetest.NewFakeDropper())
 	pkg := manifest.Package{Name: "yazi", Backend: manifest.BackendAUR}
@@ -170,7 +171,7 @@ func TestAUR_Install_bootstrapClearsStaleDir(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("makepkg", "/usr/bin/makepkg")
 	b := newAURBackend(f, privilegetest.NewFakeDropper())
 	pkg := manifest.Package{Name: "yazi", Backend: manifest.BackendAUR}
@@ -200,9 +201,9 @@ func TestAUR_Install_rerunnableAfterMakepkgFailure(t *testing.T) {
 	t.Setenv("HOME", home)
 	dir := filepath.Join(home, ".cache", "dotf", "yay-bootstrap")
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("makepkg", "/usr/bin/makepkg")
-	makepkgKey := exec.CommandKey("env", "--chdir="+dir, "makepkg", "-si", "--noconfirm")
+	makepkgKey := exectest.CommandKey("env", "--chdir="+dir, "makepkg", "-si", "--noconfirm")
 	f.RunErrors[makepkgKey] = &osexec.ExitError{}
 
 	b := newAURBackend(f, privilegetest.NewFakeDropper())
@@ -237,7 +238,7 @@ func TestAUR_Install_rerunnableAfterMakepkgFailure(t *testing.T) {
 func TestAUR_Installed_viaPacmanQ(t *testing.T) {
 	t.Parallel()
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("pacman", []string{"-Q", "yazi"}, []byte("yazi 0.1\n"), nil)
 
 	b := newAURBackend(f, privilegetest.NewFakeDropper())
@@ -255,7 +256,7 @@ func TestAUR_Installed_viaPacmanQ(t *testing.T) {
 func TestAUR_Installed_notInstalled(t *testing.T) {
 	t.Parallel()
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("pacman", []string{"-Q", "missing"}, nil, &osexec.ExitError{})
 
 	b := newAURBackend(f, privilegetest.NewFakeDropper())
@@ -279,7 +280,7 @@ func TestAUR_Install_rootMissingSudoUser(t *testing.T) {
 	t.Setenv("SUDO_UID", "")
 	t.Setenv("SUDO_GID", "")
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("yay", "/usr/bin/yay")
 	b := newAURBackend(f, privilegetest.NewFakeDropper())
 	pkg := manifest.Package{Name: "yazi", Backend: manifest.BackendAUR}
@@ -302,7 +303,7 @@ func TestAUR_Install_dropNeverUIDZero(t *testing.T) {
 	t.Setenv("SUDO_UID", "1000")
 	t.Setenv("SUDO_GID", "1000")
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("yay", "/usr/bin/yay")
 	drop := privilegetest.NewFakeDropper()
 	b := newAURBackend(f, drop)
@@ -328,7 +329,7 @@ func TestAUR_Install_dropNeverUIDZero(t *testing.T) {
 func TestAUR_UpdateRemove_OffArchUnsupported(t *testing.T) {
 	pkg := manifest.Package{Name: "yazi", Backend: manifest.BackendAUR}
 	info := platform.Info{OS: platform.OSDebian}
-	b := newAURBackend(exec.NewFake(), privilegetest.NewFakeDropper())
+	b := newAURBackend(exectest.NewFake(), privilegetest.NewFakeDropper())
 	if err := b.(Updater).Update(pkg, info); !isAURUnsupported(err) {
 		t.Errorf("Update() = %v, want *AURUnsupportedOSError", err)
 	}
@@ -351,16 +352,16 @@ func TestAUR_UpdateRemove_Argv(t *testing.T) {
 	tests := []struct {
 		name string
 		run  func(b Backend) error
-		want exec.FakeCall
+		want exectest.FakeCall
 	}{
 		{"update", func(b Backend) error { return b.(Updater).Update(pkg, archInfo()) },
-			exec.FakeCall{Name: "yay", Args: []string{"-S", "--noconfirm", "--needed", "yazi"}}},
+			exectest.FakeCall{Name: "yay", Args: []string{"-S", "--noconfirm", "--needed", "yazi"}}},
 		{"remove", func(b Backend) error { return b.(Remover).Remove(pkg, archInfo()) },
-			exec.FakeCall{Name: "sudo", Args: []string{"pacman", "-Rns", "--noconfirm", "yazi"}}},
+			exectest.FakeCall{Name: "sudo", Args: []string{"pacman", "-Rns", "--noconfirm", "yazi"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := exec.NewFake()
+			f := exectest.NewFake()
 			f.AddPath("yay", "/usr/bin/yay")
 			if err := tt.run(newAURBackend(f, privilegetest.NewFakeDropper())); err != nil {
 				t.Fatalf("%s error = %v", tt.name, err)

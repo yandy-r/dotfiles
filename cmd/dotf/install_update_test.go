@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/backend"
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
@@ -58,7 +58,7 @@ func ghPkg(tag string) manifest.Package {
 func TestPerformPackage_UpdateSkipsForeign(t *testing.T) {
 	t.Setenv("HOME", t.TempDir()) // the backend's ~/.local/bin install dir
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("yan1317-tool", "/usr/bin/yan1317-tool") // a package manager's copy
 	engine := testDriftEngine(t, fake)
 	pkg := ghPkg("v1.0.0")
@@ -81,7 +81,7 @@ func TestPerformPackage_UpdateSkipsUpToDate(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", stateHome)
 	writeTestReceipt(t, stateHome, "yan1317-tool", manifest.BackendGitHubRelease, "v1.0.0")
 	bin := writeTestBinary(t, home, "yan1317-tool")
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("yan1317-tool", bin)
 	engine := testDriftEngine(t, fake)
 
@@ -94,7 +94,7 @@ func TestPerformPackage_UpdateSkipsUpToDate(t *testing.T) {
 }
 
 func TestPerformPackage_UpdateUnsupportedIsSkipped(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("tool", "/usr/local/bin/tool")
 	engine := testDriftEngine(t, fake)
 	// A custom-script that does not declare the "update" action.
@@ -160,7 +160,7 @@ func TestPerformPackage_UpdateSkipsUpToDateToolchain(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", stateHome)
 	writeTestReceipt(t, stateHome, "black", manifest.BackendToolchain, "26.10.1")
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("black", "/home/u/.local/bin/black")
 	fake.AddPath("uv", "/home/u/.local/bin/uv")
 	engine := testDriftEngine(t, fake)
@@ -203,7 +203,7 @@ func TestUpdateGate_ToolchainMovingSelectorAlwaysDispatches(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			t.Setenv("XDG_STATE_HOME", stateHome)
 			writeTestReceipt(t, stateHome, "sc", manifest.BackendToolchain, tt.tag)
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddPath("sc", "/home/u/.local/share/mise/shims/sc")
 			engine := testDriftEngine(t, fake)
 			pkg := manifest.Package{Name: "sc", Backend: manifest.BackendToolchain, Tool: tt.tool, Tag: tt.tag}

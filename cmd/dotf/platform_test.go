@@ -9,6 +9,7 @@ import (
 
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
@@ -102,7 +103,7 @@ func TestRefreshPlatformCache_FailureWarnsOnce(t *testing.T) {
 	}
 
 	var stderr bytes.Buffer
-	refreshPlatformCache(&stderr, exec.NewFake(), platform.Info{OS: platform.OSDebian})
+	refreshPlatformCache(&stderr, exectest.NewFake(), platform.Info{OS: platform.OSDebian})
 	if got := strings.Count(stderr.String(), "\n"); got != 1 || !strings.Contains(stderr.String(), "warning") {
 		t.Errorf("stderr = %q, want a single warning line", stderr.String())
 	}

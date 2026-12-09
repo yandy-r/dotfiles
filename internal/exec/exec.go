@@ -2,7 +2,7 @@
 //
 // Production code should depend on the Runner interface rather than calling
 // os/exec directly. This allows tests throughout the codebase to substitute
-// Fake (see fake.go) for deterministic, hermetic behavior.
+// exectest.Fake (see exectest/fake.go) for deterministic, hermetic behavior.
 //
 // NEVER shell out via `sh -c` with interpolated strings. Always pass
 // arguments as a slice (the second parameter to Output) so that user-
@@ -21,7 +21,7 @@ import (
 //
 // Runner is intentionally defined and exported here (rather than at each
 // consumer) because it is a deliberately shared test seam: other packages
-// depend on this interface and substitute Fake (see fake.go) to get
+// depend on this interface and substitute exectest.Fake (see exectest/fake.go) to get
 // hermetic, deterministic tests without invoking real external commands.
 type Runner interface {
 	// Output runs name with args and returns its standard output.

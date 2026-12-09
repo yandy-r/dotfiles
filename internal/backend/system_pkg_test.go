@@ -5,15 +5,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
 // systemPkgFake returns a fake runner whose package databases report the
 // given packages installed: pacman (-Q), dpkg (status "installed") and rpm
 // (-q). Every other query fails, and an unregistered manager tool is absent.
-func systemPkgFake(pacman, apt, rpm []string) *exec.Fake {
-	f := exec.NewFake()
+func systemPkgFake(pacman, apt, rpm []string) *exectest.Fake {
+	f := exectest.NewFake()
 	if pacman != nil {
 		f.AddPath("pacman", "/usr/bin/pacman")
 	}
@@ -68,7 +68,7 @@ func TestSystemPkgProvider(t *testing.T) {
 // A manager whose query tool is not on PATH counts as not installed and is
 // never run; a nil runner probes nothing.
 func TestSystemPkgProvider_MissingToolAndNilRunner(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("pacman", []string{"-Q", "oh-my-pi"}, []byte("oh-my-pi 1.0-1\n"), nil)
 	pkg := manifest.Package{Name: "omp", SystemPkg: map[string]string{"pacman": "oh-my-pi"}}
 	if _, ok := SystemPkgProvider(f, pkg); ok {
@@ -101,7 +101,7 @@ func TestSystemProvider_MiseWinsThenPkg(t *testing.T) {
 	}
 
 	t.Setenv(SystemMiseConfDirEnv, filepath.Join(conf, "absent"))
-	if _, ok := SystemProvider(exec.NewFake(), pkg); ok {
+	if _, ok := SystemProvider(exectest.NewFake(), pkg); ok {
 		t.Error("nothing installed must provide nothing")
 	}
 }

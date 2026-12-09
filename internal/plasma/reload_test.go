@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // planWith builds a minimal plan whose modified-file set is exactly paths.
@@ -153,7 +153,7 @@ func TestReload_ProbesQdbusVariants(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			for name, path := range tc.available {
 				fake.AddPath(name, path)
 			}
@@ -195,11 +195,11 @@ func TestReload_ProbesQdbusVariants(t *testing.T) {
 // TestReload_CollectsFailuresAndContinues: a failed reload contributes to the
 // run's error but never aborts the remaining reloads.
 func TestReload_CollectsFailuresAndContinues(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("qdbus6", "/usr/bin/qdbus6")
 	fake.AddPath("kquitapp6", "/usr/bin/kquitapp6")
 	fake.AddPath("kstart", "/usr/bin/kstart")
-	fake.RunErrors[exec.CommandKey("qdbus6", "org.kde.KWin", "/KWin", "reconfigure")] =
+	fake.RunErrors[exectest.CommandKey("qdbus6", "org.kde.KWin", "/KWin", "reconfigure")] =
 		errors.New("no session bus")
 
 	e, _, _ := testEngine(t)
@@ -248,7 +248,7 @@ func TestPlanApply_ResolvesReloadArgvWithoutTheReloadFlag(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			for name, path := range tc.available {
 				fake.AddPath(name, path)
 			}

@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
 // assertOneCall asserts the Fake recorded exactly one invocation whose
 // name+args match want, using the repo's fmt.Sprint slice-compare convention.
-func assertOneCall(t *testing.T, fake *exec.Fake, wantName string, wantArgs []string) {
+func assertOneCall(t *testing.T, fake *exectest.Fake, wantName string, wantArgs []string) {
 	t.Helper()
 	calls := fake.CallsSnapshot()
 	if len(calls) != 1 {
@@ -27,7 +27,7 @@ func assertOneCall(t *testing.T, fake *exec.Fake, wantName string, wantArgs []st
 
 // assertZeroCalls asserts the Fake recorded no Run/Output invocations. LookPath
 // probes are not recorded, so a guarded no-op must leave Calls empty.
-func assertZeroCalls(t *testing.T, fake *exec.Fake) {
+func assertZeroCalls(t *testing.T, fake *exectest.Fake) {
 	t.Helper()
 	if n := len(fake.CallsSnapshot()); n != 0 {
 		t.Errorf("CallsSnapshot() len = %d, want 0", n)
@@ -35,7 +35,7 @@ func assertZeroCalls(t *testing.T, fake *exec.Fake) {
 }
 
 func TestCreate_LinuxWithBinary(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("snapper", "/usr/bin/snapper")
 	s := New(fake, platform.Info{OS: platform.OSArch})
 
@@ -50,7 +50,7 @@ func TestCreate_LinuxWithBinary(t *testing.T) {
 }
 
 func TestCreate_NonLinuxNoOp(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	// snapper resolves, proving the OS guard (not LookPath) short-circuits.
 	fake.AddPath("snapper", "/usr/bin/snapper")
 	s := New(fake, platform.Info{OS: platform.OSMacOS})
@@ -65,7 +65,7 @@ func TestCreate_NonLinuxNoOp(t *testing.T) {
 }
 
 func TestCreate_MissingBinary(t *testing.T) {
-	fake := exec.NewFake() // no AddPath: snapper does not resolve
+	fake := exectest.NewFake() // no AddPath: snapper does not resolve
 	s := New(fake, platform.Info{OS: platform.OSDebian})
 
 	if err := s.Create("pre-apply"); err != nil {
@@ -79,9 +79,9 @@ func TestCreate_MissingBinary(t *testing.T) {
 
 func TestCreate_RunErrorNonFatal(t *testing.T) {
 	wantErr := errors.New("boom")
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("snapper", "/usr/bin/snapper")
-	fake.RunErrors[exec.CommandKey("sudo", "snapper", "create", "-d", "dotf apply: pre-apply")] = wantErr
+	fake.RunErrors[exectest.CommandKey("sudo", "snapper", "create", "-d", "dotf apply: pre-apply")] = wantErr
 	s := New(fake, platform.Info{OS: platform.OSArch})
 
 	err := s.Create("pre-apply")
@@ -97,7 +97,7 @@ func TestCreate_RunErrorNonFatal(t *testing.T) {
 }
 
 func TestCreate_CustomDesc(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("snapper", "/usr/bin/snapper")
 	s := New(fake, platform.Info{OS: platform.OSSUSE})
 

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // NOTE: no t.Parallel() anywhere in this package. See codec_test.go — the
@@ -26,7 +26,7 @@ func testEngine(t *testing.T) (*Engine, string, string) {
 		t.Fatalf("MkdirAll(%q) error = %v", configDir, err)
 	}
 
-	e := NewEngine(repoRoot, configDir, "", []string{filepath.Join(t.TempDir(), "absent")}, exec.NewFake())
+	e := NewEngine(repoRoot, configDir, "", []string{filepath.Join(t.TempDir(), "absent")}, exectest.NewFake())
 	e.lockTimeout = 150 * time.Millisecond
 	e.lockPoll = 10 * time.Millisecond
 	return e, repoRoot, configDir

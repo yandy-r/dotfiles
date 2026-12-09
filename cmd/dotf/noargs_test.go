@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // TestNoArgCommands_RejectStrayArgument covers YAN-2728: a command that takes
@@ -49,7 +50,7 @@ func TestNoArgCommands_RejectStrayArgument(t *testing.T) {
 				// Make apply non-interactive: exit 2 must win over its exit 3.
 				t.Setenv("CI", "true")
 
-				fake := exec.NewFake()
+				fake := exectest.NewFake()
 				var stdout, stderr bytes.Buffer
 				code := c.run(args, &stdout, &stderr, fake)
 

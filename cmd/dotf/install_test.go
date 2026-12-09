@@ -11,7 +11,7 @@ import (
 
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -73,16 +73,16 @@ func writeTestManifest(t *testing.T, content string) string {
 	return path
 }
 
-func newInstallFake(t *testing.T) *exec.Fake {
+func newInstallFake(t *testing.T) *exectest.Fake {
 	t.Helper()
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("cargo", "/usr/bin/cargo")
 	return f
 }
 
 func TestRunInstall_DryRun(t *testing.T) {
 	manifestPath := writeTestManifest(t, testToolchainManifest)
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	var stdout, stderr bytes.Buffer
 	code := runInstall([]string{"--manifest", manifestPath, "--dry-run"}, &stdout, &stderr, f)
@@ -393,7 +393,7 @@ backend = "toolchain"
 tool = "cargo"
 `)
 	f := newInstallFake(t)
-	f.RunErrors[exec.CommandKey("cargo", "install", "rg")] = os.ErrPermission
+	f.RunErrors[exectest.CommandKey("cargo", "install", "rg")] = os.ErrPermission
 
 	var stdout, stderr bytes.Buffer
 	code := runInstall([]string{"--manifest", manifestPath}, &stdout, &stderr, f)
@@ -439,7 +439,7 @@ func TestInstallPackage_Applicability(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			engine := testDriftEngine(t, fake)
 
 			res := performPackage(engine, backend.ActionInstall, tt.pkg, tt.info, false)
@@ -782,7 +782,7 @@ func TestPerformPackage_RemoveSkipsWhenAbsent(t *testing.T) {
 	}
 	git := byName["git"]
 
-	fake := exec.NewFake() // pacman -Q git NOT registered → probes as absent
+	fake := exectest.NewFake() // pacman -Q git NOT registered → probes as absent
 	engine := testDriftEngine(t, fake)
 
 	// force must NOT bypass the remove guard.
@@ -809,7 +809,7 @@ func TestPerformPackage_UpdateSkipsWhenAbsent(t *testing.T) {
 	}
 	git := byName["git"]
 
-	fake := exec.NewFake() // absent
+	fake := exectest.NewFake() // absent
 	engine := testDriftEngine(t, fake)
 
 	res := performPackage(engine, backend.ActionUpdate, git, archInfo(), true)
@@ -825,7 +825,7 @@ func TestPerformPackage_UpdateSkipsWhenAbsent(t *testing.T) {
 // TestPerformPackage_UnsupportedIsFailed proves an ActionUnsupportedError from
 // the engine surfaces as status "failed" (exit 1), not a usage error.
 func TestPerformPackage_UnsupportedIsFailed(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("starship", "/usr/local/bin/starship") // installed → Remove attempted
 	engine := testDriftEngine(t, fake)
 
@@ -847,7 +847,7 @@ func TestPerformPackage_UnsupportedIsFailed(t *testing.T) {
 }
 
 func TestRunInstall_BadFlag(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	var stdout, stderr bytes.Buffer
 	code := runInstall([]string{"--bogus"}, &stdout, &stderr, f)
 
@@ -857,7 +857,7 @@ func TestRunInstall_BadFlag(t *testing.T) {
 }
 
 func TestRunInstall_ManifestResolutionError(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	var stdout, stderr bytes.Buffer
 	code := runInstall([]string{"--manifest", "/nonexistent/does-not-exist.toml"}, &stdout, &stderr, f)
 
@@ -1345,7 +1345,7 @@ func TestRunInstall_DryRunSkipsPrerequisiteOfNonApplicableSibling(t *testing.T) 
 	manifestPath := writeTestManifest(t, testUnreachableSiblingManifest)
 
 	var stdout, stderr bytes.Buffer
-	code := runInstall([]string{"--manifest", manifestPath, "--dry-run", "--only", "tool", "--skip", "tool-runtime"}, &stdout, &stderr, exec.NewFake())
+	code := runInstall([]string{"--manifest", manifestPath, "--dry-run", "--only", "tool", "--skip", "tool-runtime"}, &stdout, &stderr, exectest.NewFake())
 
 	if code != 0 {
 		t.Fatalf("runInstall() code = %d, want 0; stderr=%q", code, stderr.String())

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/orca/orcatest"
 )
 
@@ -24,7 +24,7 @@ func TestRunOrca_UsageErrors(t *testing.T) {
 	}
 	for _, args := range cases {
 		var out, errb bytes.Buffer
-		if code := runOrca(args, &out, &errb, strings.NewReader(""), exec.NewFake()); code != 2 {
+		if code := runOrca(args, &out, &errb, strings.NewReader(""), exectest.NewFake()); code != 2 {
 			t.Errorf("runOrca(%v) = %d, want 2 (stderr %q)", args, code, errb.String())
 		}
 	}
@@ -54,7 +54,7 @@ func TestRunOrca_FreshProfileSeed(t *testing.T) {
 	home, _ := orcaHome(t)
 
 	var out, errb bytes.Buffer
-	if code := runOrca([]string{"diff"}, &out, &errb, nil, exec.NewFake()); code != 1 {
+	if code := runOrca([]string{"diff"}, &out, &errb, nil, exectest.NewFake()); code != 1 {
 		t.Fatalf("diff = %d (drift expected), stderr %q", code, errb.String())
 	}
 	if !strings.Contains(out.String(), "orca.db=absent") || !strings.Contains(out.String(), "orca.settings.repo-only=theme") {
@@ -62,7 +62,7 @@ func TestRunOrca_FreshProfileSeed(t *testing.T) {
 	}
 
 	out.Reset()
-	if code := runOrca([]string{"apply", "--dry-run"}, &out, &errb, nil, exec.NewFake()); code != 0 {
+	if code := runOrca([]string{"apply", "--dry-run"}, &out, &errb, nil, exectest.NewFake()); code != 0 {
 		t.Fatalf("apply --dry-run = %d, stderr %q", code, errb.String())
 	}
 	seed := filepath.Join(home, ".config", "orca", "profiles", "local-default", "orca-data.json")
@@ -75,12 +75,12 @@ func TestRunOrca_FreshProfileSeed(t *testing.T) {
 
 	// Non-interactive apply without --yes refuses.
 	out.Reset()
-	if code := runOrca([]string{"apply"}, &out, &errb, nil, exec.NewFake()); code != 1 {
+	if code := runOrca([]string{"apply"}, &out, &errb, nil, exectest.NewFake()); code != 1 {
 		t.Errorf("apply without --yes = %d", code)
 	}
 
 	out.Reset()
-	if code := runOrca([]string{"apply", "--yes", "--json"}, &out, &errb, nil, exec.NewFake()); code != 0 {
+	if code := runOrca([]string{"apply", "--yes", "--json"}, &out, &errb, nil, exectest.NewFake()); code != 0 {
 		t.Fatalf("apply = %d, stderr %q", code, errb.String())
 	}
 	var doc orcaReport
@@ -99,14 +99,14 @@ func TestCheckOrca_OmittedWithoutOrca(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("DOTFILES_ROOT", filepath.Join(home, "repo"))
 	t.Setenv("ORCA_USER_DATA_PATH", "")
-	if got := checkOrca(newOrcaEngine("", exec.NewFake())); got != nil {
+	if got := checkOrca(newOrcaEngine("", exectest.NewFake())); got != nil {
 		t.Errorf("checks = %+v, want none", got)
 	}
 }
 
 func TestCheckOrca_FreshProfileWarnsDrift(t *testing.T) {
 	orcaHome(t)
-	got := checkOrca(newOrcaEngine("", exec.NewFake()))
+	got := checkOrca(newOrcaEngine("", exectest.NewFake()))
 	if len(got) != 2 || got[0].Name != "drift" || got[0].Status != checkWarn || got[1].Status != checkOK {
 		t.Errorf("checks = %+v", got)
 	}
@@ -122,7 +122,7 @@ func TestRunOrca_ExportStatusApplyOnDB(t *testing.T) {
 	})
 	run := func(args ...string) (int, string, string) {
 		var out, errb bytes.Buffer
-		code := runOrca(args, &out, &errb, strings.NewReader(""), exec.NewFake())
+		code := runOrca(args, &out, &errb, strings.NewReader(""), exectest.NewFake())
 		return code, out.String(), errb.String()
 	}
 
@@ -167,7 +167,7 @@ func TestRunOrca_NothingExported(t *testing.T) {
 	_ = os.RemoveAll(filepath.Join(repo, "orca"))
 	orcatest.NewProfile(t, filepath.Join(home, ".config", "orca"), map[string]string{"settings": `{}`})
 	var out, errb bytes.Buffer
-	if code := runOrca([]string{"apply", "--yes"}, &out, &errb, nil, exec.NewFake()); code != 0 ||
+	if code := runOrca([]string{"apply", "--yes"}, &out, &errb, nil, exectest.NewFake()); code != 0 ||
 		!strings.Contains(out.String(), "orca.apply=nothing-exported") {
 		t.Errorf("apply = %d %q", code, out.String())
 	}

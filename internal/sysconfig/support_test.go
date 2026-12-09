@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
@@ -40,7 +40,7 @@ func TestSupport_PerOS(t *testing.T) {
 // Deferred, and any other registered OS is Supported. If register.go gains or
 // drops an OS without Support being updated, this fails loudly.
 func TestSupport_MatchesRegisteredConfigurers(t *testing.T) {
-	registered := Default(exec.NewFake(), "").configurers
+	registered := Default(exectest.NewFake(), "").configurers
 
 	allOSes := []platform.OS{
 		platform.OSMacOS, platform.OSDebian, platform.OSRedHat, platform.OSArch,

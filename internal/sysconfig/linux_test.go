@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
@@ -32,7 +32,7 @@ func assertFileStep(t *testing.T, got Step, wantDest string, wantBackup bool, co
 // probes — `sudo -n ufw status` and `sudo -n firewall-cmd --permanent
 // --query-service=ssh` — which need root (the latter is polkit-gated) but never
 // prompt. Any other sudo call recorded during Plan is still a failure.
-func assertReadOnlyPlanCalls(t *testing.T, calls []exec.FakeCall) {
+func assertReadOnlyPlanCalls(t *testing.T, calls []exectest.FakeCall) {
 	t.Helper()
 	for _, call := range calls {
 		if call.Name != "sudo" {
@@ -62,7 +62,7 @@ func stepIndex(steps []Step, token string) int {
 	return -1
 }
 
-func newLinuxTest(fake *exec.Fake, root string) *linuxConfigurer {
+func newLinuxTest(fake *exectest.Fake, root string) *linuxConfigurer {
 	return newLinuxConfigurer(fake, NewOSFileSystem(root))
 }
 
@@ -72,7 +72,7 @@ func TestLinux_Plan_AllDomains(t *testing.T) {
 	seedFile(t, root, "usr/share/zoneinfo/America/New_York", []byte("TZif"))
 	seedFile(t, root, "etc/shells", []byte("/bin/bash\n/bin/sh\n"))
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("hostnamectl", []string{"--static"}, []byte("oldhost\n"), nil)
 	fake.AddCommand("timedatectl", []string{"show", "-p", "Timezone", "--value"}, []byte("UTC\n"), nil)
 	fake.AddCommand("locale", []string{"-a"}, []byte("C\nC.UTF-8\nPOSIX\n"), nil)
@@ -120,7 +120,7 @@ func TestLinux_Plan_Idempotent(t *testing.T) {
 	seedFile(t, root, "usr/share/zoneinfo/America/New_York", []byte("TZif"))
 	seedFile(t, root, "etc/shells", []byte("/bin/bash\n/usr/bin/zsh\n"))
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("hostnamectl", []string{"--static"}, []byte("web01\n"), nil)
 	fake.AddCommand("timedatectl", []string{"show", "-p", "Timezone", "--value"}, []byte("America/New_York\n"), nil)
 	fake.AddCommand("locale", []string{"-a"}, []byte("en_US.UTF-8\nC\nC.UTF-8\n"), nil)
@@ -159,7 +159,7 @@ func TestLinux_Plan_Idempotent(t *testing.T) {
 func TestLinux_Locale_GenBeforeSet(t *testing.T) {
 	root := t.TempDir()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("locale", []string{"-a"}, []byte("C\nC.UTF-8\nen_US.UTF-8\n"), nil)
 	fake.AddPath("locale-gen", "/usr/bin/locale-gen")
 	fake.AddCommand("localectl", []string{"status"}, []byte("System Locale: LANG=en_US.UTF-8\n"), nil)
@@ -188,7 +188,7 @@ func TestLinux_Locale_ArchUncommentThenGen(t *testing.T) {
 	root := t.TempDir()
 	seedFile(t, root, "etc/locale.gen", []byte("#de_DE.UTF-8 UTF-8\n#en_US.UTF-8 UTF-8\n"))
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("locale", []string{"-a"}, []byte("C\nC.UTF-8\n"), nil)
 	fake.AddPath("locale-gen", "/usr/bin/locale-gen")
 	fake.AddCommand("localectl", []string{"status"}, []byte("System Locale: LANG=C\n"), nil)
@@ -220,7 +220,7 @@ func TestLinux_Locale_DebianUncommentThenGen(t *testing.T) {
 			root := t.TempDir()
 			seedFile(t, root, "etc/locale.gen", []byte("# de_DE.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n"))
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddCommand("locale", []string{"-a"}, []byte("C\nC.UTF-8\nen_US.utf8\n"), nil)
 			fake.AddPath("locale-gen", "/usr/sbin/locale-gen")
 			fake.AddCommand("localectl", []string{"status"}, []byte("System Locale: LANG=en_US.UTF-8\n"), nil)
@@ -247,7 +247,7 @@ func TestLinux_Locale_DebianUncommentThenGen(t *testing.T) {
 func TestLinux_Locale_FallbackWhenNoLocaleGen(t *testing.T) {
 	root := t.TempDir()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("locale", []string{"-a"}, []byte("C\nC.UTF-8\nPOSIX\n"), nil)
 	// locale-gen intentionally NOT on PATH.
 	fake.AddCommand("localectl", []string{"status"}, []byte("System Locale: LANG=C\n"), nil)
@@ -270,7 +270,7 @@ func TestLinux_Locale_FallbackWhenNoLocaleGen(t *testing.T) {
 func TestLinux_Locale_NormalizedAvailableNoGen(t *testing.T) {
 	root := t.TempDir()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("locale", []string{"-a"}, []byte("en_us.utf8\nC\n"), nil)
 	fake.AddPath("locale-gen", "/usr/bin/locale-gen") // present but must NOT be used
 	fake.AddCommand("localectl", []string{"status"}, []byte("System Locale: LANG=C\n"), nil)
@@ -294,7 +294,7 @@ func TestLinux_Locale_NormalizedAvailableNoGen(t *testing.T) {
 // rather than silently downgrading LANG to C: it has no locale-gen and no
 // /etc/locale.gen, so the pre-fix code fell through resolveLocale to "C".
 func TestLinux_Locale_RedHatLangpack(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("locale", []string{"-a"}, []byte("C\nC.UTF-8\nPOSIX\n"), nil)
 	// locale-gen intentionally NOT on PATH (Fedora ships none).
 	fake.AddCommand("localectl", []string{"status"}, []byte("System Locale: LANG=C\n"), nil)
@@ -329,7 +329,7 @@ func TestLinux_Shell_EtcShellsGuard(t *testing.T) {
 			root := t.TempDir()
 			seedFile(t, root, "etc/shells", []byte(tt.etcShells))
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddPath("zsh", "/usr/bin/zsh")
 			fake.AddPath("chsh", "/usr/bin/chsh")
 			fake.AddCommand("getent", []string{"passwd", "yandy"}, []byte("yandy:x:1000:1000::/home/yandy:"+tt.currentShell+"\n"), nil)
@@ -380,7 +380,7 @@ func TestLinux_Shell_UsermodFallbackWhenNoChsh(t *testing.T) {
 	root := t.TempDir()
 	seedFile(t, root, "etc/shells", []byte("/bin/bash\n/usr/bin/zsh\n"))
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("zsh", "/usr/bin/zsh")
 	// chsh intentionally NOT on PATH.
 	fake.AddCommand("getent", []string{"passwd", "yandy"}, []byte("yandy:x:1000:1000::/home/yandy:/bin/bash\n"), nil)
@@ -404,7 +404,7 @@ func TestLinux_Shell_EmptyUserSkips(t *testing.T) {
 	root := t.TempDir()
 	seedFile(t, root, "etc/shells", []byte("/bin/bash\n"))
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("zsh", "/usr/bin/zsh")
 
 	cfg := Config{Shell: "zsh", User: ""}
@@ -434,7 +434,7 @@ func TestLinux_Firewall_UfwSelection(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(string(tt.os), func(t *testing.T) {
-			fake := exec.NewFake() // ufw absent, status unregistered → inactive
+			fake := exectest.NewFake() // ufw absent, status unregistered → inactive
 
 			cfg := Config{Firewall: FirewallAuto, User: "yandy"}
 			plan, err := newLinuxTest(fake, t.TempDir()).Plan(cfg, platform.Info{OS: tt.os})
@@ -452,7 +452,7 @@ func TestLinux_Firewall_UfwSelection(t *testing.T) {
 }
 
 func TestLinux_Firewall_UfwStatusReadUsesSudo(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("ufw", "/usr/bin/ufw")
 	fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\nOpenSSH                    ALLOW       Anywhere\n"), nil)
 
@@ -489,7 +489,7 @@ func TestLinux_Firewall_UfwStatusReadUsesSudo(t *testing.T) {
 // planner treats the state as UNKNOWN and skips the domain rather than
 // fabricating an inactive firewall and re-enabling ufw on every run.
 func TestLinux_Firewall_UfwUnknownStatusDefers(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("ufw", "/usr/bin/ufw")
 	// `sudo -n ufw status` intentionally NOT registered → Output errors →
 	// status unknown.
@@ -518,7 +518,7 @@ func TestLinux_Firewall_UfwUnknownStatusDefers(t *testing.T) {
 // the planner does not probe status at all (a fresh ufw is definitionally
 // inactive with no rules) and still plans install+allow+enable.
 func TestLinux_Firewall_UfwNotInstalledSkipsProbe(t *testing.T) {
-	fake := exec.NewFake() // ufw absent, no status registered
+	fake := exectest.NewFake() // ufw absent, no status registered
 
 	cfg := Config{Firewall: FirewallUfw, User: "yandy"}
 	plan, err := newLinuxTest(fake, t.TempDir()).Plan(cfg, platform.Info{OS: platform.OSDebian})
@@ -549,7 +549,7 @@ func TestLinux_Firewall_Firewalld(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.os), func(t *testing.T) {
-			fake := exec.NewFake() // firewall-cmd absent → install, enable, allow, reload
+			fake := exectest.NewFake() // firewall-cmd absent → install, enable, allow, reload
 
 			cfg := Config{Firewall: FirewallAuto, User: "yandy"}
 			plan, err := newLinuxTest(fake, t.TempDir()).Plan(cfg, platform.Info{OS: tt.os})
@@ -625,7 +625,7 @@ func TestSSHServerPlanNeedsSudo(t *testing.T) {
 
 func TestLinux_Firewall_OffAndUnsetSkip(t *testing.T) {
 	for _, mode := range []FirewallMode{FirewallUnset, FirewallOff} {
-		fake := exec.NewFake()
+		fake := exectest.NewFake()
 		cfg := Config{Firewall: mode, User: "yandy"}
 		plan, err := newLinuxTest(fake, t.TempDir()).Plan(cfg, platform.Info{OS: platform.OSDebian})
 		if err != nil {
@@ -640,10 +640,10 @@ func TestLinux_Firewall_OffAndUnsetSkip(t *testing.T) {
 	}
 }
 
-// seedLinuxSSHConverged seeds filesystem and exec.Fake reads for a host where
+// seedLinuxSSHConverged seeds filesystem and exectest.Fake reads for a host where
 // openssh is installed, host keys exist, the ssh unit is active, and the SSH
 // firewall rule is already present.
-func seedLinuxSSHConverged(t *testing.T, root string, fake *exec.Fake, os platform.OS) {
+func seedLinuxSSHConverged(t *testing.T, root string, fake *exectest.Fake, os platform.OS) {
 	t.Helper()
 	seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
 	seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
@@ -686,7 +686,7 @@ func TestLinux_SSHServer_InstallArgvPerFamily(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(string(tt.os), func(t *testing.T) {
 			root := t.TempDir()
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			unit := "sshd"
 			if tt.os == platform.OSDebian || tt.os == platform.OSWSL {
 				unit = "ssh"
@@ -731,7 +731,7 @@ func TestLinux_SSHServer_ServiceUnitPerOS(t *testing.T) {
 			seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
 			seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddCommand("systemctl", []string{"is-active", tt.wantUnit}, []byte("inactive\n"), nil)
 			if tt.os == platform.OSRedHat || tt.os == platform.OSSUSE {
 				fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
@@ -772,7 +772,7 @@ func TestLinux_SSHServer_HostKeyGating(t *testing.T) {
 				seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
 			}
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
 			fake.AddPath("ufw", "/usr/bin/ufw")
 			fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\nOpenSSH                    ALLOW       Anywhere\n"), nil)
@@ -814,7 +814,7 @@ func TestLinux_SSHServer_EnableWhenInactive(t *testing.T) {
 			seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
 			seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte(tt.active+"\n"), nil)
 			fake.AddPath("ufw", "/usr/bin/ufw")
 			fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\nOpenSSH                    ALLOW       Anywhere\n"), nil)
@@ -844,13 +844,13 @@ func TestLinux_SSHServer_FirewallOpenPresent(t *testing.T) {
 	tests := []struct {
 		name     string
 		os       platform.OS
-		seedFake func(*exec.Fake)
+		seedFake func(*exectest.Fake)
 		want     [][]string
 	}{
 		{
 			name: "debian ufw without ssh rule",
 			os:   platform.OSDebian,
-			seedFake: func(fake *exec.Fake) {
+			seedFake: func(fake *exectest.Fake) {
 				fake.AddPath("ufw", "/usr/bin/ufw")
 				fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: inactive\n"), nil)
 			},
@@ -859,7 +859,7 @@ func TestLinux_SSHServer_FirewallOpenPresent(t *testing.T) {
 		{
 			name: "redhat firewalld without ssh service",
 			os:   platform.OSRedHat,
-			seedFake: func(fake *exec.Fake) {
+			seedFake: func(fake *exectest.Fake) {
 				fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
 				fake.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
 			},
@@ -876,7 +876,7 @@ func TestLinux_SSHServer_FirewallOpenPresent(t *testing.T) {
 			seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
 			seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			unit := "ssh"
 			if tt.os != platform.OSDebian && tt.os != platform.OSWSL {
 				unit = "sshd"
@@ -906,7 +906,7 @@ func TestLinux_SSHServer_Converged(t *testing.T) {
 	for _, os := range []platform.OS{platform.OSDebian, platform.OSArch, platform.OSRedHat} {
 		t.Run(string(os), func(t *testing.T) {
 			root := t.TempDir()
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			seedLinuxSSHConverged(t, root, fake, os)
 
 			cfg := Config{SSHServer: SSHServerOn, User: "yandy"}
@@ -928,7 +928,7 @@ func TestLinux_SSHServer_Converged(t *testing.T) {
 func TestLinux_SSHServer_OffAndUnsetSkip(t *testing.T) {
 	for _, mode := range []SSHServerMode{SSHServerUnset, SSHServerOff} {
 		t.Run(string(mode), func(t *testing.T) {
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			cfg := Config{SSHServer: mode, User: "yandy"}
 			plan, err := newLinuxTest(fake, t.TempDir()).Plan(cfg, platform.Info{OS: platform.OSDebian})
 			if err != nil {
@@ -950,7 +950,7 @@ func TestLinux_SSHServer_OffAndUnsetSkip(t *testing.T) {
 func TestLinux_Timezone_InvalidZoneErrors(t *testing.T) {
 	root := t.TempDir() // no zoneinfo seeded
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	cfg := Config{Timezone: "Mars/Olympus", User: "yandy"}
 	plan, err := newLinuxTest(fake, root).Plan(cfg, platform.Info{OS: platform.OSDebian})
 	if err == nil {

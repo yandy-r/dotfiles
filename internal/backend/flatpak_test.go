@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -18,19 +18,19 @@ func fedoraInfo() platform.Info {
 	return platform.Info{OS: platform.OSRedHat, PkgMgr: platform.PkgMgrDNF}
 }
 
-func newTestFlatpak(f *exec.Fake, euid int) *flatpakBackend {
+func newTestFlatpak(f *exectest.Fake, euid int) *flatpakBackend {
 	b := newFlatpakBackend(f)
 	b.euid = func() int { return euid }
 	return b
 }
 
-func callArgv(c exec.FakeCall) []string {
+func callArgv(c exectest.FakeCall) []string {
 	return append([]string{c.Name}, c.Args...)
 }
 
 func TestFlatpak_Applicable(t *testing.T) {
 	t.Parallel()
-	b := newFlatpakBackend(exec.NewFake())
+	b := newFlatpakBackend(exectest.NewFake())
 	for _, tc := range []struct {
 		os   platform.OS
 		want bool
@@ -49,7 +49,7 @@ func TestFlatpak_Applicable(t *testing.T) {
 
 func TestFlatpak_Install_Flathub(t *testing.T) {
 	t.Parallel()
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("flatpak", "/usr/bin/flatpak")
 
 	if err := newTestFlatpak(f, 1000).Install(flatpakPkg(), fedoraInfo()); err != nil {
@@ -72,7 +72,7 @@ func TestFlatpak_Install_Flathub(t *testing.T) {
 
 func TestFlatpak_Install_CustomRemoteSkipsRemoteAdd(t *testing.T) {
 	t.Parallel()
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("flatpak", "/usr/bin/flatpak")
 	pkg := flatpakPkg()
 	pkg.FlatpakRemote = "flathub-beta"
@@ -89,7 +89,7 @@ func TestFlatpak_Install_CustomRemoteSkipsRemoteAdd(t *testing.T) {
 
 func TestFlatpak_Install_MissingFlatpak(t *testing.T) {
 	t.Parallel()
-	err := newTestFlatpak(exec.NewFake(), 1000).Install(flatpakPkg(), fedoraInfo())
+	err := newTestFlatpak(exectest.NewFake(), 1000).Install(flatpakPkg(), fedoraInfo())
 	var nf *FlatpakNotFoundError
 	if !errors.As(err, &nf) {
 		t.Fatalf("Install() error = %T(%v), want *FlatpakNotFoundError", err, err)
@@ -98,7 +98,7 @@ func TestFlatpak_Install_MissingFlatpak(t *testing.T) {
 
 func TestFlatpak_Install_RefusesRoot(t *testing.T) {
 	t.Parallel()
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("flatpak", "/usr/bin/flatpak")
 	err := newTestFlatpak(f, 0).Install(flatpakPkg(), fedoraInfo())
 	var re *FlatpakRootError
@@ -115,7 +115,7 @@ func TestFlatpak_Installed(t *testing.T) {
 
 	t.Run("present", func(t *testing.T) {
 		t.Parallel()
-		f := exec.NewFake()
+		f := exectest.NewFake()
 		f.AddPath("flatpak", "/usr/bin/flatpak")
 		f.AddCommand("flatpak", []string{"info", "com.usebottles.bottles"}, []byte("Bottles"), nil)
 		got, err := newTestFlatpak(f, 1000).Installed(flatpakPkg(), fedoraInfo())
@@ -126,7 +126,7 @@ func TestFlatpak_Installed(t *testing.T) {
 
 	t.Run("absent", func(t *testing.T) {
 		t.Parallel()
-		f := exec.NewFake()
+		f := exectest.NewFake()
 		f.AddPath("flatpak", "/usr/bin/flatpak")
 		f.AddCommand("flatpak", []string{"info", "com.usebottles.bottles"}, nil, errors.New("not installed"))
 		got, err := newTestFlatpak(f, 1000).Installed(flatpakPkg(), fedoraInfo())
@@ -137,7 +137,7 @@ func TestFlatpak_Installed(t *testing.T) {
 
 	t.Run("no flatpak", func(t *testing.T) {
 		t.Parallel()
-		got, err := newTestFlatpak(exec.NewFake(), 1000).Installed(flatpakPkg(), fedoraInfo())
+		got, err := newTestFlatpak(exectest.NewFake(), 1000).Installed(flatpakPkg(), fedoraInfo())
 		if err != nil || got {
 			t.Fatalf("Installed() = %v, %v; want false, nil", got, err)
 		}
@@ -146,7 +146,7 @@ func TestFlatpak_Installed(t *testing.T) {
 
 func TestFlatpak_UpdateRemove(t *testing.T) {
 	t.Parallel()
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("flatpak", "/usr/bin/flatpak")
 	b := newTestFlatpak(f, 1000)
 

@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
 // installerCalled reports whether the official Homebrew installer was invoked
 // through f (a constant `bash -c <script> bash <Homebrew/install URL>` call).
-func installerCalled(f *exec.Fake) bool {
+func installerCalled(f *exectest.Fake) bool {
 	for _, c := range f.CallsSnapshot() {
 		if c.Name == "bash" && len(c.Args) == 4 && c.Args[0] == "-c" && c.Args[1] == installScript && strings.Contains(c.Args[3], "Homebrew/install") {
 			return true
@@ -24,7 +24,7 @@ func installerCalled(f *exec.Fake) bool {
 }
 
 // brewVerified reports whether the post-install `<bin> --version` check ran.
-func brewVerified(f *exec.Fake, bin string) bool {
+func brewVerified(f *exectest.Fake, bin string) bool {
 	for _, c := range f.CallsSnapshot() {
 		if c.Name == bin && len(c.Args) == 1 && c.Args[0] == "--version" {
 			return true
@@ -60,7 +60,7 @@ func TestApplicable(t *testing.T) {
 }
 
 func TestBootstrap_MacOSInstallsWhenMissing(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	bootstrapped, err := Bootstrap(f, platform.Info{OS: platform.OSMacOS, Arch: platform.ArchARM64}, "")
 	if err != nil {
@@ -78,7 +78,7 @@ func TestBootstrap_MacOSInstallsWhenMissing(t *testing.T) {
 }
 
 func TestBootstrap_NoOpWhenPresent(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("brew", "/opt/homebrew/bin/brew")
 
 	bootstrapped, err := Bootstrap(f, platform.Info{OS: platform.OSMacOS}, "")
@@ -91,7 +91,7 @@ func TestBootstrap_NoOpWhenPresent(t *testing.T) {
 }
 
 func TestBootstrap_LinuxDefaultNoOp(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	bootstrapped, err := Bootstrap(f, platform.Info{OS: platform.OSArch}, "")
 	if err != nil || bootstrapped {
@@ -103,7 +103,7 @@ func TestBootstrap_LinuxDefaultNoOp(t *testing.T) {
 }
 
 func TestBootstrap_LinuxOptInInstallsLinuxbrew(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 
 	bootstrapped, err := Bootstrap(f, platform.Info{OS: platform.OSDebian}, "true")
 	if err != nil {
@@ -118,8 +118,8 @@ func TestBootstrap_LinuxOptInInstallsLinuxbrew(t *testing.T) {
 }
 
 func TestBootstrap_InstallerFailurePropagates(t *testing.T) {
-	f := exec.NewFake()
-	f.RunErrors[exec.CommandKey("bash", installArgs(installerURL)...)] = errors.New("boom")
+	f := exectest.NewFake()
+	f.RunErrors[exectest.CommandKey("bash", installArgs(installerURL)...)] = errors.New("boom")
 
 	bootstrapped, err := Bootstrap(f, platform.Info{OS: platform.OSMacOS}, "")
 	if err == nil {
@@ -133,8 +133,8 @@ func TestBootstrap_InstallerFailurePropagates(t *testing.T) {
 // An installer that exits 0 without leaving brew at the expected prefix must
 // not be reported as a successful bootstrap.
 func TestBootstrap_MissingBrewAfterInstallFails(t *testing.T) {
-	f := exec.NewFake()
-	f.RunErrors[exec.CommandKey("/usr/local/bin/brew", "--version")] = errors.New("no such file or directory")
+	f := exectest.NewFake()
+	f.RunErrors[exectest.CommandKey("/usr/local/bin/brew", "--version")] = errors.New("no such file or directory")
 
 	bootstrapped, err := Bootstrap(f, platform.Info{OS: platform.OSMacOS, Arch: platform.ArchX86_64}, "")
 	if err == nil || !strings.Contains(err.Error(), "/usr/local/bin/brew") {

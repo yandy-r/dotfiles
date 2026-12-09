@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/failure"
 	"github.com/yandy-r/dotfiles/internal/plasma"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -438,7 +438,7 @@ func TestRunApply_PackageFailureAccumulatesExit1(t *testing.T) {
 
 	manifestPath := writeTestManifest(t, applyToolchainManifest)
 	f := newApplyFake(t)
-	f.RunErrors[exec.CommandKey("cargo", "install", "rg")] = os.ErrPermission
+	f.RunErrors[exectest.CommandKey("cargo", "install", "rg")] = os.ErrPermission
 
 	var stdout, stderr bytes.Buffer
 	code := runApply([]string{"--manifest", manifestPath, "--headless"}, &stdout, &stderr, f)
@@ -485,8 +485,8 @@ func TestRunApply_MultiPhaseFailuresAllListed(t *testing.T) {
 	f := newApplyFake(t)
 	// The locale the sysconfig pass settles on is family-dependent, so key the
 	// injected failure to the argv this host's family actually runs.
-	f.RunErrors[exec.CommandKey("sudo", "localectl", "set-locale", setLocaleLang(f))] = os.ErrPermission
-	f.RunErrors[exec.CommandKey("cargo", "install", "rg")] = os.ErrPermission
+	f.RunErrors[exectest.CommandKey("sudo", "localectl", "set-locale", setLocaleLang(f))] = os.ErrPermission
+	f.RunErrors[exectest.CommandKey("cargo", "install", "rg")] = os.ErrPermission
 
 	var stdout, stderr bytes.Buffer
 	code := runApply([]string{"--manifest", manifestPath, "--headless"}, &stdout, &stderr, f)
@@ -517,7 +517,7 @@ func TestRunApply_SnapperInvokedBeforeMutations(t *testing.T) {
 	f := newApplyFake(t)
 	f.AddPath("snapper", "/usr/bin/snapper")
 	// The snapshot itself fails — it must stay non-fatal (exit unchanged).
-	f.RunErrors[exec.CommandKey("sudo", "snapper", "create", "-d", "dotf apply: pre-apply")] = os.ErrPermission
+	f.RunErrors[exectest.CommandKey("sudo", "snapper", "create", "-d", "dotf apply: pre-apply")] = os.ErrPermission
 
 	var stdout, stderr bytes.Buffer
 	code := runApply([]string{"--manifest", manifestPath, "--headless", "--snapper"}, &stdout, &stderr, f)
@@ -721,7 +721,7 @@ func TestRunApply_SudoPrimeFailureFatal(t *testing.T) {
 
 	manifestPath := writeTestManifest(t, testToolchainManifest)
 	f := newApplyFake(t)
-	f.RunErrors[exec.CommandKey("sudo", "-v")] = os.ErrPermission
+	f.RunErrors[exectest.CommandKey("sudo", "-v")] = os.ErrPermission
 
 	var stdout, stderr bytes.Buffer
 	code := runApply([]string{"--manifest", manifestPath, "--headless"}, &stdout, &stderr, f)
@@ -767,7 +767,7 @@ func TestRunApply_NonTTYWithoutHeadlessRefuses(t *testing.T) {
 }
 
 func TestRunApply_BadFlagExit2(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	var stdout, stderr bytes.Buffer
 	code := runApply([]string{"--bogus"}, &stdout, &stderr, f)
 
@@ -777,7 +777,7 @@ func TestRunApply_BadFlagExit2(t *testing.T) {
 }
 
 func TestRunApply_InvalidHomebrewExit2(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	var stdout, stderr bytes.Buffer
 	code := runApply([]string{"--headless", "--homebrew=maybe"}, &stdout, &stderr, f)
 
@@ -1083,7 +1083,7 @@ func TestRunApply_SSHServerRunsAfterFirewall(t *testing.T) {
 
 // sshServerEnableCallIndex returns the index of the first recorded sudo
 // systemctl enable --now ssh|sshd call from the ssh-server pass, or -1.
-func sshServerEnableCallIndex(calls []exec.FakeCall) int {
+func sshServerEnableCallIndex(calls []exectest.FakeCall) int {
 	for i, call := range calls {
 		if call.Name != "sudo" || len(call.Args) < 4 {
 			continue
@@ -1146,7 +1146,7 @@ func TestApplyPackages_NotApplicableRecordedOK(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			engine := testDriftEngine(t, fake)
 			m := parseManifestString(t, applicabilityTestManifest)
 			pkgs := packagesByName(m, []string{tt.pkgName})
@@ -1235,7 +1235,7 @@ func newPlasmaPhaseEngine(t *testing.T) (*plasma.Engine, string, string) {
 	repo, config := t.TempDir(), t.TempDir()
 	t.Setenv("KDE_FULL_SESSION", "")
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
-	return plasma.NewEngine(repo, config, "", nil, exec.NewFake()), repo, config
+	return plasma.NewEngine(repo, config, "", nil, exectest.NewFake()), repo, config
 }
 
 // plasmaOnlyKiorc narrows the phase to the one managed file with no volatile
@@ -1282,7 +1282,7 @@ func TestApplyPlasma_RecordsOneStepOnPlanError(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
 	// A repo root that does not exist at all is a plan-time hard failure,
 	// distinct from the "exists but was never exported" case below.
-	eng := plasma.NewEngine(filepath.Join(t.TempDir(), "absent"), t.TempDir(), "", nil, exec.NewFake())
+	eng := plasma.NewEngine(filepath.Join(t.TempDir(), "absent"), t.TempDir(), "", nil, exectest.NewFake())
 
 	var coll failure.Collector
 	var stderr bytes.Buffer
@@ -1360,7 +1360,7 @@ func TestApplyPlasmaPhase_NonLinuxWarnsAndRecordsNothing(t *testing.T) {
 
 	var coll failure.Collector
 	var stderr bytes.Buffer
-	report := applyPlasmaPhase(exec.NewFake(), platform.Info{OS: platform.OSMacOS},
+	report := applyPlasmaPhase(exectest.NewFake(), platform.Info{OS: platform.OSMacOS},
 		applyOptions{Plasma: true}, t.TempDir(), t.TempDir(), &stderr, &coll)
 
 	if report != nil {

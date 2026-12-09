@@ -2,14 +2,15 @@ package backend_test
 
 import (
 	"fmt"
-	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
 	"io/fs"
 	"strings"
 	"testing"
 
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
+	"github.com/yandy-r/dotfiles/internal/privilege/privilegetest"
+
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
-	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -154,7 +155,7 @@ func TestEmbeddedManifest_OneApplicableRoutePerHost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFS(embedded, packages.toml) error = %v", err)
 	}
-	engine := backend.Default(exec.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
+	engine := backend.Default(exectest.NewFake(), privilegetest.NewFakeDropper(), t.TempDir(), nil)
 
 	families := routeFamilies(m)
 	if len(families) == 0 {

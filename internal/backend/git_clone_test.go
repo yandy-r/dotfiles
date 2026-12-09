@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -18,11 +18,11 @@ import (
 // backend, the fake, and the temp home so a test can assert clone argv and probe
 // the resolved dest. Each test gets its OWN fake, so the tests are parallel-safe
 // (no shared package-level stub is mutated).
-func newGitCloneTest(t *testing.T) (*gitCloneBackend, *exec.Fake, string) {
+func newGitCloneTest(t *testing.T) (*gitCloneBackend, *exectest.Fake, string) {
 	t.Helper()
 
 	home := t.TempDir()
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("git", "/usr/bin/git")
 
 	b := newGitCloneBackend(fake)
@@ -261,12 +261,12 @@ func TestGitClone_PostInstall_RejectsEscapingExec(t *testing.T) {
 	}
 }
 
-// cloneMaterializingRunner wraps exec.Fake to actually create the clone dest on a
+// cloneMaterializingRunner wraps exectest.Fake to actually create the clone dest on a
 // `git clone`, so a test can exercise the post_install-failure ROLLBACK of a real
 // directory (the plain Fake records calls but performs no filesystem side effect).
 // Each test builds its own, so it stays parallel-safe.
 type cloneMaterializingRunner struct {
-	*exec.Fake
+	*exectest.Fake
 }
 
 func (c cloneMaterializingRunner) Run(name string, args ...string) error {
@@ -281,7 +281,7 @@ func TestGitClone_Install_CloneFailure_Aborts(t *testing.T) {
 
 	b, fake, home := newGitCloneTest(t)
 	dest := filepath.Join(home, "code", "tool")
-	fake.RunErrors[exec.CommandKey("git", "clone", "--depth", "1", "https://github.com/example/tool", dest)] = errors.New("clone boom")
+	fake.RunErrors[exectest.CommandKey("git", "clone", "--depth", "1", "https://github.com/example/tool", dest)] = errors.New("clone boom")
 
 	pkg := manifest.Package{
 		Name:        "tool",
@@ -310,14 +310,14 @@ func TestGitClone_PostInstall_StepFailure_RollsBackAndAbortsRemaining(t *testing
 	t.Parallel()
 
 	home := t.TempDir()
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("git", "/usr/bin/git")
 	b := newGitCloneBackend(cloneMaterializingRunner{fake})
 	b.home = func() (string, error) { return home, nil }
 
 	dest := filepath.Join(home, "code", "tool")
 	// The first post_install step fails; the second must never run.
-	fake.RunErrors[exec.CommandKey(filepath.Join(dest, "install"))] = errors.New("post-install boom")
+	fake.RunErrors[exectest.CommandKey(filepath.Join(dest, "install"))] = errors.New("post-install boom")
 
 	pkg := manifest.Package{
 		Name:    "tool",

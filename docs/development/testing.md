@@ -121,7 +121,7 @@ read the host's `/etc/os-release`.
 The `fedora` job runs on `ubuntu-latest` inside `container: fedora:latest`. It is **the only thing in the repository
 that ever executes against a real Fedora userspace** — a real `/etc/os-release`, real dnf5 and a real rpm database.
 Every other Fedora assertion in the tree (detection, manifest applicability, backend argv, sysconfig planning) runs
-against `exec.Fake`.
+against `exectest.Fake`.
 
 It installs `git gcc tar gzip findutils diffutils` first, because `fedora:latest` ships dnf5, rpm, bash, curl, tar
 and sudo but **not** git or gcc: without git `actions/checkout` silently degrades to a REST tarball, and without gcc

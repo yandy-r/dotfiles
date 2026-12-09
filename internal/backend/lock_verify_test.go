@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -64,7 +64,7 @@ func TestGitHubRelease_Resolve_RecordsDeclaredSHA(t *testing.T) {
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
 	inlineSHA := strings.Repeat("a", 64)
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	pkg := manifest.Package{
 		Name:    "tool",
 		Backend: manifest.BackendGitHubRelease,
@@ -118,7 +118,7 @@ func TestGitHubRelease_Resolve_AutoDetectSidecar(t *testing.T) {
 	httpGet = func(_ string) (*http.Response, error) { return srv.Client().Get(srv.URL + "/checksums.txt") }
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	pkg := manifest.Package{
 		Name:           "tool",
 		Backend:        manifest.BackendGitHubRelease,
@@ -171,7 +171,7 @@ func TestGitHubRelease_Install_LockHitOverridesTemplateAndSHA(t *testing.T) {
 	}
 
 	home := t.TempDir()
-	b := newGitHubReleaseBackend(exec.NewFake(), lock)
+	b := newGitHubReleaseBackend(exectest.NewFake(), lock)
 	b.installDir = func() (string, error) { return filepath.Join(home, ".local", "bin"), nil }
 
 	// The manifest asset template and inline sha256 both DISAGREE with the lock
@@ -219,7 +219,7 @@ func TestGitHubRelease_Install_LockHitWrongSHAAborts(t *testing.T) {
 
 	home := t.TempDir()
 	installDir := filepath.Join(home, ".local", "bin")
-	b := newGitHubReleaseBackend(exec.NewFake(), lock)
+	b := newGitHubReleaseBackend(exectest.NewFake(), lock)
 	b.installDir = func() (string, error) { return installDir, nil }
 
 	pkg := manifest.Package{Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Asset: "a.tar.gz", SHA256: strings.Repeat("a", 64)}
@@ -243,7 +243,7 @@ func TestGitHubRelease_Install_PinnedNoChecksumFailsFast(t *testing.T) {
 	}
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	pkg := manifest.Package{Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Asset: "tool.tar.gz"}
 	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
 
@@ -277,7 +277,7 @@ func TestScriptURL_Install_LockHitVerifiesLockedSHA(t *testing.T) {
 		}},
 	}
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, lock)
 	// Inline sha256 is empty; the LOCKED sha must drive verification.
 	pkg := manifest.Package{Name: "pin", Backend: manifest.BackendScriptURL, URL: srv.URL + "/install.sh"}
@@ -308,7 +308,7 @@ func TestScriptURL_Install_LockHitWrongSHAAborts(t *testing.T) {
 		}},
 	}
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, lock)
 	pkg := manifest.Package{Name: "pin", Backend: manifest.BackendScriptURL, URL: srv.URL + "/install.sh"}
 
@@ -330,7 +330,7 @@ func TestScriptURL_Install_PinnedNoChecksumFailsFast(t *testing.T) {
 	}
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, nil)
 	// Explicit pinned class with no inline sha and no lock: must fail fast.
 	pkg := manifest.Package{Name: "pin", Backend: manifest.BackendScriptURL, URL: "https://example.test/install.sh", Class: manifest.ClassPinned}
@@ -360,7 +360,7 @@ func TestScriptURL_Resolve_RecordsPlatformAgnosticArtifact(t *testing.T) {
 	httpGet = srv.Client().Get
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	b := newScriptURLBackend(exec.NewFake(), nil)
+	b := newScriptURLBackend(exectest.NewFake(), nil)
 	pkg := manifest.Package{Name: "pin", Backend: manifest.BackendScriptURL, URL: srv.URL + "/install.sh"}
 
 	art, err := b.resolve(pkg, platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64})
@@ -387,7 +387,7 @@ func TestScriptURL_Install_RollingUnverified(t *testing.T) {
 	httpGet = srv.Client().Get
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, nil)
 	pkg := manifest.Package{Name: "starship", Backend: manifest.BackendScriptURL, URL: srv.URL + "/install.sh"}
 
@@ -413,7 +413,7 @@ func TestGitHubRelease_Resolve_UncoveredTargetErrors(t *testing.T) {
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
 	covered := strings.Repeat("a", 64)
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	pkg := manifest.Package{
 		Name:      "tool",
 		Backend:   manifest.BackendGitHubRelease,

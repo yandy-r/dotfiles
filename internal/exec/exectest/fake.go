@@ -1,4 +1,6 @@
-package exec
+// Package exectest provides test doubles for the exec package. It is imported
+// only by _test.go files, so the double never links into the dotf binary.
+package exectest
 
 import (
 	"fmt"
@@ -6,6 +8,8 @@ import (
 	osexec "os/exec"
 	"strings"
 	"sync"
+
+	"github.com/yandy-r/dotfiles/internal/exec"
 )
 
 // FakeResult is the canned (output, error) pair returned for a registered
@@ -25,10 +29,10 @@ type FakeCall struct {
 	Args []string
 }
 
-// Fake is a test double implementing Runner. Callers register expected
+// Fake is a test double implementing exec.Runner. Callers register expected
 // command invocations (by name + args) and the canned bytes/error to return,
 // plus an optional set of names that LookPath should resolve. Fake is safe
-// to use from other packages' tests.
+// to use from any package's tests.
 type Fake struct {
 	mu sync.Mutex
 
@@ -118,7 +122,7 @@ func (f *Fake) Output(name string, args ...string) ([]byte, error) {
 
 	res, ok := f.Commands[CommandKey(name, args...)]
 	if !ok {
-		return nil, fmt.Errorf("exec.Fake: no canned output registered for %q", CommandKey(name, args...))
+		return nil, fmt.Errorf("exectest.Fake: no canned output registered for %q", CommandKey(name, args...))
 	}
 	return res.Out, res.Err
 }
@@ -161,4 +165,4 @@ func (f *Fake) LookPath(name string) (string, error) {
 	return "", &osexec.Error{Name: name, Err: osexec.ErrNotFound}
 }
 
-var _ Runner = (*Fake)(nil)
+var _ exec.Runner = (*Fake)(nil)

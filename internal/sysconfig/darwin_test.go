@@ -4,11 +4,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
-func newDarwinTest(fake *exec.Fake, root string) *darwinConfigurer {
+func newDarwinTest(fake *exectest.Fake, root string) *darwinConfigurer {
 	return newDarwinConfigurer(fake, NewOSFileSystem(root))
 }
 
@@ -25,7 +25,7 @@ func TestDarwin_Plan_AllDomains(t *testing.T) {
 	root := t.TempDir()
 	seedFile(t, root, "etc/shells", []byte("/bin/bash\n/bin/zsh\n"))
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("scutil", []string{"--get", "ComputerName"}, []byte("oldmac\n"), nil)
 	fake.AddCommand("scutil", []string{"--get", "LocalHostName"}, []byte("oldmac\n"), nil)
 	fake.AddCommand("scutil", []string{"--get", "HostName"}, nil, errors.New("HostName: not set"))
@@ -69,7 +69,7 @@ func TestDarwin_Plan_Idempotent(t *testing.T) {
 	root := t.TempDir()
 	seedFile(t, root, "etc/shells", []byte("/bin/bash\n/opt/homebrew/bin/zsh\n"))
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	for _, key := range []string{"ComputerName", "LocalHostName", "HostName"} {
 		fake.AddCommand("scutil", []string{"--get", key}, []byte("web01\n"), nil)
 	}
@@ -98,7 +98,7 @@ func TestDarwin_Plan_Idempotent(t *testing.T) {
 }
 
 func TestDarwin_Hostname_HostNameUnsetTreatedAsUnset(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddCommand("scutil", []string{"--get", "ComputerName"}, []byte("web01\n"), nil)
 	fake.AddCommand("scutil", []string{"--get", "LocalHostName"}, []byte("web01\n"), nil)
 	fake.AddCommand("scutil", []string{"--get", "HostName"}, nil, errors.New("HostName: not set"))
@@ -136,7 +136,7 @@ func TestDarwin_Firewall_socketfilterfw(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			fake.AddCommand(socketfilterfwPath, []string{"--getglobalstate"}, []byte(tt.state), nil)
 
 			cfg := Config{Firewall: tt.mode, User: "yandy"}
@@ -169,7 +169,7 @@ func TestDarwin_Shell_EmptyUserSkips(t *testing.T) {
 	root := t.TempDir()
 	seedFile(t, root, "etc/shells", []byte("/bin/bash\n"))
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("zsh", "/opt/homebrew/bin/zsh")
 
 	cfg := Config{Shell: "zsh", User: ""}
@@ -189,7 +189,7 @@ func TestDarwin_Shell_EmptyUserSkips(t *testing.T) {
 }
 
 func TestDarwin_SSHServer_NoOp(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 
 	cfg := Config{SSHServer: SSHServerOn, User: "yandy"}
 	plan, err := newDarwinTest(fake, t.TempDir()).Plan(cfg, platform.Info{OS: platform.OSMacOS})
@@ -213,7 +213,7 @@ func TestDarwin_SSHServer_NoOp(t *testing.T) {
 }
 
 func TestDarwin_Locale_NoOp(t *testing.T) {
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 
 	cfg := Config{Locale: "en_US.UTF-8", User: "yandy"}
 	plan, err := newDarwinTest(fake, t.TempDir()).Plan(cfg, platform.Info{OS: platform.OSMacOS})

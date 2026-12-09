@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -80,7 +80,7 @@ func TestGitHubRelease_AssetTemplating(t *testing.T) {
 
 			home := t.TempDir()
 
-			b := newGitHubReleaseBackend(exec.NewFake(), nil)
+			b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 			b.installDir = func() (string, error) {
 				return filepath.Join(home, ".local", "bin"), nil
 			}
@@ -140,7 +140,7 @@ func TestGitHubRelease_SHA256Mismatch_AbortsWithoutInstall(t *testing.T) {
 	home := t.TempDir()
 	installDir := filepath.Join(home, ".local", "bin")
 
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	b.installDir = func() (string, error) {
 		return installDir, nil
 	}
@@ -183,7 +183,7 @@ func TestGitHubRelease_Install_UnresolvedChecksum_FailsClosed(t *testing.T) {
 
 	home := t.TempDir()
 	installDir := filepath.Join(home, ".local", "bin")
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	b.installDir = func() (string, error) { return installDir, nil }
 
 	pkg := manifest.Package{
@@ -215,7 +215,7 @@ func TestGitHubRelease_Installed_BinaryOverride(t *testing.T) {
 
 	pkg := manifest.Package{Name: "hadolint-pkg", Binary: "hadolint", Backend: manifest.BackendGitHubRelease}
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("hadolint", "/home/user/.local/bin/hadolint") // installed name, not pkg.Name
 	b := newGitHubReleaseBackend(fake, nil)
 	installed, err := b.Installed(pkg, platform.Info{})
@@ -224,7 +224,7 @@ func TestGitHubRelease_Installed_BinaryOverride(t *testing.T) {
 	}
 
 	// Not installed when neither name resolves.
-	b2 := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b2 := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	if installed, _ := b2.Installed(pkg, platform.Info{}); installed {
 		t.Fatal("Installed() = true, want false when the Binary override is absent from PATH")
 	}
@@ -274,7 +274,7 @@ func TestFindReleaseBinary_Errors(t *testing.T) {
 func TestGitHubRelease_Installed(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("eza", "/home/user/.local/bin/eza")
 
 	b := newGitHubReleaseBackend(fake, nil)
@@ -292,7 +292,7 @@ func TestGitHubRelease_Installed(t *testing.T) {
 func TestGitHubRelease_Installed_NotFound(t *testing.T) {
 	t.Parallel()
 
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	pkg := manifest.Package{Name: "missing-tool", Backend: manifest.BackendGitHubRelease}
 
 	installed, err := b.Installed(pkg, platform.Info{})
@@ -307,7 +307,7 @@ func TestGitHubRelease_Installed_NotFound(t *testing.T) {
 func TestGitHubRelease_InvalidRepo(t *testing.T) {
 	t.Parallel()
 
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	pkg := manifest.Package{
 		Name:    "tool",
 		Backend: manifest.BackendGitHubRelease,
@@ -399,7 +399,7 @@ func TestGitHubRelease_Install_AutoDetect(t *testing.T) {
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
 	home := t.TempDir()
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	b.installDir = func() (string, error) { return filepath.Join(home, ".local", "bin"), nil }
 
 	pkg := manifest.Package{
@@ -437,7 +437,7 @@ func TestGitHubRelease_Install_BinaryOverride(t *testing.T) {
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
 	home := t.TempDir()
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	b.installDir = func() (string, error) { return filepath.Join(home, ".local", "bin"), nil }
 
 	pkg := manifest.Package{
@@ -477,7 +477,7 @@ func TestGitHubRelease_Install_GzArtifact(t *testing.T) {
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
 	home := t.TempDir()
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	b.installDir = func() (string, error) { return filepath.Join(home, ".local", "bin"), nil }
 
 	pkg := manifest.Package{
@@ -514,7 +514,7 @@ func TestGitHubRelease_Install_PerTargetChecksums(t *testing.T) {
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
 	home := t.TempDir()
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	b.installDir = func() (string, error) { return filepath.Join(home, ".local", "bin"), nil }
 
 	pkg := manifest.Package{
@@ -567,7 +567,7 @@ func TestGitHubRelease_Install_ChecksumsAssetSidecar(t *testing.T) {
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
 	home := t.TempDir()
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	b.installDir = func() (string, error) { return filepath.Join(home, ".local", "bin"), nil }
 
 	pkg := manifest.Package{
@@ -597,7 +597,7 @@ func TestGitHubRelease_Install_AmbiguousAsset(t *testing.T) {
 	}
 	t.Cleanup(func() { listReleaseAssets = origList })
 
-	b := newGitHubReleaseBackend(exec.NewFake(), nil)
+	b := newGitHubReleaseBackend(exectest.NewFake(), nil)
 	pkg := manifest.Package{
 		Name:    "app",
 		Backend: manifest.BackendGitHubRelease,

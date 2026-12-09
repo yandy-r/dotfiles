@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -25,7 +25,7 @@ func TestScriptURL_VerifiedThenExecute(t *testing.T) {
 	httpGet = srv.Client().Get
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, nil)
 
 	pkg := manifest.Package{
@@ -63,7 +63,7 @@ func TestScriptURL_NoSHA256_FetchesAndRuns(t *testing.T) {
 	httpGet = srv.Client().Get
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, nil)
 
 	// SHA256 empty: a rotating vendor installer fetches over HTTPS and runs
@@ -107,7 +107,7 @@ func TestScriptURL_ArgsAppendedToInstaller(t *testing.T) {
 	httpGet = srv.Client().Get
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, nil)
 
 	pkg := manifest.Package{
@@ -152,7 +152,7 @@ func TestScriptURL_SHA256Mismatch_AbortsBeforeExecute(t *testing.T) {
 	httpGet = srv.Client().Get
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, nil)
 
 	pkg := manifest.Package{
@@ -178,7 +178,7 @@ func TestScriptURL_SHA256Mismatch_AbortsBeforeExecute(t *testing.T) {
 func TestScriptURL_Installed_LookPath(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	fake.AddPath("starship", "/usr/local/bin/starship")
 	b := newScriptURLBackend(fake, nil)
 
@@ -196,7 +196,7 @@ func TestScriptURL_Installed_LookPath(t *testing.T) {
 func TestScriptURL_Installed_NotFound(t *testing.T) {
 	t.Parallel()
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, nil)
 
 	pkg := manifest.Package{Name: "starship", Backend: manifest.BackendScriptURL}
@@ -254,7 +254,7 @@ func TestScriptURL_UpdateRerunsVerifiedInstaller(t *testing.T) {
 	httpGet = srv.Client().Get
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, nil)
 	e := &Engine{backends: map[manifest.Backend]Backend{manifest.BackendScriptURL: b}}
 
@@ -293,7 +293,7 @@ func TestScriptURL_UpdateChecksumMismatch_AbortsBeforeExecute(t *testing.T) {
 	httpGet = srv.Client().Get
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newScriptURLBackend(fake, nil)
 
 	pkg := manifest.Package{

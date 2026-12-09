@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -16,7 +16,7 @@ func TestCustomScript_Install_RejectsUnsafePaths(t *testing.T) {
 	t.Parallel()
 
 	repoRoot := t.TempDir()
-	b := newCustomScriptBackend(exec.NewFake(), repoRoot)
+	b := newCustomScriptBackend(exectest.NewFake(), repoRoot)
 
 	tests := []struct {
 		name   string
@@ -61,7 +61,7 @@ func TestCustomScript_Install_ExecutesRepoRelativeScript(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newCustomScriptBackend(fake, repoRoot)
 
 	pkg := manifest.Package{
@@ -111,7 +111,7 @@ func TestCustomScript_Install_UsesDOTFILES_ROOTWhenRepoRootEmpty(t *testing.T) {
 
 	t.Setenv("DOTFILES_ROOT", repoRoot)
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newCustomScriptBackend(fake, "")
 
 	pkg := manifest.Package{
@@ -150,7 +150,7 @@ func TestCustomScript_Install_ContainsAgainstScriptRoot(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	// repoRoot is a DIFFERENT dir with no such script; ScriptRoot must win.
 	b := newCustomScriptBackend(fake, t.TempDir())
 
@@ -185,7 +185,7 @@ func TestCustomScript_Install_ScriptRootRejectsUnsafePaths(t *testing.T) {
 	t.Parallel()
 
 	scriptRoot := t.TempDir()
-	b := newCustomScriptBackend(exec.NewFake(), t.TempDir())
+	b := newCustomScriptBackend(exectest.NewFake(), t.TempDir())
 
 	tests := []struct {
 		name   string
@@ -238,7 +238,7 @@ func TestCustomScript_Update_AppendsUpdateFlag(t *testing.T) {
 
 	root := t.TempDir()
 	script := writeCustomScript(t, root, "install-claude.sh")
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newCustomScriptBackend(fake, root)
 
 	pkg := manifest.Package{
@@ -277,7 +277,7 @@ func TestCustomScript_Remove_AppendsUninstall(t *testing.T) {
 
 	root := t.TempDir()
 	script := writeCustomScript(t, root, "install-lua.sh")
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newCustomScriptBackend(fake, root)
 
 	pkg := manifest.Package{
@@ -307,7 +307,7 @@ func TestCustomScript_Update_GatedByActions(t *testing.T) {
 
 	root := t.TempDir()
 	script := writeCustomScript(t, root, "install-coderabbit.sh")
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newCustomScriptBackend(fake, root)
 
 	// Declares only "remove": update must be refused.
@@ -337,7 +337,7 @@ func TestCustomScript_Remove_GatedByActions(t *testing.T) {
 
 	root := t.TempDir()
 	script := writeCustomScript(t, root, "install-opencode.sh")
-	fake := exec.NewFake()
+	fake := exectest.NewFake()
 	b := newCustomScriptBackend(fake, root)
 
 	// Declares only "update": remove must be refused.
@@ -364,7 +364,7 @@ func TestCustomScript_Remove_GatedByActions(t *testing.T) {
 func TestCustomScript_Update_Containment(t *testing.T) {
 	t.Parallel()
 
-	b := newCustomScriptBackend(exec.NewFake(), t.TempDir())
+	b := newCustomScriptBackend(exectest.NewFake(), t.TempDir())
 
 	for _, script := range []string{"/etc/passwd", "../outside.sh", "bin/../../outside.sh"} {
 		pkg := manifest.Package{
@@ -399,7 +399,7 @@ func TestCustomScript_Installed_LookPath(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			fake := exec.NewFake()
+			fake := exectest.NewFake()
 			if tc.found {
 				fake.AddPath("atuin", "/usr/local/bin/atuin")
 			}

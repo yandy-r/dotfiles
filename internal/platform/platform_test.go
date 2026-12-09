@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // writeOSRelease writes a minimal os-release file under t.TempDir and
@@ -57,7 +57,7 @@ func TestDetectArch(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := exec.NewFake()
+			r := exectest.NewFake()
 			r.AddCommand("uname", []string{"-m"}, []byte(tt.unameM+"\n"), nil)
 
 			if got := detectArch(r); got != tt.want {
@@ -68,7 +68,7 @@ func TestDetectArch(t *testing.T) {
 }
 
 func TestDetectArch_UnameUnavailable_FallsBackGracefully(t *testing.T) {
-	r := exec.NewFake() // no "uname" command registered -> LookPath/Output errors
+	r := exectest.NewFake() // no "uname" command registered -> LookPath/Output errors
 
 	// Must not panic; result is whatever runtime.GOARCH maps to (possibly a
 	// raw passthrough), but must be non-empty given a real runtime.GOARCH.
@@ -169,7 +169,7 @@ func TestDetectOS(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := exec.NewFake()
+			r := exectest.NewFake()
 			r.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
 
 			osReleasePath := filepath.Join(t.TempDir(), "missing-os-release")
@@ -193,7 +193,7 @@ func TestDetectOS(t *testing.T) {
 }
 
 func TestDetectOS_Darwin(t *testing.T) {
-	r := exec.NewFake()
+	r := exectest.NewFake()
 	r.AddCommand("uname", []string{"-s"}, []byte("Darwin\n"), nil)
 
 	if got := detectOSFrom(r, readOSRelease("/nonexistent/os-release"), "/nonexistent/proc-version"); got != OSMacOS {
@@ -202,7 +202,7 @@ func TestDetectOS_Darwin(t *testing.T) {
 }
 
 func TestDetectOS_Windows(t *testing.T) {
-	r := exec.NewFake()
+	r := exectest.NewFake()
 	r.AddCommand("uname", []string{"-s"}, []byte("MINGW64_NT-10.0\n"), nil)
 
 	if got := detectOSFrom(r, readOSRelease("/nonexistent/os-release"), "/nonexistent/proc-version"); got != OSWindows {
@@ -211,7 +211,7 @@ func TestDetectOS_Windows(t *testing.T) {
 }
 
 func TestDetectOS_UnknownUname(t *testing.T) {
-	r := exec.NewFake()
+	r := exectest.NewFake()
 	r.AddCommand("uname", []string{"-s"}, []byte("FreeBSD\n"), nil)
 
 	if got := detectOSFrom(r, readOSRelease("/nonexistent/os-release"), "/nonexistent/proc-version"); got != OSUnknown {
@@ -220,7 +220,7 @@ func TestDetectOS_UnknownUname(t *testing.T) {
 }
 
 func TestDetectOS_UnameUnavailable_DoesNotPanic(t *testing.T) {
-	r := exec.NewFake() // no "uname" registered
+	r := exectest.NewFake() // no "uname" registered
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -236,13 +236,13 @@ func TestDetectPkgMgr(t *testing.T) {
 		name  string
 		os    OS
 		arch  Arch
-		setup func(r *exec.Fake)
+		setup func(r *exectest.Fake)
 		want  PkgMgr
 	}{
 		{
 			name: "pacman only",
 			os:   OSArch, arch: ArchX86_64,
-			setup: func(r *exec.Fake) {
+			setup: func(r *exectest.Fake) {
 				r.AddPath("pacman", "/usr/bin/pacman")
 			},
 			want: PkgMgrPacman,
@@ -250,7 +250,7 @@ func TestDetectPkgMgr(t *testing.T) {
 		{
 			name: "macos: brew wins over any native manager",
 			os:   OSMacOS, arch: ArchARM64,
-			setup: func(r *exec.Fake) {
+			setup: func(r *exectest.Fake) {
 				r.AddPath("brew", "/home/linuxbrew/.linuxbrew/bin/brew")
 				r.AddPath("apt", "/usr/bin/apt")
 			},
@@ -259,7 +259,7 @@ func TestDetectPkgMgr(t *testing.T) {
 		{
 			name: "linux x86_64: brew still wins so --homebrew=true works as documented",
 			os:   OSDebian, arch: ArchX86_64,
-			setup: func(r *exec.Fake) {
+			setup: func(r *exectest.Fake) {
 				r.AddPath("brew", "/home/linuxbrew/.linuxbrew/bin/brew")
 				r.AddPath("apt", "/usr/bin/apt")
 			},
@@ -268,7 +268,7 @@ func TestDetectPkgMgr(t *testing.T) {
 		{
 			name: "linux arm64: native dnf wins over an incidental linuxbrew (no aarch64 bottles)",
 			os:   OSRedHat, arch: ArchARM64,
-			setup: func(r *exec.Fake) {
+			setup: func(r *exectest.Fake) {
 				r.AddPath("brew", "/home/linuxbrew/.linuxbrew/bin/brew")
 				r.AddPath("dnf", "/usr/bin/dnf")
 			},
@@ -277,7 +277,7 @@ func TestDetectPkgMgr(t *testing.T) {
 		{
 			name: "linux arm64: linuxbrew still selected when no native manager exists",
 			os:   OSLinux, arch: ArchARM64,
-			setup: func(r *exec.Fake) {
+			setup: func(r *exectest.Fake) {
 				r.AddPath("brew", "/home/linuxbrew/.linuxbrew/bin/brew")
 			},
 			want: PkgMgrHomebrew,
@@ -285,7 +285,7 @@ func TestDetectPkgMgr(t *testing.T) {
 		{
 			name: "dnf only",
 			os:   OSRedHat, arch: ArchX86_64,
-			setup: func(r *exec.Fake) {
+			setup: func(r *exectest.Fake) {
 				r.AddPath("dnf", "/usr/bin/dnf")
 			},
 			want: PkgMgrDNF,
@@ -294,14 +294,14 @@ func TestDetectPkgMgr(t *testing.T) {
 			name:  "none found -> unknown",
 			os:    OSLinux,
 			arch:  ArchX86_64,
-			setup: func(*exec.Fake) {},
+			setup: func(*exectest.Fake) {},
 			want:  PkgMgrUnknown,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := exec.NewFake()
+			r := exectest.NewFake()
 			tt.setup(r)
 
 			if got := detectPkgMgr(r, tt.os, tt.arch); got != tt.want {
@@ -328,7 +328,7 @@ func TestDetectContainer_DoesNotPanic(t *testing.T) {
 }
 
 func TestDetect_Smoke(t *testing.T) {
-	r := exec.NewFake()
+	r := exectest.NewFake()
 	r.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
 	r.AddCommand("uname", []string{"-m"}, []byte("x86_64\n"), nil)
 	r.AddPath("pacman", "/usr/bin/pacman")

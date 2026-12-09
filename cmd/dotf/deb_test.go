@@ -7,22 +7,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
 // These are end-to-end tests through runDeb: real flag parsing, the real
 // pipeline, real files on disk. Only the subprocess boundary is faked.
 //
-// A plain exec.Fake is not enough, because a conversion is DEFINED by the files
+// A plain exectest.Fake is not enough, because a conversion is DEFINED by the files
 // bsdtar and debtap leave behind — a runner that only returns canned bytes
 // would let the pipeline "succeed" while producing nothing. debRunner therefore
 // reproduces those filesystem side effects, so the assertions below exercise
 // the same code paths a real run does.
 
-// debRunner is an exec.Fake that also performs the filesystem side effects of
+// debRunner is an exectest.Fake that also performs the filesystem side effects of
 // the commands the pipeline shells out to.
 type debRunner struct {
-	*exec.Fake
+	*exectest.Fake
 	t *testing.T
 
 	// control is the body written as the extracted Debian control file.
@@ -145,7 +145,7 @@ func newDebEnv(t *testing.T) *debEnv {
 	// touch the developer's real ~/.cache.
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddPath("debtap", "/usr/bin/debtap")
 	f.AddPath("bsdtar", "/usr/bin/bsdtar")
 	f.AddPath("pacman", "/usr/bin/pacman")
@@ -180,10 +180,10 @@ func newDebEnv(t *testing.T) *debEnv {
 }
 
 // ranCommand reports whether name was invoked with exactly args.
-func ranCommand(calls []exec.FakeCall, name string, args ...string) bool {
-	want := exec.CommandKey(name, args...)
+func ranCommand(calls []exectest.FakeCall, name string, args ...string) bool {
+	want := exectest.CommandKey(name, args...)
 	for _, c := range calls {
-		if exec.CommandKey(c.Name, c.Args...) == want {
+		if exectest.CommandKey(c.Name, c.Args...) == want {
 			return true
 		}
 	}
@@ -191,7 +191,7 @@ func ranCommand(calls []exec.FakeCall, name string, args ...string) bool {
 }
 
 // ranAny reports whether name was invoked at all.
-func ranAny(calls []exec.FakeCall, name string) bool {
+func ranAny(calls []exectest.FakeCall, name string) bool {
 	for _, c := range calls {
 		if c.Name == name {
 			return true
@@ -252,7 +252,7 @@ func TestRunDeb_ConvertOnly_LocalFile(t *testing.T) {
 
 // debtapWorkDirOf recovers the temp work directory debtap ran in, so the
 // argv assertion above can name the staged file exactly.
-func debtapWorkDirOf(t *testing.T, calls []exec.FakeCall) string {
+func debtapWorkDirOf(t *testing.T, calls []exectest.FakeCall) string {
 	t.Helper()
 	for _, c := range calls {
 		if c.Name == "debtap" {
@@ -439,7 +439,7 @@ func TestRunDeb_UsageErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := runDeb(tt.args, &stdout, &stderr, exec.NewFake())
+			code := runDeb(tt.args, &stdout, &stderr, exectest.NewFake())
 			if code != 2 {
 				t.Fatalf("runDeb(%v) = %d, want 2", tt.args, code)
 			}
@@ -457,7 +457,7 @@ func TestRunDeb_UsageErrors(t *testing.T) {
 // explanatory diagnostic, not a usage error and not exit 3 (which is reserved
 // for `dotf apply`'s hard aborts).
 func TestRunDeb_UnsupportedHost(t *testing.T) {
-	f := exec.NewFake()
+	f := exectest.NewFake()
 	f.AddCommand("uname", []string{"-s"}, []byte("Darwin\n"), nil)
 	f.AddCommand("uname", []string{"-m"}, []byte("arm64\n"), nil)
 
