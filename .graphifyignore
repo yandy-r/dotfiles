@@ -13,7 +13,6 @@ graphify-out/
 *.rst
 *.html
 docs/
-.docs/
 tasks/
 
 # Semantic media inputs

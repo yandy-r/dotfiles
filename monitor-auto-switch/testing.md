@@ -7,7 +7,8 @@ Manual verification checklist for the generic Hyprland monitor workflow.
 Confirm the repo-owned Hypr config and startup hook are in place:
 
 ```bash
-bash hypr/verify-symlink.sh
+dotf link --dry-run --hyprland
+dotf doctor
 grep -n "check-lid-on-startup" ~/.config/hypr/hyprland.lua
 ```
 
@@ -141,7 +142,8 @@ hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
 Then rerun:
 
 ```bash
-bash hypr/verify-symlink.sh
+dotf link --dry-run --hyprland
+dotf doctor
 sudo monitor-auto-switch/scripts/install-monitor-auto-switch.sh --dry-run
 ```
 

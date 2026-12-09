@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Manual use only. Not wired into bootstrap, playbooks, or CI.
+# Manual use only.
 #
 # This script optimizes Linux kernel buffer settings for better performance.
 

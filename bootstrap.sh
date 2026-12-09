@@ -1,6 +1,6 @@
 #!/bin/sh
 # ==============================================================================
-# dotfiles bootstrap shim (Phase 7, Option A)
+# dotfiles bootstrap shim
 # ------------------------------------------------------------------------------
 # Downloads the prebuilt `dotf` binary from a forge release (GitHub, Forgejo,
 # Gitea, etc.), verifies its sha256 checksum, and execs it — forwarding all

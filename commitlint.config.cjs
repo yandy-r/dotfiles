@@ -1,13 +1,4 @@
 // commitlint.config.cjs — Conventional Commits 1.0.0 for dotfiles
-//
-// Install dependencies:
-//   npm add -D @commitlint/cli @commitlint/config-conventional
-//
-// Wire into lefthook (lefthook.yml):
-//   commit-msg:
-//     commands:
-//       commitlint:
-//         run: npx commitlint --edit {1}
 
 /** @type {import('@commitlint/types').UserConfig} */
 module.exports = {

@@ -21,7 +21,7 @@ Closes #<!-- issue number -->
 ## Testing
 
 - [ ] `npm run lint` passes
-- [ ] `npm run lint:md:modified` passes (if Markdown touched)
+- [ ] `bin/lint.sh --modified --docs` passes (if Markdown touched)
 - [ ] `bash -l -c 'true'` and `zsh -l -c 'true'` succeed after change
 - [ ] `dotf link --dry-run` is clean (if symlink layout touched)
 - [ ] `shellcheck` clean for modified shell scripts

@@ -38,7 +38,7 @@ Closes Forgejo **#12** (headless + flag/env parity), **#13** (snapper parity), *
 
 Phases 1–5 delivered the composable pieces (`plan`, `install`, `status`, `diff`, `link`,
 `sysconfig`) but there is **no top-level orchestration command** — `cmd/dotf/plan.go:21`
-even reserves the name: *"It applies nothing to the host — Phase 6 owns apply."* There is
+even reserves the name: _"It applies nothing to the host — Phase 6 owns apply."_ There is
 also no headless/env parity surface, no snapper equivalent, and no **run-wide** failure
 accumulator (each of `install`/`sysconfig` has its own per-command one). Phase 6 delivers
 `dotf apply` sequencing the engines in PRD order (`provisioning-cli.prd.md:107`) behind a
@@ -71,7 +71,7 @@ mechanisms (#13 snapper, #14 accumulator).
 ## Decision: command name + package layout (stated plainly)
 
 - **Command name: `apply`.** Not a close call. `cmd/dotf/plan.go:21` already reserves it
-  (*"Phase 6 owns apply"*); it is the idiomatic converge verb (`terraform apply`,
+  (_"Phase 6 owns apply"_); it is the idiomatic converge verb (`terraform apply`,
   `kubectl apply`); and it avoids the collisions the alternatives carry: `run` collides
   with `main.go:run()` and `exec.Runner.Run`; `bootstrap` collides with `bootstrap.sh`
   during the parallel window; `provision` is accurate but longer and unclaimed.
@@ -117,9 +117,9 @@ mirroring bootstrap). **Truthy = exactly `"true"`** (matches bootstrap's `== "tr
 | `--enable-ollama`        | bool      | `ENABLE_OLLAMA=true`                               | Adds the `ollama` intent name → packages phase. **Degrades to a no-op selection** until the manifest defines an `ollama` intent (see Open Questions G1). |
 | `--linux-desktop`        | bool      | `LINUX_DESKTOP=true`                               | `symlink.Options.ManageLinuxDesktop=true` **and forces `Backup=true`** (the engine guard requires DryRun or Backup) → symlinks phase. |
 | `--snapper`              | bool      | `SNAPPER=true`                                     | Snapper pre-apply snapshot (Linux-only, no-op without the binary) → snapshot phase.                    |
-| `--homebrew=true\|false` | string    | *(none; flag-only tristate; `""` = OS default)*    | Accepted for surface parity. macOS already installs via `PkgMgrHomebrew`; on Linux `--homebrew=true` is an accepted no-op with a one-line warning (Homebrew-on-Linux is not modeled). |
-| `--intent <name>`        | []string  | *(none)*                                            | Repeatable; **narrows** the headless intent set to exactly these (mirrors `install.go`'s `--intent`). Guided mode ignores it (TUI drives selection). |
-| `--dry-run`              | bool      | *(none)*                                            | Compose each engine's preview; **never prime sudo**, mutate nothing; exit 0.                           |
+| `--homebrew=true\|false` | string    | _(none; flag-only tristate; `""` = OS default)_    | Accepted for surface parity. macOS already installs via `PkgMgrHomebrew`; on Linux `--homebrew=true` is an accepted no-op with a one-line warning (Homebrew-on-Linux is not modeled). |
+| `--intent <name>`        | []string  | _(none)_                                            | Repeatable; **narrows** the headless intent set to exactly these (mirrors `install.go`'s `--intent`). Guided mode ignores it (TUI drives selection). |
+| `--dry-run`              | bool      | _(none)_                                            | Compose each engine's preview; **never prime sudo**, mutate nothing; exit 0.                           |
 | `--manifest <path>`      | string    | `DOTF_MANIFEST`                                     | `manifest.Resolve` override (parity with every other subcommand).                                      |
 
 **Env honored but not a flag:** `DOTFILES_ROOT` (repo root via `resolveRepoRoot`, symlink
@@ -225,7 +225,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
 | `cmd/dotf/main.go`                            | UPDATE | Add `case "apply"` to the switch; add `apply` to `usage`                                          |
 | `cmd/dotf/main_test.go`                       | UPDATE | `TestRun_Apply` dispatch smoke (`captureOutput` + `apply --dry-run`, hermetic HOME/DOTFILES_ROOT) |
 | `internal/manifest/types.go` (or `load.go`)  | UPDATE | **(optional, Task 4.2)** add `(*Manifest).PackagesForIntents`; rewrite `packagesForInstall` + `tui.PackagesForIntents` to delegate (DRY) |
-| `docs/prps/plans/provisioning-cli-headless.plan.md` | (this) | The plan                                                                                    |
+| `docs/prps/plans/completed/provisioning-cli-headless.plan.md` | (this) | The plan                                                                                    |
 | `docs/prps/prds/provisioning-cli.prd.md`     | UPDATE | Flip Phase 6 status → complete; link this plan                                                    |
 | `CLAUDE.md`, `AGENTS.md`, `README.md`        | UPDATE | Document `dotf apply` in the subcommand list / Stack Overview                                     |
 | `tasks/todo.md`, `tasks/lessons.md`          | UPDATE | Mark Phase 6 done + outcome; record the exit-code-3 and manifest-driven-firewall decisions       |
@@ -270,6 +270,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   run-level accumulator so `apply` reports every failure at the end and returns one exit code,
   mirroring `BOOTSTRAP_FAILURES`. Engines keep their own domain `Result` types unchanged.
 - **IMPLEMENT**:
+
   ```go
   // Package failure accumulates non-fatal step outcomes across a multi-step
   // provisioning run so dotf apply reports every failure at the end instead of
@@ -286,6 +287,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   func (c *Collector) WriteSummary(w io.Writer, prog string)  // always prints the aggregate line, then one line/failure
   func (c *Collector) ExitCode() int                   // 1 if any failure else 0
   ```
+
   `WriteSummary` line format mirrors `printInstallSummary`:
   `"%s: apply summary: steps=%d ok=%d failed=%d\n"` then per failure `"%s: %s: %v\n"`
   (`prog`, `f.Step`, `f.Err`). `Record` is called once per **sub-outcome** (one per sysconfig
@@ -299,10 +301,12 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   full success (mild, intentional upgrade over bootstrap's silence-on-zero). Do not fold
   snapper/keep-alive into `steps=`.
 - **VALIDATE**:
+
   ```bash
   go build ./internal/failure/
   go test ./internal/failure/
   ```
+
   Tests: `TestCollector_AllSuccess` (3× nil → `Failed()==false`, `ExitCode()==0`, summary
   `steps=3 ok=3 failed=0`, no per-failure lines); `TestCollector_AccumulatesAll`
   (`Record("a",nil)`,`Record("b",errB)`,`Record("c",errC)` → `Failures()==[b,c]` in order,
@@ -317,6 +321,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   pre-apply snapshot mechanism over `exec.Runner`, Linux-guarded, `LookPath`-guarded,
   non-fatal. Mirrors `bootstrap.sh:create_snapper_snapshot` (single `snapper create -d`).
 - **IMPLEMENT**:
+
   ```go
   // Package snapper takes a best-effort snapper rollback snapshot before a dotf
   // apply run. It is Linux-only and a silent no-op when snapper is unavailable,
@@ -339,6 +344,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   // (Skipped) when Available is false; a snapper failure yields Err (non-fatal).
   func (s *Snapshotter) Create(desc string) Outcome
   ```
+
   `Create`: not Linux-family → `Outcome{Skipped:true, Reason:"non-linux"}`; `LookPath(binary)`
   fails → `Outcome{Skipped:true, Reason:"snapper-not-installed"}`; else
   `s.r.Run("sudo","snapper","create","-d","dotf apply: "+desc)`; on error →
@@ -353,10 +359,12 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   bootstrap parity; the argv is `["sudo","snapper","create","-d","dotf apply: <desc>"]`.
   Non-Linux and missing-binary MUST record **zero** calls (guard before any `Run`).
 - **VALIDATE**:
+
   ```bash
   go build ./internal/snapper/
   go test ./internal/snapper/
   ```
+
   Tests (table-driven, `exec.NewFake()`, exact argv via `CallsSnapshot()`+`fmt.Sprint`):
   `TestCreate_LinuxWithBinary` (`AddPath("snapper",…)` → `Created==true`, one call
   `sudo snapper create -d "dotf apply: pre-apply"`); `TestCreate_NonLinuxNoOp` (macOS →
@@ -372,6 +380,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
 - **ACTION**: Create `cmd/dotf/applyopts.go` (+ `applyopts_test.go`) — the pure flag+env
   resolver and intent selector, testable with an injected `getenv` and no process env.
 - **IMPLEMENT**:
+
   ```go
   type applyFlags struct {
       Manifest, Homebrew   string
@@ -409,6 +418,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   // instead and does not call this.
   func resolveIntents(m *manifest.Manifest, opts applyOptions) []string
   ```
+
   Resolution:
   `Headless = f.Headless || f.Force || envTrue(getenv("NON_INTERACTIVE")) || envTrue(getenv("FORCE_INSTALL"))`;
   `Force = f.Force || envTrue(getenv("FORCE_INSTALL"))`;
@@ -424,13 +434,15 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   `sysconfig.go` `firstNonEmpty` precedence idiom.
 - **IMPORTS**: `sort`, `internal/manifest`.
 - **GOTCHA**: Truthy = exactly `"true"` — assert `"1"`/`"yes"`/`"TRUE"` do NOT flip (bootstrap
-  contract; `HOMEBREW_NO_ASK=1`/`NONINTERACTIVE=1` are bootstrap *outputs*, not inputs). Do
+  contract; `HOMEBREW_NO_ASK=1`/`NONINTERACTIVE=1` are bootstrap _outputs_, not inputs). Do
   not read process env directly — everything flows through the injected `getenv`.
 - **VALIDATE**:
+
   ```bash
   go build ./cmd/dotf/
   go test ./cmd/dotf/ -run 'ApplyOptions|ResolveIntents'
   ```
+
   Tests: per-field parity (flag vs env each set the field: `--force`→`Headless&&Force`,
   `NON_INTERACTIVE=true`→`Headless`, `FORCE_INSTALL=true`→`Headless&&Force`, `--gaming` vs
   `ENABLE_GAMING=true`, `--enable-ollama` vs `ENABLE_OLLAMA=true`, `--linux-desktop` vs
@@ -491,17 +503,19 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   exit-1-on-broken. Guided mode is only reached on a TTY without `--headless`/`--force`;
   `--dry-run` never enters the TUI.
 - **VALIDATE**:
+
   ```bash
   go build ./cmd/dotf/
   go test ./cmd/dotf/ -run Apply
   go vet ./cmd/dotf/
   ```
+
   See Testing Strategy for the full `apply_test.go` matrix. Minimum: dry-run mutates nothing +
   exit 0; headless happy-path ordering (snapshot < sysconfig < package installs) + exit 0 +
   `failed=0` summary; package failure accumulates (later packages still run) + exit 1 +
   `packages:<name>:` line; multi-phase failures all listed (`failed=2`); snapper before
   mutations + non-Linux no-op; sudo-prime failure → exit 3; non-TTY without headless → exit 3
-  + `refusing`; bad flag → exit 2; invalid `--homebrew` → exit 2.
+  plus `refusing`; bad flag → exit 2; invalid `--homebrew` → exit 2.
 
 ### Task 3.1: Wire `apply` into `main` — Depends on [2.1]
 
@@ -511,10 +525,12 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
 - **IMPLEMENT**: Change `usage` (main.go:19) to
   `"usage: dotf <version|platform|plan|install|status|diff|link|sysconfig|apply> [args]"`;
   add before `default:`:
+
   ```go
   case "apply":
       return runApply(fs.Args()[1:], os.Stdout, os.Stderr, exec.New())
   ```
+
   Add `TestRun_Apply` mirroring `TestRun_Link`: hermetic
   `t.Setenv("DOTFILES_ROOT", t.TempDir())` + `t.Setenv("HOME", t.TempDir())`, run
   `run([]string{"apply","--dry-run"})` via `captureOutput`, assert exit 0, empty stderr,
@@ -528,6 +544,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   unknown-subcommand help drifts (lessons 2026-04-17: surface new subcommands in top-level
   help).
 - **VALIDATE**:
+
   ```bash
   go test ./cmd/dotf/ -run 'TestRun_Apply'
   go build ./... && go vet ./...
@@ -551,6 +568,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
 - **IMPORTS**: n/a.
 - **GOTCHA**: Do NOT duplicate `CLAUDE.md` prose into `AGENTS.md` (its sync policy forbids it).
 - **VALIDATE**:
+
   ```bash
   npm run lint   # markdown + shell + python + go bundle
   git diff --stat -- bootstrap.sh 'bin/install-*.sh'   # EXPECT: empty
@@ -573,6 +591,7 @@ exit-code divergence and is documented in `apply.go` + `tasks/lessons.md`.
   `plan_test.go`, and `tui_test.go` still pass unchanged. This is a pure refactor — no
   behavior change. Skip entirely if it risks the schedule; `apply` does not require it.
 - **VALIDATE**:
+
   ```bash
   go test ./internal/manifest/ ./internal/tui/ ./cmd/dotf/
   ```
