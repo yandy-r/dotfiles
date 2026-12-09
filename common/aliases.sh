@@ -667,13 +667,14 @@ alias cbp='$DOTFILES_PASTE_CMD'
 # CLAUDE / CODEX / OpenCode ALIASES
 # ================================================================
 
-# alias acc='claude --allow-dangerously-skip-permissions --dangerously-skip-permissions'
 alias acc='claude'
-alias acc-iot='CLAUDE_CONFIG_DIR="$HOME/.config/claude-iot" claude'
-alias acc-ry='CLAUDE_CONFIG_DIR="$HOME/.config/claude-ry" claude'
-alias acc-apple='CLAUDE_CONFIG_DIR="$HOME/.config/claude-apple" claude'
-alias acc-itcn='CLAUDE_CONFIG_DIR="$HOME/.config/claude-itcn" claude'
 alias claude-accounts='command "$DOTFILES_ROOT/bin/claude-accounts.sh"'
+# claude-accounts run picks the account dir for this OS (~/Library/Application
+# Support/claude-accounts on macOS) and syncs MCP servers before starting claude.
+alias acc-iot='command "$DOTFILES_ROOT/bin/claude-accounts.sh" run iot'
+alias acc-ry='command "$DOTFILES_ROOT/bin/claude-accounts.sh" run ry'
+alias acc-apple='command "$DOTFILES_ROOT/bin/claude-accounts.sh" run apple'
+alias acc-itcn='command "$DOTFILES_ROOT/bin/claude-accounts.sh" run itcn'
 alias oc='opencode --auto'
 
 # ================================================================
