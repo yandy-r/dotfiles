@@ -71,9 +71,8 @@
     whitespace = fix
 
 [core]
-    # Use custom `.gitignore` and `.gitattributes`
+    # Use custom `.gitignore`
 	excludesfile = ~/.gitignore
-    attributesfile = ~/.gitattributes
     # Treat spaces before tabs, lines that are indented with 8 or more spaces, and all kinds of trailing whitespace as an error
     whitespace = space-before-tab,indent-with-non-tab,trailing-space
 	editor = nvim
@@ -110,18 +109,19 @@
     changed = green
     untracked = cyan
 
-# URL shorthands
+# URL shorthands: github:/gist: fetch over HTTPS (GitHub turned off git:// in
+# 2022) and push over SSH.
 [url "git@github.com:"]
     insteadOf = "gh:"
     pushInsteadOf = "github:"
     pushInsteadOf = "git://github.com/"
-[url "git://github.com/"]
+[url "https://github.com/"]
     insteadOf = "github:"
 [url "git@gist.github.com:"]
     insteadOf = "gst:"
     pushInsteadOf = "gist:"
     pushInsteadOf = "git://gist.github.com/"
-[url "git://gist.github.com/"]
+[url "https://gist.github.com/"]
     insteadOf = "gist:"
 
 [push]
@@ -146,9 +146,6 @@
 	email = yandyr@gmail.com
 [help]
 	autoCorrect = prompt
-[filter "media"]
-	clean = git-media-clean %f
-	smudge = git-media-smudge %f
 
 [merge]
     # Include summaries of merged commits in newly created merge commit messages
@@ -171,20 +168,9 @@
   colorMoved = default
 [difftool "editor"]
 	cmd = "case $LOCAL in /*) ;; *) LOCAL=./$LOCAL;; esac; case $REMOTE in /*) ;; *) REMOTE=./$REMOTE;; esac; for c in code-insiders code; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" --wait --diff \"$LOCAL\" \"$REMOTE\"; fi; done; for c in nvim vim; do if command -v \"$c\" >/dev/null 2>&1; then exec \"$c\" -d -- \"$LOCAL\" \"$REMOTE\"; fi; done; echo 'git difftool: no code-insiders, code, nvim or vim on PATH' >&2; exit 1"
-
-[difftool "sourcetree"]
-	cmd = opendiff \"$LOCAL\" \"$REMOTE\"
-	path =
-[mergetool "sourcetree"]
-	cmd = /Applications/Sourcetree.app/Contents/Resources/opendiff-w.sh \"$LOCAL\" \"$REMOTE\" -ancestor \"$BASE\" -merge \"$MERGED\"
-	trustExitCode = true
 [credential]
 	# Use credential cache for HTTPS authentication (1 hour timeout)
 	helper = cache --timeout=3600
-	# For macOS, use osxkeychain instead:
-	# helper = osxkeychain
-	# For Linux with libsecret:
-	# helper = /usr/share/doc/git/contrib/credential/libsecret/git-credential-libsecret
 
 [pull]
 	rebase = true
@@ -211,5 +197,11 @@
 [credential "https://gist.github.com"]
 	helper = 
 	helper = !gh auth git-credential
-[safe]
-	directory = /opt/unetlab/labs
+
+# Host-only settings (safe.directory entries, per-machine overrides) belong in
+# ~/.gitconfig.local, which is not tracked; git skips it when the file does not
+# exist. It is included last so its single-valued settings override these.
+# Multi-valued keys (url.*.insteadOf, safe.directory, credential helpers) add
+# to the values above instead of replacing them.
+[include]
+	path = ~/.gitconfig.local
