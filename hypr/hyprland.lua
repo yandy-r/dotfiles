@@ -10,7 +10,5 @@ require("windows")
 require("autostart")
 
 -- The root Hypr config owns monitor-auto-switch startup hook inclusion.
-hl.on("hyprland.start", function()
-  hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
-end)
+-- A bare exec_cmd runs at startup and again on every config reload.
 hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")

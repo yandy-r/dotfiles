@@ -32,9 +32,6 @@ Use the dry run first. The live activation path requires `backup=true` because i
 The root config also owns the monitor startup hook:
 
 ```lua
-hl.on("hyprland.start", function()
-  hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
-end)
 hl.exec_cmd("/etc/acpi/check-lid-on-startup.sh")
 ```
 

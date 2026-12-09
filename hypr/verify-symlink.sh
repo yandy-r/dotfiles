@@ -73,31 +73,7 @@ check_symlink_target "Fuzzel config" "${CONFIG_DIR}/fuzzel" "${DOTFILES_DIR}/fuz
 
 echo
 
-has_lid_startup_hook() {
-	local lua_conf="$1"
-
-	awk '
-		/^[[:space:]]*hl\.on\("hyprland\.start",[[:space:]]*function\(\)[[:space:]]*$/ {
-			in_hook = 1
-			found_exec = 0
-			next
-		}
-		in_hook && /^[[:space:]]*hl\.exec_cmd\("\/etc\/acpi\/check-lid-on-startup\.sh"\)[[:space:]]*$/ {
-			found_exec = 1
-			next
-		}
-		in_hook && /^[[:space:]]*end\)[[:space:]]*$/ {
-			if (found_exec) {
-				found_hook = 1
-				exit
-			}
-			in_hook = 0
-		}
-		END { exit found_hook ? 0 : 1 }
-	' "$lua_conf"
-}
-
-has_lid_reload_hook() {
+has_lid_hook() {
 	local lua_conf="$1"
 
 	awk '
@@ -188,17 +164,10 @@ if [[ ! -f "$lua_conf" ]]; then
 	failures=$((failures + 1))
 else
 	hook_failures=0
-	if has_lid_startup_hook "$lua_conf"; then
-		echo "  ✓ lid startup event hook is present in hyprland.lua"
+	if has_lid_hook "$lua_conf"; then
+		echo "  ✓ lid hook (startup and reload) is present in hyprland.lua"
 	else
-		echo "  ✗ lid startup event hook is missing from hyprland.lua"
-		hook_failures=$((hook_failures + 1))
-	fi
-
-	if has_lid_reload_hook "$lua_conf"; then
-		echo "  ✓ lid reload-time hook is present in hyprland.lua"
-	else
-		echo "  ✗ lid reload-time hook is missing from hyprland.lua"
+		echo "  ✗ lid hook (startup and reload) is missing from hyprland.lua"
 		hook_failures=$((hook_failures + 1))
 	fi
 

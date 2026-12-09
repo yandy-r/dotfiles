@@ -216,19 +216,6 @@ clear_all_workspace_rules() {
   sleep 0.2
 }
 
-bind_ws_to_monitor() {
-  local dest="$1"
-  shift
-  local ws
-
-  log "Binding workspaces $* to monitor $dest"
-  # shellcheck disable=SC2068
-  for ws in $@; do
-    log "Binding workspace $ws to $dest"
-    # Use workspace keyword to permanently bind workspace to monitor
-    hypr keyword workspace "$ws,monitor:$dest,default:true" >/dev/null 2>&1 || true
-  done
-}
 
 move_ws_to_monitor() {
   local dest="$1"
@@ -263,28 +250,8 @@ move_ws_to_monitor() {
   fi
 }
 
-set_external_only() {
-  # Enable external and disable laptop using configured values
-  hypr keyword monitor "${EXTERNAL_MONITOR},${EXTERNAL_RESOLUTION},${EXTERNAL_POSITION},${EXTERNAL_SCALE}"
-  sleep 0.25
-  hypr keyword monitor "${LAPTOP_MONITOR},disable"
-  sleep 0.25
-}
 
-set_dual_layout() {
-  # External and laptop both enabled, positions/scales from config
-  hypr keyword monitor "${EXTERNAL_MONITOR},${EXTERNAL_RESOLUTION},${EXTERNAL_POSITION},${EXTERNAL_SCALE}"
-  sleep 0.25
-  hypr keyword monitor "${LAPTOP_MONITOR},${LAPTOP_RESOLUTION},${LAPTOP_POSITION_DUAL},${LAPTOP_SCALE}"
-  sleep 0.25
-}
 
-set_laptop_only() {
-  hypr keyword monitor "${EXTERNAL_MONITOR},disable"
-  sleep 0.25
-  hypr keyword monitor "${LAPTOP_MONITOR},${LAPTOP_RESOLUTION},${LAPTOP_POSITION_SOLO},${LAPTOP_SCALE}"
-  sleep 0.25
-}
 
 reassert_primary_external() {
   sleep 0.60

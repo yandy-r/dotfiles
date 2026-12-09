@@ -186,29 +186,6 @@ validate_hyprland_hook_ownership() {
   missing_hooks=0
 
   if ! awk '
-	/^[[:space:]]*hl\.on\("hyprland\.start",[[:space:]]*function\(\)[[:space:]]*$/ {
-	  in_hook = 1
-	  found_exec = 0
-	  next
-	}
-	in_hook && /^[[:space:]]*hl\.exec_cmd\("\/etc\/acpi\/check-lid-on-startup\.sh"\)[[:space:]]*$/ {
-	  found_exec = 1
-	  next
-	}
-	in_hook && /^[[:space:]]*end\)[[:space:]]*$/ {
-	  if (found_exec) {
-	    found_hook = 1
-	    exit
-	  }
-	  in_hook = 0
-	}
-	END { exit found_hook ? 0 : 1 }
-  ' "$lua_conf"; then
-    say "Hyprland startup event hook missing from $lua_conf"
-    missing_hooks=$((missing_hooks + 1))
-  fi
-
-  if ! awk '
     /^[[:space:]]*hl\.on\("hyprland\.start",[[:space:]]*function\(\)[[:space:]]*$/ {
       in_hook = 1
       next
@@ -223,19 +200,16 @@ validate_hyprland_hook_ownership() {
     }
     END { exit found_reload ? 0 : 1 }
   ' "$lua_conf"; then
-    say "Hyprland reload-time hook missing from $lua_conf"
+    say "Hyprland lid hook missing from $lua_conf"
     missing_hooks=$((missing_hooks + 1))
   fi
 
   if [ "$missing_hooks" -eq 0 ]; then
-    say "Validated Hyprland startup and reload-time hook ownership in $lua_conf"
+    say "Validated Hyprland lid hook ownership in $lua_conf"
     return
   fi
 
-  say "Add the ACPI startup hook to hyprland.lua before relying on startup sync:"
-  say "  hl.on(\"hyprland.start\", function()"
-  say "    hl.exec_cmd(\"/etc/acpi/check-lid-on-startup.sh\")"
-  say "  end)"
+  say "Add the ACPI lid hook to hyprland.lua (it runs at startup and on every reload):"
   say "  hl.exec_cmd(\"/etc/acpi/check-lid-on-startup.sh\")"
 }
 
