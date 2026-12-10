@@ -7,7 +7,7 @@ import (
 )
 
 func TestTable_Count(t *testing.T) {
-	if got, want := len(DefaultTable()), 65; got != want {
+	if got, want := len(DefaultTable()), 64; got != want {
 		t.Errorf("len(DefaultTable()) = %d, want %d", got, want)
 	}
 }
@@ -19,7 +19,7 @@ func TestTable_FacetCounts(t *testing.T) {
 	}
 
 	want := map[Facet]int{
-		FacetAll:         29,
+		FacetAll:         28,
 		FacetMacOS:       2,
 		FacetLinux:       3,
 		FacetUnix:        10,
@@ -44,7 +44,6 @@ func TestTable_Golden(t *testing.T) {
 		{Src: "bash/.fzf.bash", Dest: ".fzf.bash", Facet: FacetAll},
 		{Src: "zsh/zshrc", Dest: ".zshrc", Facet: FacetAll},
 		{Src: "zsh/zprofile", Dest: ".zprofile", Facet: FacetAll},
-		{Src: "zsh/functions.zsh", Dest: ".functions.zsh", Facet: FacetAll},
 		{Src: "zsh/fzf.zsh", Dest: ".fzf.zsh", Facet: FacetAll},
 		{Src: "common/gitconfig", Dest: ".gitconfig", Facet: FacetAll},
 		{Src: "common/gitignore", Dest: ".gitignore", Facet: FacetAll},

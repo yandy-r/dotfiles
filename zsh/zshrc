@@ -99,13 +99,6 @@ zstyle ':completion:*:warnings' format '%F{red}No matches found%f'
 typeset -f compdef >/dev/null 2>&1 || { autoload -Uz compinit && compinit -i; }
 typeset -f complete >/dev/null 2>&1 || { autoload -U +X bashcompinit && bashcompinit; }
 
-# ================================================================
-# LEGACY FUNCTION LOADING
-# ================================================================
-
-# Load legacy functions if they exist
-[[ -f "$HOME/.functions.zsh" ]] && source "$HOME/.functions.zsh"
-
 # Re-bind vi mode keys after autosuggestions loads (plugins are loaded by
 # common/tools.sh, before this file reaches this point)
 if typeset -f _zsh_autosuggest_bind_widgets &>/dev/null; then

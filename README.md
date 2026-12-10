@@ -497,7 +497,6 @@ dotfiles/
 ├── wezterm/               # WezTerm terminal configuration
 ├── zsh/                   # Zsh shell configurations
 │   ├── completions/       # Shell completions
-│   ├── functions.zsh      # Legacy zsh functions
 │   ├── fzf.zsh            # Fuzzy finder integration (sourced by common/tools.sh:setup_fzf)
 │   └── zshrc             # Enhanced zsh config (uses common system)
 ├── starship.toml          # Unified prompt configuration (bash + zsh)
