@@ -68,13 +68,13 @@
     },
   },
   "agent_servers": {
+    "grok-build": {
+      "type": "registry"
+    },
     "opencode": {
       "type": "registry",
     },
     "claude-acp": {
-      "type": "registry",
-    },
-    "cursor": {
       "type": "registry",
     },
     "codex-acp": {
