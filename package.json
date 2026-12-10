@@ -15,7 +15,7 @@
     "go:build": "go build -o dotf ./cmd/dotf"
   },
   "devDependencies": {
-    "@commitlint/cli": "^20.5.0",
+    "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^20.5.0",
     "markdownlint-cli2": "^0.23.0",
     "prettier": "^3.9.4"
