@@ -1,6 +1,6 @@
 {
   "appearanceContrast": 100,
-  "boringSidebarEnabled": true,
+  "boringSidebarEnabled": false,
   "boringSidebarMultilineRows": true,
   "browserAutoShowFloatingPreview": true,
   "browserDefaultAppearance": "system",

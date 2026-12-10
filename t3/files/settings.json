@@ -57,7 +57,7 @@
     },
     "codex": {
       "driver": "codex",
-      "enabled": true
+      "enabled": false
     },
     "cursor": {
       "displayName": "Grok Build",
@@ -72,7 +72,7 @@
     "opencode": {
       "displayName": "OpenCode",
       "driver": "opencode",
-      "enabled": false
+      "enabled": true
     }
   },
   "providerModelPreferences": {
@@ -88,7 +88,10 @@
         "opencode/nemotron-3.5-lightning-free",
         "opencode/nemotron-3.5-super-vl-free",
         "opencode/seaglass-alpha-free",
-        "opencode/tidepool-alpha-free"
+        "opencode/tidepool-alpha-free",
+        "tokenhop/anthropic/claude-haiku-5-5",
+        "tokenhop/anthropic/claude-opus-5-5",
+        "tokenhop/anthropic/claude-sonnet-5-5"
       ],
       "modelOrder": []
     }
