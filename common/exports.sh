@@ -168,6 +168,7 @@ _op_secret_refs=(
     "STRIPE_SANDBOX_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/STRIPE_SANDBOX_MCP_API_KEY"
     "LINEAR_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/LINEAR_MCP_API_KEY"
     "RAILWAY_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/RAILWAY_MCP_API_KEY"
+    "VERCEL_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/VERCEL_MCP_API_KEY"
 )
 
 _op_template=""
