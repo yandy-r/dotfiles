@@ -266,8 +266,8 @@ func writeLockFile(path string, lock *lockfile.Lock) error {
 }
 
 // runLockCheck re-resolves and diffs against the committed lock without
-// writing, exiting 1 on drift. It is the CI freshness gate that keeps Renovate
-// optional. Both sides are normalized through canonicalLock so cosmetic
+// writing, exiting 1 on drift. It is the freshness gate for manifest/dotf.lock,
+// which no dependency bot manages. Both sides are normalized through canonicalLock so cosmetic
 // formatting never triggers false drift.
 func runLockCheck(stdout, stderr io.Writer, o *lockOpts, resolved *lockfile.Lock, failed bool) int {
 	// A resolution failure means we could not compute the fresh lock, so we
