@@ -50,7 +50,7 @@ for f in bash/bashrc bash/bash_profile bash/profile bash/prompt.sh; do
 	"$TEST_BASH" -n "$REPO_ROOT/$f" || fail "bash -n $f"
 done
 if command -v zsh >/dev/null 2>&1; then
-	for f in zsh/zshrc zsh/zprofile zsh/functions.zsh zsh/fzf.zsh; do
+	for f in zsh/zshrc zsh/zprofile zsh/fzf.zsh; do
 		zsh -n "$REPO_ROOT/$f" || fail "zsh -n $f"
 	done
 	# Completion files are extensionless shell scripts too.

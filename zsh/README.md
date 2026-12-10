@@ -8,7 +8,6 @@ This directory contains the zsh shell configuration for the dotfiles repository.
 | ------------------------ | --------------------------------------------- | ---------------- |
 | `zshrc`                  | Main interactive shell configuration          | `~/.zshrc`       |
 | `zprofile`               | Login shell configuration                     | `~/.zprofile`    |
-| `functions.zsh`          | Legacy zsh functions (kept for compatibility) | Sourced by zshrc |
 | `fzf.zsh`                | FZF keybindings for zsh                       | `~/.fzf.zsh` (fallback: sourced by `setup_fzf`) |
 | `completions/`           | Custom completion files                       | Added to FPATH   |
 

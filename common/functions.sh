@@ -23,6 +23,13 @@
 #   - Docker: docker-clean, op-dc-up, dsh
 #   - Clipboard: clip, unclip, copypath
 #   - Tmux: ta, ts, tk, fix_tmux_path
+#   - Cloud/Terraform: aws-lambda-update, az-get-aks-creds, tf-plan, tf-apply,
+#     tf-refresh, tf-output, tf-destroy
+#   - Rsync: rsync-ssh-win, rsync-win, rsync_ssh, cpd_ssh, cp_p, cpd_p, rcp, rcpd
+#   - Docker Compose: dc-restart, dc-frestart, dc-start, dc-stop, dc-rm,
+#     dc-pull-all, dc-pull, dc-up, dc-down, docker-stop-all, d-rmi,
+#     docker-rm-containers
+#   - Misc: digga, cisco_type5, tdl
 #
 # Usage:
 #   All functions are available after sourcing this file.
@@ -1093,6 +1100,160 @@ herdr-run-all() {
     done
 
     return $result_status
+}
+
+# ================================================================
+# CLOUD, TERRAFORM, RSYNC AND DOCKER COMPOSE SHORTCUTS
+# ================================================================
+# Moved from zsh/functions.zsh (YAN-3321) so bash gets them too. An optional
+# argument is passed as ${1:+"$1"}: quoted when given, dropped when empty, which
+# matches how zsh expanded the old unquoted $1.
+
+# Update a Lambda function's code from S3: <function> <bucket> <key> <profile>
+aws-lambda-update() {
+    aws lambda update-function-code --function-name "$1" --s3-bucket "$2" --s3-key "$3" --profile "$4"
+}
+
+# Get AKS credentials: <resource-group> <cluster-name>
+az-get-aks-creds() {
+    command az aks get-credentials --resource-group "$1" --name "$2"
+}
+
+tf-plan() {
+    terraform plan -out plan.tfplan
+}
+
+tf-apply() {
+    terraform apply plan.tfplan
+}
+
+tf-refresh() {
+    terraform refresh
+}
+
+# terraform output [name]
+tf-output() {
+    terraform output ${1:+"$1"}
+}
+
+tf-destroy() {
+    terraform apply -destroy -auto-approve
+}
+
+# rsync copy with progress; the -win variants tolerate FAT/NTFS mtime skew.
+rsync-ssh-win() {
+    command rsync -tvau -h --modify-window=10 --exclude .DS_Store --exclude node_modules --progress -e ssh ${1:+"$1"} ${2:+"$2"}
+}
+
+rsync-win() {
+    command rsync -tvau -h --modify-window=10 --exclude .DS_Store --exclude node_modules --progress ${1:+"$1"} ${2:+"$2"}
+}
+
+rsync_ssh() {
+    command rsync -tvau -h --exclude .DS_Store --exclude node_modules --progress -e ssh ${1:+"$1"} ${2:+"$2"}
+}
+
+# Copy over ssh and delete the source files
+cpd_ssh() {
+    command rsync -tvau -h --remove-source-files --exclude .DS_Store --exclude node_modules --progress -e ssh ${1:+"$1"} ${2:+"$2"}
+}
+
+# Copy with progress
+cp_p() {
+    command rsync -tvau -h --exclude .DS_Store --exclude node_modules --progress ${1:+"$1"} ${2:+"$2"}
+}
+
+# Copy with progress and delete the source files
+cpd_p() {
+    command rsync -tvau -h --remove-source-files --exclude .DS_Store --exclude node_modules --progress ${1:+"$1"} ${2:+"$2"}
+}
+
+# Copy to an rsync daemon: <src> <host/module/path>
+rcp() {
+    command rsync -tvau -h --exclude .DS_Store --exclude node_modules --progress ${1:+"$1"} "rsync://$2"
+}
+
+# Copy to an rsync daemon and delete the source files
+rcpd() {
+    command rsync -tvau -h --remove-source-files --exclude .DS_Store --exclude node_modules --progress ${1:+"$1"} "rsync://$2"
+}
+
+# docker compose helpers; [service] defaults to every service.
+dc-restart() {
+    docker compose restart ${1:+"$1"}
+}
+
+# Force restart: remove, then start again
+dc-frestart() {
+    docker compose rm -s -f ${1:+"$1"}
+    docker compose up -d ${1:+"$1"}
+}
+
+dc-start() {
+    docker compose start ${1:+"$1"}
+}
+
+dc-stop() {
+    docker compose stop ${1:+"$1"}
+}
+
+dc-rm() {
+    docker compose rm -s -f -v ${1:+"$1"}
+}
+
+dc-pull-all() {
+    docker compose pull
+}
+
+dc-pull() {
+    sudo docker compose pull ${1:+"$1"}
+}
+
+dc-up() {
+    docker compose up -d --remove-orphans
+}
+
+dc-down() {
+    docker compose down --remove-orphans
+    docker network prune -f
+}
+
+# Stop every running container
+docker-stop-all() {
+    local containers
+    containers="$(docker ps -q)"
+    [[ -n "$containers" ]] && printf '%s\n' "$containers" | xargs sudo docker container stop
+}
+
+# Delete every unused image
+d-rmi() {
+    sudo docker image prune -a -f
+}
+
+# Delete every container
+docker-rm-containers() {
+    local containers
+    containers="$(docker ps -a -q)"
+    [[ -n "$containers" ]] && printf '%s\n' "$containers" | xargs sudo docker container rm
+}
+
+# Answer section for common record types. Queries each type in turn, since
+# most resolvers refuse ANY queries (RFC 8482).
+digga() {
+    local rrtype
+    for rrtype in A AAAA CNAME MX NS TXT SOA CAA; do
+        dig +nocmd "$1" "$rrtype" +multiline +noall +answer
+    done
+}
+
+# Cisco type 5 (MD5-crypt) hash of a password read from the prompt
+cisco_type5() {
+    openssl passwd -salt "$(openssl rand -base64 3)" -1
+}
+
+# Download with tidal-dl-ng: <url-or-id>
+tdl() {
+    tidal-dl-ng dl ${1:+"$1"}
 }
 
 # ================================================================

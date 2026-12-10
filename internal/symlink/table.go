@@ -90,7 +90,6 @@ func DefaultTable() []LinkSpec {
 		// zsh_files
 		{Src: "zsh/zshrc", Dest: ".zshrc", Facet: FacetAll},
 		{Src: "zsh/zprofile", Dest: ".zprofile", Facet: FacetAll},
-		{Src: "zsh/functions.zsh", Dest: ".functions.zsh", Facet: FacetAll},
 		{Src: "zsh/fzf.zsh", Dest: ".fzf.zsh", Facet: FacetAll},
 
 		// common_files
