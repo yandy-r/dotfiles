@@ -153,10 +153,10 @@ docs/
 
 - [Installers Reference](../bin/installers.md) - Installer scripts documentation
 - [OpenCode](opencode.md) - Installing and configuring OpenCode 2 through `dotf`
-- [Renovate (Forgejo)](renovate.md) - Self-hosted dependency updates for the Forgejo origin
+- [Dependabot config](../.github/dependabot.yml) - Weekly dependency updates for GitHub Actions, Go modules and npm (`/` and `bin/`), with minor and patch bumps grouped per ecosystem. `manifest/dotf.lock` stays with `dotf lock`
 - [Fedora First Run](fedora-first-run.md) - Device acceptance checklist, walked before a release tag is cut
 - [Fedora Rehearsal](fedora-rehearsal.md) - The two local containers that cover what CI cannot
 
 ---
 
-Last updated: 2026-08-28
+Last updated: 2026-12-10

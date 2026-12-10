@@ -1,0 +1,79 @@
+# Dependabot version updates (YAN-3376).
+#
+# - Weekly, Monday morning (ET), for every ecosystem this repo uses.
+# - Minor and patch bumps are grouped into one PR per ecosystem and
+#   directory; majors still get their own PR.
+# - Commits read "chore(deps): ..." / "chore(deps-dev): ...", so they pass
+#   commitlint's type-enum and stay out of release notes.
+# - PRs get the existing type:chore label (no ad-hoc labels).
+# - manifest/dotf.lock is not a Dependabot ecosystem: `dotf lock` owns it
+#   (`dotf lock --check` reports drift).
+# - bin/templates/package.json is a scaffold copied into other projects by
+#   bin/init-formatters.sh, not a project of its own, so it is not listed.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/New_York
+    commit-message:
+      prefix: chore
+      include: scope
+    labels:
+      - "type:chore"
+    groups:
+      github-actions-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/New_York
+    commit-message:
+      prefix: chore
+      include: scope
+    labels:
+      - "type:chore"
+    groups:
+      gomod-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  # Root: dev tooling (linters, commitlint, lefthook). bin/: the utility
+  # scripts' runtime dependencies, with their own package-lock.json.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /bin
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/New_York
+    commit-message:
+      prefix: chore
+      prefix-development: chore
+      include: scope
+    labels:
+      - "type:chore"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
