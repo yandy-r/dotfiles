@@ -384,6 +384,25 @@ func TestLayout_StringAndObjectEntries(t *testing.T) {
 	}
 }
 
+func TestLayout_SkipsEmptyIDs(t *testing.T) {
+	e, _ := newHost(t)
+	doc := `{"bar": {"layout": {"right": [null, "", {"id": ""}, "a.b", {"id": null}, "c.d"]}}}`
+	if err := os.MkdirAll(filepath.Dir(e.ShellJSON), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(e.ShellJSON, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.layout()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"right": {"a.b", "c.d"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("layout = %v, want %v", got, want)
+	}
+}
+
 func TestLayout_MissingAndBroken(t *testing.T) {
 	e, _ := newHost(t)
 	got, err := e.layout()

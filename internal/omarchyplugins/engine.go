@@ -106,7 +106,7 @@ func (e *Engine) live() (map[string]livePlugin, bool) {
 
 // layout reads the bar layout from shell.json: for each section, the ids of
 // its widgets in order. Entries are objects with an "id" or plain id strings;
-// anything else is skipped. A missing file or no layout is empty, not an error.
+// anything else, including a null or empty id, is skipped. A missing file or no layout is empty, not an error.
 func (e *Engine) layout() (map[string][]string, error) {
 	data, err := os.ReadFile(e.ShellJSON)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -128,8 +128,10 @@ func (e *Engine) layout() (map[string][]string, error) {
 		ids := make([]string, 0, len(entries))
 		for _, raw := range entries {
 			var s string
-			if json.Unmarshal(raw, &s) == nil {
-				ids = append(ids, s)
+			if json.Unmarshal(raw, &s) == nil { // JSON null also lands here, as ""
+				if s != "" {
+					ids = append(ids, s)
+				}
 				continue
 			}
 			var obj struct {
