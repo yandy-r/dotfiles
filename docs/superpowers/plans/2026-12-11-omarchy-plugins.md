@@ -44,16 +44,16 @@
 
 ```go
 type Plugin struct {
-	ID      string `json:"id"`
-	URL     string `json:"url"`
-	Commit  string `json:"commit"`
-	Enabled bool   `json:"enabled"`
-	Section string `json:"section,omitempty"`
-	After   string `json:"after,omitempty"`
+    ID      string `json:"id"`
+    URL     string `json:"url"`
+    Commit  string `json:"commit"`
+    Enabled bool   `json:"enabled"`
+    Section string `json:"section,omitempty"`
+    After   string `json:"after,omitempty"`
 }
 type List struct {
-	Version int      `json:"version"`
-	Plugins []Plugin `json:"plugins"`
+    Version int      `json:"version"`
+    Plugins []Plugin `json:"plugins"`
 }
 type URLCheck func(string) error
 
@@ -106,35 +106,35 @@ func (l List) Encode() ([]byte, error)                   // 2-space indent, trai
 
 ```go
 type Engine struct {
-	R          exec.Runner
-	ListPath   string        // <repo>/omarchy/plugins.json
-	PluginsDir string
-	ShellJSON  string
-	CheckURL   URLCheck      // the test seam for local repositories
-	Sleep      func(time.Duration)
+    R          exec.Runner
+    ListPath   string        // <repo>/omarchy/plugins.json
+    PluginsDir string
+    ShellJSON  string
+    CheckURL   URLCheck      // the test seam for local repositories
+    Sleep      func(time.Duration)
 }
 func New(r exec.Runner, repoRoot, home string) *Engine
 
 type State string
 const (
-	StateOK = "ok"; StateMissing = "missing"; StateBehind = "behind"; StateAhead = "ahead"
-	StateDiverged = "diverged"; StateDiffers = "differs"; StateModified = "modified"
-	StateWrongURL = "wrong-url"; StateNotGit = "not-git"
+    StateOK = "ok"; StateMissing = "missing"; StateBehind = "behind"; StateAhead = "ahead"
+    StateDiverged = "diverged"; StateDiffers = "differs"; StateModified = "modified"
+    StateWrongURL = "wrong-url"; StateNotGit = "not-git"
 ) // each typed State
 
 type Item struct {
-	Plugin  Plugin `json:"plugin"`
-	State   State  `json:"state"`
-	Head    string `json:"head,omitempty"`
-	Enabled *bool  `json:"enabled"` // nil when the shell is not running or does not know the plugin
+    Plugin  Plugin `json:"plugin"`
+    State   State  `json:"state"`
+    Head    string `json:"head,omitempty"`
+    Enabled *bool  `json:"enabled"` // nil when the shell is not running or does not know the plugin
 }
 func (i Item) Drifted() bool // State != ok, or listed enabled and Enabled is false
 
 type Report struct {
-	Exists       bool     // the list file exists
-	ShellRunning bool
-	Items        []Item   // list order
-	Unlisted     []string // sorted ids: git checkouts that are not in the list
+    Exists       bool     // the list file exists
+    ShellRunning bool
+    Items        []Item   // list order
+    Unlisted     []string // sorted ids: git checkouts that are not in the list
 }
 func (e *Engine) Status() (Report, error)
 
@@ -152,12 +152,12 @@ func (e *Engine) layout() (map[string][]string, error)           // section -> i
 // hostRunner runs env/git for real and answers omarchy and omarchy-shell from
 // an in-memory shell, recording each such call as one space-joined string.
 type hostRunner struct {
-	exec.Runner
-	calls     []string
-	shellUp   bool
-	live      map[string]livePlugin
-	invalid   map[string]bool // plugin ids `omarchy plugin validate` rejects
-	scanDelay int             // `plugin list` calls before a scanned plugin shows up
+    exec.Runner
+    calls     []string
+    shellUp   bool
+    live      map[string]livePlugin
+    invalid   map[string]bool // plugin ids `omarchy plugin validate` rejects
+    scanDelay int             // `plugin list` calls before a scanned plugin shows up
 }
 func newHost(t *testing.T) (*Engine, *hostRunner)      // temp home; CheckURL accepts local paths; Sleep is a no-op
 func upstream(t *testing.T, id string, kinds ...string) (url string, commits []string) // 3 commits, each with a valid manifest.json
@@ -196,9 +196,9 @@ Set `GIT_CONFIG_GLOBAL` to a temp file and `GIT_CONFIG_NOSYSTEM=1` so a develope
 
 ```go
 type ExportResult struct {
-	List    List
-	Dropped []string // listed before, not installed here
-	Changed bool     // the file's bytes differ; true in a dry run too
+    List    List
+    Dropped []string // listed before, not installed here
+    Changed bool     // the file's bytes differ; true in a dry run too
 }
 func (e *Engine) Export(prune, dryRun bool) (ExportResult, error)
 ```
@@ -235,31 +235,31 @@ func (e *Engine) Export(prune, dryRun bool) (ExportResult, error)
 ```go
 type Action string
 const (
-	ActionNone = "none"; ActionInstall = "install"; ActionUpdate = "update"; ActionReset = "reset"
-	ActionFetch = "fetch"  // dry run only: the pin is not local, so the direction is unknown
-	ActionKeep = "keep"    // ahead of the pin
-	ActionRefuse = "refuse"
+    ActionNone = "none"; ActionInstall = "install"; ActionUpdate = "update"; ActionReset = "reset"
+    ActionFetch = "fetch"  // dry run only: the pin is not local, so the direction is unknown
+    ActionKeep = "keep"    // ahead of the pin
+    ActionRefuse = "refuse"
 ) // each typed Action
 
 type Step struct {
-	Plugin Plugin `json:"plugin"`
-	State  State  `json:"state"`
-	Action Action `json:"action"`
-	Enable bool   `json:"enable"` // will be enabled if it ends at its pin
-	Detail string `json:"detail,omitempty"`
+    Plugin Plugin `json:"plugin"`
+    State  State  `json:"state"`
+    Action Action `json:"action"`
+    Enable bool   `json:"enable"` // will be enabled if it ends at its pin
+    Detail string `json:"detail,omitempty"`
 }
 type Plan struct {
-	Steps        []Step
-	ShellRunning bool
+    Steps        []Step
+    ShellRunning bool
 }
 func (p Plan) NeedsConfirm() bool // any install, update, reset or enable
 
 type Outcome struct {
-	ID      string `json:"id"`
-	Action  Action `json:"action"` // what was done
-	Enabled bool   `json:"enabled_now"`
-	Warning string `json:"warning,omitempty"`
-	Error   string `json:"error,omitempty"`
+    ID      string `json:"id"`
+    Action  Action `json:"action"` // what was done
+    Enabled bool   `json:"enabled_now"`
+    Warning string `json:"warning,omitempty"`
+    Error   string `json:"error,omitempty"`
 }
 func (e *Engine) Plan(force, dryRun bool) (Plan, error) // error when the list is missing or invalid
 func (e *Engine) Apply(p Plan) []Outcome                // one per step, in order
@@ -320,10 +320,10 @@ func (e *Engine) Apply(p Plan) []Outcome                // one per step, in orde
 
 ```go
 map[string][]string{
-	"dry-run": {"export", "apply"},
-	"prune":   {"export"},
-	"yes":     {"apply"},
-	"force":   {"apply"},
+    "dry-run": {"export", "apply"},
+    "prune":   {"export"},
+    "yes":     {"apply"},
+    "force":   {"apply"},
 }
 ```
 
