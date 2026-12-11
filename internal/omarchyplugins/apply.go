@@ -139,7 +139,7 @@ func (e *Engine) planStep(p Plugin, force, dryRun bool) Step {
 	s := Step{Plugin: p, State: state, Head: head}
 	reset := func() {
 		s.Action = ActionReset
-		s.Detail = fmt.Sprintf("drops the commits after the pin. HEAD before the reset is %s; to get them back: `%s`", head, resetCommand(dir, head))
+		s.Detail = fmt.Sprintf("drops the commits after the pin. HEAD before the reset is %s; to get them back, save any edits you made since, then run `%s`", head, resetCommand(dir, head))
 	}
 	switch state {
 	case StateOK:
@@ -157,7 +157,7 @@ func (e *Engine) planStep(p Plugin, force, dryRun bool) Step {
 			break
 		}
 		s.Action = ActionKeep
-		s.Detail = "newer than its pin: record it with `dotf omarchy plugins export`, or go back to the pin with --force"
+		s.Detail = "newer than its pin: push any local commits and record it with `dotf omarchy plugins export`, or go back to the pin with --force"
 	case StateDiverged:
 		if force {
 			reset()
@@ -248,23 +248,31 @@ func (e *Engine) clearStaging() {
 // the plugin's code is, or may be, different afterwards; with an error it means
 // that the change stopped partway or could not be undone.
 func (e *Engine) changeCode(s Step) (changed bool, err error) {
-	// The user may have worked in the folder since the plan was shown.
-	state, head, err := e.inspect(s.Plugin)
-	if err != nil {
+	if s.Action != ActionInstall {
+		return e.moveToPin(s)
+	}
+	if err := e.checkUnchanged(s); err != nil {
 		return false, err
 	}
+	err = e.install(s.Plugin)
+	return err == nil, err
+}
+
+// checkUnchanged fails when the plugin is no longer as the plan found it: the
+// user may have worked in the folder since.
+func (e *Engine) checkUnchanged(s Step) error {
+	state, head, err := e.inspect(s.Plugin)
+	if err != nil {
+		return err
+	}
 	if state != s.State {
-		return false, fmt.Errorf("changed since the plan was made (was %s, now %s); run apply again", s.State, state)
+		return fmt.Errorf("changed since the plan was made (was %s, now %s); run apply again", s.State, state)
 	}
 	// The state alone would miss a commit made since then, which a reset drops.
 	if head != s.Head {
-		return false, fmt.Errorf("changed since the plan was made (HEAD was %s, now %s); run apply again", s.Head, head)
+		return fmt.Errorf("changed since the plan was made (HEAD was %s, now %s); run apply again", s.Head, head)
 	}
-	if s.Action == ActionInstall {
-		err := e.install(s.Plugin)
-		return err == nil, err
-	}
-	return e.moveToPin(s, head)
+	return nil
 }
 
 // install prepares the plugin in a staging folder and renames it into place
@@ -299,12 +307,22 @@ func (e *Engine) install(p Plugin) error {
 	return os.Rename(stage, filepath.Join(e.PluginsDir, p.ID))
 }
 
-// moveToPin takes an existing clean checkout from head to the pin, and back
-// again if the code there is not a valid plugin.
-func (e *Engine) moveToPin(s Step, head string) (changed bool, err error) {
-	p := s.Plugin
+// moveToPin takes an existing clean checkout from the planned HEAD to the pin,
+// and back again if the code there is not a valid plugin.
+func (e *Engine) moveToPin(s Step) (changed bool, err error) {
+	p, head := s.Plugin, s.Head
 	dir := filepath.Join(e.PluginsDir, p.ID)
+	// A tag object resolves to another commit, so HEAD could never be the pin.
+	if target, err := e.git(dir, "rev-parse", "--verify", p.Commit+"^{commit}"); err != nil {
+		return false, err
+	} else if target != p.Commit {
+		return false, fmt.Errorf("the pin %s is not a commit but names %s; left alone", p.Commit, target)
+	}
 	if err := e.checkOverwrites(dir, head, p.Commit); err != nil {
+		return false, err
+	}
+	// Last, so that work saved during the checks above is seen too.
+	if err := e.checkUnchanged(s); err != nil {
 		return false, err
 	}
 	if s.Action == ActionUpdate {
@@ -320,18 +338,29 @@ func (e *Engine) moveToPin(s Step, head string) (changed bool, err error) {
 		}
 		// Not undone here: the move may have failed because the user just
 		// saved an edit, which a hard reset would destroy.
-		return true, fmt.Errorf("%w\n%s may be half updated. Run `git -C %s status` first and save any edits of your own; "+
-			"then `%s` restores the old version. Delete new files the update left behind, then apply again",
-			err, dir, rc.ShellQuote(dir), resetCommand(dir, head))
+		return true, fmt.Errorf("%w\n%s may be half updated. %s. Delete new files the update left behind, then apply again",
+			err, dir, recoverySteps(dir, head))
 	}
 	err = e.verify(dir, p)
 	if err == nil {
 		return true, nil
 	}
+	// Validation takes a while; going back must not drop work saved meanwhile.
+	if state, _, inspectErr := e.inspect(p); inspectErr != nil || state != StateOK {
+		return true, fmt.Errorf("%w\n%s changed during the update, so it was left as it is, with unvalidated code. %s",
+			err, dir, recoverySteps(dir, head))
+	}
 	if _, undoErr := e.git(dir, "reset", "--quiet", "--hard", head); undoErr != nil {
 		return true, fmt.Errorf("%w; going back to %s failed too (%w), so unvalidated code is in %s", err, head, undoErr, dir)
 	}
 	return false, fmt.Errorf("%w; went back to %s", err, head)
+}
+
+// recoverySteps says how to take dir back to commit by hand without losing
+// work: look first, then reset.
+func recoverySteps(dir, commit string) string {
+	return fmt.Sprintf("Run `git -C %s status` first and save any edits or commits of your own; then `%s` restores the old version",
+		rc.ShellQuote(dir), resetCommand(dir, commit))
 }
 
 // checkOverwrites refuses a move that would replace files git does not track.
@@ -519,6 +548,11 @@ func (e *Engine) enableAll(steps []Step, out []Outcome, atPin []bool) {
 		case lp.Enabled: // shell.json already had a place for it
 			continue
 		}
+		// The wait and the plugins before this one took time.
+		if err := e.checkAtPin(p); err != nil {
+			o.Error = "not enabled: " + err.Error()
+			continue
+		}
 		if err := e.enable(p, kinds[i]); err != nil {
 			o.Error = "not enabled: " + err.Error()
 			continue
@@ -551,6 +585,14 @@ func readManifestKinds(dir string) ([]string, error) {
 // recheck confirms that a plugin that needed no change is still clean, at its
 // pin and valid.
 func (e *Engine) recheck(p Plugin) error {
+	if err := e.checkAtPin(p); err != nil {
+		return err
+	}
+	return e.verify(filepath.Join(e.PluginsDir, p.ID), p)
+}
+
+// checkAtPin confirms that a plugin is still clean and at its pin.
+func (e *Engine) checkAtPin(p Plugin) error {
 	state, _, err := e.inspect(p)
 	if err != nil {
 		return err
@@ -558,7 +600,7 @@ func (e *Engine) recheck(p Plugin) error {
 	if state != StateOK {
 		return fmt.Errorf("changed since the plan was made (now %s); run apply again", state)
 	}
-	return e.verify(filepath.Join(e.PluginsDir, p.ID), p)
+	return nil
 }
 
 // enable turns one plugin on. `bar put` leaves a widget that is already on the

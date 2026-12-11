@@ -639,7 +639,7 @@ func TestPlan_ResetShowsHead(t *testing.T) {
 			if s.Action != ActionReset || s.Head != head {
 				t.Errorf("diverged=%v: step %+v, want a reset from %s", diverged, s, head)
 			}
-			for _, want := range []string{"drops", "git -C '" + pluginDir(e, widget) + "' reset --hard " + head} {
+			for _, want := range []string{"drops", "save any edits", "git -C '" + pluginDir(e, widget) + "' reset --hard " + head} {
 				if !strings.Contains(s.Detail, want) {
 					t.Errorf("diverged=%v: detail %q lacks %q", diverged, s.Detail, want)
 				}
@@ -1329,5 +1329,112 @@ func TestApply_RefusesIDInAnotherFolder(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// The user can save work while Omarchy validates the new code; a rollback must
+// not take it with it.
+func TestApply_RollbackKeepsLateWork(t *testing.T) {
+	tests := []struct {
+		name string
+		work func(t *testing.T, e *Engine)
+		kept string
+	}{
+		{"edit", func(t *testing.T, e *Engine) {
+			writeFile(t, filepath.Join(pluginDir(e, widget), "manifest.json"), "mine")
+		}, "manifest.json"},
+		{"commit", func(t *testing.T, e *Engine) { localCommit(t, e, widget) }, "local.txt"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e, h := newHost(t)
+			url, c := upstream(t, widget)
+			install(t, e, widget, url, c[0])
+			h.scan()
+			writeList(t, e, Plugin{ID: widget, URL: url, Commit: c[1], Enabled: true})
+			dir := pluginDir(e, widget)
+			var kept string
+			h.hook = func(cmd string) error {
+				if strings.HasPrefix(cmd, "omarchy plugin validate ") {
+					tc.work(t, e)
+					kept = readFile(t, filepath.Join(dir, tc.kept))
+					return errors.New("rejected")
+				}
+				return nil
+			}
+			o := applyOne(t, e, false)
+			if !exists(t, filepath.Join(dir, tc.kept)) || readFile(t, filepath.Join(dir, tc.kept)) != kept {
+				t.Error("the rollback destroyed the user's work")
+			}
+			if o.Action != ActionUpdate || o.Enabled || h.live[widget].Enabled {
+				t.Errorf("outcome %+v", o)
+			}
+			status, reset := strings.Index(o.Error, "git -C "+dir+" status"), strings.Index(o.Error, "git -C "+dir+" reset --hard "+c[0])
+			if !strings.Contains(o.Error, "rejected") || status < 0 || reset < status {
+				t.Errorf("error %q should give the reason, then how to look, then how to recover", o.Error)
+			}
+		})
+	}
+}
+
+// A pin that names a tag object can never be reached, so nothing is moved.
+func TestApply_UpdateRefusesTagObject(t *testing.T) {
+	e, _ := newHost(t)
+	url, c := upstream(t, widget)
+	gitIn(t, url, "tag", "-a", "-m", "v1", "v1", c[1])
+	install(t, e, widget, url, c[0])
+	writeList(t, e, Plugin{ID: widget, URL: url, Commit: gitIn(t, url, "rev-parse", "refs/tags/v1")})
+	if o := applyOne(t, e, false); o.Action != ActionNone || !strings.Contains(o.Error, "not a commit") {
+		t.Errorf("outcome %+v", o)
+	}
+	if got := headOf(t, e, widget); got != c[0] {
+		t.Errorf("HEAD = %s, want it unmoved", got)
+	}
+}
+
+func TestApply_ResetKeepsCommitMadeDuringChecks(t *testing.T) {
+	e, h := newHost(t)
+	url, c := upstream(t, widget)
+	install(t, e, widget, url, c[2])
+	writeList(t, e, Plugin{ID: widget, URL: url, Commit: c[0]})
+	var late string
+	h.hook = func(cmd string) error {
+		if strings.Contains(cmd, " diff-tree ") {
+			late = localCommit(t, e, widget)
+		}
+		return nil
+	}
+	o := applyOne(t, e, true)
+	if o.Action != ActionNone || !strings.Contains(o.Error, "run apply again") {
+		t.Errorf("outcome %+v", o)
+	}
+	if got := headOf(t, e, widget); late == "" || got != late {
+		t.Errorf("HEAD = %s, want the new commit %s", got, late)
+	}
+}
+
+// Enabling one plugin takes time, in which another can be edited.
+func TestApply_RechecksBeforeEachEnable(t *testing.T) {
+	e, h := newHost(t)
+	url1, c1 := upstream(t, "a.one")
+	url2, c2 := upstream(t, "b.two")
+	install(t, e, "b.two", url2, c2[1])
+	h.scan()
+	writeList(t, e,
+		Plugin{ID: "a.one", URL: url1, Commit: c1[1], Enabled: true},
+		Plugin{ID: "b.two", URL: url2, Commit: c2[1], Enabled: true})
+	h.hook = func(cmd string) error {
+		if strings.HasPrefix(cmd, "omarchy bar put a.one") {
+			writeFile(t, filepath.Join(pluginDir(e, "b.two"), "manifest.json"), "edited")
+		}
+		return nil
+	}
+	out := planAndApply(t, e, false)
+	wantClean(t, out[0])
+	if !out[0].Enabled {
+		t.Errorf("first plugin: %+v", out[0])
+	}
+	if out[1].Enabled || h.live["b.two"].Enabled || !strings.Contains(out[1].Error, "not enabled") {
+		t.Errorf("edited plugin: %+v", out[1])
 	}
 }

@@ -15,6 +15,9 @@ setup() {
 	FAKE_HOME="$BATS_TEST_TMPDIR/home"
 	FAKE_REPO="$BATS_TEST_TMPDIR/repo"
 	mkdir -p "$STUB_BIN" "$TOOLS_BIN" "$FAKE_HOME" "$FAKE_REPO/omarchy"
+	# setup.sh resolves symlinks in its own path, and macOS temp folders sit
+	# behind one (/var -> /private/var).
+	FAKE_REPO="$(cd "$FAKE_REPO" && pwd -P)"
 	: >"$STUB_LOG"
 
 	local name

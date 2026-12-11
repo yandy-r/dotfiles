@@ -279,7 +279,7 @@ newer), `diverged`, `differs` (the pin is not in the checkout yet, so which side
 | Difference | What to do |
 | --- | --- |
 | `missing`, `behind`, `differs`, or listed as enabled but off | `dotf omarchy plugins apply` |
-| `ahead`, or installed but not in the list | `dotf omarchy plugins export` |
+| `ahead`, or installed but not in the list | `dotf omarchy plugins export`. Push your own commits first: `export` refuses a commit that is not on a branch of `origin` |
 | `diverged` | `dotf omarchy plugins apply --force`. This drops local commits (see [below](#going-back-to-the-pin-with---force)) |
 | `modified`, `wrong-url`, `not-git` | Look at the plugin's folder yourself. `apply` will not touch it |
 
@@ -292,9 +292,10 @@ newer), `diverged`, `differs` (the pin is not in the checkout yet, so which side
 - Plugins in the plugins folder that are not in the list.
 - Files of yours that git does not track. If an update would overwrite one, the plugin is refused.
 
-If the new code is not a valid plugin, `apply` goes back to the old commit. An update can also stop
-halfway, for example when the disk is full. `apply` does not clean that up, because it could delete an
-edit you just made. The message then gives you the commands to recover.
+If the new code is not a valid plugin, `apply` goes back to the old commit, unless you changed
+something in the folder in the meantime. An update can also stop halfway, for example when the disk is
+full. In both cases `apply` leaves the folder as it is, because cleaning up could delete an edit you
+just made. The message then gives you the commands to recover.
 
 One plugin that fails or is refused does not stop the others, but makes the exit code 1.
 
@@ -303,8 +304,9 @@ One plugin that fails or is refused does not stop the others, but makes the exit
 `--force` resets every plugin that is ahead of its pin or has diverged from it. That drops the commits
 the pin does not have. It still never touches a plugin with local changes.
 
-The plan shows the commit the plugin is on now (`head=…`) and the `git reset` command that brings it
-back. Keep that line if you may want the commits again. If you commit in the plugin's folder while the
+The plan shows the commit the plugin is on now (`head=…`) and the `git reset --hard` command that brings
+it back. Keep that line if you may want the commits again. Before you run the command, save any edits you
+have made in the plugin's folder since, because it discards them. If you commit in the plugin's folder while the
 prompt is open, `apply` leaves the plugin alone and asks you to run it again.
 
 ### `menu-calc`
@@ -316,8 +318,15 @@ host that applies a list holding it gets the same swap.
 
 `dotf doctor` has an `omarchy.plugins` row on an Omarchy host with a list. It uses the same read-only
 code as `status`, so it never fetches. It is `ok` (with the plugin count) when every listed plugin is at
-its pin and enabled as the list says. Otherwise it warns, never fails, and gives the same advice as
-`status` (see [Fixing a difference](#fixing-a-difference)). An unreadable list is a warning that carries
-the error.
+its pin, none that the list has as enabled is off, and no git plugin is missing from the list. Otherwise
+it warns, never fails, and gives the same advice as `status`
+(see [Fixing a difference](#fixing-a-difference)). An unreadable list is a warning that carries the error.
+
+Two things do not turn the row into a warning:
+
+- A plugin that the list has as disabled but that is enabled here. Neither `doctor` nor `status` counts
+  that as a difference, and `apply` does not turn it off.
+- A plugin whose enabled state is unknown, for example because the Omarchy shell is not running. The row
+  stays `ok` and says which plugins were not checked.
 
 The row is absent off Omarchy, when the repo root is unknown, and when there is no list.

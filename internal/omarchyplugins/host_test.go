@@ -197,6 +197,7 @@ func newHost(t *testing.T) (*Engine, *hostRunner) {
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	clearGitLocation(t)
 
 	home, repo := t.TempDir(), t.TempDir()
 	h := &hostRunner{
@@ -211,6 +212,18 @@ func newHost(t *testing.T) (*Engine, *hostRunner) {
 	e.Sleep = func(time.Duration) {}
 	h.pluginsDir = e.PluginsDir
 	return e, h
+}
+
+// clearGitLocation unsets the variables that point git at a repository for the
+// rest of the test: git sets them for hooks, and they win over -C.
+func clearGitLocation(t *testing.T) {
+	t.Helper()
+	for _, name := range gitLocationVars {
+		t.Setenv(name, "") // restores the original value afterwards
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // gitIn runs git for real in dir and returns trimmed stdout.

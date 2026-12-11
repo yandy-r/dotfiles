@@ -122,7 +122,7 @@ func setOmarchyFlags(fs *flag.FlagSet) *omarchyOpts {
 		"screen-recording directory path (use, path; default: the stored one, else ~/Videos)")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the plan without executing")
 	fs.BoolVar(&o.yes, "yes", false,
-		"install (use) or uninstall (restore --uninstall) packages, or install and update plugins (plugins apply), without a confirmation prompt")
+		"install (use) or uninstall (restore --uninstall) packages, or change plugins (plugins apply), without a confirmation prompt")
 	fs.BoolVar(&o.noReload, "no-reload", false,
 		"write the files but do not reload Hyprland, the session environment, the menu or the shell")
 	fs.BoolVar(&o.uninstall, "uninstall", false, "also remove the replacement tool's package (restore)")

@@ -44,8 +44,13 @@ func New(r exec.Runner, repoRoot, home string) *Engine {
 	}
 }
 
+// gitLocationVars point git at a repository and win over -C. git sets them for
+// its hooks, so dotf can inherit them.
+var gitLocationVars = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE"}
+
 // git runs git in dir and returns its trimmed stdout. It never prompts: a
-// credential or host-key question fails instead of hanging. The error wraps
+// credential or host-key question fails instead of hanging. It works on the
+// repository in dir whatever the environment says. The error wraps
 // the runner's (so exitCode still works) and carries git's stderr.
 func (e *Engine) git(dir string, args ...string) (string, error) {
 	out, err := e.gitRaw(dir, args...)
@@ -55,7 +60,12 @@ func (e *Engine) git(dir string, args ...string) (string, error) {
 // gitRaw is git with stdout untouched, for -z lists: a file name may start
 // with a space.
 func (e *Engine) gitRaw(dir string, args ...string) (string, error) {
-	full := append([]string{"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", dir}, args...)
+	var full []string
+	for _, name := range gitLocationVars {
+		full = append(full, "-u", name)
+	}
+	full = append(full, "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", dir)
+	full = append(full, args...)
 	out, err := e.R.Output("env", full...)
 	if err != nil {
 		verb := "command"

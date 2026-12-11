@@ -113,7 +113,11 @@ func (e *Engine) Remedies(rep Report) []string {
 		out = append(out, "run `dotf omarchy plugins apply`")
 	}
 	if record := slices.Concat(ahead, rep.Unlisted); len(record) > 0 {
-		out = append(out, "run `dotf omarchy plugins export` to record "+strings.Join(record, ", "))
+		remedy := "run `dotf omarchy plugins export` to record " + strings.Join(record, ", ")
+		if len(ahead) > 0 {
+			remedy += fmt.Sprintf(" (first push any local commits in %s: export refuses unpushed ones)", strings.Join(ahead, ", "))
+		}
+		out = append(out, remedy)
 	}
 	if len(diverged) > 0 {
 		drops := "this drops local commits"
@@ -173,7 +177,7 @@ func (e *Engine) inspect(p Plugin) (State, string, error) {
 		return StateWrongURL, head, nil
 	}
 
-	dirty, err := e.git(dir, "--no-optional-locks", "status", "--porcelain")
+	dirty, err := e.localChanges(dir)
 	if err != nil {
 		return "", "", err
 	}
@@ -205,6 +209,12 @@ func (e *Engine) inspect(p Plugin) (State, string, error) {
 		return StateAhead, head, nil
 	}
 	return StateDiverged, head, nil
+}
+
+// localChanges is git's list of changed and untracked files, empty for a clean
+// checkout. The flag overrides status.showUntrackedFiles, which can hide files.
+func (e *Engine) localChanges(dir string) (string, error) {
+	return e.git(dir, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal")
 }
 
 // isAncestor reports whether commit a is an ancestor of b (or equal to it).

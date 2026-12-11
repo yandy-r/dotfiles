@@ -120,7 +120,7 @@ func checkOmarchyPlugins(info platform.Info, e *omarchyplugins.Engine) []doctorC
 		}
 		return []doctorCheck{{
 			Category: "omarchy", Name: "plugins", Status: checkOK,
-			Detail: fmt.Sprintf("%d %s", len(rep.Items), noun),
+			Detail: fmt.Sprintf("%d %s", len(rep.Items), noun) + omarchyPluginsUnchecked(rep),
 		}}
 	}
 
@@ -135,4 +135,27 @@ func checkOmarchyPlugins(info platform.Info, e *omarchyplugins.Engine) []doctorC
 		Category: "omarchy", Name: "plugins", Status: checkWarn,
 		Detail: strings.Join(parts, "; "), Remedy: strings.Join(e.Remedies(rep), "; "), Items: items,
 	}}
+}
+
+// omarchyPluginsUnchecked is the part of the ok row that says which listed-on
+// plugins could not be checked for being on, or empty when all were.
+func omarchyPluginsUnchecked(rep omarchyplugins.Report) string {
+	var ids []string
+	for _, it := range rep.Items {
+		if it.Plugin.Enabled && it.Enabled == nil {
+			ids = append(ids, it.Plugin.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return ""
+	}
+	verb, them := "is", "it"
+	if len(ids) > 1 {
+		verb, them = "are", "them"
+	}
+	why := "the Omarchy shell is not running"
+	if rep.ShellRunning {
+		why = "the Omarchy shell does not list " + them
+	}
+	return fmt.Sprintf("; not checked whether %s %s enabled: %s", strings.Join(ids, ", "), verb, why)
 }

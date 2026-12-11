@@ -31,6 +31,8 @@ const (
 type pluginsRunner struct {
 	real  exec.Runner
 	shell string
+	// afterEnable, when set, is what the shell answers once a plugin was enabled.
+	afterEnable string
 
 	mu    sync.Mutex
 	calls []string
@@ -69,6 +71,9 @@ func (p *pluginsRunner) Output(name string, args ...string) ([]byte, error) {
 		return []byte(p.shell), nil
 	case name == "omarchy" && len(args) >= 2 && args[0] == "plugin" && args[1] == "validate":
 		return nil, nil
+	case name == "omarchy" && len(args) >= 2 && args[0] == "plugin" && args[1] == "enable" && p.afterEnable != "":
+		p.shell = p.afterEnable
+		return nil, nil
 	}
 	return nil, errors.New("pluginsRunner: unexpected command " + name)
 }
@@ -103,6 +108,13 @@ func newPluginsEnv(t *testing.T) *pluginsEnv {
 	t.Helper()
 	if _, err := osexec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
+	}
+	// A git hook sets these, and they win over git -C.
+	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE"} {
+		t.Setenv(name, "") // restores the original value afterwards
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
 	}
 	p := omarchyTestEnv(t, true)
 	root := t.TempDir()
@@ -601,6 +613,67 @@ func TestOmarchyPlugins_ApplyNothingToDo(t *testing.T) {
 	}
 }
 
+func TestOmarchyPlugins_ApplyOnlyEnables(t *testing.T) {
+	e := newPluginsEnv(t)
+	head := e.install("alpha.widget", testPluginURL)
+	e.writeList(omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: head, Enabled: true})
+	r := newPluginsRunner(`[{"id":"alpha.widget","kinds":[],"enabled":false}]`)
+	r.afterEnable = `[{"id":"alpha.widget","kinds":[],"enabled":true}]`
+	code, out, errs := runPlugins(t, r, "apply", "--yes")
+	if code != 0 || !strings.Contains(out, "omarchy.plugin.result=alpha.widget action=none enabled_now=true ok=true\n") {
+		t.Fatalf("apply = %d\n%s\n%s", code, out, errs)
+	}
+	if strings.Contains(errs, "up to date") {
+		t.Errorf("claims nothing happened after enabling a plugin:\n%s", errs)
+	}
+}
+
+// failingWriter is a stdout nobody can write to, such as a closed pipe.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("stdout is gone") }
+
+func TestOmarchyPlugins_ApplyOutputFailureExits1(t *testing.T) {
+	for _, args := range [][]string{{"plugins", "apply"}, {"plugins", "apply", "--json"}} {
+		e := newPluginsEnv(t)
+		pin := e.install("alpha.widget", testPluginURL)
+		e.commit("alpha.widget") // ahead: kept, with a warning, which alone exits 0
+		e.writeList(omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: pin})
+		var errb bytes.Buffer
+		code := runOmarchy(args, failingWriter{}, &errb, strings.NewReader(""), newPluginsRunner(""))
+		if code != 1 || !strings.Contains(errb.String(), "stdout is gone") {
+			t.Errorf("%v with an unwritable stdout = %d, want 1 and the reason:\n%s", args, code, errb.String())
+		}
+		if !strings.Contains(errb.String(), "newer than its pin") {
+			t.Errorf("%v lost the plugin diagnostics:\n%s", args, errb.String())
+		}
+	}
+}
+
+// The ok row must not claim more than was checked.
+func TestDoctorOmarchyPlugins_EnablementUnknown(t *testing.T) {
+	e := newPluginsEnv(t)
+	on := omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: e.install("alpha.widget", testPluginURL), Enabled: true}
+	off := omarchyplugins.Plugin{ID: "beta.widget", URL: testPluginURL2, Commit: e.install("beta.widget", testPluginURL2)}
+	for _, tc := range []struct {
+		name, shell string
+		list        []omarchyplugins.Plugin
+		want        string
+	}{
+		{"no shell", "", []omarchyplugins.Plugin{on, off}, "2 plugins; not checked whether alpha.widget is enabled: the Omarchy shell is not running"},
+		{"unknown to the shell", shellJSON(), []omarchyplugins.Plugin{on, off}, "2 plugins; not checked whether alpha.widget is enabled: the Omarchy shell does not list it"},
+		{"known", shellJSON(shellEntry("alpha.widget", true)), []omarchyplugins.Plugin{on, off}, "2 plugins"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e.writeList(tc.list...)
+			rows := checkOmarchyPlugins(platform.Info{Omarchy: true}, e.engine(tc.shell))
+			if len(rows) != 1 || rows[0].Status != checkOK || rows[0].Detail != tc.want {
+				t.Errorf("rows = %+v, want ok with %q", rows, tc.want)
+			}
+		})
+	}
+}
+
 func TestOmarchyPlugins_ApplyKeepNeedsNoPrompt(t *testing.T) {
 	e := newPluginsEnv(t)
 	pin := e.install("alpha.widget", testPluginURL)
@@ -936,8 +1009,13 @@ func TestOmarchyPlugins_MultiLineErrorsStayOffKeyValueLines(t *testing.T) {
 		{ID: "a.widget", Action: omarchyplugins.ActionRefuse, Error: "line one\n  line two"},
 		{ID: "b.widget", Action: omarchyplugins.ActionNone, Enabled: true, Warning: "warn one\nwarn two"},
 	}
-	if failed := omarchyPluginsWriteOutcomes(env, outcomes); failed != 1 {
-		t.Errorf("failed = %d, want 1", failed)
+	doc := omarchyPluginsApplyDoc{Outcomes: outcomes, Failed: len(omarchyPluginsFailed(outcomes))}
+	if err := omarchyPluginsEmit(env, doc, omarchyPluginsResultLines(doc)); err != nil {
+		t.Fatal(err)
+	}
+	omarchyPluginsWriteNotes(env, outcomes)
+	if !strings.Contains(out.String(), "omarchy.plugins.failed=1\n") {
+		t.Errorf("no failure count:\n%s", out.String())
 	}
 	for _, line := range strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n") {
 		if !strings.HasPrefix(line, "omarchy.") || strings.Contains(line, "line") || strings.Contains(line, "warn") {

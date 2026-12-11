@@ -442,14 +442,16 @@ func TestLive(t *testing.T) {
 func TestGit_Invocation(t *testing.T) {
 	f := exectest.NewFake()
 	e := New(f, "/repo", "/home/u")
-	wantArgs := []string{"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", "/some/dir", "rev-parse", "HEAD"}
+	wantArgs := []string{"-u", "GIT_DIR", "-u", "GIT_WORK_TREE", "-u", "GIT_INDEX_FILE", "-u", "GIT_OBJECT_DIRECTORY", "-u", "GIT_COMMON_DIR", "-u", "GIT_NAMESPACE",
+		"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", "/some/dir", "rev-parse", "HEAD"}
 	f.AddCommand("env", wantArgs, []byte("abc123\n"), nil)
 	out, err := e.git("/some/dir", "rev-parse", "HEAD")
 	if err != nil || out != "abc123" {
 		t.Fatalf("out=%q err=%v, want trimmed stdout", out, err)
 	}
 
-	failArgs := []string{"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", "/some/dir", "fetch"}
+	failArgs := []string{"-u", "GIT_DIR", "-u", "GIT_WORK_TREE", "-u", "GIT_INDEX_FILE", "-u", "GIT_OBJECT_DIRECTORY", "-u", "GIT_COMMON_DIR", "-u", "GIT_NAMESPACE",
+		"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", "/some/dir", "fetch"}
 	f.AddCommand("env", failArgs, nil, &osexec.ExitError{Stderr: []byte("fatal: could not read\n")})
 	_, err = e.git("/some/dir", "fetch")
 	var ee *osexec.ExitError
@@ -478,11 +480,11 @@ func TestRemedies(t *testing.T) {
 		{"missing, behind, differs and off share one remedy",
 			Report{Items: []Item{item("a", StateMissing), item("b", StateBehind), item("c", StateDiffers), disabled}}, []string{apply}},
 		{"ahead and unlisted share one remedy",
-			Report{Items: []Item{item("a", StateAhead)}, Unlisted: []string{"z"}}, []string{export + "a, z"}},
+			Report{Items: []Item{item("a", StateAhead)}, Unlisted: []string{"z"}}, []string{export + "a, z (first push any local commits in a: export refuses unpushed ones)"}},
 		{"diverged", Report{Items: []Item{item("d", StateDiverged)}}, []string{force + "d to the pin (this drops local commits)"}},
 		// --force resets the plugins that are ahead as well.
 		{"diverged and ahead", Report{Items: []Item{item("a", StateAhead), item("d", StateDiverged)}},
-			[]string{export + "a", force + "d to the pin (this drops local commits, also those of a)"}},
+			[]string{export + "a (first push any local commits in a: export refuses unpushed ones)", force + "d to the pin (this drops local commits, also those of a)"}},
 		{"one folder to look at", Report{Items: []Item{item("m", StateModified)}},
 			[]string{"check /p/m (modified) yourself, apply will not touch it"}},
 		{"everything", Report{Items: []Item{item("w", StateWrongURL), item("n", StateNotGit), item("d", StateDiverged), item("a", StateMissing)}, Unlisted: []string{"z"}},
@@ -495,5 +497,53 @@ func TestRemedies(t *testing.T) {
 				t.Errorf("got  %q\nwant %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// git runs hooks with GIT_DIR and friends set, and they win over -C.
+func TestGit_IgnoresInheritedRepository(t *testing.T) {
+	e, _ := newHost(t)
+	url, c := upstream(t, "a.one")
+	install(t, e, "a.one", url, c[2])
+	decoy, d := upstream(t, "z.decoy")
+	writeList(t, e, Plugin{ID: "a.one", URL: url, Commit: c[0]})
+
+	t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
+	t.Setenv("GIT_WORK_TREE", decoy)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
+	p, err := e.Plan(true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := e.Apply(p)
+	clearGitLocation(t)
+
+	if out[0].Action != ActionReset || out[0].Error != "" {
+		t.Errorf("outcome %+v (step %+v)", out[0], p.Steps[0])
+	}
+	if got := gitIn(t, filepath.Join(e.PluginsDir, "a.one"), "rev-parse", "HEAD"); got != c[0] {
+		t.Errorf("plugin HEAD = %s, want the pin", got)
+	}
+	if got := gitIn(t, decoy, "rev-parse", "HEAD"); got != d[2] {
+		t.Errorf("another repository was moved to %s", got)
+	}
+}
+
+func TestStatus_UntrackedFilesHiddenByConfig(t *testing.T) {
+	e, _ := newHost(t)
+	url, c := upstream(t, "a.one")
+	install(t, e, "a.one", url, c[1])
+	dir := filepath.Join(e.PluginsDir, "a.one")
+	gitIn(t, dir, "config", "status.showUntrackedFiles", "no")
+	if err := os.WriteFile(filepath.Join(dir, "scratch"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeList(t, e, Plugin{ID: "a.one", URL: url, Commit: c[1]})
+	r, err := e.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it := onlyItem(t, r); it.State != StateModified {
+		t.Errorf("state = %s, want modified", it.State)
 	}
 }

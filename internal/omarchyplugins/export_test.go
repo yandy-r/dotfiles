@@ -112,7 +112,10 @@ func TestExport_DisabledPlugin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := exportedByID(t, res)["u.off"]
+	p, ok := exportedByID(t, res)["u.off"]
+	if !ok {
+		t.Fatal("a disabled plugin must still be exported")
+	}
 	if p.Enabled || p.Section != "" || p.After != "" {
 		t.Errorf("plugin = %+v, want disabled with no section or after", p)
 	}
@@ -197,6 +200,64 @@ func TestExport_UnpushedCheckOffline(t *testing.T) {
 	}
 	if _, statErr := os.Stat(e.ListPath); !errors.Is(statErr, os.ErrNotExist) {
 		t.Errorf("list was written (stat err %v)", statErr)
+	}
+}
+
+// A commit pushed only to another remote cannot be fetched from the URL the
+// list records, so it counts as unpushed.
+func TestExport_PushedToAnotherRemoteOnly(t *testing.T) {
+	e, h := newHost(t)
+	installLive(t, e, h, "u.fork", true)
+	dir := filepath.Join(e.PluginsDir, "u.fork")
+	fork := filepath.Join(t.TempDir(), "fork.git")
+	for _, args := range [][]string{
+		{"init", "--quiet", "--bare", fork},
+		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "--allow-empty", "-m", "fork only"},
+		{"remote", "add", "fork", fork},
+		{"push", "--quiet", "fork", "HEAD:refs/heads/main"},
+		{"fetch", "--quiet", "fork"},
+	} {
+		if _, err := e.git(dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := e.Export(false, false)
+	if err == nil || !strings.Contains(err.Error(), "u.fork") || !strings.Contains(err.Error(), "unpushed") {
+		t.Fatalf("err = %v, want u.fork refused as unpushed", err)
+	}
+}
+
+// The check is about the commit that gets recorded, even when the checkout has
+// moved to a pushed one in the meantime.
+func TestExport_ChecksTheRecordedCommit(t *testing.T) {
+	e, h := newHost(t)
+	installLive(t, e, h, "u.moved", true)
+	dir := filepath.Join(e.PluginsDir, "u.moved")
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "local only")
+	moved := false
+	h.hook = func(cmd string) error {
+		if strings.Contains(cmd, " status ") && !moved {
+			moved = true
+			gitIn(t, dir, "reset", "-q", "--hard", "origin/main")
+		}
+		return nil
+	}
+	_, err := e.Export(false, false)
+	if err == nil || !strings.Contains(err.Error(), "unpushed") {
+		t.Fatalf("err = %v, want the recorded commit refused as unpushed", err)
+	}
+}
+
+func TestExport_UntrackedFilesHiddenByConfig(t *testing.T) {
+	e, h := newHost(t)
+	installLive(t, e, h, "u.dirty", true)
+	dir := filepath.Join(e.PluginsDir, "u.dirty")
+	gitIn(t, dir, "config", "status.showUntrackedFiles", "no")
+	if err := os.WriteFile(filepath.Join(dir, "scratch"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Export(false, false); err == nil || !strings.Contains(err.Error(), "local changes") {
+		t.Fatalf("err = %v, want local changes", err)
 	}
 }
 

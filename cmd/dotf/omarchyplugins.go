@@ -313,15 +313,17 @@ func omarchyPluginsApply(env omarchyEnv, eng *omarchyplugins.Engine) int {
 	if len(failed) > 0 {
 		doc.Error = fmt.Sprintf("%d plugin(s) failed: %s", len(failed), strings.Join(failed, ", "))
 	}
-	if env.o.jsonOut {
-		if err := writeJSON(env.stdout, doc); err != nil {
-			return reportErr(env.stderr, err)
-		}
+	writeErr := omarchyPluginsEmit(env, doc, omarchyPluginsResultLines(doc))
+	omarchyPluginsWriteNotes(env, doc.Outcomes)
+	if writeErr != nil {
+		// Plugins may have changed without the caller being told.
+		_ = reportErr(env.stderr, fmt.Errorf("write the results: %w", writeErr))
 	}
-	omarchyPluginsWriteOutcomes(env, doc.Outcomes)
 	switch {
 	case len(failed) > 0:
 		return reportErr(env.stderr, errors.New(doc.Error))
+	case writeErr != nil:
+		return 1
 	case !omarchyPluginsAnythingHappened(doc.Outcomes):
 		_, _ = fmt.Fprintf(env.stderr, "%s: plugins already up to date\n", progName)
 	}
@@ -396,32 +398,25 @@ func omarchyPluginsFailed(outcomes []omarchyplugins.Outcome) []string {
 // has something to say.
 func omarchyPluginsAnythingHappened(outcomes []omarchyplugins.Outcome) bool {
 	for _, o := range outcomes {
-		if o.Action != omarchyplugins.ActionNone || o.Warning != "" || o.Error != "" {
+		if o.Action != omarchyplugins.ActionNone || o.Enabled || o.Warning != "" || o.Error != "" {
 			return true
 		}
 	}
 	return false
 }
 
-// omarchyPluginsWriteOutcomes reports what apply did: one key=value line per
-// plugin and the failure count on stdout (not under --json, where the document
-// carries them), and every error and warning, whole, on stderr. It returns the
-// number of failed plugins.
-func omarchyPluginsWriteOutcomes(env omarchyEnv, outcomes []omarchyplugins.Outcome) int {
-	failed := 0
-	var lines []string
-	for _, o := range outcomes {
-		if o.Error != "" {
-			failed++
-		}
+// omarchyPluginsResultLines is what apply did as key=value lines: one per plugin
+// and the failure count.
+func omarchyPluginsResultLines(doc omarchyPluginsApplyDoc) []string {
+	lines := make([]string, 0, len(doc.Outcomes)+1)
+	for _, o := range doc.Outcomes {
 		lines = append(lines, fmt.Sprintf("omarchy.plugin.result=%s action=%s enabled_now=%t ok=%t", o.ID, o.Action, o.Enabled, o.Error == ""))
 	}
-	lines = append(lines, "omarchy.plugins.failed="+strconv.Itoa(failed))
-	if !env.o.jsonOut {
-		if err := writeLines(env.stdout, lines); err != nil {
-			_, _ = fmt.Fprintf(env.stderr, "%s: %v\n", progName, err)
-		}
-	}
+	return append(lines, "omarchy.plugins.failed="+strconv.Itoa(doc.Failed))
+}
+
+// omarchyPluginsWriteNotes prints every warning and error, whole, on stderr.
+func omarchyPluginsWriteNotes(env omarchyEnv, outcomes []omarchyplugins.Outcome) {
 	for _, o := range outcomes {
 		if o.Warning != "" {
 			_, _ = fmt.Fprintf(env.stderr, "%s: warning: plugin %s: %s\n", progName, o.ID, o.Warning)
@@ -430,5 +425,4 @@ func omarchyPluginsWriteOutcomes(env omarchyEnv, outcomes []omarchyplugins.Outco
 			_, _ = fmt.Fprintf(env.stderr, "%s: plugin %s: %s\n", progName, o.ID, o.Error)
 		}
 	}
-	return failed
 }
