@@ -314,7 +314,7 @@ This repo uses a strict split:
 
 - `hypr/hyprland.lua`: owns startup hook inclusion
 - `hypr/monitors.lua`: human-readable fallback/default layout
-- `monitor-auto-switch/acpi/hypr-utils.sh`: runtime source of truth for live positions, scale, and workspace distribution
+- `monitor-auto-switch/acpi/hypr-utils.sh`: runtime source of truth for monitor names and workspace distribution; the lid scripts read live positions and scale from Hyprland
 
 Keep `monitors.lua` and `hypr-utils.sh` aligned. The current checked-in default is:
 

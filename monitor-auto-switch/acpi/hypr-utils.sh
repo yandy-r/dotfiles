@@ -11,16 +11,11 @@ log() {
 # ========== CONFIGURATION SECTION ==========
 # Customize these values based on your hardware.
 # Keep these defaults aligned with hypr/monitors.lua in the repo:
-# names, resolutions, scale, positions, and workspace ownership should match.
+# monitor names and workspace ownership should match. Resolution, scale and
+# positions come from hypr/monitors.lua; the lid scripts read them live from
+# Hyprland.
 LAPTOP_MONITOR="eDP-1"                       # Laptop display name
 EXTERNAL_MONITOR="DP-2"                      # Primary docked display name
-EXTERNAL_RESOLUTION="3840x2160@180"          # External monitor resolution@refresh
-LAPTOP_RESOLUTION="3456x2160@60"             # Laptop monitor resolution@refresh
-EXTERNAL_SCALE="1"                           # External monitor scaling factor
-LAPTOP_SCALE="1.125"                         # Laptop monitor scaling factor
-EXTERNAL_POSITION="0x0"                      # External monitor position (left)
-LAPTOP_POSITION_DUAL="3840x0"                # Laptop position in dual mode (right of external)
-LAPTOP_POSITION_SOLO="0x0"                   # Laptop position when alone
 # Workspace distribution
 EXTERNAL_WS="${EXTERNAL_WS:-1 2 3 4 5 6 7 8 9}"  # Workspaces that stay on the external display
 LAPTOP_WS="${LAPTOP_WS:-}"                        # No dedicated laptop workspaces while docked

@@ -14,8 +14,8 @@ This component keeps the checked-in fallback monitor layout and the runtime Hypr
 The monitor stack is split across three surfaces:
 
 - [`hypr/hyprland.lua`](../hypr/hyprland.lua): owns the startup hook
-- [`hypr/monitors.lua`](../hypr/monitors.lua): human-readable fallback/default layout
-- [`monitor-auto-switch/acpi/hypr-utils.sh`](./acpi/hypr-utils.sh): runtime source of truth for live positions, scale, and workspace distribution
+- [`hypr/monitors.lua`](../hypr/monitors.lua): human-readable fallback/default layout (resolution, scale, positions)
+- [`monitor-auto-switch/acpi/hypr-utils.sh`](./acpi/hypr-utils.sh): runtime source of truth for monitor names and workspace distribution; the lid scripts read live positions and scale from Hyprland
 
 The installer validates that the Hypr root config already contains:
 
@@ -27,7 +27,7 @@ It does not patch those lines into the config anymore.
 
 ## Current Baseline
 
-The checked-in defaults target this layout:
+The checked-in defaults in `hypr/monitors.lua` target this layout:
 
 - external `DP-2` at `3840x2160@180`, scale `1`, position `0x0`
 - laptop `eDP-1` at `3456x2160@60`, scale `1.125`
@@ -96,18 +96,11 @@ Update these values to match your machine:
 ```bash
 LAPTOP_MONITOR="eDP-1"
 EXTERNAL_MONITOR="DP-2"
-EXTERNAL_RESOLUTION="3840x2160@180"
-LAPTOP_RESOLUTION="3456x2160@60"
-EXTERNAL_SCALE="1"
-LAPTOP_SCALE="1.125"
-EXTERNAL_POSITION="0x0"
-LAPTOP_POSITION_DUAL="3840x0"
-LAPTOP_POSITION_SOLO="0x0"
 EXTERNAL_WS="${EXTERNAL_WS:-1 2 3 4 5 6 7 8 9}"
 LAPTOP_WS="${LAPTOP_WS:-}"
 ```
 
-After changing monitor defaults, keep [`hypr/monitors.lua`](../hypr/monitors.lua) in sync.
+Resolution, scale and positions are set in [`hypr/monitors.lua`](../hypr/monitors.lua); keep its monitor names in sync with these values.
 
 ## Finding Monitor Names
 
@@ -169,7 +162,7 @@ Review both files together:
 - `/etc/acpi/hypr-utils.sh`
 - `~/.config/hypr/monitors.lua`
 
-They should agree on monitor names, scale, positions, and the external-workspace ownership model.
+They should agree on monitor names and the external-workspace ownership model.
 
 ### Installer says the hook is missing
 

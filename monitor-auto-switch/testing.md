@@ -94,7 +94,7 @@ Expected baseline:
 If that does not match the live result, compare:
 
 ```bash
-grep -E "MONITOR|RESOLUTION|SCALE|POSITION|_WS" /etc/acpi/hypr-utils.sh
+grep -E "MONITOR|_WS" /etc/acpi/hypr-utils.sh
 sed -n '1,80p' ~/.config/hypr/monitors.lua
 ```
 
