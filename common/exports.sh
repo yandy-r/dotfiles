@@ -100,16 +100,6 @@ read_env_file() {
     printf '%s' "$value"
 }
 
-# if github_api_token="$(read_env_file "$XDG_CONFIG_HOME/environment.d/github_api_token")"; then
-#     export GITHUB_API_TOKEN="$github_api_token"
-#     export GITHUB_TOKEN="$github_api_token"
-#     export GITHUB_PERSONAL_ACCESS_TOKEN="$github_api_token"
-# else
-#     unset GITHUB_API_TOKEN
-#     unset GITHUB_TOKEN
-#     unset GITHUB_PERSONAL_ACCESS_TOKEN
-# fi
-
 if dropbox_dir="$(read_env_file "$XDG_CONFIG_HOME/environment.d/dropbox_dir")"; then
     export DROPBOX_DIR="$dropbox_dir"
 else
