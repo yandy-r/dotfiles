@@ -58,15 +58,29 @@ func (e *Engine) git(dir string, args ...string) (string, error) {
 				break
 			}
 		}
-		var ee *osexec.ExitError
-		if errors.As(err, &ee) {
-			if msg := strings.TrimSpace(string(ee.Stderr)); msg != "" {
-				return "", fmt.Errorf("git %s: %w: %s", verb, err, msg)
-			}
-		}
-		return "", fmt.Errorf("git %s: %w", verb, err)
+		return "", commandError("git "+verb, err)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// omarchy runs an Omarchy command for its effect; an error carries its stderr.
+func (e *Engine) omarchy(name string, args ...string) error {
+	if _, err := e.R.Output(name, args...); err != nil {
+		return commandError(strings.Join(append([]string{name}, args...), " "), err)
+	}
+	return nil
+}
+
+// commandError wraps a runner error with what was run and, when the command
+// said why it failed, its stderr.
+func commandError(what string, err error) error {
+	var ee *osexec.ExitError
+	if errors.As(err, &ee) {
+		if msg := strings.TrimSpace(string(ee.Stderr)); msg != "" {
+			return fmt.Errorf("%s: %w: %s", what, err, msg)
+		}
+	}
+	return fmt.Errorf("%s: %w", what, err)
 }
 
 // exitCode is the exit status of a failed command, or -1 when err is not

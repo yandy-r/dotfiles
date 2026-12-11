@@ -29,6 +29,10 @@ type hostRunner struct {
 	live       map[string]livePlugin
 	invalid    map[string]bool // plugin ids `omarchy plugin validate` rejects
 	scanDelay  int             // `plugin list` calls before a scanned plugin shows up
+	ignorePut  bool            // `bar put` exits 0 without placing, as it does when the shell never settles
+	// hook, when set, sees every command before it runs (git with its env
+	// prefix); an error fails the command.
+	hook func(cmd string) error
 
 	scanPending bool
 	scanWait    int
@@ -44,6 +48,11 @@ func (h *hostRunner) LookPath(name string) (string, error) {
 }
 
 func (h *hostRunner) Output(name string, args ...string) ([]byte, error) {
+	if h.hook != nil {
+		if err := h.hook(strings.Join(append([]string{name}, args...), " ")); err != nil {
+			return nil, err
+		}
+	}
 	if name == "env" {
 		return h.Runner.Output(name, args...)
 	}
@@ -73,6 +82,16 @@ func (h *hostRunner) answer(name string, args ...string) ([]byte, error) {
 		h.t.Fatalf("unexpected command: %s", cmd)
 	}
 	h.calls = append(h.calls, cmd)
+	if len(args) == 3 && args[0] == "plugin" && args[1] == "validate" { // needs no shell
+		id, err := manifestID(args[2])
+		if err != nil {
+			return nil, err
+		}
+		if h.invalid[id] {
+			return nil, fmt.Errorf("plugin %s is invalid", id)
+		}
+		return nil, nil
+	}
 	if !h.shellUp {
 		return nil, errors.New("the shell is not running")
 	}
@@ -91,18 +110,12 @@ func (h *hostRunner) answer(name string, args ...string) ([]byte, error) {
 			out = append(out, h.live[id])
 		}
 		return json.Marshal(out)
-	case len(args) == 3 && args[0] == "plugin" && args[1] == "validate":
-		id, err := manifestID(args[2])
-		if err != nil {
-			return nil, err
-		}
-		if h.invalid[id] {
-			return nil, fmt.Errorf("plugin %s is invalid", id)
-		}
-		return nil, nil
 	case len(args) == 3 && args[0] == "plugin" && args[1] == "enable":
 		return nil, h.enable(args[2])
 	case len(args) >= 3 && args[0] == "bar" && args[1] == "put":
+		if h.ignorePut {
+			return nil, nil
+		}
 		return nil, h.enable(args[2])
 	case cmd == "omarchy-shell shell rescanPlugins":
 		h.scanPending, h.scanWait = true, h.scanDelay
@@ -134,25 +147,32 @@ func (h *hostRunner) scan() {
 		if _, known := h.live[e.Name()]; known {
 			continue
 		}
-		if _, err := manifestID(filepath.Join(h.pluginsDir, e.Name())); err != nil {
+		m, err := readManifest(filepath.Join(h.pluginsDir, e.Name()))
+		if err != nil {
 			continue
 		}
-		h.live[e.Name()] = livePlugin{ID: e.Name(), Kinds: []string{"bar-widget"}}
+		h.live[e.Name()] = livePlugin{ID: e.Name(), Kinds: m.Kinds}
 	}
 }
 
-func manifestID(dir string) (string, error) {
+// fakeManifest is the part of a manifest the fake shell looks at.
+type fakeManifest struct {
+	ID    string   `json:"id"`
+	Kinds []string `json:"kinds"`
+}
+
+func readManifest(dir string) (fakeManifest, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {
-		return "", err
+		return fakeManifest{}, err
 	}
-	var m struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(data, &m); err != nil {
-		return "", err
-	}
-	return m.ID, nil
+	var m fakeManifest
+	return m, json.Unmarshal(data, &m)
+}
+
+func manifestID(dir string) (string, error) {
+	m, err := readManifest(dir)
+	return m.ID, err
 }
 
 func sortedKeys[V any](m map[string]V) []string {

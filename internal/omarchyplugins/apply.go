@@ -1,0 +1,500 @@
+package omarchyplugins
+
+import (
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+// stagePrefix names the hidden folders installs are prepared in. They sit in
+// the plugins folder so the final rename stays on one filesystem; the shell
+// ignores hidden entries there.
+const stagePrefix = ".dotf-stage-"
+
+// The shell scans its plugins in the background, so results are polled for.
+const (
+	livePolls    = 40
+	liveInterval = 50 * time.Millisecond
+)
+
+// Action is what apply does about one listed plugin.
+type Action string
+
+// The actions.
+const (
+	ActionNone    Action = "none"
+	ActionInstall Action = "install"
+	ActionUpdate  Action = "update" // fast-forward to the pin
+	ActionReset   Action = "reset"  // move to the pin, dropping commits it lacks
+	ActionFetch   Action = "fetch"  // dry run only: the pin is not local, so the direction is unknown
+	ActionKeep    Action = "keep"   // ahead of the pin
+	ActionRefuse  Action = "refuse"
+)
+
+// Step is what apply will do about one listed plugin.
+type Step struct {
+	Plugin Plugin `json:"plugin"`
+	State  State  `json:"state"` // empty when the checkout could not be inspected
+	Action Action `json:"action"`
+	Enable bool   `json:"enable"` // will be enabled if it ends at its pin
+	Detail string `json:"detail,omitempty"`
+}
+
+// Plan is one step per listed plugin, in list order.
+type Plan struct {
+	Steps        []Step
+	ShellRunning bool
+}
+
+// NeedsConfirm reports whether applying the plan installs, changes or turns on
+// any plugin.
+func (p Plan) NeedsConfirm() bool {
+	return slices.ContainsFunc(p.Steps, func(s Step) bool {
+		return s.Enable || s.Action == ActionInstall || s.Action == ActionUpdate || s.Action == ActionReset
+	})
+}
+
+// Outcome is what Apply did about one step.
+type Outcome struct {
+	ID string `json:"id"`
+	// Action is what was done: an install or update that failed and was undone
+	// is "none" with Error set.
+	Action  Action `json:"action"`
+	Enabled bool   `json:"enabled_now"`
+	Warning string `json:"warning,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+func (o *Outcome) warn(msg string) {
+	if o.Warning != "" {
+		o.Warning += "; "
+	}
+	o.Warning += msg
+}
+
+// Plan works out what Apply would do. With force, a checkout ahead of its pin
+// or diverged from it is reset to the pin. It changes no plugin, but unless
+// dryRun it fetches a pin that is not in a checkout yet. It fails only when the
+// list is missing or invalid; a plugin it cannot read becomes a refused step.
+func (e *Engine) Plan(force, dryRun bool) (Plan, error) {
+	l, exists, err := LoadList(e.ListPath, e.CheckURL)
+	if err != nil {
+		return Plan{}, err
+	}
+	if !exists {
+		return Plan{}, fmt.Errorf("no plugin list at %s; create it with `dotf omarchy plugins export` on a host that has the plugins", e.ListPath)
+	}
+	live, running := e.live()
+	plan := Plan{Steps: make([]Step, 0, len(l.Plugins)), ShellRunning: running}
+	for _, p := range l.Plugins {
+		s := e.planStep(p, force, dryRun)
+		if p.Enabled && running && !live[p.ID].Enabled {
+			switch s.Action {
+			case ActionKeep:
+				s.Detail += "; it is not enabled, because it is not at its pin"
+			case ActionRefuse:
+			default:
+				s.Enable = true
+			}
+		}
+		plan.Steps = append(plan.Steps, s)
+	}
+	return plan, nil
+}
+
+// planStep decides the action for one plugin, leaving Enable to Plan.
+func (e *Engine) planStep(p Plugin, force, dryRun bool) Step {
+	refuse := func(state State, detail string) Step {
+		return Step{Plugin: p, State: state, Action: ActionRefuse, Detail: detail}
+	}
+	dir := filepath.Join(e.PluginsDir, p.ID)
+	state, _, err := e.inspect(p)
+	if err != nil {
+		return refuse(state, err.Error())
+	}
+	if state == StateDiffers {
+		if dryRun {
+			return Step{Plugin: p, State: state, Action: ActionFetch, Detail: "the pinned commit is not in the checkout; a real run fetches it first"}
+		}
+		if err := e.fetchPin(dir, p.Commit); err != nil {
+			return refuse(state, err.Error())
+		}
+		if state, _, err = e.inspect(p); err != nil {
+			return refuse(state, err.Error())
+		}
+	}
+
+	s := Step{Plugin: p, State: state}
+	switch state {
+	case StateOK:
+		s.Action = ActionNone
+	case StateMissing:
+		s.Action = ActionInstall
+	case StateBehind:
+		s.Action = ActionUpdate
+	case StateAhead:
+		if force {
+			s.Action = ActionReset
+			break
+		}
+		s.Action = ActionKeep
+		s.Detail = "newer than its pin: record it with `dotf omarchy plugins export`, or go back to the pin with --force"
+	case StateDiverged:
+		if force {
+			s.Action = ActionReset
+			break
+		}
+		return refuse(state, "has commits the pin lacks, and lacks some the pin has; --force resets it to the pin")
+	case StateModified:
+		return refuse(state, "has local changes in "+dir)
+	case StateWrongURL:
+		return refuse(state, "its origin is not the listed URL: "+dir)
+	case StateNotGit:
+		return refuse(state, "is not a git checkout: "+dir)
+	default:
+		return refuse(state, fmt.Sprintf("unexpected state %q", state))
+	}
+	return s
+}
+
+// Apply carries out a plan and returns one outcome per step, in order. One
+// plugin's failure does not stop the others. All code changes come first, then
+// the shell picks them up, then plugins are enabled in list order, so a widget
+// placed after another listed one finds it on the bar.
+func (e *Engine) Apply(p Plan) []Outcome {
+	e.clearStaging()
+	out := make([]Outcome, len(p.Steps))
+	atPin := make([]bool, len(p.Steps))
+	for i, s := range p.Steps {
+		o := &out[i]
+		*o = Outcome{ID: s.Plugin.ID, Action: ActionNone}
+		switch s.Action {
+		case ActionNone:
+			atPin[i] = true
+		case ActionInstall, ActionUpdate, ActionReset:
+			changed, err := e.changeCode(s)
+			if changed {
+				o.Action = s.Action
+			}
+			if err != nil {
+				o.Error = err.Error()
+			}
+			atPin[i] = err == nil
+		case ActionKeep:
+			o.Action = ActionKeep
+			o.warn(s.Detail)
+		case ActionRefuse:
+			o.Action = ActionRefuse
+			o.Error = s.Detail
+		default: // ActionFetch: a dry-run plan was never resolved
+			o.Action = ActionRefuse
+			o.Error = fmt.Sprintf("cannot apply the action %q from a dry run", s.Action)
+		}
+	}
+
+	if !p.ShellRunning {
+		for i, s := range p.Steps {
+			if s.Plugin.Enabled && atPin[i] {
+				out[i].warn("not enabled by this run: the Omarchy shell is not running; run apply again in the desktop session")
+			}
+		}
+		return out
+	}
+	e.refreshShell(out, atPin)
+	e.enableAll(p.Steps, out, atPin)
+	return out
+}
+
+// clearStaging removes what an interrupted install left behind. Failing to is
+// harmless: the shell ignores the folders, and an install that needs the same
+// name reports it.
+func (e *Engine) clearStaging() {
+	entries, err := os.ReadDir(e.PluginsDir)
+	if err != nil {
+		return
+	}
+	for _, ent := range entries {
+		if strings.HasPrefix(ent.Name(), stagePrefix) {
+			_ = os.RemoveAll(filepath.Join(e.PluginsDir, ent.Name()))
+		}
+	}
+}
+
+// changeCode installs, updates or resets one plugin. changed reports whether
+// the plugin's code is different afterwards, which with an error means that
+// undoing the change failed too.
+func (e *Engine) changeCode(s Step) (changed bool, err error) {
+	// The user may have worked in the folder since the plan was shown.
+	state, head, err := e.inspect(s.Plugin)
+	if err != nil {
+		return false, err
+	}
+	if state != s.State {
+		return false, fmt.Errorf("changed since the plan was made (was %s, now %s); run apply again", s.State, state)
+	}
+	if s.Action == ActionInstall {
+		err := e.install(s.Plugin)
+		return err == nil, err
+	}
+	return e.moveToPin(s, head)
+}
+
+// install prepares the plugin in a staging folder and renames it into place
+// only once it is at the pin and valid.
+func (e *Engine) install(p Plugin) error {
+	if err := os.MkdirAll(e.PluginsDir, 0o755); err != nil {
+		return err
+	}
+	stage := filepath.Join(e.PluginsDir, stagePrefix+p.ID)
+	defer func() { _ = os.RemoveAll(stage) }()
+	if _, err := e.git(e.PluginsDir, "clone", "--quiet", "--", p.URL, stage); err != nil {
+		return err
+	}
+	if !e.hasCommit(stage, p.Commit) {
+		if err := e.fetchPin(stage, p.Commit); err != nil {
+			return err
+		}
+	}
+	// A reset, not a checkout: it moves the branch, so the plugin stays on one
+	// and `omarchy plugin update` keeps working.
+	if _, err := e.git(stage, "reset", "--quiet", "--hard", p.Commit); err != nil {
+		return err
+	}
+	if err := e.verify(stage, p); err != nil {
+		return err
+	}
+	// os.Rename refuses to replace a folder, even an empty one, that turned up
+	// during the clone.
+	return os.Rename(stage, filepath.Join(e.PluginsDir, p.ID))
+}
+
+// moveToPin takes an existing clean checkout from head to the pin, and back
+// again if the code there is not a valid plugin.
+func (e *Engine) moveToPin(s Step, head string) (changed bool, err error) {
+	p := s.Plugin
+	dir := filepath.Join(e.PluginsDir, p.ID)
+	if err := e.checkOverwrites(dir, head, p.Commit); err != nil {
+		return false, err
+	}
+	if s.Action == ActionUpdate {
+		_, err = e.git(dir, "merge", "--quiet", "--ff-only", p.Commit)
+	} else {
+		_, err = e.git(dir, "reset", "--quiet", "--hard", p.Commit)
+	}
+	if err != nil {
+		return false, fmt.Errorf("could not move %s to its pin: %w", dir, err)
+	}
+	err = e.verify(dir, p)
+	if err == nil {
+		return true, nil
+	}
+	if _, undoErr := e.git(dir, "reset", "--quiet", "--hard", head); undoErr != nil {
+		return true, fmt.Errorf("%w; going back to %s failed too (%w), so unvalidated code is in %s", err, head, undoErr, dir)
+	}
+	return false, fmt.Errorf("%w; went back to %s", err, head)
+}
+
+// checkOverwrites refuses a move that would replace files git does not track.
+// Status does not list ignored files, and both merge and reset overwrite them
+// without a word when the new commit has something at the same path.
+func (e *Engine) checkOverwrites(dir, from, to string) error {
+	out, err := e.git(dir, "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=A", from, to)
+	if err != nil {
+		return err
+	}
+	if out == "" {
+		return nil
+	}
+	added, folders := map[string]bool{}, map[string]bool{}
+	for _, f := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		added[f] = true
+		for d := path.Dir(f); d != "."; d = path.Dir(d) {
+			folders[d] = true
+		}
+	}
+	// Without an exclude option, --others lists ignored files as well.
+	out, err = e.git(dir, "ls-files", "--others", "-z")
+	if err != nil {
+		return err
+	}
+	for _, f := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		f = strings.TrimSuffix(f, "/") // a nested repository
+		if f == "" {
+			continue
+		}
+		clash := added[f] || folders[f]
+		for d := path.Dir(f); d != "." && !clash; d = path.Dir(d) {
+			clash = added[d]
+		}
+		if clash {
+			return fmt.Errorf("the pinned commit would overwrite the local file %s; left alone", filepath.Join(dir, f))
+		}
+	}
+	return nil
+}
+
+// verify checks that dir holds the pinned commit of the listed plugin and that
+// Omarchy accepts it.
+func (e *Engine) verify(dir string, p Plugin) error {
+	head, err := e.git(dir, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return err
+	}
+	if head != p.Commit { // the pin names a tag object, for example
+		return fmt.Errorf("ended at commit %s instead of the pin %s", head, p.Commit)
+	}
+	if err := e.omarchy("omarchy", "plugin", "validate", dir); err != nil {
+		return err
+	}
+	id, err := readManifestID(dir)
+	if err != nil {
+		return fmt.Errorf("read the manifest: %w", err)
+	}
+	if id != p.ID {
+		return fmt.Errorf("its manifest has the id %q, not the listed %q", id, p.ID)
+	}
+	return nil
+}
+
+func (e *Engine) hasCommit(dir, commit string) bool {
+	_, err := e.git(dir, "cat-file", "-e", commit+"^{commit}")
+	return err == nil
+}
+
+// fetchPin gets a commit that is not in the checkout: by hash, which works
+// even when no branch has it any more, or with a plain fetch from a server
+// that does not serve hashes.
+func (e *Engine) fetchPin(dir, commit string) error {
+	if _, err := e.git(dir, "fetch", "--quiet", "origin", commit); err == nil && e.hasCommit(dir, commit) {
+		return nil
+	}
+	if _, err := e.git(dir, "fetch", "--quiet", "origin"); err != nil {
+		return fmt.Errorf("could not fetch the pinned commit %s: %w", commit, err)
+	}
+	if !e.hasCommit(dir, commit) {
+		return fmt.Errorf("the pinned commit %s is not in the remote repository", commit)
+	}
+	return nil
+}
+
+// refreshShell tells the shell about changed code: a rescan adds new plugins
+// in place, and only updated ones need the reload that rebuilds them all.
+func (e *Engine) refreshShell(out []Outcome, atPin []bool) {
+	tell := func(method string, actions ...Action) {
+		var affected []*Outcome
+		for i := range out {
+			if atPin[i] && slices.Contains(actions, out[i].Action) {
+				affected = append(affected, &out[i])
+			}
+		}
+		if len(affected) == 0 {
+			return
+		}
+		if err := e.omarchy("omarchy-shell", "shell", method); err != nil {
+			for _, o := range affected {
+				o.warn("the running shell may not have picked it up: " + err.Error())
+			}
+		}
+	}
+	tell("rescanPlugins", ActionInstall)
+	tell("reloadPlugins", ActionUpdate, ActionReset)
+}
+
+// enableAll turns on every planned plugin that is at its pin, in list order.
+func (e *Engine) enableAll(steps []Step, out []Outcome, atPin []bool) {
+	var pending []int
+	for i, s := range steps {
+		if !s.Enable || !atPin[i] {
+			continue
+		}
+		if s.Action == ActionNone {
+			// This run has not validated it, and time has passed since the plan.
+			if err := e.recheck(s.Plugin); err != nil {
+				out[i].Error = "not enabled: " + err.Error()
+				continue
+			}
+		}
+		pending = append(pending, i)
+	}
+	if len(pending) == 0 {
+		return
+	}
+
+	live, running := e.waitLive(func(m map[string]livePlugin) bool {
+		return !slices.ContainsFunc(pending, func(i int) bool {
+			_, known := m[steps[i].Plugin.ID]
+			return !known
+		})
+	})
+	for _, i := range pending {
+		p, o := steps[i].Plugin, &out[i]
+		lp, known := live[p.ID]
+		switch {
+		case !running:
+			o.warn("not enabled: the Omarchy shell stopped answering; run apply again")
+			continue
+		case !known:
+			o.Error = "not enabled: not found by the shell; run `omarchy-shell shell rescanPlugins`, then apply again"
+			continue
+		case lp.Enabled: // shell.json already had a place for it
+			continue
+		}
+		if err := e.enable(p, lp.Kinds); err != nil {
+			o.Error = "not enabled: " + err.Error()
+			continue
+		}
+		// `omarchy bar put` also succeeds when the shell never answered it.
+		after, ok := e.waitLive(func(m map[string]livePlugin) bool { return m[p.ID].Enabled })
+		if !ok || !after[p.ID].Enabled {
+			o.Error = "not enabled: Omarchy accepted the request, but the shell reports it still off"
+			continue
+		}
+		o.Enabled = true
+	}
+}
+
+// recheck confirms that a plugin that needed no change is still clean, at its
+// pin and valid.
+func (e *Engine) recheck(p Plugin) error {
+	state, _, err := e.inspect(p)
+	if err != nil {
+		return err
+	}
+	if state != StateOK {
+		return fmt.Errorf("changed since the plan was made (now %s); run apply again", state)
+	}
+	return e.verify(filepath.Join(e.PluginsDir, p.ID), p)
+}
+
+// enable turns one plugin on. `bar put` leaves a widget that is already on the
+// bar where it is, and falls back to the section when the neighbour is gone. A
+// plugin that is a whole bar takes no place in one.
+func (e *Engine) enable(p Plugin, kinds []string) error {
+	if !slices.Contains(kinds, "bar-widget") || slices.Contains(kinds, "bar") {
+		return e.omarchy("omarchy", "plugin", "enable", p.ID)
+	}
+	args := []string{"bar", "put", p.ID}
+	if p.Section != "" {
+		args = append(args, "--section", p.Section)
+	}
+	if p.After != "" {
+		args = append(args, "--after", p.After)
+	}
+	return e.omarchy("omarchy", args...)
+}
+
+// waitLive polls the shell until done accepts its plugins, or gives up and
+// returns the last answer. It reports false when that last poll got none.
+func (e *Engine) waitLive(done func(map[string]livePlugin) bool) (map[string]livePlugin, bool) {
+	for n := 1; ; n++ {
+		live, running := e.live()
+		if running && done(live) || n == livePolls {
+			return live, running
+		}
+		e.Sleep(liveInterval)
+	}
+}
