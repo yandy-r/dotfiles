@@ -15,9 +15,8 @@ dotf omarchy <group> <verb> [tool|dir] [flags]
 | --- | --- | --- |
 | `screenshot` | `ss` | `use`, `restore`, `path`, `status` |
 
-`dotf omarchy ss use satty` is the same as `dotf omarchy screenshot use satty`. The deprecated
-pre-group spelling (`dotf omarchy use satty`) still runs as the screenshot group and warns on
-stderr with the new command.
+`dotf omarchy ss use satty` is the same as `dotf omarchy screenshot use satty`. The old
+pre-group spelling (`dotf omarchy use satty`) has been removed and now fails as an unknown group.
 
 ## Why Satty
 

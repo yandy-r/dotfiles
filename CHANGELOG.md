@@ -6,6 +6,11 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- The deprecated pre-group `dotf omarchy use|restore|path|status` spelling is removed;
+  use `dotf omarchy screenshot use|restore|path|status` (alias `ss`).
+
 ## [1.0.0] - 2026-12-05
 
 First major release of `dotf`. Adds `dotf t3`, `dotf orca`, `dotf omarchy` and
