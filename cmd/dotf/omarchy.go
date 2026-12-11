@@ -172,20 +172,6 @@ func runOmarchy(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec
 		return 2
 	}
 	g, ok := omarchyLookupGroup(positionals[0])
-	if !ok && slices.Contains(omarchyScreenshotVerbs, positionals[0]) {
-		// The deprecated pre-group spelling (`dotf omarchy use satty`) still
-		// runs, as the screenshot group, with a warning naming the new
-		// command. Its old `restore [screenshot|all]` role operand meant the
-		// same thing as no operand, so it is dropped.
-		_, _ = fmt.Fprintf(stderr, "%s: warning: `%s omarchy %s` is deprecated; use: %s omarchy screenshot %s\n",
-			progName, progName, positionals[0], progName, shellQuoteArgv(omarchyLegacyArgs(args, positionals)))
-		if positionals[0] == "restore" && len(positionals) == 2 &&
-			(positionals[1] == omarchyGroupScreenshot || positionals[1] == "all") {
-			positionals = positionals[:1]
-		}
-		positionals = append([]string{omarchyGroupScreenshot}, positionals...)
-		g, ok = omarchyLookupGroup(omarchyGroupScreenshot)
-	}
 	if !ok {
 		_, _ = fmt.Fprintf(stderr, "%s: unknown omarchy group %q; available: %s\n", progName, positionals[0], omarchyGroupList())
 		return 2
@@ -258,28 +244,6 @@ func omarchyCheckFlags(fs *flag.FlagSet, group, verb string, stderr io.Writer) b
 		}
 	})
 	return ok
-}
-
-// omarchyLegacyArgs rewrites a deprecated pre-group invocation's args for the
-// warning that points at its new spelling: the old `restore [screenshot|all]` role operand
-// is gone, so it is dropped rather than suggested back.
-func omarchyLegacyArgs(args, positionals []string) []string {
-	out := slices.Clone(args)
-	if positionals[0] != "restore" || len(positionals) < 2 ||
-		(positionals[1] != omarchyGroupScreenshot && positionals[1] != "all") {
-		return out
-	}
-	for i, a := range out {
-		if a == "restore" {
-			for j := i + 1; j < len(out); j++ {
-				if out[j] == positionals[1] {
-					return slices.Delete(out, j, j+1)
-				}
-			}
-			break
-		}
-	}
-	return out
 }
 
 // omarchyCheckOperands validates each verb's operand arity and values.
