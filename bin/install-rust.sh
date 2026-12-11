@@ -15,22 +15,15 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[RUST]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 # Extra crates the legacy install_rust() provisioned. Installed best-effort so a
 # single crate's build failure never fails the toolchain bootstrap.
 readonly CARGO_CRATES=(neocmakelsp bws)
 
 DRY_RUN="${DRY_RUN:-false}"
-
-log() { echo "${LOG_PREFIX} $*" >&2; }
-log_success() { echo "${LOG_PREFIX} ✓ $*" >&2; }
-log_warning() { echo "${LOG_PREFIX} ⚠ $*" >&2; }
-log_error() { echo "${LOG_PREFIX} ✗ $*" >&2; }
-
-error_exit() {
-    log_error "$1"
-    exit "${2:-1}"
-}
 
 # source_cargo_env makes cargo/rustc visible in the current shell after a fresh
 # rustup install, before the user's shell profile is reloaded.

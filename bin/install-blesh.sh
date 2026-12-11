@@ -21,6 +21,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[BLESH]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 readonly BLESH_REPO="akinomyoga/ble.sh"
 readonly BLESH_ASSET="ble-nightly.tar.xz"
@@ -30,16 +33,6 @@ readonly BLESH_API="https://api.github.com/repos/${BLESH_REPO}/releases/tags/nig
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 INSTALL_DIR="$DATA_HOME/blesh"
 DRY_RUN="${DRY_RUN:-false}"
-
-log() { echo "${LOG_PREFIX} $*" >&2; }
-log_success() { echo "${LOG_PREFIX} ✓ $*" >&2; }
-log_warning() { echo "${LOG_PREFIX} ⚠ $*" >&2; }
-log_error() { echo "${LOG_PREFIX} ✗ $*" >&2; }
-
-error_exit() {
-    log_error "$1"
-    exit "${2:-1}"
-}
 
 require_cmds() {
     local cmd

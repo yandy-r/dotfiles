@@ -5,14 +5,10 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${0}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[ARCH-INSTALL]"
-
-# Colors for output
-readonly RED='\033[0;31m'
-readonly GREEN='\033[0;32m'
-readonly YELLOW='\033[1;33m'
-readonly BLUE='\033[0;34m'
-readonly CYAN='\033[0;36m'
-readonly NC='\033[0m'
+INSTALLER_LOG_TIMESTAMPS=true
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 # Configuration
 DRY_RUN="${DRY_RUN:-false}"
@@ -83,27 +79,6 @@ EOF
 # ================================================================
 # LOGGING FUNCTIONS
 # ================================================================
-
-log() {
-  echo -e "${BLUE}${LOG_PREFIX}${NC} [$(date '+%Y-%m-%d %H:%M:%S')] $*" >&2
-}
-
-log_success() {
-  echo -e "${GREEN}${LOG_PREFIX}${NC} [$(date '+%Y-%m-%d %H:%M:%S')] ✓ $*" >&2
-}
-
-log_warning() {
-  echo -e "${YELLOW}${LOG_PREFIX}${NC} [$(date '+%Y-%m-%d %H:%M:%S')] ⚠ $*" >&2
-}
-
-log_error() {
-  echo -e "${RED}${LOG_PREFIX}${NC} [$(date '+%Y-%m-%d %H:%M:%S')] ✗ $*" >&2
-}
-
-error_exit() {
-  log_error "$1" >&2
-  exit "${2:-1}"
-}
 
 print_section() {
   echo

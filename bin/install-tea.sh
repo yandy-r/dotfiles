@@ -4,72 +4,12 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[TEA]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 # tea is the official command-line client for Gitea/Forgejo servers.
 # Upstream: https://gitea.com/gitea/tea
-
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-CYAN='\033[0;36m'
-NC='\033[0m'
-
-log() {
-    echo -e "${CYAN}${LOG_PREFIX}${NC} $*" >&2
-}
-
-log_success() {
-    echo -e "${GREEN}${LOG_PREFIX} ✓ $*${NC}" >&2
-}
-
-log_warning() {
-    echo -e "${YELLOW}${LOG_PREFIX} ⚠ $*${NC}" >&2
-}
-
-log_error() {
-    echo -e "${RED}${LOG_PREFIX} ✗ $*${NC}" >&2
-}
-
-error_exit() {
-    log_error "$1"
-    exit "${2:-1}"
-}
-
-detect_os() {
-    case "$(uname -s)" in
-        Darwin*) echo "macos" ;;
-        Linux*)
-            if [[ -f /etc/os-release ]]; then
-                source /etc/os-release
-                case "${ID:-unknown}" in
-                    ubuntu|debian) echo "debian" ;;
-                    fedora|rhel|centos|rocky|almalinux) echo "redhat" ;;
-                    arch|cachyos|manjaro|endeavouros) echo "arch" ;;
-                    *)
-                        case "${ID_LIKE:-}" in
-                            *debian*|*ubuntu*) echo "debian" ;;
-                            *fedora*|*rhel*) echo "redhat" ;;
-                            *arch*) echo "arch" ;;
-                            *) echo "linux" ;;
-                        esac
-                        ;;
-                esac
-            else
-                echo "linux"
-            fi
-            ;;
-        *) echo "unknown" ;;
-    esac
-}
-
-detect_arch() {
-    case "$(uname -m)" in
-        x86_64|amd64) echo "amd64" ;;
-        arm64|aarch64) echo "arm64" ;;
-        *) echo "unknown" ;;
-    esac
-}
 
 # Check if running in interactive mode
 is_interactive() {
@@ -121,12 +61,13 @@ get_latest_tag() {
 # platforms without a native tea package: Debian/Ubuntu, Fedora/RHEL, openSUSE, WSL).
 install_tea_binary() {
     local os_type arch
-    os_type="$(detect_os)"
-    arch="$(detect_arch)"
-
-    if [[ "$arch" == "unknown" ]]; then
-        error_exit "Unsupported architecture: $(uname -m)"
-    fi
+    os_type="$(installer_os)"
+    # tea release assets name x86_64 "amd64".
+    case "$(installer_arch)" in
+        x86_64) arch="amd64" ;;
+        arm64) arch="arm64" ;;
+        *) error_exit "Unsupported architecture: $(installer_arch)" ;;
+    esac
 
     # tea release assets use darwin/linux in their filenames.
     local asset_os
@@ -230,7 +171,7 @@ install_tea_binary() {
 
 install_tea() {
     local os_type
-    os_type="$(detect_os)"
+    os_type="$(installer_os)"
 
     if command -v tea >/dev/null 2>&1 && [[ "${FORCE_INSTALL:-false}" != "true" ]]; then
         log "tea is already installed ($(tea --version 2>/dev/null | head -1))"
