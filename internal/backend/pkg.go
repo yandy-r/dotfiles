@@ -56,6 +56,7 @@ func (e *UnsupportedPkgMgrError) Error() string {
 // Install resolves the manager-specific name and runs the native install
 // command for info.PkgMgr.
 func (b *pkgBackend) Install(pkg manifest.Package, info platform.Info) error {
+	info = b.hostInfo(pkg, info)
 	name, err := resolvePkgName(pkg, info)
 	if err != nil {
 		return err
@@ -73,6 +74,7 @@ func (b *pkgBackend) Install(pkg manifest.Package, info platform.Info) error {
 // Update resolves the manager-specific name and runs the native upgrade command
 // for info.PkgMgr. The argv carry sudo exactly as Install's do.
 func (b *pkgBackend) Update(pkg manifest.Package, info platform.Info) error {
+	info = b.hostInfo(pkg, info)
 	name, err := resolvePkgName(pkg, info)
 	if err != nil {
 		return err
@@ -127,6 +129,7 @@ func (b *pkgBackend) runAfterRefresh(argv []string, info platform.Info) error {
 // Remove resolves the manager-specific name and runs the native remove command
 // for info.PkgMgr. The argv carry sudo exactly as Install's do.
 func (b *pkgBackend) Remove(pkg manifest.Package, info platform.Info) error {
+	info = b.hostInfo(pkg, info)
 	name, err := resolvePkgName(pkg, info)
 	if err != nil {
 		return err
@@ -143,6 +146,7 @@ func (b *pkgBackend) Remove(pkg manifest.Package, info platform.Info) error {
 // Installed reports whether pkg is present on the host via a read-only
 // package-manager query.
 func (b *pkgBackend) Installed(pkg manifest.Package, info platform.Info) (bool, error) {
+	info = b.hostInfo(pkg, info)
 	name, err := resolvePkgName(pkg, info)
 	if err != nil {
 		return false, err
@@ -161,6 +165,43 @@ func (b *pkgBackend) Installed(pkg manifest.Package, info platform.Info) (bool, 
 		return dpkgStatusInstalled(out), nil
 	}
 	return true, nil
+}
+
+// nativeFallbackMgrs are the native managers a native_fallback package may
+// fall back to, in detectPkgMgr's probe order (yum is left out: the pkg
+// backend has no argv for it).
+var nativeFallbackMgrs = []platform.PkgMgr{
+	platform.PkgMgrAPT,
+	platform.PkgMgrDNF,
+	platform.PkgMgrPacman,
+	platform.PkgMgrZypper,
+}
+
+// hostInfo returns info with PkgMgr set to the manager that installs pkg. That
+// is info.PkgMgr, except for a native_fallback package on a Linux host whose
+// primary manager is Homebrew and for which Names has no homebrew name: there
+// it is the first native manager that is on PATH and has a name in Names, so a
+// distro-only package (Homebrew has no formula for it) still installs. With no
+// such manager info is returned unchanged, so the package reads as not
+// applicable exactly as before.
+func (b *pkgBackend) hostInfo(pkg manifest.Package, info platform.Info) platform.Info {
+	if !pkg.NativeFallback || info.PkgMgr != platform.PkgMgrHomebrew || !platform.IsLinuxFamily(info.OS) {
+		return info
+	}
+	if pkg.Names[string(platform.PkgMgrHomebrew)] != "" {
+		return info
+	}
+	for _, mgr := range nativeFallbackMgrs {
+		if pkg.Names[string(mgr)] == "" {
+			continue
+		}
+		// The manager's own binary, as detectPkgMgr probes it.
+		if _, err := b.r.LookPath(string(mgr)); err == nil {
+			info.PkgMgr = mgr
+			return info
+		}
+	}
+	return info
 }
 
 func resolvePkgName(pkg manifest.Package, info platform.Info) (string, error) {
@@ -183,6 +224,7 @@ func resolvePkgName(pkg manifest.Package, info platform.Info) (string, error) {
 // the entire dotf status run at cmd/dotf/status.go:117-120) into one clean
 // applicable=false row.
 func (b *pkgBackend) applicableFor(pkg manifest.Package, info platform.Info) bool {
+	info = b.hostInfo(pkg, info)
 	name, ok := pkg.Names[string(info.PkgMgr)]
 	return ok && name != ""
 }

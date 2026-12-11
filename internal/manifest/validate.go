@@ -391,6 +391,9 @@ func validatePackage(p Package) []error {
 	errs = append(errs, validateArgs(p)...)
 
 	errs = append(errs, validateDNFExclude(p)...)
+	if p.NativeFallback && p.Backend != BackendPkg {
+		errs = append(errs, &ValidationError{Package: p.Name, Msg: "native_fallback is only valid on the pkg backend"})
+	}
 
 	errs = append(errs, validateSystemMise(p)...)
 	errs = append(errs, validateSystemPkg(p)...)

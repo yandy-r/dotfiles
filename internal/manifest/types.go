@@ -119,6 +119,15 @@ type Package struct {
 	// entry once the upstream fix lands.
 	DNFExclude []string `toml:"dnf_exclude"`
 
+	// NativeFallback, for the "pkg" backend, lets a Linux host whose primary
+	// manager is Homebrew (linuxbrew on x86_64) install the package with the
+	// host's native manager when Names carries no homebrew name, e.g. a
+	// distro-only package that Homebrew has no formula for. The native manager
+	// is the first of apt, dnf, pacman and zypper that is on PATH and has a
+	// name in Names. It changes nothing where the primary manager is native,
+	// where Names has a homebrew name, or on macOS.
+	NativeFallback bool `toml:"native_fallback"`
+
 	// Repo is the GitHub "owner/repo" slug, for the "github-release"
 	// backend.
 	Repo string `toml:"repo"`

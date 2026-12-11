@@ -517,6 +517,98 @@ func TestPkgBackend_UnsupportedPkgMgr_ReturnsTypedError(t *testing.T) {
 	}
 }
 
+// TestPkgBackend_NativeFallback covers native_fallback (YAN-3374): on a Linux
+// host whose primary manager is Homebrew, a package with no homebrew name
+// installs through the native manager on PATH; everywhere else nothing changes.
+func TestPkgBackend_NativeFallback(t *testing.T) {
+	t.Parallel()
+
+	onedrive := manifest.Package{
+		Name:           "onedrive",
+		Backend:        manifest.BackendPkg,
+		NativeFallback: true,
+		Names:          map[string]string{"apt": "onedrive", "dnf": "onedrive", "zypper": "onedrive"},
+	}
+	brewDebian := platform.Info{OS: platform.OSDebian, PkgMgr: platform.PkgMgrHomebrew}
+
+	tests := []struct {
+		name     string
+		pkg      func() manifest.Package
+		info     platform.Info
+		paths    []string
+		wantApp  bool
+		wantCall []string // install argv (sudo stripped of apt's update); nil = none
+	}{
+		{
+			name: "debian falls back to apt", pkg: func() manifest.Package { return onedrive },
+			info: brewDebian, paths: []string{"brew", "apt"}, wantApp: true,
+			wantCall: []string{"sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "onedrive"},
+		},
+		{
+			name: "fedora falls back to dnf", pkg: func() manifest.Package { return onedrive },
+			info:  platform.Info{OS: platform.OSRedHat, PkgMgr: platform.PkgMgrHomebrew},
+			paths: []string{"brew", "dnf"}, wantApp: true,
+			wantCall: []string{"sudo", "dnf", "install", "-y", "onedrive"},
+		},
+		{
+			name: "opensuse falls back to zypper", pkg: func() manifest.Package { return onedrive },
+			info:  platform.Info{OS: platform.OSSUSE, PkgMgr: platform.PkgMgrHomebrew},
+			paths: []string{"brew", "zypper"}, wantApp: true,
+			wantCall: []string{"sudo", "zypper", "--non-interactive", "install", "onedrive"},
+		},
+		{
+			name: "no native manager on PATH", pkg: func() manifest.Package { return onedrive },
+			info: brewDebian, paths: []string{"brew"}, wantApp: false,
+		},
+		{
+			name: "opt-in is required", info: brewDebian, paths: []string{"brew", "apt"}, wantApp: false,
+			pkg: func() manifest.Package { p := onedrive; p.NativeFallback = false; return p },
+		},
+		{
+			name: "homebrew name wins", info: brewDebian, paths: []string{"brew", "apt"}, wantApp: true,
+			pkg: func() manifest.Package {
+				p := onedrive
+				p.Names = map[string]string{"apt": "onedrive", "homebrew": "onedrive-brew"}
+				return p
+			},
+			wantCall: []string{"brew", "install", "onedrive-brew"},
+		},
+		{
+			name: "macos never falls back", pkg: func() manifest.Package { return onedrive },
+			info:  platform.Info{OS: platform.OSMacOS, PkgMgr: platform.PkgMgrHomebrew},
+			paths: []string{"brew", "apt"}, wantApp: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := exectest.NewFake()
+			for _, p := range tt.paths {
+				fake.AddPath(p, "/usr/bin/"+p)
+			}
+			b := newPkgBackend(fake).(*pkgBackend)
+			pkg := tt.pkg()
+
+			if got := b.applicableFor(pkg, tt.info); got != tt.wantApp {
+				t.Fatalf("applicableFor() = %v, want %v", got, tt.wantApp)
+			}
+			if !tt.wantApp {
+				return
+			}
+			if err := b.Install(pkg, tt.info); err != nil {
+				t.Fatalf("Install() error = %v", err)
+			}
+			calls := fake.CallsSnapshot()
+			last := calls[len(calls)-1]
+			if got := append([]string{last.Name}, last.Args...); fmt.Sprint(got) != fmt.Sprint(tt.wantCall) {
+				t.Errorf("install argv = %v, want %v", got, tt.wantCall)
+			}
+		})
+	}
+}
+
 // TestAptGet_AllCallsNoninteractive keeps every backend apt-get call on
 // aptGetArgv (YAN-1371): a bare "apt-get" argv element outside it would run
 // without DEBIAN_FRONTEND=noninteractive, and a debconf prompt would block a
