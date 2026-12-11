@@ -1,7 +1,10 @@
 package omarchyplugins
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -133,6 +136,9 @@ func (e *Engine) planStep(p Plugin, force, dryRun bool) Step {
 	case StateOK:
 		s.Action = ActionNone
 	case StateMissing:
+		if err := e.checkSoleID(p.ID); err != nil {
+			return refuse(state, err.Error())
+		}
 		s.Action = ActionInstall
 	case StateBehind:
 		s.Action = ActionUpdate
@@ -225,8 +231,8 @@ func (e *Engine) clearStaging() {
 }
 
 // changeCode installs, updates or resets one plugin. changed reports whether
-// the plugin's code is different afterwards, which with an error means that
-// undoing the change failed too.
+// the plugin's code is, or may be, different afterwards; with an error it means
+// that the change stopped partway or could not be undone.
 func (e *Engine) changeCode(s Step) (changed bool, err error) {
 	// The user may have worked in the folder since the plan was shown.
 	state, head, err := e.inspect(s.Plugin)
@@ -246,6 +252,9 @@ func (e *Engine) changeCode(s Step) (changed bool, err error) {
 // install prepares the plugin in a staging folder and renames it into place
 // only once it is at the pin and valid.
 func (e *Engine) install(p Plugin) error {
+	if err := e.checkSoleID(p.ID); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(e.PluginsDir, 0o755); err != nil {
 		return err
 	}
@@ -286,7 +295,16 @@ func (e *Engine) moveToPin(s Step, head string) (changed bool, err error) {
 		_, err = e.git(dir, "reset", "--quiet", "--hard", p.Commit)
 	}
 	if err != nil {
-		return false, fmt.Errorf("could not move %s to its pin: %w", dir, err)
+		err = fmt.Errorf("could not move %s to its pin: %w", dir, err)
+		// git can stop partway, with HEAD unmoved but some files already new.
+		if state, now, inspectErr := e.inspect(p); inspectErr == nil && state == s.State && now == head {
+			return false, err
+		}
+		// Not undone here: the move may have failed because the user just
+		// saved an edit, which a hard reset would destroy.
+		return true, fmt.Errorf("%w\n%s may be half updated. Run `git -C %s status` first and save any edits of your own; "+
+			"then `git -C %s reset --hard %s` restores the old version. Delete new files the update left behind, then apply again",
+			err, dir, dir, dir, head)
 	}
 	err = e.verify(dir, p)
 	if err == nil {
@@ -302,7 +320,7 @@ func (e *Engine) moveToPin(s Step, head string) (changed bool, err error) {
 // Status does not list ignored files, and both merge and reset overwrite them
 // without a word when the new commit has something at the same path.
 func (e *Engine) checkOverwrites(dir, from, to string) error {
-	out, err := e.git(dir, "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=A", from, to)
+	out, err := e.gitRaw(dir, "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=A", from, to)
 	if err != nil {
 		return err
 	}
@@ -317,7 +335,7 @@ func (e *Engine) checkOverwrites(dir, from, to string) error {
 		}
 	}
 	// Without an exclude option, --others lists ignored files as well.
-	out, err = e.git(dir, "ls-files", "--others", "-z")
+	out, err = e.gitRaw(dir, "ls-files", "--others", "-z")
 	if err != nil {
 		return err
 	}
@@ -356,6 +374,31 @@ func (e *Engine) verify(dir string, p Plugin) error {
 	}
 	if id != p.ID {
 		return fmt.Errorf("its manifest has the id %q, not the listed %q", id, p.ID)
+	}
+	return nil
+}
+
+// checkSoleID refuses an id that another folder already provides. Omarchy knows
+// plugins by manifest id, not by folder, so with two it may run the code that
+// is not at the pin. It looks where Omarchy does: every visible folder in the
+// plugins folder, through symlinks.
+func (e *Engine) checkSoleID(id string) error {
+	entries, err := os.ReadDir(e.PluginsDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, ent := range entries {
+		if ent.Name() == id || strings.HasPrefix(ent.Name(), ".") {
+			continue
+		}
+		dir := filepath.Join(e.PluginsDir, ent.Name())
+		// An entry without a readable manifest is not a plugin to Omarchy either.
+		if other, err := readManifestID(dir); err == nil && other == id {
+			return fmt.Errorf("the plugin id %s is already used by %s; keep only one of them", id, dir)
+		}
 	}
 	return nil
 }
@@ -407,8 +450,13 @@ func (e *Engine) refreshShell(out []Outcome, atPin []bool) {
 // enableAll turns on every planned plugin that is at its pin, in list order.
 func (e *Engine) enableAll(steps []Step, out []Outcome, atPin []bool) {
 	var pending []int
+	kinds := map[int][]string{}
 	for i, s := range steps {
 		if !s.Enable || !atPin[i] {
+			continue
+		}
+		if err := e.checkSoleID(s.Plugin.ID); err != nil {
+			out[i].Error = "not enabled: " + err.Error()
 			continue
 		}
 		if s.Action == ActionNone {
@@ -418,16 +466,26 @@ func (e *Engine) enableAll(steps []Step, out []Outcome, atPin []bool) {
 				continue
 			}
 		}
+		// From the manifest, not the shell: after an update the shell reports
+		// the old version's kinds until its rescan ends.
+		k, err := readManifestKinds(filepath.Join(e.PluginsDir, s.Plugin.ID))
+		if err != nil {
+			out[i].Error = "not enabled: read the manifest: " + err.Error()
+			continue
+		}
+		kinds[i] = k
 		pending = append(pending, i)
 	}
 	if len(pending) == 0 {
 		return
 	}
 
+	// Matching kinds show that the shell has read the new manifest. If it never
+	// does, a plugin it knows is still enabled below.
 	live, running := e.waitLive(func(m map[string]livePlugin) bool {
 		return !slices.ContainsFunc(pending, func(i int) bool {
-			_, known := m[steps[i].Plugin.ID]
-			return !known
+			lp, known := m[steps[i].Plugin.ID]
+			return !known || !slices.Equal(lp.Kinds, kinds[i])
 		})
 	})
 	for _, i := range pending {
@@ -443,7 +501,7 @@ func (e *Engine) enableAll(steps []Step, out []Outcome, atPin []bool) {
 		case lp.Enabled: // shell.json already had a place for it
 			continue
 		}
-		if err := e.enable(p, lp.Kinds); err != nil {
+		if err := e.enable(p, kinds[i]); err != nil {
 			o.Error = "not enabled: " + err.Error()
 			continue
 		}
@@ -455,6 +513,21 @@ func (e *Engine) enableAll(steps []Step, out []Outcome, atPin []bool) {
 		}
 		o.Enabled = true
 	}
+}
+
+// readManifestKinds reads the plugin kinds from dir/manifest.json.
+func readManifestKinds(dir string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return nil, err
+	}
+	var m struct {
+		Kinds []string `json:"kinds"`
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil, err
+	}
+	return m.Kinds, nil
 }
 
 // recheck confirms that a plugin that needed no change is still clean, at its

@@ -48,6 +48,13 @@ func New(r exec.Runner, repoRoot, home string) *Engine {
 // credential or host-key question fails instead of hanging. The error wraps
 // the runner's (so exitCode still works) and carries git's stderr.
 func (e *Engine) git(dir string, args ...string) (string, error) {
+	out, err := e.gitRaw(dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+// gitRaw is git with stdout untouched, for -z lists: a file name may start
+// with a space.
+func (e *Engine) gitRaw(dir string, args ...string) (string, error) {
 	full := append([]string{"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", dir}, args...)
 	out, err := e.R.Output("env", full...)
 	if err != nil {
@@ -60,7 +67,7 @@ func (e *Engine) git(dir string, args ...string) (string, error) {
 		}
 		return "", commandError("git "+verb, err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return string(out), nil
 }
 
 // omarchy runs an Omarchy command for its effect; an error carries its stderr.

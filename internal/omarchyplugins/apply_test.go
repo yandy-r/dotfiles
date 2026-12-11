@@ -1024,3 +1024,243 @@ func TestApply_ShellStopsMidway(t *testing.T) {
 		t.Errorf("outcome %+v", o)
 	}
 }
+
+// commitFiles commits files in the upstream repository at url.
+func commitFiles(t *testing.T, url string, files map[string]string) string {
+	t.Helper()
+	for _, name := range sortedKeys(files) {
+		p := filepath.Join(url, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, p, files[name])
+		gitIn(t, url, "add", "--", name)
+	}
+	gitIn(t, url, "commit", "-q", "-m", "files")
+	return gitIn(t, url, "rev-parse", "HEAD")
+}
+
+// git stops partway when it cannot write one folder: HEAD stays, but files it
+// had already written hold the new version.
+func TestApply_HalfDoneMoveIsReported(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to a read-only folder")
+	}
+	for _, force := range []bool{false, true} { // fast-forward, then reset
+		e, h := newHost(t)
+		url, _ := upstream(t, widget)
+		from := commitFiles(t, url, map[string]string{"a.txt": "1", "sub/x.txt": "1"})
+		pin := commitFiles(t, url, map[string]string{"a.txt": "2", "sub/x.txt": "2"})
+		if force {
+			from, pin = pin, from
+		}
+		install(t, e, widget, url, from)
+		h.scan()
+		dir := pluginDir(e, widget)
+		before := readFile(t, filepath.Join(dir, "a.txt"))
+		sub := filepath.Join(dir, "sub")
+		if err := os.Chmod(sub, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(sub, 0o700) })
+		writeList(t, e, Plugin{ID: widget, URL: url, Commit: pin, Enabled: true})
+
+		o := applyOne(t, e, force)
+		if headOf(t, e, widget) != from || readFile(t, filepath.Join(dir, "a.txt")) == before {
+			t.Fatalf("force=%v: the test did not produce a half-done move", force)
+		}
+		if o.Action == ActionNone || o.Enabled {
+			t.Errorf("force=%v: outcome %+v hides the change", force, o)
+		}
+		status, reset := strings.Index(o.Error, "git -C "+dir+" status"), strings.Index(o.Error, "git -C "+dir+" reset --hard "+from)
+		if status < 0 || reset < status || !strings.Contains(o.Error, "half updated") {
+			t.Errorf("force=%v: error %q should say how to look first, then recover", force, o.Error)
+		}
+		if count(h.calls, "omarchy-shell shell reloadPlugins") != 0 {
+			t.Errorf("force=%v: told the shell to load mixed code", force)
+		}
+
+		// The advice works.
+		if err := os.Chmod(sub, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, dir, "reset", "-q", "--hard", from)
+		wantClean(t, applyOne(t, e, force))
+		if headOf(t, e, widget) != pin {
+			t.Errorf("force=%v: not at the pin after recovering", force)
+		}
+	}
+}
+
+func TestApply_FailedMoveKeepsLateEdit(t *testing.T) {
+	for _, edit := range []bool{false, true} {
+		e, h := newHost(t)
+		url, c := upstream(t, widget)
+		install(t, e, widget, url, c[0])
+		file := filepath.Join(pluginDir(e, widget), "manifest.json")
+		h.hook = func(cmd string) error {
+			if !strings.Contains(cmd, " merge ") {
+				return nil
+			}
+			if edit {
+				writeFile(t, file, "mine")
+			}
+			return errors.New("merge refused")
+		}
+		writeList(t, e, Plugin{ID: widget, URL: url, Commit: c[1]})
+		o := applyOne(t, e, false)
+		if !strings.Contains(o.Error, "merge refused") {
+			t.Errorf("edit=%v: outcome %+v", edit, o)
+		}
+		if edit && readFile(t, file) != "mine" {
+			t.Error("a failed move discarded the user's edit")
+		}
+		if !edit && (o.Action != ActionNone || strings.Contains(o.Error, "half updated")) {
+			t.Errorf("nothing changed, but got %+v", o)
+		}
+	}
+}
+
+func TestApply_KeepsIgnoredFileWithLeadingSpace(t *testing.T) {
+	e, _ := newHost(t)
+	url, _ := upstream(t, widget)
+	old := commitFiles(t, url, map[string]string{".gitignore": "*cfg\n"})
+	// " a cfg" comes first in the list of new files, so " cfg" is not the first
+	// name there but is the first local one.
+	writeFile(t, filepath.Join(url, " a cfg"), "theirs")
+	writeFile(t, filepath.Join(url, " cfg"), "theirs")
+	gitIn(t, url, "add", "-f", "--", " a cfg", " cfg")
+	gitIn(t, url, "commit", "-q", "-m", "track cfg")
+	install(t, e, widget, url, old)
+	mine := filepath.Join(pluginDir(e, widget), " cfg")
+	writeFile(t, mine, "mine")
+	writeList(t, e, Plugin{ID: widget, URL: url, Commit: gitIn(t, url, "rev-parse", "HEAD")})
+	if o := applyOne(t, e, false); !strings.Contains(o.Error, " cfg") {
+		t.Errorf("outcome %+v should name the file", o)
+	}
+	if readFile(t, mine) != "mine" {
+		t.Error("local work was changed")
+	}
+}
+
+// The reload returns before the shell has read the new manifest, so for a
+// while it still reports the kinds of the old version.
+func TestApply_UsesKindsAtThePin(t *testing.T) {
+	setup := func(t *testing.T) (*Engine, *hostRunner) {
+		e, h := newHost(t)
+		url, c := upstream(t, widget, "menu")
+		pin := addCommit(t, url, widget, 4) // now a bar widget
+		install(t, e, widget, url, c[0])
+		h.scan()
+		writeList(t, e, Plugin{ID: widget, URL: url, Commit: pin, Enabled: true, Section: "right"})
+		return e, h
+	}
+	const put = "omarchy bar put " + widget + " --section right"
+	t.Run("shell stays stale", func(t *testing.T) {
+		e, h := setup(t)
+		wantClean(t, applyOne(t, e, false))
+		if count(h.calls, put) != 1 || count(h.calls, "omarchy plugin enable "+widget) != 0 {
+			t.Errorf("calls %v", h.calls)
+		}
+	})
+	t.Run("shell catches up", func(t *testing.T) {
+		e, h := setup(t)
+		reloaded, polls := false, 0
+		h.hook = func(cmd string) error {
+			switch {
+			case strings.HasSuffix(cmd, " reloadPlugins"):
+				reloaded = true
+			case reloaded && cmd == "omarchy plugin list --json":
+				if polls++; polls == 3 {
+					h.live[widget] = livePlugin{ID: widget, Kinds: []string{"bar-widget"}}
+				}
+			case cmd == put && polls < 3:
+				t.Error("placed the widget before the shell had read the new manifest")
+			}
+			return nil
+		}
+		wantClean(t, applyOne(t, e, false))
+		if polls > 5 {
+			t.Errorf("polled %d times after the shell caught up", polls)
+		}
+	})
+}
+
+// Omarchy knows plugins by manifest id, so a second folder with the same id can
+// be the one it runs.
+func TestApply_RefusesIDInAnotherFolder(t *testing.T) {
+	manifest := `{"id": "` + widget + `", "kinds": ["bar-widget"]}`
+	copies := []struct {
+		name, folder string
+		make         func(t *testing.T, dir string)
+		clash        bool
+	}{
+		{"folder", "my-copy", func(t *testing.T, dir string) {
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(dir, "manifest.json"), manifest)
+		}, true},
+		{"symlink", "my-link", func(t *testing.T, dir string) {
+			target := t.TempDir()
+			writeFile(t, filepath.Join(target, "manifest.json"), manifest)
+			if err := os.Symlink(target, dir); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		{"hidden folder", ".backup", func(t *testing.T, dir string) {
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(dir, "manifest.json"), manifest)
+		}, false},
+	}
+	for _, tc := range copies {
+		for _, at := range []int{-1, 0, 1} { // missing, behind, at the pin
+			for _, shellUp := range []bool{true, false} {
+				t.Run(tc.name, func(t *testing.T) {
+					e, h := newHost(t)
+					url, c := upstream(t, widget)
+					if err := os.MkdirAll(e.PluginsDir, 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if at >= 0 {
+						install(t, e, widget, url, c[at])
+						h.scan()
+					}
+					writeList(t, e, Plugin{ID: widget, URL: url, Commit: c[1], Enabled: true})
+					h.shellUp = shellUp
+					p := mustPlan(t, e, true, false)
+					// The copy turns up after the plan, so Apply must look too.
+					other := filepath.Join(e.PluginsDir, tc.folder)
+					tc.make(t, other)
+
+					o := e.Apply(p)[0]
+					if !tc.clash {
+						if o.Error != "" || o.Enabled != shellUp {
+							t.Errorf("at=%d shell=%v: outcome %+v", at, shellUp, o)
+						}
+						return
+					}
+					if o.Enabled || h.live[widget].Enabled {
+						t.Errorf("at=%d: enabled an ambiguous id", at)
+					}
+					if (at < 0 || shellUp) && !strings.Contains(o.Error, other) {
+						t.Errorf("at=%d shell=%v: error %q should name %s", at, shellUp, o.Error, other)
+					}
+					if at < 0 {
+						if exists(t, pluginDir(e, widget)) {
+							t.Error("installed a second plugin with the same id")
+						}
+						if s := mustPlan(t, e, true, false).Steps[0]; s.Action != ActionRefuse || s.Enable || !strings.Contains(s.Detail, other) {
+							t.Errorf("the next plan should refuse: %+v", s)
+						}
+					}
+					if !exists(t, filepath.Join(other, "manifest.json")) {
+						t.Error("the other folder was touched")
+					}
+				})
+			}
+		}
+	}
+}
