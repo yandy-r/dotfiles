@@ -21,8 +21,9 @@ import (
 //
 // `dotf omarchy` is a set of feature GROUPS, each with its own verbs:
 // `dotf omarchy <group> <verb> [operands] [flags]`. A group owns one replaced
-// Omarchy role, so a later group (a launcher, a lock screen...) adds its own
-// verbs without colliding with screenshot's.
+// Omarchy role (screenshot) or one managed set (plugins), so a later group adds
+// its own verbs and flags without colliding with another's. The plugins group
+// lives in omarchyplugins.go.
 
 // omarchyGroupScreenshot is the screenshot group's canonical name.
 const omarchyGroupScreenshot = "screenshot"
@@ -32,18 +33,24 @@ const omarchyGroupScreenshot = "screenshot"
 var omarchyScreenshotVerbs = []string{"use", "restore", "path", "status"}
 
 // omarchyGroup is one `dotf omarchy <group>`: its canonical name, the short
-// aliases that dispatch to it, and its verbs.
+// aliases that dispatch to it, its verbs, and which verbs accept each
+// verb-specific flag.
 type omarchyGroup struct {
 	name    string
 	aliases []string
 	verbs   []string
+	// flagVerbs maps each verb-specific flag to the verbs that accept it. --json
+	// applies to every verb and is absent; any other flag that is absent is a
+	// usage error for the whole group.
+	flagVerbs map[string][]string
 }
 
 // omarchyGroups is the ordered, closed set of `dotf omarchy` groups: the single
 // source for dispatch, usage errors, help, and (via completionOmarchyGroups)
 // shell completions.
 var omarchyGroups = []omarchyGroup{
-	{name: omarchyGroupScreenshot, aliases: []string{"ss"}, verbs: omarchyScreenshotVerbs},
+	{name: omarchyGroupScreenshot, aliases: []string{"ss"}, verbs: omarchyScreenshotVerbs, flagVerbs: omarchyFlagVerbs},
+	{name: omarchyGroupPlugins, verbs: omarchyPluginsVerbs, flagVerbs: omarchyPluginsFlagVerbs},
 }
 
 // omarchyLookupGroup resolves a group name or alias.
@@ -67,7 +74,7 @@ func omarchyGroupWords() []string {
 	return words
 }
 
-// omarchyGroupList renders the groups for a usage error: "screenshot (ss)".
+// omarchyGroupList renders the groups for a usage error: "screenshot (ss), plugins".
 func omarchyGroupList() string {
 	parts := make([]string, 0, len(omarchyGroups))
 	for _, g := range omarchyGroups {
@@ -98,6 +105,8 @@ type omarchyOpts struct {
 	noReload  bool
 	uninstall bool
 	reset     bool
+	prune     bool
+	force     bool
 	jsonOut   bool
 }
 
@@ -113,17 +122,20 @@ func setOmarchyFlags(fs *flag.FlagSet) *omarchyOpts {
 		"screen-recording directory path (use, path; default: the stored one, else ~/Videos)")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the plan without executing")
 	fs.BoolVar(&o.yes, "yes", false,
-		"install (use) or uninstall (restore --uninstall) packages without a confirmation prompt")
+		"install (use) or uninstall (restore --uninstall) packages, or install and update plugins (plugins apply), without a confirmation prompt")
 	fs.BoolVar(&o.noReload, "no-reload", false,
 		"write the files but do not reload Hyprland, the session environment, the menu or the shell")
 	fs.BoolVar(&o.uninstall, "uninstall", false, "also remove the replacement tool's package (restore)")
 	fs.BoolVar(&o.reset, "reset", false, "reset both capture directories to Omarchy's defaults (path)")
+	fs.BoolVar(&o.prune, "prune", false, "drop listed plugins that are not installed here from the list (plugins export)")
+	fs.BoolVar(&o.force, "force", false,
+		"reset a plugin that is ahead of, or has diverged from, its pinned commit (plugins apply)")
 	fs.BoolVar(&o.jsonOut, "json", false, jsonFlagUsage)
 	return o
 }
 
-// omarchyFlagVerbs maps each verb-specific flag to the verbs that accept it;
-// --json applies everywhere and is absent here.
+// omarchyFlagVerbs is the screenshot group's flagVerbs: each verb-specific flag
+// and the verbs that accept it; --json applies everywhere and is absent here.
 var omarchyFlagVerbs = map[string][]string{
 	"path":       {"use"},
 	"video-path": {"use", "path"},
@@ -185,7 +197,14 @@ func runOmarchy(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec
 		_, _ = fmt.Fprintf(stderr, "%s: unknown omarchy %s verb %q; available: %s\n", progName, g.name, verb, strings.Join(g.verbs, ", "))
 		return 2
 	}
-	if !omarchyCheckFlags(fs, g.name, verb, stderr) || !omarchyCheckOperands(verb, operands, o, stderr) {
+	if !omarchyCheckFlags(fs, g, verb, stderr) {
+		return 2
+	}
+	if g.name == omarchyGroupPlugins {
+		if !omarchyPluginsCheckOperands(verb, operands, stderr) {
+			return 2
+		}
+	} else if !omarchyCheckOperands(verb, operands, o, stderr) {
 		return 2
 	}
 
@@ -207,6 +226,10 @@ func runOmarchy(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec
 	}
 	env.paths = omarchy.NewPaths(home, xdgConfigHome(home), xdgDataHome(home))
 
+	if g.name == omarchyGroupPlugins {
+		return runOmarchyPlugins(env)
+	}
+
 	switch verb {
 	case "use":
 		return omarchyUse(env, operands[0])
@@ -222,21 +245,20 @@ func runOmarchy(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec
 	}
 }
 
-// omarchyCheckFlags rejects a verb-specific flag explicitly set on a verb it
-// does not apply to, and an explicitly empty --path / --video-path.
-//
-// omarchyFlagVerbs is keyed by verb alone because screenshot is the only
-// group; a later group with its own flags needs its own table.
-func omarchyCheckFlags(fs *flag.FlagSet, group, verb string, stderr io.Writer) bool {
+// omarchyCheckFlags rejects a flag explicitly set on a verb of group g that does
+// not accept it, and an explicitly empty --path / --video-path. Every group has
+// its own flagVerbs table: a flag absent from it (other than --json) applies to
+// none of the group's verbs.
+func omarchyCheckFlags(fs *flag.FlagSet, g omarchyGroup, verb string, stderr io.Writer) bool {
 	ok := true
 	fs.Visit(func(f *flag.Flag) {
-		if !ok {
+		if !ok || f.Name == "json" {
 			return
 		}
-		verbs, scoped := omarchyFlagVerbs[f.Name]
+		verbs, scoped := g.flagVerbs[f.Name]
 		switch {
-		case scoped && !slices.Contains(verbs, verb):
-			_, _ = fmt.Fprintf(stderr, "%s: --%s does not apply to \"dotf omarchy %s %s\"\n", progName, f.Name, group, verb)
+		case !scoped || !slices.Contains(verbs, verb):
+			_, _ = fmt.Fprintf(stderr, "%s: --%s does not apply to \"dotf omarchy %s %s\"\n", progName, f.Name, g.name, verb)
 			ok = false
 		case (f.Name == "path" || f.Name == "video-path") && strings.TrimSpace(f.Value.String()) == "":
 			_, _ = fmt.Fprintf(stderr, "%s: --%s needs a directory, got an empty value\n", progName, f.Name)
@@ -293,7 +315,12 @@ func omarchyCheckOperands(verb string, operands []string, o *omarchyOpts, stderr
 // consumer always gets a document.
 func omarchyFail(env omarchyEnv, err error) int {
 	if env.o.jsonOut {
-		doc := omarchyResult{Command: "omarchy", Group: env.group, Verb: env.verb, DryRun: env.o.dryRun, Error: err.Error()}
+		var doc any = omarchyResult{Command: "omarchy", Group: env.group, Verb: env.verb, DryRun: env.o.dryRun, Error: err.Error()}
+		if env.group == omarchyGroupPlugins {
+			head := omarchyPluginsHeadFor(env)
+			head.Error = err.Error()
+			doc = head
+		}
 		if werr := writeJSON(env.stdout, doc); werr != nil {
 			return reportErr(env.stderr, werr)
 		}

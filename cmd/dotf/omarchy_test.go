@@ -116,7 +116,7 @@ func TestOmarchy_Groups(t *testing.T) {
 		args []string
 		want string
 	}{
-		{nil, "requires a group; available: screenshot (ss)"},
+		{nil, "requires a group; available: screenshot (ss), plugins"},
 		{[]string{"bogus"}, `unknown omarchy group "bogus"`},
 		{[]string{"screenshot"}, "omarchy screenshot requires a verb; available: use, restore, path, status"},
 		{[]string{"ss", "bogus"}, `unknown omarchy screenshot verb "bogus"`},

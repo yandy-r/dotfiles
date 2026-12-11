@@ -619,8 +619,8 @@ func TestGeneratedScripts_OmarchyPositional(t *testing.T) {
 	m := buildCompletionModel()
 	groups := strings.Join(completionOmarchyGroups(), " ")
 	verbs := strings.Join(omarchyScreenshotVerbs, " ")
-	if groups != "screenshot ss" {
-		t.Fatalf("omarchy groups = %q, want \"screenshot ss\"", groups)
+	if groups != "screenshot ss plugins" {
+		t.Fatalf("omarchy groups = %q, want \"screenshot ss plugins\"", groups)
 	}
 
 	bash := generateCompletion("bash", m)
