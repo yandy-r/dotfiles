@@ -331,8 +331,10 @@ Satty annotation editor, bound to Omarchy's screenshot chords and its menu's Scr
 sets the folders Omarchy's screenshot and recording tools save into. Screen recording itself stays
 Omarchy's. See [`docs/features/dotf-omarchy.md`](docs/features/dotf-omarchy.md).
 
-Each feature is a group with its own verbs: `dotf omarchy <group> <verb>`. The only group so far is
-`screenshot` (alias `ss`):
+Each feature is a group with its own verbs: `dotf omarchy <group> <verb>`. There are two groups:
+`screenshot` (alias `ss`), shown below, and `plugins`, which keeps the Omarchy shell plugins installed
+from git the same on every host (`export`, `apply`, `status`). See
+[Plugins from git](docs/features/dotf-omarchy.md#plugins-from-git).
 
 | Verb | Effect |
 | --- | --- |

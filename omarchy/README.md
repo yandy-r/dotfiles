@@ -116,15 +116,15 @@ bar. `dotf omarchy plugins` keeps the list and the hosts in step. Full reference
 
 The widgets this repo ships itself are not in the list. See [Bar](#bar-quickshell).
 
-**Add a plugin.** On any host, install and place it, then record it and commit:
+**Add a plugin.** On any host, install and place it, then record it, commit and push:
 
 ```bash
 omarchy plugin add https://github.com/someone/their-plugin.git
 dotf omarchy plugins export          # writes omarchy/plugins.json
-git add omarchy/plugins.json && git commit
+git add omarchy/plugins.json && git commit && git push
 ```
 
-**Get it on another host.** Pull, then apply. Apply shows what it will install and
+**Get it on another host.** Pull, then apply. Apply shows what it will change and
 asks first. These plugins run in the Omarchy shell with no sandbox.
 
 ```bash
@@ -135,12 +135,13 @@ dotf omarchy plugins apply           # or: bash omarchy/setup.sh
 `bash omarchy/setup.sh` runs `apply` for you. If you decline, `dotf` is missing or it
 fails, the script says so and carries on with the rest of the setup.
 
-**Update a plugin.** Update it on one host, check it works, then export and commit.
+**Update a plugin.** Update it on one host, check it works, then export, commit and push.
 Other hosts fast-forward to the new commit on their next `apply`.
 
 ```bash
 omarchy plugin update their.plugin
 dotf omarchy plugins export
+git add omarchy/plugins.json && git commit && git push
 ```
 
 **Stop tracking a plugin.** Remove it on this host, then export with `--prune`.
@@ -157,12 +158,14 @@ origin other than the listed URL, or a folder that is not a git checkout. It tel
 which and moves on to the next plugin. A plugin that is ahead of its pin is kept as it
 is, because you probably want to `export` it. A plugin that has diverged from its pin
 is refused. `--force` resets those two to the pin. That drops commits the pin does not
-have, so check first. Plugins that are in the Omarchy plugins folder but not in the list
-are never changed.
+have; the plan shows
+[how to get them back](../docs/features/dotf-omarchy.md#going-back-to-the-pin-with---force).
+Plugins that are in the Omarchy plugins folder but not in the list are never changed.
 
 `dotf omarchy plugins status` shows how this host differs from the list, and
-`dotf doctor` warns about the same differences (`omarchy.plugins`). Neither fetches
-anything.
+`dotf doctor` warns about the same differences (`omarchy.plugins`). Both say
+[what to run for each one](../docs/features/dotf-omarchy.md#fixing-a-difference).
+Neither fetches anything.
 
 **The menu.** Omarchy swaps its built-in menu for `ricardosuman.menu-calc` when that
 plugin is enabled. So any host that applies a list holding it gets the swap too.

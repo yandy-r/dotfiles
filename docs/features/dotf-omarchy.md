@@ -191,18 +191,20 @@ install the same set. For each plugin it stores:
 - `section` and `after`: for an enabled bar widget, where it sits on the bar. `after` is the widget
   before it in the same section, and is empty when it comes first.
 
+Per-widget settings are not synced. They stay in Omarchy's `shell.json` on each host.
+
 The widgets this repo ships itself (`dotfiles.disk-activity`, `dotfiles.net-activity`) are linked by
 `dotf link --hyprland` and are not in the list. See the Bar section of
 [`omarchy/README.md`](../../omarchy/README.md#bar-quickshell).
 
 ### The everyday flow
 
-Add a plugin, record it, commit:
+Add a plugin, record it, commit and push:
 
 ```bash
 omarchy plugin add https://github.com/someone/their-plugin.git
 dotf omarchy plugins export
-git add omarchy/plugins.json && git commit
+git add omarchy/plugins.json && git commit && git push
 ```
 
 On another host, pull and apply:
@@ -219,12 +221,13 @@ stops the script with exit 130. With no `omarchy/plugins.json` in the repo it sk
 
 ### Updating a plugin
 
-Update it on one host, check it works, then export and commit. Other hosts fast-forward to the new
+Update it on one host, check it works, then export, commit and push. Other hosts fast-forward to the new
 commit on their next `apply`.
 
 ```bash
 omarchy plugin update their.plugin
 dotf omarchy plugins export
+git add omarchy/plugins.json && git commit && git push
 ```
 
 ### Stopping tracking a plugin
@@ -245,16 +248,40 @@ here, so a new host cannot empty the list by mistake.
 | Verb | Effect |
 | --- | --- |
 | `export [--prune] [--dry-run]` | Write the list from the git plugins installed on this host. The running shell says what is enabled; the bar position comes from `shell.json`. It refuses, and writes nothing, for a plugin with local changes, a commit that is not pushed, or an origin that is not an https URL. `--dry-run` prints the list it would write |
-| `apply [--dry-run] [--yes] [--force]` | Show the plan (id, URL, commit, action), ask once, then clone, fast-forward and enable each listed plugin at its pinned commit. These plugins run unsandboxed in the shell, so the prompt says so. Without a terminal and without `--yes` it refuses. A plan that changes nothing does not ask. `--dry-run` prints the plan and changes nothing |
-| `status` | Print, for each listed plugin, its state and whether the shell has it enabled; the git plugins installed but not listed; and the drift count. Read-only and offline. Drift exits 0 |
+| `apply [--dry-run] [--yes] [--force]` | Show the plan (id, URL, commit, action), ask once (`apply these plugin changes?`), then clone, fast-forward and enable each listed plugin at its pinned commit. These plugins run unsandboxed in the shell, so the prompt says so. Without a terminal and without `--yes` it refuses. A plan that changes nothing does not ask. `--dry-run` prints the plan and changes nothing |
+| `status` | Print, for each listed plugin, its state and whether the shell has it enabled; the git plugins installed but not listed; the drift count; and [how to fix each difference](#fixing-a-difference). Read-only and offline. Drift exits 0 |
 
 `export` and `status` need no confirmation. `export` needs the Omarchy shell running, since the shell
 knows which plugins are on. `apply` still installs without a running shell, but then enables nothing and
 warns; run it again in the desktop session.
 
+`status` never uses the network. The other two can:
+
+- `export` may fetch from a plugin's remote to check that its commit is pushed. It does this under
+  `--dry-run` too. Only git's own records change, never the plugin's files.
+- `apply` may fetch a missing pinned commit before it asks, because it needs the commit to show you the
+  right plan. `apply --dry-run` does not fetch.
+
+### What `apply` does on the bar
+
+- It enables a plugin only when the plugin is at its pin.
+- It never moves a widget that is already on the bar, even if the list has it somewhere else.
+- It does not turn off a plugin that the list has as disabled.
+
+### Fixing a difference
+
 The states `status` reports: `ok`, `missing`, `behind` (the pin is newer), `ahead` (the checkout is
 newer), `diverged`, `differs` (the pin is not in the checkout yet, so which side is newer is unknown),
 `modified` (local changes), `wrong-url` and `not-git`.
+
+`status` and [`dotf doctor`](#doctor) say what to do about each one:
+
+| Difference | What to do |
+| --- | --- |
+| `missing`, `behind`, `differs`, or listed as enabled but off | `dotf omarchy plugins apply` |
+| `ahead`, or installed but not in the list | `dotf omarchy plugins export` |
+| `diverged` | `dotf omarchy plugins apply --force`. This drops local commits (see [below](#going-back-to-the-pin-with---force)) |
+| `modified`, `wrong-url`, `not-git` | Look at the plugin's folder yourself. `apply` will not touch it |
 
 ### What `apply` will not touch
 
@@ -263,13 +290,22 @@ newer), `diverged`, `differs` (the pin is not in the checkout yet, so which side
 - A plugin that is ahead of its pin is kept as it is, with a note to `export` it. A plugin that has
   diverged from its pin is refused.
 - Plugins in the plugins folder that are not in the list.
-- Anything it cannot undo: it checks that an update would not overwrite untracked files, and goes back to
-  the old commit if the new code is not a valid plugin.
+- Files of yours that git does not track. If an update would overwrite one, the plugin is refused.
+
+If the new code is not a valid plugin, `apply` goes back to the old commit. An update can also stop
+halfway, for example when the disk is full. `apply` does not clean that up, because it could delete an
+edit you just made. The message then gives you the commands to recover.
 
 One plugin that fails or is refused does not stop the others, but makes the exit code 1.
 
-`--force` resets a plugin that is ahead of, or has diverged from, its pin. That throws away commits the
-pin does not have. It still never touches a plugin with local changes.
+### Going back to the pin with `--force`
+
+`--force` resets every plugin that is ahead of its pin or has diverged from it. That drops the commits
+the pin does not have. It still never touches a plugin with local changes.
+
+The plan shows the commit the plugin is on now (`head=…`) and the `git reset` command that brings it
+back. Keep that line if you may want the commits again. If you commit in the plugin's folder while the
+prompt is open, `apply` leaves the plugin alone and asks you to run it again.
 
 ### `menu-calc`
 
@@ -280,12 +316,8 @@ host that applies a list holding it gets the same swap.
 
 `dotf doctor` has an `omarchy.plugins` row on an Omarchy host with a list. It uses the same read-only
 code as `status`, so it never fetches. It is `ok` (with the plugin count) when every listed plugin is at
-its pin and enabled as the list says. Otherwise it warns, never fails:
-
-- the remedy is `dotf omarchy plugins apply` for any difference except the two below. `apply` then says
-  which plugins it will not touch;
-- it is `dotf omarchy plugins export` when the only differences are plugins ahead of their pin or
-  installed but not listed;
-- an unreadable list is a warning that carries the error.
+its pin and enabled as the list says. Otherwise it warns, never fails, and gives the same advice as
+`status` (see [Fixing a difference](#fixing-a-difference)). An unreadable list is a warning that carries
+the error.
 
 The row is absent off Omarchy, when the repo root is unknown, and when there is no list.
