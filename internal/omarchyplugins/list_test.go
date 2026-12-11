@@ -203,3 +203,15 @@ func TestLoadList(t *testing.T) {
 		t.Error("a directory must not load as a list")
 	}
 }
+
+// TestRepoList_Valid guards the committed list: a hand edit that apply would
+// refuse fails here instead of on the next host.
+func TestRepoList_Valid(t *testing.T) {
+	l, exists, err := LoadList(filepath.Join("..", "..", "omarchy", "plugins.json"), CheckURL)
+	if err != nil || !exists {
+		t.Fatalf("LoadList(omarchy/plugins.json) exists=%t err=%v", exists, err)
+	}
+	if len(l.Plugins) == 0 {
+		t.Error("omarchy/plugins.json lists no plugins")
+	}
+}
