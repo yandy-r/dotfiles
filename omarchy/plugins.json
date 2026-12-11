@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "ricardosuman.menu-calc",
+      "url": "https://github.com/ricardosuman/omarchy-menu-calc.git",
+      "commit": "c34f1770e89c76443d3a46d64993d15c2fe747d1",
+      "enabled": true,
+      "section": "centerEnd",
+      "after": "omarchy.weather"
+    },
+    {
+      "id": "jankeesvw.notification-center",
+      "url": "https://github.com/jankeesvw/omarchy-notification-center.git",
+      "commit": "717221b2d122857ac9bd76b5e9471f27240a3851",
+      "enabled": true,
+      "section": "right",
+      "after": "omarchy.tray"
+    },
+    {
+      "id": "io.github.heyimhere.hardware-panel",
+      "url": "https://github.com/heyimhere/omarchy-hardware-panel.git",
+      "commit": "190abc67caaf2bb0827298e2e94b1ce526ff9101",
+      "enabled": true,
+      "section": "right",
+      "after": "jankeesvw.notification-center"
+    }
+  ]
+}

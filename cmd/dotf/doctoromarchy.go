@@ -1,9 +1,15 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"strings"
 
+	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/omarchy"
+	"github.com/yandy-r/dotfiles/internal/omarchyplugins"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
@@ -56,4 +62,100 @@ func checkOmarchy(info platform.Info, p omarchy.Paths, installed func(string) bo
 				rep.State.ScreenshotTool, rep.State.ScreenshotDir, rep.State.RecordingDir),
 		}}
 	}
+}
+
+// omarchyPluginsEngine returns the plugins engine for the repo at repoRoot, or
+// nil when the root is unknown.
+func omarchyPluginsEngine(r exec.Runner, repoRoot, home string) *omarchyplugins.Engine {
+	if repoRoot == "" {
+		return nil
+	}
+	return omarchyplugins.New(r, repoRoot, home)
+}
+
+// checkOmarchyPlugins composes the omarchyplugins engine's read-only Status
+// into the omarchy.plugins check: warn when the plugins on this host differ
+// from the list omarchy/plugins.json, ok otherwise. Status is offline, so the
+// check never fetches. It never fails, and the row is omitted on a host that
+// does not run Omarchy, when the repo root is unknown (e is nil) and when
+// there is no list. The remedy is Engine.Remedies, the rule `status` uses.
+func checkOmarchyPlugins(info platform.Info, e *omarchyplugins.Engine) []doctorCheck {
+	if !info.Omarchy || e == nil {
+		return nil
+	}
+	// Without a list there is nothing to compare, and Status would still ask the
+	// shell for its plugins.
+	if _, err := os.Stat(e.ListPath); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	rep, err := e.Status()
+	if err != nil {
+		return []doctorCheck{{
+			Category: "omarchy", Name: "plugins", Status: checkWarn,
+			Detail: err.Error(), Remedy: "fix " + e.ListPath + " or the plugin folders; `dotf omarchy plugins status` shows the same error",
+		}}
+	}
+	if !rep.Exists {
+		return nil
+	}
+
+	var items []doctorItem
+	for _, it := range rep.Items {
+		if !it.Drifted() {
+			continue
+		}
+		action := string(it.State)
+		if it.State == omarchyplugins.StateOK {
+			action = "disabled" // at its pin, but the list says it is on
+		}
+		items = append(items, doctorItem{Kind: "omarchy", Name: it.Plugin.ID, Action: action})
+	}
+	for _, id := range rep.Unlisted {
+		items = append(items, doctorItem{Kind: "omarchy", Name: id, Action: "unlisted"})
+	}
+	if len(items) == 0 {
+		noun := "plugins"
+		if len(rep.Items) == 1 {
+			noun = "plugin"
+		}
+		return []doctorCheck{{
+			Category: "omarchy", Name: "plugins", Status: checkOK,
+			Detail: fmt.Sprintf("%d %s", len(rep.Items), noun) + omarchyPluginsUnchecked(rep),
+		}}
+	}
+
+	var parts []string
+	if n := len(items) - len(rep.Unlisted); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d of %d listed plugin(s) differ from the list", n, len(rep.Items)))
+	}
+	if len(rep.Unlisted) > 0 {
+		parts = append(parts, "not in the list: "+strings.Join(rep.Unlisted, ", "))
+	}
+	return []doctorCheck{{
+		Category: "omarchy", Name: "plugins", Status: checkWarn,
+		Detail: strings.Join(parts, "; "), Remedy: strings.Join(e.Remedies(rep), "; "), Items: items,
+	}}
+}
+
+// omarchyPluginsUnchecked is the part of the ok row that says which listed-on
+// plugins could not be checked for being on, or empty when all were.
+func omarchyPluginsUnchecked(rep omarchyplugins.Report) string {
+	var ids []string
+	for _, it := range rep.Items {
+		if it.Plugin.Enabled && it.Enabled == nil {
+			ids = append(ids, it.Plugin.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return ""
+	}
+	verb, them := "is", "it"
+	if len(ids) > 1 {
+		verb, them = "are", "them"
+	}
+	why := "the Omarchy shell is not running"
+	if rep.ShellRunning {
+		why = "the Omarchy shell does not list " + them
+	}
+	return fmt.Sprintf("; not checked whether %s %s enabled: %s", strings.Join(ids, ", "), verb, why)
 }

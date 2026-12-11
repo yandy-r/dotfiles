@@ -73,6 +73,7 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	checks = append(checks, checkT3(repoRoot, home, r)...)
 	checks = append(checks, checkOmarchy(info,
 		omarchy.NewPaths(home, xdgConfigHome(home), xdgDataHome(home)), omarchyInstalled(r))...)
+	checks = append(checks, checkOmarchyPlugins(info, omarchyPluginsEngine(r, repoRoot, home))...)
 	checks = append(checks, checkOrca(newOrcaEngine("", r))...)
 
 	sort.Slice(checks, func(i, j int) bool {

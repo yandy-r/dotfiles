@@ -201,7 +201,9 @@ var helpRegistry = []commandHelp{
 			"desktop host, since steam and the lib32-* gaming packages need it), and KDE\n" +
 			"Plasma drift plus whether plasma/files/ has been exported\n" +
 			"(both omitted entirely on an OS plasma does not target), and on an Omarchy\n" +
-			"host omarchy.capture: drift from the `dotf omarchy screenshot` state (warn only).\n" +
+			"host omarchy.capture: drift from the `dotf omarchy screenshot` state (warn only),\n" +
+			"and, with a plugin list, omarchy.plugins: installed plugins that differ from\n" +
+			"omarchy/plugins.json (warn only; read-only and offline, it never fetches).\n" +
 			"t3.drift and t3.version warn when T3 Code settings differ from t3/files/, or the\n" +
 			"installed T3 version differs from the exported one in major or minor (omitted\n" +
 			"when T3 Code is not installed or nothing is exported).\n" +
@@ -596,12 +598,13 @@ var helpRegistry = []commandHelp{
 	},
 	{
 		name:    "omarchy",
-		summary: "Replace Omarchy built-in tools (screenshots: Satty) and set capture folders",
+		summary: "Replace Omarchy built-in tools (screenshots: Satty), set capture folders, pin shell plugins",
 		usage:   "dotf omarchy <group> <verb> [tool|dir] [flags]",
 		long: "Swap one of Omarchy's built-in desktop tools for another without editing any\n" +
 			"file Omarchy owns. Each replaceable feature is a GROUP with its own verbs, so\n" +
 			"features never collide: `dotf omarchy <group> <verb>`. Groups: screenshot\n" +
-			"(alias ss), with the verbs use, restore, path and status.\n" +
+			"(alias ss), with the verbs use, restore, path and status; and plugins, with the\n" +
+			"verbs export, apply and status.\n" +
 			"\n" +
 			"`screenshot use satty` replaces Omarchy's screenshot tool (omasnap)\n" +
 			"with grim/slurp capture plus the Satty annotation editor: it installs the\n" +
@@ -631,6 +634,28 @@ var helpRegistry = []commandHelp{
 			"--dry-run prints the plan (dry-run=true first) and changes nothing. status\n" +
 			"reports the state and any drift (a missing or outdated generated file, the\n" +
 			"bindings hook absent, a package missing); `dotf doctor` warns on the same.\n" +
+			"\n" +
+			"`plugins` keeps the Omarchy shell plugins installed from git the same on every\n" +
+			"host: the list omarchy/plugins.json in this repo records each plugin's id,\n" +
+			"https URL, full commit, whether it is enabled and its bar position.\n" +
+			"`plugins export` writes it from this host's git checkouts in\n" +
+			"~/.config/omarchy/plugins (the running shell says what is enabled; it refuses,\n" +
+			"writing nothing, for a checkout with local changes or a commit that is not\n" +
+			"pushed; --prune also drops listed plugins that are not installed here;\n" +
+			"--dry-run prints the would-be list). `plugins apply` shows the plan (id, URL,\n" +
+			"commit, action), asks once (--yes skips it; without a terminal and without\n" +
+			"--yes it refuses; --force also resets a plugin that is ahead of or has diverged\n" +
+			"from its pin, dropping its commits after the pin: the plan shows the old HEAD\n" +
+			"and how to go back to it) and then clones, fast-forwards and enables each plugin at its\n" +
+			"pinned commit. These plugins run unsandboxed in the shell, so the prompt says\n" +
+			"so. One plugin's failure or refusal does not stop the others but makes the exit\n" +
+			"code 1; without a running shell nothing is enabled, with a warning. --dry-run\n" +
+			"prints the plan (dry-run=true first) and changes nothing. `plugins status` is\n" +
+			"read-only: per plugin its state (ok, missing, behind, ahead, diverged, differs\n" +
+			"for a pin the checkout does not have, modified, wrong-url, not-git) and whether\n" +
+			"the shell has it enabled, the git plugins installed but not in the list, and the\n" +
+			"drift count, and says how to settle each difference; drift exits 0.\n" +
+			"\n" +
 			"Omarchy hosts only (exit 1 elsewhere); refuses to run as root.",
 		examples: []string{
 			"dotf omarchy screenshot use satty --dry-run",
@@ -640,6 +665,11 @@ var helpRegistry = []commandHelp{
 			"dotf omarchy ss path --reset",
 			"dotf omarchy ss status --json",
 			"dotf omarchy screenshot restore --uninstall",
+			"dotf omarchy plugins status",
+			"dotf omarchy plugins export --dry-run",
+			"dotf omarchy plugins export --prune",
+			"dotf omarchy plugins apply --dry-run",
+			"dotf omarchy plugins apply --yes",
 		},
 		setFlags: func(fs *flag.FlagSet) { setOmarchyFlags(fs) },
 	},
