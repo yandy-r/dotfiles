@@ -8,43 +8,13 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[CODERABBIT]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 # Configuration
 ACTION="${ACTION:-install}"
 FORCE_INSTALL="${FORCE_INSTALL:-false}"
-
-# Color codes
-readonly RED='\033[0;31m'
-readonly GREEN='\033[0;32m'
-readonly YELLOW='\033[1;33m'
-readonly BLUE='\033[0;34m'
-readonly CYAN='\033[0;36m'
-readonly NC='\033[0m'
-
-# ================================================================
-# LOGGING FUNCTIONS
-# ================================================================
-
-log() {
-    echo -e "${CYAN}${LOG_PREFIX}${NC} $*" >&2
-}
-
-log_success() {
-    echo -e "${GREEN}${LOG_PREFIX} ✓ $*${NC}" >&2
-}
-
-log_warning() {
-    echo -e "${YELLOW}${LOG_PREFIX} ⚠ $*${NC}" >&2
-}
-
-log_error() {
-    echo -e "${RED}${LOG_PREFIX} ✗ $*${NC}" >&2
-}
-
-error_exit() {
-    log_error "$1"
-    exit "${2:-1}"
-}
 
 # ================================================================
 # USAGE AND HELP
@@ -92,37 +62,6 @@ DOCUMENTATION:
     https://docs.coderabbit.ai/cli/claude-code-integration
 EOF
     exit "${1:-0}"
-}
-
-# ================================================================
-# PLATFORM DETECTION
-# ================================================================
-
-detect_os() {
-    case "$(uname -s)" in
-        Darwin*) echo "macos" ;;
-        Linux*)
-            if grep -qi microsoft /proc/version 2>/dev/null; then
-                echo "wsl"
-            else
-                echo "linux"
-            fi
-            ;;
-        CYGWIN*|MINGW*|MSYS*)
-            echo "windows"
-            ;;
-        *)
-            echo "unknown"
-            ;;
-    esac
-}
-
-detect_arch() {
-    case "$(uname -m)" in
-        x86_64|amd64) echo "x86_64" ;;
-        arm64|aarch64) echo "arm64" ;;
-        *) echo "unknown" ;;
-    esac
 }
 
 # ================================================================
@@ -231,7 +170,7 @@ check_prerequisites() {
 
     # Check for WSL on Windows
     local os_type
-    os_type="$(detect_os)"
+    os_type="$(installer_os)"
     if [[ "$os_type" == "windows" ]]; then
         log_warning "Windows detected: WSL is required for CodeRabbit CLI"
         log_warning "Please ensure you're running this script in WSL"
@@ -248,14 +187,14 @@ install_coderabbit() {
     log "Installing CodeRabbit CLI..."
 
     local os_type arch
-    os_type="$(detect_os)"
-    arch="$(detect_arch)"
+    os_type="$(installer_os)"
+    arch="$(installer_arch)"
 
     log "Detected OS: ${os_type}, Architecture: ${arch}"
 
     # Verify platform compatibility
     case "$os_type" in
-        macos|linux|wsl)
+        macos|debian|redhat|arch|suse|linux|wsl)
             log "Platform is supported"
             ;;
         windows)

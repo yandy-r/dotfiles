@@ -35,6 +35,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[ORCA-SERVER]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 readonly ORCA_REPO="stablyai/orca"
 readonly SUMS_ASSET="orca-server-sha256sums.txt"
@@ -47,16 +50,6 @@ LINK_PATH="$BIN_DIR/orca-server"
 DRY_RUN="${DRY_RUN:-false}"
 ORCA_SERVER_VERSION="${ORCA_SERVER_VERSION:-latest}"
 ORCA_SERVER_RESTART="${ORCA_SERVER_RESTART:-true}"
-
-log() { echo "${LOG_PREFIX} $*" >&2; }
-log_success() { echo "${LOG_PREFIX} ✓ $*" >&2; }
-log_warning() { echo "${LOG_PREFIX} ⚠ $*" >&2; }
-log_error() { echo "${LOG_PREFIX} ✗ $*" >&2; }
-
-error_exit() {
-    log_error "$1"
-    exit "${2:-1}"
-}
 
 require_cmds() {
     local cmd

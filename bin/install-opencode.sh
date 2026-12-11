@@ -9,6 +9,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[OPENCODE-INSTALL]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly V2_INSTALL_URL="https://opencode.ai/v2/install"
 readonly V2_BREW_FORMULA="anomalyco/tap/opencode-v2"
 readonly V2_NPM_PACKAGE="@opencode/cli"
@@ -75,15 +78,6 @@ EOF
 	exit "${1:-0}"
 }
 
-log() {
-	echo "${LOG_PREFIX} $*" >&2
-}
-
-error_exit() {
-	log "ERROR: $1"
-	exit "${2:-1}"
-}
-
 is_interactive() {
 	[[ -t 0 && -t 1 ]]
 }
@@ -108,32 +102,6 @@ prompt_confirmation() {
 	[yY] | [yY][eE][sS]) return 0 ;;
 	*) return 1 ;;
 	esac
-}
-
-detect_os() {
-	case "$(uname -s)" in
-	Darwin) echo "macos" ;;
-	Linux)
-		if [[ ! -f /etc/os-release ]]; then
-			echo "linux"
-			return
-		fi
-		local os_id
-		os_id="$(sed -n 's/^ID=//p' /etc/os-release | head -n1 | tr -d '"')"
-		case "$os_id" in
-		ubuntu) echo "ubuntu" ;;
-		fedora) echo "fedora" ;;
-		arch | manjaro | endeavouros) echo "arch" ;;
-		opensuse* | sles) echo "opensuse" ;;
-		*) echo "linux" ;;
-		esac
-		;;
-	*) echo "unix" ;;
-	esac
-}
-
-is_wsl() {
-	[[ -n "${WSL_DISTRO_NAME:-}" ]] || grep -qi microsoft /proc/version 2>/dev/null
 }
 
 opencode_version() {
@@ -624,11 +592,11 @@ install_for_platform() {
 		install_opencode_aur || install_opencode_official_script || install_opencode_node_toolchain || \
 			error_exit "All official OpenCode 2 installation methods failed for Arch Linux"
 		;;
-	ubuntu | fedora | opensuse | linux)
+	debian | redhat | suse | linux | wsl)
 		install_opencode_official_script || install_opencode_node_toolchain || \
 			error_exit "All official OpenCode 2 installation methods failed for Linux"
 		;;
-	unix)
+	*)
 		install_opencode_official_script || install_opencode_node_toolchain || \
 			error_exit "OpenCode 2 has no working official method for this Unix platform"
 		;;
@@ -701,7 +669,7 @@ update_opencode() {
 	method="$(v2_installation_method)"
 	if [[ "$method" == "absent" ]]; then
 		log "OpenCode 2 is not installed; installing it now."
-		install_for_platform "$(detect_os)"
+		install_for_platform "$(installer_os)"
 		verify_installation
 		return
 	fi
@@ -805,7 +773,7 @@ install_opencode_main() {
 	fi
 
 	local os_type
-	os_type="$(detect_os)"
+	os_type="$(installer_os)"
 	log "Installing OpenCode 2 on $os_type..."
 	if is_wsl; then
 		log "WSL detected; using Linux installation method."

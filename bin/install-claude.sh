@@ -9,6 +9,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${0}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[CLAUDE-INSTALL]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 # System-wide binary written by the manual (curl) fallback. Overridable so the
 # test suite can point it at a throwaway path.
 CLAUDE_INSTALL_PATH="${CLAUDE_INSTALL_PATH:-/usr/local/bin/claude}"
@@ -74,17 +77,6 @@ EOF
 	exit "${1:-0}"
 }
 
-# Logging function
-log() {
-	echo "${LOG_PREFIX} $*" >&2
-}
-
-# Error handling
-error_exit() {
-	log "ERROR: $1" >&2
-	exit "${2:-1}"
-}
-
 # Check if running in interactive mode
 is_interactive() {
 	[[ -t 0 ]] && [[ -t 1 ]]
@@ -119,28 +111,6 @@ prompt_confirmation() {
 	*)
 		return 1
 		;;
-	esac
-}
-
-# OS Detection
-detect_os() {
-	if [[ "$(uname)" == "Darwin" ]]; then
-		echo "macos"
-	elif [[ -f /etc/os-release ]] && grep -q -i '^NAME="Ubuntu"' /etc/os-release; then
-		echo "ubuntu"
-	elif [[ "$(uname)" == "Linux" ]]; then
-		echo "linux"
-	else
-		echo "unknown"
-	fi
-}
-
-# Architecture detection
-detect_arch() {
-	case "$(uname -m)" in
-	x86_64) echo "amd64" ;;
-	arm64 | aarch64) echo "arm64" ;;
-	*) echo "unknown" ;;
 	esac
 }
 
@@ -532,8 +502,13 @@ install_claude_official_script() {
 # Install Claude via curl (fallback method)
 install_claude_curl() {
 	local os_type="$1"
+	# Release assets name x86_64 "amd64".
 	local arch
-	arch="$(detect_arch)"
+	case "$(installer_arch)" in
+	x86_64) arch="amd64" ;;
+	arm64) arch="arm64" ;;
+	*) arch="unknown" ;;
+	esac
 
 	log "Installing Claude Code via curl for ${os_type} (${arch})..."
 	log "Warning: Using fallback installation method - this may not work reliably"
@@ -690,9 +665,9 @@ install_claude_main() {
 
 	# Detect OS and architecture
 	local os_type
-	os_type="$(detect_os)"
+	os_type="$(installer_os)"
 	local arch
-	arch="$(detect_arch)"
+	arch="$(installer_arch)"
 
 	log "Detected OS: ${os_type}, Architecture: ${arch}"
 
@@ -701,7 +676,7 @@ install_claude_main() {
 	"macos")
 		install_claude_macos
 		;;
-	"ubuntu" | "linux")
+	"debian" | "redhat" | "arch" | "suse" | "linux" | "wsl")
 		install_claude_linux "${os_type}"
 		;;
 	*)

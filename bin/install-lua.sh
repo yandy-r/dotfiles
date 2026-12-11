@@ -10,6 +10,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${0}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[LUA-INSTALL]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly LUA_VERSION="${LUA_VERSION:-5.1}"
 readonly LUAROCKS_VERSION="${LUAROCKS_VERSION:-3.11.1}"
 
@@ -73,25 +76,6 @@ EOF
 	exit "${1:-0}"
 }
 
-# Logging functions
-log() {
-	echo "${LOG_PREFIX} $*" >&2
-}
-
-log_success() {
-	echo "${LOG_PREFIX} ✓ $*" >&2
-}
-
-log_warning() {
-	echo "${LOG_PREFIX} ⚠ $*" >&2
-}
-
-# Error handling
-error_exit() {
-	log "ERROR: $1" >&2
-	exit "${2:-1}"
-}
-
 # Check if running in interactive mode
 is_interactive() {
 	[[ -t 0 ]] && [[ -t 1 ]]
@@ -127,34 +111,6 @@ prompt_confirmation() {
 		return 1
 		;;
 	esac
-}
-
-# OS Detection
-detect_os() {
-	if [[ "$(uname)" == "Darwin" ]]; then
-		echo "macos"
-	elif [[ -f /etc/os-release ]]; then
-		source /etc/os-release
-		case "${ID:-unknown}" in
-		ubuntu | debian) echo "debian" ;;
-		fedora | rhel | centos | rocky | almalinux) echo "redhat" ;;
-		arch | cachyos | manjaro | endeavouros) echo "arch" ;;
-		opensuse* | sles) echo "suse" ;;
-		*)
-			case "${ID_LIKE:-}" in
-			*debian* | *ubuntu*) echo "debian" ;;
-			*fedora* | *rhel*) echo "redhat" ;;
-			*arch*) echo "arch" ;;
-			*suse*) echo "suse" ;;
-			*) echo "linux" ;;
-			esac
-			;;
-		esac
-	elif grep -qi microsoft /proc/version 2>/dev/null; then
-		echo "wsl"
-	else
-		echo "unknown"
-	fi
 }
 
 # Check if Lua is already installed
@@ -445,7 +401,7 @@ uninstall_lua() {
 	log "Uninstalling Lua and LuaRocks..."
 
 	local os_type
-	os_type="$(detect_os)"
+	os_type="$(installer_os)"
 
 	case "$os_type" in
 	"macos")
@@ -544,7 +500,7 @@ install_lua_main() {
 
 	# Detect OS
 	local os_type
-	os_type="$(detect_os)"
+	os_type="$(installer_os)"
 	log "Detected OS: ${os_type}"
 
 	# Install based on OS

@@ -4,7 +4,7 @@
 # (--noconfirm, plus --needed for -S), matching the install path, and leave the
 # argv unchanged for interactive runs.
 # Hermetic: paru/yay/brew/fabric are stubs that record argv to STUB_LOG, the script
-# is sourced with detect_os pinned to arch and verify_installation stubbed, and
+# is sourced with installer_os pinned to arch and verify_installation stubbed, and
 # HOME/FABRIC_INSTALL_DIR/GOBIN point into the test tmpdir.
 
 load test_helper
@@ -54,7 +54,7 @@ run_fabric() {
 	run env -i "${envs[@]}" bash -c '
 		source "$1"
 		shift
-		detect_os() { echo arch; }
+		installer_os() { echo arch; }
 		verify_installation() { :; }
 		main "$@"
 	' _ "$REPO_ROOT/bin/install-fabric.sh" "$@" </dev/null

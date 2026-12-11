@@ -52,6 +52,8 @@ readonly SCRIPT_PATH SCRIPT_NAME
 #          under ~/.config on a Mac keep working: that root is used while it
 #          holds accounts and the macOS one does not.
 # CLAUDE_ACCOUNTS_OS (darwin|linux) overrides detection.
+# This script streams itself to remote hosts (`bash -s`), so it cannot source
+# bin/lib/installer.sh or common/platform.sh; keep this check self-contained.
 
 detect_os() {
     local s="${CLAUDE_ACCOUNTS_OS:-$(uname -s 2>/dev/null || true)}"

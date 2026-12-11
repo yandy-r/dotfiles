@@ -5,22 +5,14 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${0}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[TAILSCALE-INSTALL]"
+INSTALLER_LOG_TIMESTAMPS=true
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 # Configuration
 DRY_RUN="${DRY_RUN:-false}"
 SKIP_POST_INSTALL="${SKIP_POST_INSTALL:-false}"
-
-# Dotfiles directory and platform detection
-DOTFILES_DIR="${DOTFILES_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-readonly PLATFORM_SCRIPT="${DOTFILES_DIR}/common/platform.sh"
-
-# Color codes for output
-readonly RED='\033[0;31m'
-readonly GREEN='\033[0;32m'
-readonly YELLOW='\033[1;33m'
-readonly BLUE='\033[0;34m'
-readonly CYAN='\033[0;36m'
-readonly NC='\033[0m' # No Color
 
 # ================================================================
 # USAGE AND HELP
@@ -80,32 +72,11 @@ EOF
 # LOGGING FUNCTIONS
 # ================================================================
 
-log() {
-	echo -e "${CYAN}${LOG_PREFIX}${NC} [$(date '+%Y-%m-%d %H:%M:%S')] $*" >&2
-}
-
-log_success() {
-	echo -e "${GREEN}${LOG_PREFIX}${NC} [$(date '+%Y-%m-%d %H:%M:%S')] ✓ $*" >&2
-}
-
-log_warning() {
-	echo -e "${YELLOW}${LOG_PREFIX}${NC} [$(date '+%Y-%m-%d %H:%M:%S')] ⚠ $*" >&2
-}
-
-log_error() {
-	echo -e "${RED}${LOG_PREFIX}${NC} [$(date '+%Y-%m-%d %H:%M:%S')] ✗ $*" >&2
-}
-
 log_section() {
 	echo ""
 	echo "# ================================================================"
 	echo -e "${BLUE}${LOG_PREFIX} $*${NC}" >&2
 	echo "# ================================================================"
-}
-
-error_exit() {
-	log_error "$1"
-	exit "${2:-1}"
 }
 
 # ================================================================
@@ -159,25 +130,11 @@ prompt_confirmation() {
 # PLATFORM DETECTION
 # ================================================================
 
+# bin/lib/installer.sh already loaded common/platform.sh; pin its answer so the
+# rest of the script can read DOTFILES_OS / DOTFILES_ARCH directly.
 load_platform_detection() {
-	# Check if platform variables are already set (e.g., by bootstrap.sh)
-	if [[ -n "${DOTFILES_OS:-}" ]] && [[ -n "${DOTFILES_ARCH:-}" ]]; then
-		log "Using existing platform detection: OS=$DOTFILES_OS, ARCH=$DOTFILES_ARCH"
-		return 0
-	fi
-
-	# Otherwise, load from platform script
-	if [[ ! -f "$PLATFORM_SCRIPT" ]]; then
-		error_exit "Platform detection script not found at: $PLATFORM_SCRIPT"
-	fi
-
-	# shellcheck source=/dev/null
-	source "$PLATFORM_SCRIPT"
-
-	if [[ -z "${DOTFILES_OS:-}" ]] || [[ -z "${DOTFILES_ARCH:-}" ]]; then
-		error_exit "Platform detection failed - DOTFILES_OS or DOTFILES_ARCH not set"
-	fi
-
+	DOTFILES_OS="$(installer_os)"
+	DOTFILES_ARCH="$(installer_arch)"
 	log "Detected platform: OS=$DOTFILES_OS, ARCH=$DOTFILES_ARCH"
 }
 

@@ -4,16 +4,12 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[ATUIN]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 # Desktop installation is opt-in.
 INSTALL_DESKTOP=false
-
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-CYAN='\033[0;36m'
-NC='\033[0m'
 
 # Check if running in interactive mode
 is_interactive() {
@@ -49,54 +45,6 @@ prompt_confirmation() {
         *)
             return 1
             ;;
-    esac
-}
-
-log() {
-    echo -e "${CYAN}${LOG_PREFIX}${NC} $*" >&2
-}
-
-log_success() {
-    echo -e "${GREEN}${LOG_PREFIX} ✓ $*${NC}" >&2
-}
-
-log_warning() {
-    echo -e "${YELLOW}${LOG_PREFIX} ⚠ $*${NC}" >&2
-}
-
-log_error() {
-    echo -e "${RED}${LOG_PREFIX} ✗ $*${NC}" >&2
-}
-
-error_exit() {
-    log_error "$1"
-    exit "${2:-1}"
-}
-
-detect_os() {
-    case "$(uname -s)" in
-        Darwin*) echo "macos" ;;
-        Linux*)
-            if [[ -f /etc/os-release ]]; then
-                source /etc/os-release
-                case "${ID:-unknown}" in
-                    ubuntu|debian) echo "debian" ;;
-                    fedora|rhel|centos|rocky|almalinux) echo "redhat" ;;
-                    arch|cachyos|manjaro|endeavouros) echo "arch" ;;
-                    *)
-                        case "${ID_LIKE:-}" in
-                            *debian*|*ubuntu*) echo "debian" ;;
-                            *fedora*|*rhel*) echo "redhat" ;;
-                            *arch*) echo "arch" ;;
-                            *) echo "linux" ;;
-                        esac
-                        ;;
-                esac
-            else
-                echo "linux"
-            fi
-            ;;
-        *) echo "unknown" ;;
     esac
 }
 
@@ -419,9 +367,6 @@ update_atuin() {
 }
 
 install_atuin() {
-    local os_type
-    os_type="$(detect_os)"
-
     if command -v atuin >/dev/null 2>&1; then
         log "atuin is already installed ($(atuin --version))"
         log "Updating to latest version..."

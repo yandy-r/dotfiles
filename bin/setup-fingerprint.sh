@@ -5,6 +5,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[FINGERPRINT]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 # PAM files and the line to insert
 readonly PAM_LINE="auth sufficient pam_fprintd.so"
@@ -12,39 +15,8 @@ readonly PAM_SUDO="/etc/pam.d/sudo"
 readonly PAM_POLKIT="/etc/pam.d/polkit-1"
 readonly PAM_POLKIT_SRC="/usr/lib/pam.d/polkit-1"
 
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-CYAN='\033[0;36m'
-NC='\033[0m'
-
 NON_INTERACTIVE="${NON_INTERACTIVE:-false}"
 FORCE_INSTALL="${FORCE_INSTALL:-false}"
-
-# ================================================================
-# LOGGING
-# ================================================================
-
-log() {
-    echo -e "${CYAN}${LOG_PREFIX}${NC} $*" >&2
-}
-
-log_success() {
-    echo -e "${GREEN}${LOG_PREFIX} ✓ $*${NC}" >&2
-}
-
-log_warning() {
-    echo -e "${YELLOW}${LOG_PREFIX} ⚠ $*${NC}" >&2
-}
-
-log_error() {
-    echo -e "${RED}${LOG_PREFIX} ✗ $*${NC}" >&2
-}
-
-error_exit() {
-    log_error "$1"
-    exit "${2:-1}"
-}
 
 # ================================================================
 # UTILITIES
@@ -83,37 +55,13 @@ get_actual_user() {
     echo "${SUDO_USER:-$USER}"
 }
 
-detect_os() {
-    case "$(uname -s)" in
-        Darwin*) echo "macos" ;;
-        Linux*)
-            if [[ -f /etc/os-release ]]; then
-                # shellcheck source=/dev/null
-                source /etc/os-release
-                case "${ID:-unknown}" in
-                    arch|cachyos|manjaro|endeavouros) echo "arch" ;;
-                    *)
-                        case "${ID_LIKE:-}" in
-                            *arch*) echo "arch" ;;
-                            *) echo "linux" ;;
-                        esac
-                        ;;
-                esac
-            else
-                echo "linux"
-            fi
-            ;;
-        *) echo "unknown" ;;
-    esac
-}
-
 # ================================================================
 # VALIDATION
 # ================================================================
 
 validate_arch() {
     local os_type
-    os_type="$(detect_os)"
+    os_type="$(installer_os)"
     if [[ "$os_type" != "arch" ]]; then
         error_exit "This script requires an Arch-based system (detected: $os_type). fprintd is available via pacman."
     fi

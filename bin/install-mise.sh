@@ -12,42 +12,17 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[MISE]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 
 # Dry run mode
 DRY_RUN="${DRY_RUN:-false}"
 
-# Colors
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-CYAN='\033[0;36m'
-NC='\033[0m'
-
 # ================================================================
 # UTILITY FUNCTIONS
 # ================================================================
-
-log() {
-    echo -e "${CYAN}${LOG_PREFIX}${NC} $*" >&2
-}
-
-log_success() {
-    echo -e "${GREEN}${LOG_PREFIX} ✓ $*${NC}" >&2
-}
-
-log_warning() {
-    echo -e "${YELLOW}${LOG_PREFIX} ⚠ $*${NC}" >&2
-}
-
-log_error() {
-    echo -e "${RED}${LOG_PREFIX} ✗ $*${NC}" >&2
-}
-
-error_exit() {
-    log_error "$1"
-    exit "${2:-1}"
-}
 
 is_interactive() {
     [[ -t 0 ]] && [[ -t 1 ]]
@@ -70,46 +45,6 @@ prompt_confirmation() {
     echo -n -e "${YELLOW}${LOG_PREFIX} ${prompt_message} [y/N]: ${NC}" >&2
     read -r response
     [[ "$response" =~ ^[yY] ]]
-}
-
-# ================================================================
-# DETECTION FUNCTIONS
-# ================================================================
-
-detect_os() {
-    case "$(uname -s)" in
-        Darwin*) echo "macos" ;;
-        Linux*)
-            if [[ -f /etc/os-release ]]; then
-                source /etc/os-release
-                case "${ID:-unknown}" in
-                    ubuntu|debian) echo "debian" ;;
-                    fedora|rhel|centos|rocky|almalinux) echo "redhat" ;;
-                    arch|cachyos|manjaro|endeavouros) echo "arch" ;;
-                    *)
-                        case "${ID_LIKE:-}" in
-                            *debian*|*ubuntu*) echo "debian" ;;
-                            *fedora*|*rhel*) echo "redhat" ;;
-                            *arch*) echo "arch" ;;
-                            *) echo "linux" ;;
-                        esac
-                        ;;
-                esac
-            else
-                echo "linux"
-            fi
-            ;;
-        *) echo "unknown" ;;
-    esac
-}
-
-detect_arch() {
-    case "$(uname -m)" in
-        x86_64|amd64) echo "x64" ;;
-        aarch64|arm64) echo "arm64" ;;
-        armv7l) echo "armv7" ;;
-        *) echo "unknown" ;;
-    esac
 }
 
 # ================================================================
@@ -217,9 +152,9 @@ install_via_package_manager() {
 
 install_mise() {
     local os
-    os=$(detect_os)
+    os=$(installer_os)
     local arch
-    arch=$(detect_arch)
+    arch=$(installer_arch)
 
     log "Detected: OS=$os, Arch=$arch"
 

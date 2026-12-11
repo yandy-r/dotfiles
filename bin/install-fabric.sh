@@ -9,6 +9,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${0}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[FABRIC-INSTALL]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly FABRIC_INSTALL_DIR="${FABRIC_INSTALL_DIR:-$HOME/.local/bin}"
 readonly FABRIC_INSTALLER_URL="https://raw.githubusercontent.com/danielmiessler/fabric/main/scripts/installer/install.sh"
 readonly FABRIC_GO_PACKAGE="github.com/danielmiessler/fabric/cmd/fabric"
@@ -64,12 +67,6 @@ EOF
 	exit "${1:-0}"
 }
 
-log() { echo "${LOG_PREFIX} $*" >&2; }
-error_exit() {
-	log "ERROR: $1" >&2
-	exit "${2:-1}"
-}
-
 is_interactive() { [[ -t 0 ]] && [[ -t 1 ]]; }
 
 is_non_interactive() {
@@ -117,45 +114,6 @@ prompt_confirmation() {
 	esac
 }
 
-detect_os() {
-	if [[ "$(uname)" == "Darwin" ]]; then
-		echo "macos"
-	elif [[ -f /etc/os-release ]]; then
-		local os_id os_id_like
-		os_id="$(sed -n 's/^ID=//p' /etc/os-release | head -n1 | tr -d '"')"
-		os_id_like="$(sed -n 's/^ID_LIKE=//p' /etc/os-release | head -n1 | tr -d '"' || true)"
-		case "$os_id" in
-			ubuntu | debian) echo "ubuntu" ;;
-			fedora) echo "fedora" ;;
-			arch) echo "arch" ;;
-			opensuse* | sles) echo "opensuse" ;;
-			*)
-				case "$os_id_like" in
-					*arch*) echo "arch" ;;
-					*ubuntu* | *debian*) echo "ubuntu" ;;
-					*fedora* | *rhel*) echo "fedora" ;;
-					*suse*) echo "opensuse" ;;
-					*) echo "linux" ;;
-				esac
-				;;
-		esac
-	elif [[ "$(uname)" == "Linux" ]]; then
-		echo "linux"
-	else
-		echo "unknown"
-	fi
-}
-
-is_wsl() { [[ -n "${WSL_DISTRO_NAME:-}" ]] || grep -qi microsoft /proc/version 2>/dev/null; }
-
-detect_arch() {
-	case "$(uname -m)" in
-		x86_64) echo "amd64" ;;
-		arm64 | aarch64) echo "arm64" ;;
-		*) echo "unknown" ;;
-	esac
-}
-
 fabric_command() {
 	if command -v fabric &>/dev/null; then
 		echo "fabric"
@@ -194,7 +152,7 @@ uninstall_fabric() {
 	log "Uninstalling Fabric..."
 
 	local os_type removed=false
-	os_type="$(detect_os)"
+	os_type="$(installer_os)"
 
 	if command -v brew &>/dev/null && brew list fabric-ai &>/dev/null; then
 		log "Uninstalling Fabric via Homebrew..."
@@ -240,7 +198,7 @@ update_fabric() {
 	fi
 
 	local os_type
-	os_type="$(detect_os)"
+	os_type="$(installer_os)"
 
 	if command -v brew &>/dev/null && brew list fabric-ai &>/dev/null; then
 		log "Updating Fabric via Homebrew..."
@@ -496,13 +454,14 @@ install_fabric_main() {
 	fi
 
 	local os_type arch
-	os_type="$(detect_os)"
-	arch="$(detect_arch)"
+	os_type="$(installer_os)"
+	arch="$(installer_arch)"
 	log "Detected OS: ${os_type}, Architecture: ${arch}"
 
-	if [[ "$arch" == "unknown" ]]; then
-		log "Warning: unsupported architecture for official/package-manager installers; Go fallback may still work"
-	fi
+	case "$arch" in
+		x86_64 | arm64) ;;
+		*) log "Warning: unsupported architecture for official/package-manager installers; Go fallback may still work" ;;
+	esac
 
 	if is_wsl; then
 		log "WSL detected, using Linux installation method"
@@ -512,7 +471,7 @@ install_fabric_main() {
 		macos)
 			install_fabric_macos
 			;;
-		ubuntu | fedora | arch | opensuse | linux)
+		debian | redhat | arch | suse | linux | wsl)
 			install_fabric_linux "$os_type"
 			;;
 		*)
