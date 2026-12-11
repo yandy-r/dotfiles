@@ -773,6 +773,40 @@ args = ["--yes", ""]`,
 	}
 }
 
+func TestValidate_NativeFallback(t *testing.T) {
+	tests := []struct {
+		name    string
+		pkg     string
+		wantErr string
+	}{
+		{"accepted on pkg", `
+name = "onedrive"
+backend = "pkg"
+native_fallback = true
+names = { apt = "onedrive" }`, ""},
+		{"rejected off pkg", `
+name = "starship"
+backend = "script-url"
+url = "https://starship.rs/install.sh"
+native_fallback = true`, "native_fallback is only valid on the pkg backend"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := manifest.Parse(strings.NewReader("[[package]]" + tt.pkg + "\n"))
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Parse() error = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Parse() error = %v, want substring %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestValidate_DNFExclude(t *testing.T) {
 	tests := []struct {
 		name    string

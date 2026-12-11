@@ -254,6 +254,17 @@ backend = "pkg"
 names = { pacman = "vlc", apt = "vlc", dnf = "vlc" }
 dnf_exclude = ["kf6-kmime*"]
 
+# 1c. pkg with no Homebrew formula — native_fallback installs with the host's native
+#     manager (first of apt/dnf/pacman/zypper on PATH with a name) on a Linux host
+#     whose primary manager is Homebrew (x86_64 linuxbrew), when names has no
+#     homebrew key. Opt-in per package; pkg backend only.
+[[package]]
+name = "onedrive"
+backend = "pkg"
+os = "linux"
+native_fallback = true
+names = { apt = "onedrive", dnf = "onedrive", zypper = "onedrive" }
+
 # 3. repo — one tool, one entry; the sub-table matching the host's package manager wins
 [[package]]
 name = "docker-ce"
