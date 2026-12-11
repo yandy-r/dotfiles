@@ -1,9 +1,15 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"strings"
 
+	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/omarchy"
+	"github.com/yandy-r/dotfiles/internal/omarchyplugins"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
@@ -56,4 +62,90 @@ func checkOmarchy(info platform.Info, p omarchy.Paths, installed func(string) bo
 				rep.State.ScreenshotTool, rep.State.ScreenshotDir, rep.State.RecordingDir),
 		}}
 	}
+}
+
+// omarchyPluginsEngine returns the plugins engine for the repo at repoRoot, or
+// nil when the root is unknown.
+func omarchyPluginsEngine(r exec.Runner, repoRoot, home string) *omarchyplugins.Engine {
+	if repoRoot == "" {
+		return nil
+	}
+	return omarchyplugins.New(r, repoRoot, home)
+}
+
+// checkOmarchyPlugins composes the omarchyplugins engine's read-only Status
+// into the omarchy.plugins check: warn when the plugins on this host differ
+// from the list omarchy/plugins.json, ok otherwise. Status is offline, so the
+// check never fetches. It never fails, and the row is omitted on a host that
+// does not run Omarchy, when the repo root is unknown (e is nil) and when
+// there is no list.
+//
+// The remedy is `apply` unless every difference is a plugin ahead of its pin or
+// one that is installed but not listed: those are changes the list does not
+// have yet, so `export` is the fix.
+func checkOmarchyPlugins(info platform.Info, e *omarchyplugins.Engine) []doctorCheck {
+	if !info.Omarchy || e == nil {
+		return nil
+	}
+	// Without a list there is nothing to compare, and Status would still ask the
+	// shell for its plugins.
+	if _, err := os.Stat(e.ListPath); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	rep, err := e.Status()
+	if err != nil {
+		return []doctorCheck{{
+			Category: "omarchy", Name: "plugins", Status: checkWarn,
+			Detail: err.Error(), Remedy: "fix " + e.ListPath + " or the plugin folders; `dotf omarchy plugins status` shows the same error",
+		}}
+	}
+	if !rep.Exists {
+		return nil
+	}
+
+	var items []doctorItem
+	needsApply := false
+	for _, it := range rep.Items {
+		if !it.Drifted() {
+			continue
+		}
+		action := string(it.State)
+		if it.State == omarchyplugins.StateOK {
+			action = "disabled" // at its pin, but the list says it is on
+		}
+		if it.State != omarchyplugins.StateAhead {
+			needsApply = true
+		}
+		items = append(items, doctorItem{Kind: "omarchy", Name: it.Plugin.ID, Action: action})
+	}
+	for _, id := range rep.Unlisted {
+		items = append(items, doctorItem{Kind: "omarchy", Name: id, Action: "unlisted"})
+	}
+	if len(items) == 0 {
+		noun := "plugins"
+		if len(rep.Items) == 1 {
+			noun = "plugin"
+		}
+		return []doctorCheck{{
+			Category: "omarchy", Name: "plugins", Status: checkOK,
+			Detail: fmt.Sprintf("%d %s", len(rep.Items), noun),
+		}}
+	}
+
+	var parts []string
+	if n := len(items) - len(rep.Unlisted); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d of %d listed plugin(s) differ from the list", n, len(rep.Items)))
+	}
+	if len(rep.Unlisted) > 0 {
+		parts = append(parts, "not in the list: "+strings.Join(rep.Unlisted, ", "))
+	}
+	detail := strings.Join(parts, "; ")
+	remedy := "run `dotf omarchy plugins export` to record them in the list"
+	if needsApply {
+		remedy = "run `dotf omarchy plugins apply`"
+	}
+	return []doctorCheck{{
+		Category: "omarchy", Name: "plugins", Status: checkWarn,
+		Detail: detail, Remedy: remedy, Items: items,
+	}}
 }

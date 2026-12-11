@@ -14,6 +14,7 @@ import (
 
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/omarchyplugins"
+	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
 const (
@@ -843,4 +844,153 @@ func TestOmarchyPlugins_HelpAndCompletions(t *testing.T) {
 	if fish := generateCompletion("fish", m); !strings.Contains(fish, "-a '"+verbs+"' -d 'verb'") {
 		t.Errorf("fish completion lacks the plugins verbs (%q)", verbs)
 	}
+}
+
+// ---- doctor ----------------------------------------------------------------
+
+func (e *pluginsEnv) engine(shell string) *omarchyplugins.Engine {
+	return omarchyplugins.New(newPluginsRunner(shell), e.root, e.home)
+}
+
+func TestCheckOmarchyPlugins(t *testing.T) {
+	omarchyHost := platform.Info{Omarchy: true}
+	one := func(t *testing.T, rows []doctorCheck) doctorCheck {
+		t.Helper()
+		if len(rows) != 1 || rows[0].Category != "omarchy" || rows[0].Name != "plugins" {
+			t.Fatalf("rows = %+v, want one omarchy.plugins row", rows)
+		}
+		if rows[0].Status == checkFail {
+			t.Errorf("omarchy.plugins failed; it must only ever warn: %+v", rows[0])
+		}
+		return rows[0]
+	}
+
+	t.Run("absent off Omarchy, without an engine and without a list", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		e.writeList(omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: unknownCommit})
+		if rows := checkOmarchyPlugins(platform.Info{OS: platform.OSArch}, e.engine("")); rows != nil {
+			t.Errorf("non-Omarchy host emitted %+v", rows)
+		}
+		if rows := checkOmarchyPlugins(omarchyHost, nil); rows != nil {
+			t.Errorf("unknown repo root emitted %+v", rows)
+		}
+		if err := os.Remove(e.listPath()); err != nil {
+			t.Fatal(err)
+		}
+		r := newPluginsRunner("")
+		if rows := checkOmarchyPlugins(omarchyHost, omarchyplugins.New(r, e.root, e.home)); rows != nil {
+			t.Errorf("no list emitted %+v", rows)
+		}
+		if len(r.calls) != 0 {
+			t.Errorf("no list, yet commands ran: %v", r.calls)
+		}
+	})
+
+	t.Run("ok when every plugin is at its pin", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		var list []omarchyplugins.Plugin
+		for _, id := range []string{"a.one", "b.two", "c.three"} {
+			list = append(list, omarchyplugins.Plugin{ID: id, URL: testPluginURL, Commit: e.install(id, testPluginURL), Enabled: true})
+		}
+		e.writeList(list...)
+		row := one(t, checkOmarchyPlugins(omarchyHost, e.engine(shellJSON(
+			shellEntry("a.one", true), shellEntry("b.two", true), shellEntry("c.three", true)))))
+		if row.Status != checkOK || !strings.Contains(row.Detail, "3 plugins") {
+			t.Errorf("row = %+v, want ok with 3 plugins", row)
+		}
+	})
+
+	t.Run("one plugin is singular", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		e.writeList(omarchyplugins.Plugin{ID: "a.one", URL: testPluginURL, Commit: e.install("a.one", testPluginURL)})
+		row := one(t, checkOmarchyPlugins(omarchyHost, e.engine("")))
+		if row.Status != checkOK || row.Detail != "1 plugin" {
+			t.Errorf("row = %+v, want ok with 1 plugin", row)
+		}
+	})
+
+	t.Run("warn and apply for a missing plugin", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		e.writeList(omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: unknownCommit})
+		row := one(t, checkOmarchyPlugins(omarchyHost, e.engine("")))
+		if row.Status != checkWarn || !strings.Contains(row.Remedy, "dotf omarchy plugins apply") {
+			t.Errorf("row = %+v, want a warning with the apply remedy", row)
+		}
+		if len(row.Items) != 1 || row.Items[0].Name != "alpha.widget" || row.Items[0].Kind != "omarchy" {
+			t.Errorf("items = %+v, want alpha.widget", row.Items)
+		}
+	})
+
+	t.Run("warn and apply for a plugin the shell has off", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		head := e.install("alpha.widget", testPluginURL)
+		e.writeList(omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: head, Enabled: true})
+		row := one(t, checkOmarchyPlugins(omarchyHost, e.engine(shellJSON(shellEntry("alpha.widget", false)))))
+		if row.Status != checkWarn || !strings.Contains(row.Remedy, "dotf omarchy plugins apply") {
+			t.Errorf("row = %+v, want a warning with the apply remedy", row)
+		}
+	})
+
+	t.Run("warn and export for an unlisted plugin", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		e.writeList(omarchyplugins.Plugin{ID: "a.one", URL: testPluginURL, Commit: e.install("a.one", testPluginURL)})
+		e.install("zeta", testPluginURL2)
+		row := one(t, checkOmarchyPlugins(omarchyHost, e.engine("")))
+		if row.Status != checkWarn || !strings.Contains(row.Remedy, "dotf omarchy plugins export") ||
+			strings.Contains(row.Remedy, "apply") {
+			t.Errorf("row = %+v, want a warning with the export remedy only", row)
+		}
+		if !strings.Contains(row.Detail, "zeta") {
+			t.Errorf("detail %q does not name the unlisted plugin", row.Detail)
+		}
+	})
+
+	t.Run("warn and export for a plugin ahead of its pin", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		pin := e.install("a.one", testPluginURL)
+		e.commit("a.one")
+		e.writeList(omarchyplugins.Plugin{ID: "a.one", URL: testPluginURL, Commit: pin})
+		row := one(t, checkOmarchyPlugins(omarchyHost, e.engine("")))
+		if row.Status != checkWarn || !strings.Contains(row.Remedy, "dotf omarchy plugins export") ||
+			strings.Contains(row.Remedy, "apply") {
+			t.Errorf("row = %+v, want a warning with the export remedy only", row)
+		}
+	})
+
+	t.Run("apply wins when a plugin is missing and another is unlisted", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		e.writeList(omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: unknownCommit})
+		e.install("zeta", testPluginURL2)
+		row := one(t, checkOmarchyPlugins(omarchyHost, e.engine("")))
+		if row.Status != checkWarn || !strings.Contains(row.Remedy, "dotf omarchy plugins apply") {
+			t.Errorf("row = %+v, want a warning with the apply remedy", row)
+		}
+	})
+
+	t.Run("warn with the error for an unreadable list", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		if err := os.MkdirAll(filepath.Dir(e.listPath()), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(e.listPath(), []byte("{not json"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		row := one(t, checkOmarchyPlugins(omarchyHost, e.engine("")))
+		if row.Status != checkWarn || row.Detail == "" || row.Remedy == "" {
+			t.Errorf("row = %+v, want a warning with a detail and a remedy", row)
+		}
+	})
+
+	t.Run("never fetches or changes anything", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		e.writeList(omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: unknownCommit})
+		e.install("alpha.widget", testPluginURL)
+		r := newPluginsRunner("")
+		checkOmarchyPlugins(omarchyHost, omarchyplugins.New(r, e.root, e.home))
+		for _, bad := range []string{" fetch", " clone", " pull", " reset", " checkout", " merge", "plugin enable", "plugin add"} {
+			if r.called(bad) {
+				t.Errorf("doctor ran %q: %v", bad, r.calls)
+			}
+		}
+	})
 }

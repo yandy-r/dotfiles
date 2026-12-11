@@ -3,7 +3,9 @@
 `dotf omarchy` swaps one of [Omarchy](https://omarchy.org)'s built-in desktop tools for another,
 and sets the folders Omarchy's capture tools save into. It never edits a file Omarchy owns: it
 writes a few user-local files, and the repo's [`omarchy/hypr/bindings.lua`](../../omarchy/hypr/bindings.lua)
-loads one of them last. The first replacement is **Satty** for screenshots.
+loads one of them last. The first replacement is **Satty** for screenshots. A second group,
+`plugins`, keeps the Omarchy shell plugins installed from git the same on every host (see
+[Plugins from git](#plugins-from-git)).
 
 Each replaceable feature is a **group** with its own verbs, so features never collide:
 
@@ -14,9 +16,12 @@ dotf omarchy <group> <verb> [tool|dir] [flags]
 | Group | Alias | Verbs |
 | --- | --- | --- |
 | `screenshot` | `ss` | `use`, `restore`, `path`, `status` |
+| `plugins` | | `export`, `apply`, `status` |
 
 `dotf omarchy ss use satty` is the same as `dotf omarchy screenshot use satty`. The old
 pre-group spelling (`dotf omarchy use satty`) has been removed and now fails as an unknown group.
+
+Everything below up to [Plugins from git](#plugins-from-git) is about the `screenshot` group.
 
 ## Why Satty
 
@@ -172,3 +177,115 @@ host that never ran `dotf omarchy` has no state file and never drifts.
   absolute path, and Omarchy gives them no override hook.
 - The bar's recording indicator is unaffected, because recording isn't replaced.
 - The menu's other capture rows (recording, OCR, color picker) stay Omarchy's.
+
+## Plugins from git
+
+Some shell plugins are installed from a git repository with `omarchy plugin add`. The list
+[`omarchy/plugins.json`](../../omarchy/plugins.json) in this repo records them, so every host can
+install the same set. For each plugin it stores:
+
+- `id`: the plugin id, the same as its folder name in `~/.config/omarchy/plugins`;
+- `url`: the https URL of the git repository;
+- `commit`: the full commit the host should be at;
+- `enabled`: whether the plugin is on;
+- `section` and `after`: for an enabled bar widget, where it sits on the bar. `after` is the widget
+  before it in the same section, and is empty when it comes first.
+
+The widgets this repo ships itself (`dotfiles.disk-activity`, `dotfiles.net-activity`) are linked by
+`dotf link --hyprland` and are not in the list. See the Bar section of
+[`omarchy/README.md`](../../omarchy/README.md#bar-quickshell).
+
+### The everyday flow
+
+Add a plugin, record it, commit:
+
+```bash
+omarchy plugin add https://github.com/someone/their-plugin.git
+dotf omarchy plugins export
+git add omarchy/plugins.json && git commit
+```
+
+On another host, pull and apply:
+
+```bash
+git pull
+dotf omarchy plugins apply
+```
+
+`bash omarchy/setup.sh` runs `apply` too, after it places this repo's own widgets, so setting up a
+host stays one script. `setup.sh --dry-run` passes `--dry-run` on. If `dotf` is missing, you decline the
+prompt or `apply` fails, the script prints a line starting `plugins:` and carries on. Ctrl+C at the prompt
+stops the script with exit 130. With no `omarchy/plugins.json` in the repo it skips the step.
+
+### Updating a plugin
+
+Update it on one host, check it works, then export and commit. Other hosts fast-forward to the new
+commit on their next `apply`.
+
+```bash
+omarchy plugin update their.plugin
+dotf omarchy plugins export
+```
+
+### Stopping tracking a plugin
+
+Remove it on this host, then export with `--prune`. That drops it from the list.
+
+```bash
+omarchy plugin remove their.plugin
+dotf omarchy plugins export --prune
+```
+
+Other hosts keep the plugin until you run `omarchy plugin remove` on them. `apply` never deletes
+anything. Without `--prune`, `export` refuses while the list holds a plugin that is not installed
+here, so a new host cannot empty the list by mistake.
+
+### Verbs
+
+| Verb | Effect |
+| --- | --- |
+| `export [--prune] [--dry-run]` | Write the list from the git plugins installed on this host. The running shell says what is enabled; the bar position comes from `shell.json`. It refuses, and writes nothing, for a plugin with local changes, a commit that is not pushed, or an origin that is not an https URL. `--dry-run` prints the list it would write |
+| `apply [--dry-run] [--yes] [--force]` | Show the plan (id, URL, commit, action), ask once, then clone, fast-forward and enable each listed plugin at its pinned commit. These plugins run unsandboxed in the shell, so the prompt says so. Without a terminal and without `--yes` it refuses. A plan that changes nothing does not ask. `--dry-run` prints the plan and changes nothing |
+| `status` | Print, for each listed plugin, its state and whether the shell has it enabled; the git plugins installed but not listed; and the drift count. Read-only and offline. Drift exits 0 |
+
+`export` and `status` need no confirmation. `export` needs the Omarchy shell running, since the shell
+knows which plugins are on. `apply` still installs without a running shell, but then enables nothing and
+warns; run it again in the desktop session.
+
+The states `status` reports: `ok`, `missing`, `behind` (the pin is newer), `ahead` (the checkout is
+newer), `diverged`, `differs` (the pin is not in the checkout yet, so which side is newer is unknown),
+`modified` (local changes), `wrong-url` and `not-git`.
+
+### What `apply` will not touch
+
+- A plugin with local changes, an origin that is not the listed URL, or a folder that is not a git
+  checkout is refused. The reason is printed.
+- A plugin that is ahead of its pin is kept as it is, with a note to `export` it. A plugin that has
+  diverged from its pin is refused.
+- Plugins in the plugins folder that are not in the list.
+- Anything it cannot undo: it checks that an update would not overwrite untracked files, and goes back to
+  the old commit if the new code is not a valid plugin.
+
+One plugin that fails or is refused does not stop the others, but makes the exit code 1.
+
+`--force` resets a plugin that is ahead of, or has diverged from, its pin. That throws away commits the
+pin does not have. It still never touches a plugin with local changes.
+
+### `menu-calc`
+
+Omarchy replaces its built-in menu with `ricardosuman.menu-calc` when that plugin is enabled. Every
+host that applies a list holding it gets the same swap.
+
+### Doctor
+
+`dotf doctor` has an `omarchy.plugins` row on an Omarchy host with a list. It uses the same read-only
+code as `status`, so it never fetches. It is `ok` (with the plugin count) when every listed plugin is at
+its pin and enabled as the list says. Otherwise it warns, never fails:
+
+- the remedy is `dotf omarchy plugins apply` for any difference except the two below. `apply` then says
+  which plugins it will not touch;
+- it is `dotf omarchy plugins export` when the only differences are plugins ahead of their pin or
+  installed but not listed;
+- an unreadable list is a warning that carries the error.
+
+The row is absent off Omarchy, when the repo root is unknown, and when there is no list.

@@ -201,7 +201,9 @@ var helpRegistry = []commandHelp{
 			"desktop host, since steam and the lib32-* gaming packages need it), and KDE\n" +
 			"Plasma drift plus whether plasma/files/ has been exported\n" +
 			"(both omitted entirely on an OS plasma does not target), and on an Omarchy\n" +
-			"host omarchy.capture: drift from the `dotf omarchy screenshot` state (warn only).\n" +
+			"host omarchy.capture: drift from the `dotf omarchy screenshot` state (warn only),\n" +
+			"and, with a plugin list, omarchy.plugins: installed plugins that differ from\n" +
+			"omarchy/plugins.json (warn only; read-only and offline, it never fetches).\n" +
 			"t3.drift and t3.version warn when T3 Code settings differ from t3/files/, or the\n" +
 			"installed T3 version differs from the exported one in major or minor (omitted\n" +
 			"when T3 Code is not installed or nothing is exported).\n" +

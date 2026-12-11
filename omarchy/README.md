@@ -16,7 +16,7 @@ already provides the bar, notifications, OSD, launcher, lock and idle handling.
 ```bash
 dotf link --dry-run --hyprland   # preview
 dotf link --hyprland             # link (existing files are backed up first)
-bash omarchy/setup.sh            # bar widgets + clock, default apps (ghostty, chrome, nvim)
+bash omarchy/setup.sh            # bar widgets + clock, plugins from git, default apps (ghostty, chrome, nvim)
 bash omarchy/verify.sh           # template drift, links, hyprctl configerrors
 ```
 
@@ -104,6 +104,68 @@ the old waybar format (`Sat Nov 28  14:05`; a click toggles to `HH:mm`). It does
 this through `omarchy plugin enable` and `omarchy bar set`, so `shell.json` stays
 Omarchy's. Omarchy's file watcher doesn't follow symlinked plugin folders, so after
 editing a widget, run `omarchy restart shell`.
+
+## Plugins from git
+
+Some Omarchy shell plugins come from other people's git repositories, not from this
+repo. You install them with `omarchy plugin add`. The list [`plugins.json`](plugins.json)
+records which ones you use, so every host gets the same set. For each plugin it
+stores the id, the URL, the exact commit, whether it is on, and where it sits on the
+bar. `dotf omarchy plugins` keeps the list and the hosts in step. Full reference:
+[`docs/features/dotf-omarchy.md`](../docs/features/dotf-omarchy.md#plugins-from-git).
+
+The widgets this repo ships itself are not in the list. See [Bar](#bar-quickshell).
+
+**Add a plugin.** On any host, install and place it, then record it and commit:
+
+```bash
+omarchy plugin add https://github.com/someone/their-plugin.git
+dotf omarchy plugins export          # writes omarchy/plugins.json
+git add omarchy/plugins.json && git commit
+```
+
+**Get it on another host.** Pull, then apply. Apply shows what it will install and
+asks first. These plugins run in the Omarchy shell with no sandbox.
+
+```bash
+git pull
+dotf omarchy plugins apply           # or: bash omarchy/setup.sh
+```
+
+`bash omarchy/setup.sh` runs `apply` for you. If you decline, `dotf` is missing or it
+fails, the script says so and carries on with the rest of the setup.
+
+**Update a plugin.** Update it on one host, check it works, then export and commit.
+Other hosts fast-forward to the new commit on their next `apply`.
+
+```bash
+omarchy plugin update their.plugin
+dotf omarchy plugins export
+```
+
+**Stop tracking a plugin.** Remove it on this host, then export with `--prune`.
+That drops it from the list. Other hosts keep the plugin until you run
+`omarchy plugin remove` there, because `apply` never deletes anything.
+
+```bash
+omarchy plugin remove their.plugin
+dotf omarchy plugins export --prune
+```
+
+**What `apply` will not touch.** It leaves alone any plugin with local changes, an
+origin other than the listed URL, or a folder that is not a git checkout. It tells you
+which and moves on to the next plugin. A plugin that is ahead of its pin is kept as it
+is, because you probably want to `export` it. A plugin that has diverged from its pin
+is refused. `--force` resets those two to the pin. That drops commits the pin does not
+have, so check first. Plugins that are in the Omarchy plugins folder but not in the list
+are never changed.
+
+`dotf omarchy plugins status` shows how this host differs from the list, and
+`dotf doctor` warns about the same differences (`omarchy.plugins`). Neither fetches
+anything.
+
+**The menu.** Omarchy swaps its built-in menu for `ricardosuman.menu-calc` when that
+plugin is enabled. So any host that applies a list holding it gets the swap too.
 
 ## Linking
 
