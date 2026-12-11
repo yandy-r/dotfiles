@@ -645,7 +645,8 @@ var helpRegistry = []commandHelp{
 			"--dry-run prints the would-be list). `plugins apply` shows the plan (id, URL,\n" +
 			"commit, action), asks once (--yes skips it; without a terminal and without\n" +
 			"--yes it refuses; --force also resets a plugin that is ahead of or has diverged\n" +
-			"from its pin) and then clones, fast-forwards and enables each plugin at its\n" +
+			"from its pin, dropping its commits after the pin: the plan shows the old HEAD\n" +
+			"and how to go back to it) and then clones, fast-forwards and enables each plugin at its\n" +
 			"pinned commit. These plugins run unsandboxed in the shell, so the prompt says\n" +
 			"so. One plugin's failure or refusal does not stop the others but makes the exit\n" +
 			"code 1; without a running shell nothing is enabled, with a warning. --dry-run\n" +
@@ -653,7 +654,7 @@ var helpRegistry = []commandHelp{
 			"read-only: per plugin its state (ok, missing, behind, ahead, diverged, differs\n" +
 			"for a pin the checkout does not have, modified, wrong-url, not-git) and whether\n" +
 			"the shell has it enabled, the git plugins installed but not in the list, and the\n" +
-			"drift count; drift exits 0.\n" +
+			"drift count, and says how to settle each difference; drift exits 0.\n" +
 			"\n" +
 			"Omarchy hosts only (exit 1 elsewhere); refuses to run as root.",
 		examples: []string{

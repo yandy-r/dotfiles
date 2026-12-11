@@ -38,7 +38,7 @@ var omarchyPluginsFlagVerbs = map[string][]string{
 }
 
 // omarchyPluginsConfirmPrompt gates apply: the plugins are third-party code.
-const omarchyPluginsConfirmPrompt = "install or update these plugins? They run unsandboxed in the Omarchy shell. [y/N] "
+const omarchyPluginsConfirmPrompt = "apply these plugin changes? Plugins run unsandboxed in the Omarchy shell. [y/N] "
 
 // omarchyPluginsHead is what every plugins --json document starts with, and the
 // whole document of a failure that happened before any result existed.
@@ -156,15 +156,20 @@ func omarchyPluginsStatus(env omarchyEnv, eng *omarchyplugins.Engine) int {
 			progName, eng.ListPath)
 	}
 	if doc.DriftCount > 0 {
-		_, _ = fmt.Fprintf(env.stderr, "%s: %d drift item(s); run `dotf omarchy plugins apply` to fix\n", progName, doc.DriftCount)
+		_, _ = fmt.Fprintf(env.stderr, "%s: %d drift item(s)\n", progName, doc.DriftCount)
 	}
 	for _, id := range differs {
 		_, _ = fmt.Fprintf(env.stderr, "%s: plugin %s differs: its pinned commit is not in the checkout, so it may be ahead or behind; apply fetches it and decides\n",
 			progName, id)
 	}
 	if len(rep.Unlisted) > 0 {
-		_, _ = fmt.Fprintf(env.stderr, "%s: %d installed plugin(s) are not in the list: %s; `dotf omarchy plugins export` records them\n",
+		_, _ = fmt.Fprintf(env.stderr, "%s: %d installed plugin(s) are not in the list: %s\n",
 			progName, len(rep.Unlisted), strings.Join(rep.Unlisted, ", "))
+	}
+	if rep.Exists { // without a list, the line above already says to export
+		for _, remedy := range eng.Remedies(rep) {
+			_, _ = fmt.Fprintf(env.stderr, "%s: to fix: %s\n", progName, remedy)
+		}
 	}
 	return 0
 }
@@ -230,14 +235,25 @@ type omarchyPluginsApplyDoc struct {
 }
 
 // omarchyPluginsPlanLine is one step of the plan: the plugin, where it comes
-// from, the commit it is pinned to and what apply will do. The step's detail is
-// free text, so it is reported on stderr instead.
+// from, the commit it is pinned to and what apply will do; for a reset also the
+// HEAD it leaves behind. The step's detail is free text, so it is reported on
+// stderr instead.
 func omarchyPluginsPlanLine(s omarchyplugins.Step) string {
 	line := fmt.Sprintf("omarchy.plugin.plan=%s url=%s commit=%s action=%s", s.Plugin.ID, s.Plugin.URL, s.Plugin.Commit, s.Action)
+	if s.Action == omarchyplugins.ActionReset {
+		line += " head=" + s.Head
+	}
 	if s.Enable {
 		line += " enable=true"
 	}
 	return line
+}
+
+// omarchyPluginsWriteDetail prints a step's free text on stderr, if it has any.
+func omarchyPluginsWriteDetail(env omarchyEnv, s omarchyplugins.Step) {
+	if s.Detail != "" {
+		_, _ = fmt.Fprintf(env.stderr, "%s: plugin %s: %s\n", progName, s.Plugin.ID, s.Detail)
+	}
 }
 
 func omarchyPluginsPlanLines(plan omarchyplugins.Plan) []string {
@@ -270,6 +286,13 @@ func omarchyPluginsApply(env omarchyEnv, eng *omarchyplugins.Engine) int {
 
 	if plan.NeedsConfirm() {
 		_ = writeLines(env.stderr, omarchyPluginsPlanLines(plan))
+		for _, s := range plan.Steps {
+			// Only a reset loses something. The other details are outcomes too,
+			// reported after the run.
+			if s.Action == omarchyplugins.ActionReset {
+				omarchyPluginsWriteDetail(env, s)
+			}
+		}
 		if code, msg, ok := omarchyPluginsConfirm(env); !ok {
 			if code != 1 {
 				return code
@@ -323,9 +346,7 @@ func omarchyPluginsDryRun(env omarchyEnv, plan omarchyplugins.Plan, doc omarchyP
 		return reportErr(env.stderr, err)
 	}
 	for _, s := range plan.Steps {
-		if s.Detail != "" {
-			_, _ = fmt.Fprintf(env.stderr, "%s: plugin %s: %s\n", progName, s.Plugin.ID, s.Detail)
-		}
+		omarchyPluginsWriteDetail(env, s)
 	}
 	if len(refused) > 0 {
 		return reportErr(env.stderr, errors.New(doc.Error))

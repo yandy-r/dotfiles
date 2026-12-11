@@ -620,6 +620,41 @@ func TestApply_ForceResetsDiverged(t *testing.T) {
 	}
 }
 
+// A reset drops commits, so its step says which HEAD to go back to.
+func TestPlan_ResetShowsHead(t *testing.T) {
+	for _, diverged := range []bool{false, true} {
+		e, h := newHost(t)
+		e.PluginsDir = filepath.Join(t.TempDir(), "my plugins")
+		h.pluginsDir = e.PluginsDir
+		url, c := upstream(t, widget)
+		install(t, e, widget, url, c[0])
+		pin := c[0]
+		if diverged {
+			pin = c[1]
+		}
+		head := localCommit(t, e, widget)
+		writeList(t, e, Plugin{ID: widget, URL: url, Commit: pin})
+		for _, dryRun := range []bool{true, false} {
+			s := mustPlan(t, e, true, dryRun).Steps[0]
+			if s.Action != ActionReset || s.Head != head {
+				t.Errorf("diverged=%v: step %+v, want a reset from %s", diverged, s, head)
+			}
+			for _, want := range []string{"drops", "git -C '" + pluginDir(e, widget) + "' reset --hard " + head} {
+				if !strings.Contains(s.Detail, want) {
+					t.Errorf("diverged=%v: detail %q lacks %q", diverged, s.Detail, want)
+				}
+			}
+		}
+
+		// The advice works.
+		wantClean(t, applyOne(t, e, true))
+		gitIn(t, pluginDir(e, widget), "reset", "-q", "--hard", head)
+		if !exists(t, filepath.Join(pluginDir(e, widget), "local.txt")) {
+			t.Errorf("diverged=%v: the dropped commit did not come back", diverged)
+		}
+	}
+}
+
 func TestApply_ForceNeverTouchesLocalWork(t *testing.T) {
 	e, _ := newHost(t)
 	url, c := upstream(t, widget)
@@ -652,6 +687,10 @@ func TestApply_RefusesWhenStateMoved(t *testing.T) {
 		}},
 		{"appeared before an install", func([]string) string { return "" }, func(t *testing.T, e *Engine, url string, c []string) {
 			install(t, e, id, url, c[2])
+		}},
+		// Still ahead of the pin, but with a commit the user was not told about.
+		{"committed before a reset", func(c []string) string { return c[2] }, func(t *testing.T, e *Engine, _ string, _ []string) {
+			localCommit(t, e, id)
 		}},
 		{"edited before enabling", func(c []string) string { return c[1] }, func(t *testing.T, e *Engine, _ string, _ []string) {
 			writeFile(t, filepath.Join(pluginDir(e, id), "manifest.json"), "mine")
@@ -757,12 +796,14 @@ func TestApply_PlacesWidgets(t *testing.T) {
 	url3, c3 := upstream(t, "c.three", "menu")
 	url4, c4 := upstream(t, "d.four")
 	url5, c5 := upstream(t, "e.five", "bar", "bar-widget")
+	url6, c6 := upstream(t, "f.six")
 	writeList(t, e,
 		Plugin{ID: "a.one", URL: url1, Commit: c1[1], Enabled: true, Section: "right", After: "omarchy.tray"},
 		Plugin{ID: "b.two", URL: url2, Commit: c2[1], Enabled: true, Section: "right", After: "a.one"},
 		Plugin{ID: "c.three", URL: url3, Commit: c3[1], Enabled: true},
 		Plugin{ID: "d.four", URL: url4, Commit: c4[1], Enabled: true},
-		Plugin{ID: "e.five", URL: url5, Commit: c5[1], Enabled: true})
+		Plugin{ID: "e.five", URL: url5, Commit: c5[1], Enabled: true},
+		Plugin{ID: "f.six", URL: url6, Commit: c6[1], Enabled: true, Section: "left"})
 	for _, o := range planAndApply(t, e, false) {
 		wantClean(t, o)
 		if !o.Enabled {
@@ -782,6 +823,8 @@ func TestApply_PlacesWidgets(t *testing.T) {
 		"omarchy plugin enable c.three",
 		"omarchy bar put d.four",
 		"omarchy plugin enable e.five",
+		// First in its section: without an index, Omarchy uses its own spot.
+		"omarchy bar put f.six --section left --index 0",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("calls:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -1121,6 +1164,30 @@ func TestApply_FailedMoveKeepsLateEdit(t *testing.T) {
 	}
 }
 
+// The recovery commands are meant to be pasted into a shell.
+func TestApply_RecoveryCommandsAreQuoted(t *testing.T) {
+	e, h := newHost(t)
+	e.PluginsDir = filepath.Join(t.TempDir(), "my plugins")
+	h.pluginsDir = e.PluginsDir
+	url, c := upstream(t, widget)
+	install(t, e, widget, url, c[0])
+	dir := pluginDir(e, widget)
+	h.hook = func(cmd string) error {
+		if !strings.Contains(cmd, " merge ") {
+			return nil
+		}
+		writeFile(t, filepath.Join(dir, "manifest.json"), "half")
+		return errors.New("merge failed")
+	}
+	writeList(t, e, Plugin{ID: widget, URL: url, Commit: c[1]})
+	o := applyOne(t, e, false)
+	for _, want := range []string{"`git -C '" + dir + "' status`", "`git -C '" + dir + "' reset --hard " + c[0] + "`"} {
+		if !strings.Contains(o.Error, want) {
+			t.Errorf("error %q lacks %q", o.Error, want)
+		}
+	}
+}
+
 func TestApply_KeepsIgnoredFileWithLeadingSpace(t *testing.T) {
 	e, _ := newHost(t)
 	url, _ := upstream(t, widget)
@@ -1155,7 +1222,7 @@ func TestApply_UsesKindsAtThePin(t *testing.T) {
 		writeList(t, e, Plugin{ID: widget, URL: url, Commit: pin, Enabled: true, Section: "right"})
 		return e, h
 	}
-	const put = "omarchy bar put " + widget + " --section right"
+	const put = "omarchy bar put " + widget + " --section right --index 0"
 	t.Run("shell stays stale", func(t *testing.T) {
 		e, h := setup(t)
 		wantClean(t, applyOne(t, e, false))

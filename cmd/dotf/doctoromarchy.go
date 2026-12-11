@@ -78,11 +78,7 @@ func omarchyPluginsEngine(r exec.Runner, repoRoot, home string) *omarchyplugins.
 // from the list omarchy/plugins.json, ok otherwise. Status is offline, so the
 // check never fetches. It never fails, and the row is omitted on a host that
 // does not run Omarchy, when the repo root is unknown (e is nil) and when
-// there is no list.
-//
-// The remedy is `apply` unless every difference is a plugin ahead of its pin or
-// one that is installed but not listed: those are changes the list does not
-// have yet, so `export` is the fix.
+// there is no list. The remedy is Engine.Remedies, the rule `status` uses.
 func checkOmarchyPlugins(info platform.Info, e *omarchyplugins.Engine) []doctorCheck {
 	if !info.Omarchy || e == nil {
 		return nil
@@ -104,7 +100,6 @@ func checkOmarchyPlugins(info platform.Info, e *omarchyplugins.Engine) []doctorC
 	}
 
 	var items []doctorItem
-	needsApply := false
 	for _, it := range rep.Items {
 		if !it.Drifted() {
 			continue
@@ -112,9 +107,6 @@ func checkOmarchyPlugins(info platform.Info, e *omarchyplugins.Engine) []doctorC
 		action := string(it.State)
 		if it.State == omarchyplugins.StateOK {
 			action = "disabled" // at its pin, but the list says it is on
-		}
-		if it.State != omarchyplugins.StateAhead {
-			needsApply = true
 		}
 		items = append(items, doctorItem{Kind: "omarchy", Name: it.Plugin.ID, Action: action})
 	}
@@ -139,13 +131,8 @@ func checkOmarchyPlugins(info platform.Info, e *omarchyplugins.Engine) []doctorC
 	if len(rep.Unlisted) > 0 {
 		parts = append(parts, "not in the list: "+strings.Join(rep.Unlisted, ", "))
 	}
-	detail := strings.Join(parts, "; ")
-	remedy := "run `dotf omarchy plugins export` to record them in the list"
-	if needsApply {
-		remedy = "run `dotf omarchy plugins apply`"
-	}
 	return []doctorCheck{{
 		Category: "omarchy", Name: "plugins", Status: checkWarn,
-		Detail: detail, Remedy: remedy, Items: items,
+		Detail: strings.Join(parts, "; "), Remedy: strings.Join(e.Remedies(rep), "; "), Items: items,
 	}}
 }

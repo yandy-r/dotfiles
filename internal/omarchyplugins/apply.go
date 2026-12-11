@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/yandy-r/dotfiles/internal/rc"
 )
 
 // stagePrefix names the hidden folders installs are prepared in. They sit in
@@ -42,6 +44,9 @@ const (
 type Step struct {
 	Plugin Plugin `json:"plugin"`
 	State  State  `json:"state"` // empty when the checkout could not be inspected
+	// Head is the checkout's commit when the plan was made, when there is a
+	// usable checkout. Apply refuses to move a checkout that has left it.
+	Head   string `json:"head,omitempty"`
 	Action Action `json:"action"`
 	Enable bool   `json:"enable"` // will be enabled if it ends at its pin
 	Detail string `json:"detail,omitempty"`
@@ -111,27 +116,31 @@ func (e *Engine) Plan(force, dryRun bool) (Plan, error) {
 
 // planStep decides the action for one plugin, leaving Enable to Plan.
 func (e *Engine) planStep(p Plugin, force, dryRun bool) Step {
-	refuse := func(state State, detail string) Step {
-		return Step{Plugin: p, State: state, Action: ActionRefuse, Detail: detail}
-	}
 	dir := filepath.Join(e.PluginsDir, p.ID)
-	state, _, err := e.inspect(p)
+	state, head, err := e.inspect(p)
+	refuse := func(state State, detail string) Step {
+		return Step{Plugin: p, State: state, Head: head, Action: ActionRefuse, Detail: detail}
+	}
 	if err != nil {
 		return refuse(state, err.Error())
 	}
 	if state == StateDiffers {
 		if dryRun {
-			return Step{Plugin: p, State: state, Action: ActionFetch, Detail: "the pinned commit is not in the checkout; a real run fetches it first"}
+			return Step{Plugin: p, State: state, Head: head, Action: ActionFetch, Detail: "the pinned commit is not in the checkout; a real run fetches it first"}
 		}
 		if err := e.fetchPin(dir, p.Commit); err != nil {
 			return refuse(state, err.Error())
 		}
-		if state, _, err = e.inspect(p); err != nil {
+		if state, head, err = e.inspect(p); err != nil {
 			return refuse(state, err.Error())
 		}
 	}
 
-	s := Step{Plugin: p, State: state}
+	s := Step{Plugin: p, State: state, Head: head}
+	reset := func() {
+		s.Action = ActionReset
+		s.Detail = fmt.Sprintf("drops the commits after the pin. HEAD before the reset is %s; to get them back: `%s`", head, resetCommand(dir, head))
+	}
 	switch state {
 	case StateOK:
 		s.Action = ActionNone
@@ -144,14 +153,14 @@ func (e *Engine) planStep(p Plugin, force, dryRun bool) Step {
 		s.Action = ActionUpdate
 	case StateAhead:
 		if force {
-			s.Action = ActionReset
+			reset()
 			break
 		}
 		s.Action = ActionKeep
 		s.Detail = "newer than its pin: record it with `dotf omarchy plugins export`, or go back to the pin with --force"
 	case StateDiverged:
 		if force {
-			s.Action = ActionReset
+			reset()
 			break
 		}
 		return refuse(state, "has commits the pin lacks, and lacks some the pin has; --force resets it to the pin")
@@ -165,6 +174,11 @@ func (e *Engine) planStep(p Plugin, force, dryRun bool) Step {
 		return refuse(state, fmt.Sprintf("unexpected state %q", state))
 	}
 	return s
+}
+
+// resetCommand is the shell command that moves the checkout in dir to commit.
+func resetCommand(dir, commit string) string {
+	return "git -C " + rc.ShellQuote(dir) + " reset --hard " + commit
 }
 
 // Apply carries out a plan and returns one outcome per step, in order. One
@@ -242,6 +256,10 @@ func (e *Engine) changeCode(s Step) (changed bool, err error) {
 	if state != s.State {
 		return false, fmt.Errorf("changed since the plan was made (was %s, now %s); run apply again", s.State, state)
 	}
+	// The state alone would miss a commit made since then, which a reset drops.
+	if head != s.Head {
+		return false, fmt.Errorf("changed since the plan was made (HEAD was %s, now %s); run apply again", s.Head, head)
+	}
 	if s.Action == ActionInstall {
 		err := e.install(s.Plugin)
 		return err == nil, err
@@ -303,8 +321,8 @@ func (e *Engine) moveToPin(s Step, head string) (changed bool, err error) {
 		// Not undone here: the move may have failed because the user just
 		// saved an edit, which a hard reset would destroy.
 		return true, fmt.Errorf("%w\n%s may be half updated. Run `git -C %s status` first and save any edits of your own; "+
-			"then `git -C %s reset --hard %s` restores the old version. Delete new files the update left behind, then apply again",
-			err, dir, dir, dir, head)
+			"then `%s` restores the old version. Delete new files the update left behind, then apply again",
+			err, dir, rc.ShellQuote(dir), resetCommand(dir, head))
 	}
 	err = e.verify(dir, p)
 	if err == nil {
@@ -545,7 +563,9 @@ func (e *Engine) recheck(p Plugin) error {
 
 // enable turns one plugin on. `bar put` leaves a widget that is already on the
 // bar where it is, and falls back to the section when the neighbour is gone. A
-// plugin that is a whole bar takes no place in one.
+// section without a neighbour means first in it; Omarchy needs the index for
+// that, because a section alone means its usual spot there. A plugin that is a
+// whole bar takes no place in one.
 func (e *Engine) enable(p Plugin, kinds []string) error {
 	if !slices.Contains(kinds, "bar-widget") || slices.Contains(kinds, "bar") {
 		return e.omarchy("omarchy", "plugin", "enable", p.ID)
@@ -553,6 +573,9 @@ func (e *Engine) enable(p Plugin, kinds []string) error {
 	args := []string{"bar", "put", p.ID}
 	if p.Section != "" {
 		args = append(args, "--section", p.Section)
+		if p.After == "" {
+			args = append(args, "--index", "0")
+		}
 	}
 	if p.After != "" {
 		args = append(args, "--after", p.After)

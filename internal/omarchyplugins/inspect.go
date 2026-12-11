@@ -86,6 +86,52 @@ func (e *Engine) Status() (Report, error) {
 	return rep, nil
 }
 
+// Remedies says how to settle the differences in rep: one phrase per kind of
+// fix, each given once. Status and doctor both use it,
+// so neither suggests a plain `apply` for a plugin that apply leaves alone.
+func (e *Engine) Remedies(rep Report) []string {
+	apply := false
+	var ahead, diverged, look []string
+	for _, it := range rep.Items {
+		if !it.Drifted() {
+			continue
+		}
+		switch it.State {
+		case StateAhead:
+			ahead = append(ahead, it.Plugin.ID)
+		case StateDiverged:
+			diverged = append(diverged, it.Plugin.ID)
+		case StateModified, StateWrongURL, StateNotGit:
+			look = append(look, fmt.Sprintf("%s (%s)", filepath.Join(e.PluginsDir, it.Plugin.ID), it.State))
+		default: // missing, behind, differs, or at the pin but off
+			apply = true
+		}
+	}
+
+	var out []string
+	if apply {
+		out = append(out, "run `dotf omarchy plugins apply`")
+	}
+	if record := slices.Concat(ahead, rep.Unlisted); len(record) > 0 {
+		out = append(out, "run `dotf omarchy plugins export` to record "+strings.Join(record, ", "))
+	}
+	if len(diverged) > 0 {
+		drops := "this drops local commits"
+		if len(ahead) > 0 { // --force resets these as well
+			drops += ", also those of " + strings.Join(ahead, ", ")
+		}
+		out = append(out, fmt.Sprintf("run `dotf omarchy plugins apply --force` to reset %s to the pin (%s)", strings.Join(diverged, ", "), drops))
+	}
+	if len(look) > 0 {
+		them := "it"
+		if len(look) > 1 {
+			them = "them"
+		}
+		out = append(out, fmt.Sprintf("check %s yourself, apply will not touch %s", strings.Join(look, ", "), them))
+	}
+	return out
+}
+
 // inspect classifies the checkout of p and returns the state and its HEAD. The
 // checks run in a fixed order, and the first that applies wins: missing,
 // not-git, wrong-url, modified, then the commit comparison. It never fetches.

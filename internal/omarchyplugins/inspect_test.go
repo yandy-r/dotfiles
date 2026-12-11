@@ -457,3 +457,43 @@ func TestGit_Invocation(t *testing.T) {
 		t.Fatalf("err = %v, want stderr text wrapped around the exit error", err)
 	}
 }
+
+func TestRemedies(t *testing.T) {
+	off := false
+	e := &Engine{PluginsDir: "/p"}
+	item := func(id string, st State) Item { return Item{Plugin: Plugin{ID: id, Enabled: true}, State: st} }
+	disabled := item("off", StateOK)
+	disabled.Enabled = &off
+	const (
+		apply  = "run `dotf omarchy plugins apply`"
+		export = "run `dotf omarchy plugins export` to record "
+		force  = "run `dotf omarchy plugins apply --force` to reset "
+	)
+	tests := []struct {
+		name string
+		rep  Report
+		want []string
+	}{
+		{"no difference", Report{Items: []Item{item("a", StateOK)}}, nil},
+		{"missing, behind, differs and off share one remedy",
+			Report{Items: []Item{item("a", StateMissing), item("b", StateBehind), item("c", StateDiffers), disabled}}, []string{apply}},
+		{"ahead and unlisted share one remedy",
+			Report{Items: []Item{item("a", StateAhead)}, Unlisted: []string{"z"}}, []string{export + "a, z"}},
+		{"diverged", Report{Items: []Item{item("d", StateDiverged)}}, []string{force + "d to the pin (this drops local commits)"}},
+		// --force resets the plugins that are ahead as well.
+		{"diverged and ahead", Report{Items: []Item{item("a", StateAhead), item("d", StateDiverged)}},
+			[]string{export + "a", force + "d to the pin (this drops local commits, also those of a)"}},
+		{"one folder to look at", Report{Items: []Item{item("m", StateModified)}},
+			[]string{"check /p/m (modified) yourself, apply will not touch it"}},
+		{"everything", Report{Items: []Item{item("w", StateWrongURL), item("n", StateNotGit), item("d", StateDiverged), item("a", StateMissing)}, Unlisted: []string{"z"}},
+			[]string{apply, export + "z", force + "d to the pin (this drops local commits)",
+				"check /p/w (wrong-url), /p/n (not-git) yourself, apply will not touch them"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := e.Remedies(tc.rep); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got  %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}

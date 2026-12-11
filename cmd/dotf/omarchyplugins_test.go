@@ -337,6 +337,134 @@ func TestOmarchyPlugins_StatusDiffers(t *testing.T) {
 	}
 }
 
+// TestOmarchyPlugins_Remedies: status and doctor name the same fix for each kind
+// of difference, once, and never one that apply or export would refuse.
+func TestOmarchyPlugins_Remedies(t *testing.T) {
+	const (
+		apply  = "`dotf omarchy plugins apply`"
+		export = "`dotf omarchy plugins export`"
+		force  = "`dotf omarchy plugins apply --force`"
+		look   = "will not touch"
+	)
+	listed := func(id, commit string) omarchyplugins.Plugin {
+		return omarchyplugins.Plugin{ID: id, URL: testPluginURL, Commit: commit}
+	}
+	// Each kind puts one plugin, named after the kind, in that condition.
+	kinds := []struct {
+		name  string
+		want  string
+		setup func(e *pluginsEnv, id string) []omarchyplugins.Plugin
+	}{
+		{"missing", apply, func(_ *pluginsEnv, id string) []omarchyplugins.Plugin {
+			return []omarchyplugins.Plugin{listed(id, unknownCommit)}
+		}},
+		{"behind", apply, func(e *pluginsEnv, id string) []omarchyplugins.Plugin {
+			old := e.install(id, testPluginURL)
+			pin := e.commit(id)
+			gitCmd(e.t, filepath.Join(e.pluginsDir(), id), "reset", "-q", "--hard", old)
+			return []omarchyplugins.Plugin{listed(id, pin)}
+		}},
+		{"differs", apply, func(e *pluginsEnv, id string) []omarchyplugins.Plugin {
+			e.install(id, testPluginURL)
+			return []omarchyplugins.Plugin{listed(id, unknownCommit)}
+		}},
+		{"off", apply, func(e *pluginsEnv, id string) []omarchyplugins.Plugin {
+			p := listed(id, e.install(id, testPluginURL))
+			p.Enabled = true
+			return []omarchyplugins.Plugin{p}
+		}},
+		{"ahead", export, func(e *pluginsEnv, id string) []omarchyplugins.Plugin {
+			pin := e.install(id, testPluginURL)
+			e.commit(id)
+			return []omarchyplugins.Plugin{listed(id, pin)}
+		}},
+		{"unlisted", export, func(e *pluginsEnv, id string) []omarchyplugins.Plugin {
+			e.install(id, testPluginURL)
+			return nil
+		}},
+		{"diverged", force, func(e *pluginsEnv, id string) []omarchyplugins.Plugin {
+			old := e.install(id, testPluginURL)
+			pin := e.commit(id)
+			dir := filepath.Join(e.pluginsDir(), id)
+			gitCmd(e.t, dir, "reset", "-q", "--hard", old)
+			gitCmd(e.t, dir, "commit", "-q", "--allow-empty", "-m", "mine")
+			return []omarchyplugins.Plugin{listed(id, pin)}
+		}},
+		{"modified", look, func(e *pluginsEnv, id string) []omarchyplugins.Plugin {
+			p := listed(id, e.install(id, testPluginURL))
+			if err := os.WriteFile(filepath.Join(e.pluginsDir(), id, "scratch"), nil, 0o644); err != nil {
+				e.t.Fatal(err)
+			}
+			return []omarchyplugins.Plugin{p}
+		}},
+		{"wrong-url", look, func(e *pluginsEnv, id string) []omarchyplugins.Plugin {
+			return []omarchyplugins.Plugin{listed(id, e.install(id, testPluginURL2))}
+		}},
+		{"not-git", look, func(e *pluginsEnv, id string) []omarchyplugins.Plugin {
+			if err := os.MkdirAll(filepath.Join(e.pluginsDir(), id), 0o755); err != nil {
+				e.t.Fatal(err)
+			}
+			return []omarchyplugins.Plugin{listed(id, unknownCommit)}
+		}},
+	}
+	check := func(t *testing.T, e *pluginsEnv, wants map[string]bool, folders []string) {
+		t.Helper()
+		shell := shellJSON(shellEntry("off", false))
+		code, _, errs := runPlugins(t, newPluginsRunner(shell), "status")
+		if code != 0 {
+			t.Errorf("status = %d, want 0", code)
+		}
+		rows := checkOmarchyPlugins(platform.Info{Omarchy: true}, e.engine(shell))
+		if len(rows) != 1 || rows[0].Status != checkWarn {
+			t.Fatalf("doctor rows = %+v, want one warning", rows)
+		}
+		for where, text := range map[string]string{"status": errs, "doctor": rows[0].Remedy} {
+			for _, remedy := range []string{apply, export, force, look} {
+				want := 0
+				if wants[remedy] {
+					want = 1
+				}
+				if got := strings.Count(text, remedy); got != want {
+					t.Errorf("%s gives %s %d times, want %d:\n%s", where, remedy, got, want, text)
+				}
+			}
+			for _, dir := range folders {
+				if !strings.Contains(text, dir) {
+					t.Errorf("%s does not name %s:\n%s", where, dir, text)
+				}
+			}
+			if wants[force] && !strings.Contains(text, "drops local commits") {
+				t.Errorf("%s does not say what --force drops:\n%s", where, text)
+			}
+		}
+	}
+
+	for _, k := range kinds {
+		t.Run(k.name, func(t *testing.T) {
+			e := newPluginsEnv(t)
+			e.writeList(k.setup(e, k.name)...)
+			var folders []string
+			if k.want == look {
+				folders = []string{filepath.Join(e.pluginsDir(), k.name)}
+			}
+			check(t, e, map[string]bool{k.want: true}, folders)
+		})
+	}
+	t.Run("all at once", func(t *testing.T) {
+		e := newPluginsEnv(t)
+		var list []omarchyplugins.Plugin
+		var folders []string
+		for _, k := range kinds {
+			list = append(list, k.setup(e, k.name)...)
+			if k.want == look {
+				folders = append(folders, filepath.Join(e.pluginsDir(), k.name))
+			}
+		}
+		e.writeList(list...)
+		check(t, e, map[string]bool{apply: true, export: true, force: true, look: true}, folders)
+	})
+}
+
 func TestOmarchyPlugins_StatusNoList(t *testing.T) {
 	newPluginsEnv(t)
 	code, out, errs := runPlugins(t, newPluginsRunner(""), "status")
@@ -476,13 +604,28 @@ func TestOmarchyPlugins_ApplyNothingToDo(t *testing.T) {
 func TestOmarchyPlugins_ApplyKeepNeedsNoPrompt(t *testing.T) {
 	e := newPluginsEnv(t)
 	pin := e.install("alpha.widget", testPluginURL)
-	e.commit("alpha.widget") // ahead of the pin
+	ahead := e.commit("alpha.widget")
 	e.writeList(omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: pin})
 	code, out, errs := runPlugins(t, newPluginsRunner(""), "apply")
 	if code != 0 || !strings.Contains(out, "action=keep") || !strings.Contains(errs, "newer than its pin") {
 		t.Errorf("apply of an ahead plugin = %d\n%s\n%s", code, out, errs)
 	}
-	// --force makes it a change, which needs consent.
+	// --force makes it a change. The dry run shows the HEAD it would leave.
+	planLine := "omarchy.plugin.plan=alpha.widget url=" + testPluginURL + " commit=" + pin + " action=reset head=" + ahead + "\n"
+	code, out, errs = runPlugins(t, newPluginsRunner(""), "apply", "--force", "--dry-run")
+	if code != 0 || !strings.Contains(out, planLine) || !strings.Contains(errs, "reset --hard "+ahead) {
+		t.Errorf("apply --force --dry-run = %d\n%s\n%s", code, out, errs)
+	}
+	_, out, _ = runPlugins(t, newPluginsRunner(""), "apply", "--force", "--dry-run", "--json")
+	var doc struct {
+		Plan []struct {
+			Head string `json:"head"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil || len(doc.Plan) != 1 || doc.Plan[0].Head != ahead {
+		t.Errorf("apply --force --dry-run --json lacks head %s (%v):\n%s", ahead, err, out)
+	}
+	// A real run needs consent.
 	code, _, errs = runPlugins(t, newPluginsRunner(""), "apply", "--force")
 	if code != 1 || !strings.Contains(errs, "--yes") {
 		t.Errorf("apply --force without --yes = %d %s", code, errs)
@@ -492,9 +635,9 @@ func TestOmarchyPlugins_ApplyKeepNeedsNoPrompt(t *testing.T) {
 	if code != 0 || e.head("alpha.widget") != pin || !strings.Contains(out, "action=reset") {
 		t.Errorf("apply --force --yes = %d (head %s, pin %s)\n%s\n%s", code, e.head("alpha.widget"), pin, out, errs)
 	}
-	// The plan is shown before it runs.
-	if !strings.Contains(errs, "omarchy.plugin.plan=alpha.widget") {
-		t.Errorf("no plan on stderr:\n%s", errs)
+	// The plan is shown before it runs, with the way back.
+	if !strings.Contains(errs, planLine) || !strings.Contains(errs, "reset --hard "+ahead) {
+		t.Errorf("no plan with the old HEAD on stderr:\n%s", errs)
 	}
 }
 
@@ -557,6 +700,14 @@ func pluginsConfirmRun(t *testing.T, answer string) (code int, e *pluginsEnv, pi
 	var errb bytes.Buffer
 	code = runOmarchy([]string{"plugins", "apply", "--force"}, devNull, &errb, strings.NewReader(answer), newPluginsRunner(""))
 	return code, e, pin, errb.String()
+}
+
+// The plan may only enable or reset, so the prompt must not say "install".
+func TestOmarchyPlugins_ConfirmPrompt(t *testing.T) {
+	const want = "apply these plugin changes? Plugins run unsandboxed in the Omarchy shell. [y/N] "
+	if omarchyPluginsConfirmPrompt != want {
+		t.Errorf("prompt = %q, want %q", omarchyPluginsConfirmPrompt, want)
+	}
 }
 
 func TestOmarchyPlugins_ApplyConfirmYes(t *testing.T) {
@@ -954,16 +1105,6 @@ func TestCheckOmarchyPlugins(t *testing.T) {
 		if row.Status != checkWarn || !strings.Contains(row.Remedy, "dotf omarchy plugins export") ||
 			strings.Contains(row.Remedy, "apply") {
 			t.Errorf("row = %+v, want a warning with the export remedy only", row)
-		}
-	})
-
-	t.Run("apply wins when a plugin is missing and another is unlisted", func(t *testing.T) {
-		e := newPluginsEnv(t)
-		e.writeList(omarchyplugins.Plugin{ID: "alpha.widget", URL: testPluginURL, Commit: unknownCommit})
-		e.install("zeta", testPluginURL2)
-		row := one(t, checkOmarchyPlugins(omarchyHost, e.engine("")))
-		if row.Status != checkWarn || !strings.Contains(row.Remedy, "dotf omarchy plugins apply") {
-			t.Errorf("row = %+v, want a warning with the apply remedy", row)
 		}
 	})
 
