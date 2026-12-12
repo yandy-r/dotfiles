@@ -24,6 +24,7 @@ Use repeated `--only` flags for multiple apps. Bare app names select their exact
 | Grok Bot | Vendor CDN repo | Homebrew cask | AUR `grok-bot-bin`; Omarchy repo `grok-bot` on Omarchy |
 | WezTerm | Author's nightly COPR | Homebrew cask | Distro package |
 | Ghostty | Community COPR listed by Ghostty | Homebrew cask | Distro package |
+| Alacritty (backs the Hyprland terminal binds) | Distro package | Not installed | Distro package |
 | Herdr (`herdr-app`) | Official rolling installer | Official rolling installer (Apple silicon) | Official rolling installer |
 | Zed Preview | Official rolling preview tarball | `zed@preview` cask | Official rolling preview tarball |
 | LM Studio | Official rolling AppImage | Homebrew cask | Official rolling AppImage |
