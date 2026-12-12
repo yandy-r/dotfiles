@@ -196,7 +196,9 @@ var helpRegistry = []commandHelp{
 			"prerequisite paths found, the full applicable-package tally, symlink health,\n" +
 			"and sysconfig support level). Checks cover platform compatibility, required\n" +
 			"prerequisites (git, a download tool, the package manager, sudo),\n" +
-			"declared-package drift (via the same truthful probe as status/diff), symlink\n" +
+			"declared-package drift (via the same truthful probe as status/diff; it warns\n" +
+			"only about the default set bare `dotf install` selects, with its requires,\n" +
+			"and gives other missing packages as a count), symlink\n" +
 			"health (broken, not-yet-created, and stale links into the repo — the latter\n" +
 			"warn with a dotf link --prune remedy), the symlink backup dirs (count and\n" +
 			"size; warns above 10 with a dotf backup prune remedy), sysconfig support for\n" +

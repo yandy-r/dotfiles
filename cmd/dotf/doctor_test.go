@@ -46,17 +46,55 @@ func parsePkgManifest(t *testing.T, toml string) *manifest.Manifest {
 	return m
 }
 
-const singlePkgManifest = `[[package]]
+const gitPkg = `[[package]]
 name = "git"
 backend = "pkg"
 names = { pacman = "git", apt = "git", dnf = "git", yum = "git", zypper = "git", homebrew = "git" }
 `
 
-const twoPkgManifest = singlePkgManifest + `
+const zoxidePkg = `
 [[package]]
 name = "zoxide"
 backend = "pkg"
 names = { pacman = "zoxide", apt = "zoxide", dnf = "zoxide", zypper = "zoxide", homebrew = "zoxide" }
+`
+
+// singlePkgManifest and twoPkgManifest put every package in the default set,
+// the only set doctor's packages.drift warns about.
+const singlePkgManifest = gitPkg + `
+[intents.base]
+default = true
+packages = ["git"]
+`
+
+const twoPkgManifest = gitPkg + zoxidePkg + `
+[intents.base]
+default = true
+packages = ["git", "zoxide"]
+`
+
+// optionalPkgManifest keeps zoxide out of the default set: it is only in an
+// opt-in intent.
+const optionalPkgManifest = gitPkg + zoxidePkg + `
+[intents.base]
+default = true
+packages = ["git"]
+
+[intents.extra]
+default = false
+packages = ["zoxide"]
+`
+
+// requiresPkgManifest reaches zoxide only through a default package's requires.
+const requiresPkgManifest = `[[package]]
+name = "git"
+backend = "pkg"
+names = { pacman = "git", apt = "git", dnf = "git", yum = "git", zypper = "git", homebrew = "git" }
+requires = ["zoxide"]
+` + zoxidePkg + `
+[intents.base]
+default = true
+packages = ["git"]
 `
 
 // ----------------------------------------------------------------------------
@@ -232,6 +270,56 @@ func TestCheckPackages(t *testing.T) {
 		}
 		if !strings.Contains(c.Remedy, "dotf apply") {
 			t.Errorf("remedy = %q, want it to name dotf apply", c.Remedy)
+		}
+	})
+
+	t.Run("optional-missing-is-count-only", func(t *testing.T) {
+		// zoxide is missing but only in an opt-in intent: bare `dotf install`
+		// would not install it, so it must not warn or be itemized.
+		fake := archPacmanFake(t)
+		engine := testDriftEngine(t, fake)
+		c := checkPackages(parsePkgManifest(t, optionalPkgManifest), engine, archInfo())
+		if c.Status != checkOK || len(c.Items) != 0 {
+			t.Fatalf("checkPackages = %q items=%+v, want ok with no items", c.Status, c.Items)
+		}
+		if c.Detail != "all 1 applicable default packages installed; 1 optional package(s) not installed" {
+			t.Errorf("detail = %q, want the default count plus the optional count", c.Detail)
+		}
+	})
+
+	t.Run("default-requires-warn", func(t *testing.T) {
+		// zoxide is in no intent but a default package requires it, so bare
+		// `dotf install` installs it and doctor warns about it.
+		fake := archPacmanFake(t)
+		engine := testDriftEngine(t, fake)
+		c := checkPackages(parsePkgManifest(t, requiresPkgManifest), engine, archInfo())
+		if c.Status != checkWarn || len(c.Items) != 1 || c.Items[0].Name != "zoxide" {
+			t.Fatalf("checkPackages = %q items=%+v, want warn itemizing zoxide", c.Status, c.Items)
+		}
+		if c.Detail != "1 of 2 applicable default packages not installed" {
+			t.Errorf("detail = %q", c.Detail)
+		}
+	})
+
+	t.Run("remedy-selects-the-warned-set", func(t *testing.T) {
+		// The suggested bare `dotf install` must select every itemized package,
+		// so following the remedy clears the warning.
+		for _, toml := range []string{twoPkgManifest, optionalPkgManifest, requiresPkgManifest} {
+			m := parsePkgManifest(t, toml)
+			c := checkPackages(m, testDriftEngine(t, archPacmanFake(t)), archInfo())
+			sel, err := filterPackagesForHost(m, packagesForInstall(m, nil, false), nil, nil, archInfo())
+			if err != nil {
+				t.Fatal(err)
+			}
+			selected := map[string]bool{}
+			for _, p := range sel {
+				selected[p.Name] = true
+			}
+			for _, it := range c.Items {
+				if !selected[it.Name] {
+					t.Errorf("warned package %q is not selected by bare dotf install", it.Name)
+				}
+			}
 		}
 	})
 
@@ -788,7 +876,7 @@ func TestPrintDoctorRemedies_Items(t *testing.T) {
 	checks := []doctorCheck{
 		{
 			Category: "packages", Name: "drift", Status: checkWarn,
-			Detail: "1 of 34 applicable packages not installed",
+			Detail: "1 of 34 applicable default packages not installed",
 			Remedy: "run `dotf install` or `dotf apply`",
 			Items:  []doctorItem{{Kind: "package", Name: "starship", Backend: "github-release", Class: "pinned"}},
 		},
@@ -811,7 +899,7 @@ func TestPrintDoctorRemedies_Items(t *testing.T) {
 	out := stderr.String()
 
 	// Aggregate lines are unchanged (single line per check, "detail; remedy").
-	if !strings.Contains(out, "[warn] packages.drift: 1 of 34 applicable packages not installed; run `dotf install` or `dotf apply`") {
+	if !strings.Contains(out, "[warn] packages.drift: 1 of 34 applicable default packages not installed; run `dotf install` or `dotf apply`") {
 		t.Errorf("stderr missing the packages.drift aggregate line\n%s", out)
 	}
 	// One indented bullet per item, with the rendered identity/action.
