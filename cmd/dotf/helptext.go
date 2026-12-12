@@ -95,11 +95,20 @@ var helpRegistry = []commandHelp{
 		summary: "Install packages declared in the manifest",
 		usage:   "dotf install [flags] [name...]",
 		long: "Resolve the manifest, detect the host platform, and install the declared\n" +
-			"packages via the backend engine. With no --intent flags the default set is\n" +
-			"installed (the same packages as bare apply --headless); --all with no\n" +
-			"--intent installs every manifest package, opt-in intents included. Each\n" +
-			"--intent selects that intent's packages instead, and\n" +
-			"positional names install just those packages (folded into the --only set).\n" +
+			"packages via the backend engine. Selection:\n" +
+			"  - With no --intent the default set is installed: the automatic members\n" +
+			"    of the default intents (base, dev), the same packages as bare\n" +
+			"    apply --headless.\n" +
+			"  - Each --intent selects that intent's automatic members instead of the\n" +
+			"    default set (repeatable).\n" +
+			"  - An intent's optional members are never installed on their own: --with\n" +
+			"    <name> adds one package (and its platform siblings), and --all adds\n" +
+			"    every optional member of the selected intents. --all with no --intent\n" +
+			"    selects every manifest package, opt-in intents included.\n" +
+			"  - --only <name> and positional names (folded into the --only set)\n" +
+			"    install exactly those packages, independent of --intent; --with cannot\n" +
+			"    be combined with them. --skip excludes names last.\n" +
+			"dotf status, diff and plan --json mark optional packages.\n\n" +
 			"Packages whose backend cannot run on this host are skipped as\n" +
 			"\"not-applicable\", not failed. GUI packages (claude-desktop, espanso) are also\n" +
 			"not-applicable without a graphical session (SSH, TTY, container), even with\n" +
@@ -128,6 +137,8 @@ var helpRegistry = []commandHelp{
 			"dotf install --dry-run",
 			"dotf install --all --dry-run",
 			"dotf install --intent ai --intent desktop",
+			"dotf install --intent desktop --all",
+			"dotf install --with obsidian",
 			"dotf install claude",
 			"dotf install --only claude-desktop --only espanso",
 			"dotf install claude --update",
@@ -367,13 +378,24 @@ var helpRegistry = []commandHelp{
 			"drops into the guided wizard; non-interactively it refuses unless headless. --dry-run composes the\n" +
 			"plan and never primes sudo. The symlink phase backs up every real file it\n" +
 			"replaces into ~/.config/dotfiles_backup_<epoch> (flag-only --no-backup opts\n" +
-			"out); recover with dotf backup restore <id>. Exit codes:\n" +
+			"out); recover with dotf backup restore <id>.\n\n" +
+			"The packages phase installs the default set (the automatic members of the\n" +
+			"default intents, base and dev) when headless; each --intent selects that\n" +
+			"intent instead, and in the wizard preselects it. --gaming adds the gaming\n" +
+			"intent. Optional intent members are offered, never installed on their own:\n" +
+			"--with <name> adds one package and --all adds every optional member of the\n" +
+			"selected intents. --only selects exactly the named packages and --skip\n" +
+			"excludes names last. --dry-run never opens the wizard: it previews the set\n" +
+			"a headless apply with the same flags would install.\n\n" +
+			"Exit codes:\n" +
 			"0 converged, 1 completed-with-failures, 2 usage error, 3 hard abort.",
 		examples: []string{
 			"dotf apply",
 			"dotf apply --headless",
 			"dotf apply --dry-run",
 			"dotf apply --headless --gaming --snapper",
+			"dotf apply --dry-run --intent ai --all",
+			"dotf apply --headless --with obsidian",
 		},
 		setFlags: func(fs *flag.FlagSet) { setApplyFlags(fs) },
 	},
