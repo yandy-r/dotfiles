@@ -160,6 +160,7 @@ func packageIndex(m *manifest.Manifest) map[string]manifest.Package {
 // Installed is omitted because plan probes nothing about the host.
 func planReport(m *manifest.Manifest, sel tui.Selection) commandReport {
 	index := packageIndex(m)
+	optional := optionalPackages(m)
 
 	reports := make([]packageReport, 0, len(sel.Packages))
 	for _, name := range sel.Packages {
@@ -173,6 +174,7 @@ func planReport(m *manifest.Manifest, sel tui.Selection) commandReport {
 			Applicable: true,
 			Action:     "install",
 			Class:      string(pkg.EffectiveClass()),
+			Optional:   optional[name],
 		})
 	}
 

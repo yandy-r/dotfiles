@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"io"
+
+	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
 // This file defines the stable `--json` output shape shared by the read-only
@@ -50,6 +52,32 @@ type packageReport struct {
 	// WantVersion is the version the manifest/lock pins now, for
 	// receipt-backed packages.
 	WantVersion string `json:"want_version,omitempty"`
+	// Optional marks a package that is a member of at least one intent and
+	// automatic in none: it is offered but installed only when asked for
+	// (--with, --all), so a missing optional package is not a missing default
+	// one. Additive and omitempty.
+	Optional bool `json:"optional,omitempty"`
+}
+
+// optionalPackages returns the names of m's optional-only packages: listed in
+// some intent's Optional and in no intent's Packages. A package automatic in
+// any intent is not optional, and one in no intent is not optional either.
+func optionalPackages(m *manifest.Manifest) map[string]bool {
+	automatic := make(map[string]bool)
+	for _, in := range m.Intents {
+		for _, name := range in.Packages {
+			automatic[name] = true
+		}
+	}
+	optional := make(map[string]bool)
+	for _, in := range m.Intents {
+		for _, name := range in.Optional {
+			if !automatic[name] {
+				optional[name] = true
+			}
+		}
+	}
+	return optional
 }
 
 // classSummary is the aggregate governance histogram emitted by status/diff
