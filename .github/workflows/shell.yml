@@ -55,6 +55,13 @@ env:
   # work. Keep it equal to the `shellcheck` pin in mise/config.toml, so local
   # and CI runs report the same findings.
   SHELLCHECK_VERSION: v0.10.0
+  # golangci-lint for tests/shell/go-tools.bats, which runs
+  # `golangci-lint config verify` on the bin/go-tools.sh .golangci.yml
+  # template. Keep it equal to the golangci-lint-action `version` in go.yml so
+  # the template is checked against the same schema CI lints Go with. The
+  # SHA-256 is the linux-amd64 tarball's entry in the release checksums file.
+  GOLANGCI_LINT_VERSION: 2.12.2
+  GOLANGCI_LINT_SHA256: 8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae3943893a553
 
 jobs:
   shellcheck:
@@ -153,6 +160,23 @@ jobs:
           /tmp/bats-core/install.sh "$HOME/.local"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+      - name: Install golangci-lint (Linux)
+        # Pinned, checksum-verified upstream tarball under $HOME (no sudo, no
+        # third-party action), so the go-tools bats test runs its
+        # `golangci-lint config verify` check instead of skipping.
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          tarball="golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64.tar.gz"
+          curl -fsSL -o "/tmp/${tarball}" \
+            "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/${tarball}"
+          echo "${GOLANGCI_LINT_SHA256}  /tmp/${tarball}" | sha256sum -c -
+          tar -xzf "/tmp/${tarball}" -C /tmp
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 "/tmp/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64/golangci-lint" "$HOME/.local/bin/golangci-lint"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/golangci-lint" version
+
       - name: Local overrides hook
         run: bash scripts/test-shell-local-hook.sh
 
@@ -237,6 +261,10 @@ jobs:
         run: bash scripts/test-tea-tools.sh
 
       - name: Bats suite
+        env:
+          # Linux installs golangci-lint above, so a missing binary there is a
+          # failure rather than a skip. macOS does not install it and skips.
+          GO_TOOLS_REQUIRE_GOLANGCI: ${{ runner.os == 'Linux' && '1' || '0' }}
         run: bats tests/shell
 
   bats-bash32:
