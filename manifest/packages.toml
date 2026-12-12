@@ -173,6 +173,8 @@ packages = [
     "ghostty",
     "ghostty-fedora",
     "ghostty-macos",
+    # Alacritty backs the Hyprland terminal binds (hypr/bindings.lua).
+    "alacritty",
     "herdr-app",
     "herdr-app-macos",
     # Vendor-repo apps.
@@ -1125,6 +1127,16 @@ backend = "pkg"
 os = "macos"
 requires_desktop = true
 names = { homebrew = "ghostty" }
+
+[[package]]
+# Alacritty from the distro repositories. The Hyprland binds (hypr/bindings.lua)
+# launch it for the floating terminal and the TUI popups, and dotf link links
+# alacritty/ everywhere. Linux only, like the binds that need it.
+name = "alacritty"
+backend = "pkg"
+os = "linux"
+requires_desktop = true
+names = { pacman = "alacritty", apt = "alacritty", dnf = "alacritty", zypper = "alacritty" }
 
 [[package]]
 # 1Password from the official vendor repositories. The arm64/aarch64 repo trees
