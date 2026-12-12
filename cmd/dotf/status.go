@@ -113,10 +113,12 @@ func driftReport(stdout io.Writer, m *manifest.Manifest, engine *backend.Engine,
 		return pkgs[i].Name < pkgs[j].Name
 	})
 
+	optional := optionalPackages(m)
 	lines := make([]string, 0, len(pkgs))
 	reports := make([]packageReport, 0, len(pkgs))
 	for _, pkg := range pkgs {
 		class := string(pkg.EffectiveClass())
+		opt := optional[pkg.Name]
 		applicable, probeErr := engine.Applicable(pkg, info)
 		if probeErr != nil {
 			return 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)
@@ -124,7 +126,7 @@ func driftReport(stdout io.Writer, m *manifest.Manifest, engine *backend.Engine,
 		if !applicable {
 			if !onlyMissing {
 				lines = append(lines, fmt.Sprintf("package=%s backend=%s applicable=false", pkg.Name, pkg.Backend))
-				reports = append(reports, packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: false, Class: class})
+				reports = append(reports, packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: false, Class: class, Optional: opt})
 			}
 			continue
 		}
@@ -134,7 +136,7 @@ func driftReport(stdout io.Writer, m *manifest.Manifest, engine *backend.Engine,
 		if _, provided := engine.SystemProvider(pkg); provided {
 			if !onlyMissing {
 				lines = append(lines, fmt.Sprintf("package=%s backend=%s system-provided=true", pkg.Name, pkg.Backend))
-				reports = append(reports, packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: true, Class: class, SystemProvided: true})
+				reports = append(reports, packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: true, Class: class, SystemProvided: true, Optional: opt})
 			}
 			continue
 		}
@@ -144,7 +146,7 @@ func driftReport(stdout io.Writer, m *manifest.Manifest, engine *backend.Engine,
 			return 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)
 		}
 		installed := ps.State.Present()
-		row := packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: true, Installed: &installed, Class: class, State: string(ps.State)}
+		row := packageReport{Name: pkg.Name, Backend: string(pkg.Backend), Applicable: true, Installed: &installed, Class: class, State: string(ps.State), Optional: opt}
 		if ps.State.Versioned() {
 			row.Version, row.WantVersion = ps.Have, ps.Want
 		}
