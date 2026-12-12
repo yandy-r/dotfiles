@@ -8,22 +8,24 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/yandy-r/dotfiles/internal/gitpin"
 )
 
 // State is how one installed plugin compares with its list entry.
-type State string
+type State = gitpin.State
 
 // The states, in the order inspect decides them (the commit states come last).
 const (
-	StateOK       State = "ok"
-	StateMissing  State = "missing"
-	StateBehind   State = "behind"    // the pin is ahead of the checkout
-	StateAhead    State = "ahead"     // the checkout is ahead of the pin
-	StateDiverged State = "diverged"  // each has commits the other lacks
-	StateDiffers  State = "differs"   // the pin is not in the checkout, so which side is newer is unknown
-	StateModified State = "modified"  // local changes, tracked or untracked
-	StateWrongURL State = "wrong-url" // origin is not the listed URL
-	StateNotGit   State = "not-git"   // a folder without .git, or a symlink
+	StateOK       = gitpin.StateOK
+	StateMissing  = gitpin.StateMissing
+	StateBehind   = gitpin.StateBehind   // the pin is ahead of the checkout
+	StateAhead    = gitpin.StateAhead    // the checkout is ahead of the pin
+	StateDiverged = gitpin.StateDiverged // each has commits the other lacks
+	StateDiffers  = gitpin.StateDiffers  // the pin is not in the checkout, so which side is newer is unknown
+	StateModified = gitpin.StateModified // local changes, tracked or untracked
+	StateWrongURL = gitpin.StateWrongURL // origin is not the listed URL
+	StateNotGit   = gitpin.StateNotGit   // a folder without .git, or a symlink
 )
 
 // Item is one listed plugin as found on this host.
@@ -136,107 +138,14 @@ func (e *Engine) Remedies(rep Report) []string {
 	return out
 }
 
-// inspect classifies the checkout of p and returns the state and its HEAD. The
-// checks run in a fixed order, and the first that applies wins: missing,
-// not-git, wrong-url, modified, then the commit comparison. It never fetches.
+// inspect classifies the checkout of p and returns the state and its HEAD
+// (gitpin.Git.Inspect). It never fetches.
 func (e *Engine) inspect(p Plugin) (State, string, error) {
-	dir := filepath.Join(e.PluginsDir, p.ID)
-	info, err := os.Lstat(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return StateMissing, "", nil
-	}
-	if err != nil {
-		return "", "", err
-	}
-	// A symlink is never treated as a checkout, even to a good one: apply must
-	// not write through it.
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return StateNotGit, "", nil
-	}
-	if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return StateNotGit, "", nil
-		}
-		return "", "", err
-	}
-	head, err := e.git(dir, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		if exitCode(err) > 0 { // a .git that git cannot read a HEAD from is no checkout
-			return StateNotGit, "", nil
-		}
-		return "", "", err
-	}
-
-	// config --get, not `remote get-url`: get-url applies insteadOf rules, and
-	// the list records the URL as it was given to clone.
-	origin, err := e.git(dir, "config", "--get", "remote.origin.url")
-	if err != nil && exitCode(err) != 1 { // exit 1 is "no such key"
-		return "", "", err
-	}
-	if normalizeURL(origin) != normalizeURL(p.URL) {
-		return StateWrongURL, head, nil
-	}
-
-	dirty, err := e.localChanges(dir)
-	if err != nil {
-		return "", "", err
-	}
-	if dirty != "" {
-		return StateModified, head, nil
-	}
-
-	if head == p.Commit {
-		return StateOK, head, nil
-	}
-	if _, err := e.git(dir, "cat-file", "-e", p.Commit+"^{commit}"); err != nil {
-		if exitCode(err) > 0 {
-			return StateDiffers, head, nil
-		}
-		return "", "", err
-	}
-	behind, err := e.isAncestor(dir, head, p.Commit)
-	if err != nil {
-		return "", "", err
-	}
-	if behind {
-		return StateBehind, head, nil
-	}
-	ahead, err := e.isAncestor(dir, p.Commit, head)
-	if err != nil {
-		return "", "", err
-	}
-	if ahead {
-		return StateAhead, head, nil
-	}
-	return StateDiverged, head, nil
+	return e.g().Inspect(filepath.Join(e.PluginsDir, p.ID), p.URL, p.Commit)
 }
 
-// localChanges is git's list of changed and untracked files, empty for a clean
-// checkout. The flag overrides status.showUntrackedFiles, which can hide files.
-func (e *Engine) localChanges(dir string) (string, error) {
-	return e.git(dir, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal")
-}
-
-// isAncestor reports whether commit a is an ancestor of b (or equal to it).
-func (e *Engine) isAncestor(dir, a, b string) (bool, error) {
-	_, err := e.git(dir, "merge-base", "--is-ancestor", a, b)
-	switch {
-	case err == nil:
-		return true, nil
-	case exitCode(err) == 1:
-		return false, nil
-	default:
-		return false, err
-	}
-}
-
-// normalizeURL makes two spellings of one remote compare equal: git accepts a
-// URL with or without the trailing ".git" and "/".
-func normalizeURL(u string) string {
-	u = strings.TrimRight(u, "/")
-	u = strings.TrimSuffix(u, ".git")
-	return strings.TrimRight(u, "/")
-}
+// localChanges is git's list of changed and untracked files.
+func (e *Engine) localChanges(dir string) (string, error) { return e.g().LocalChanges(dir) }
 
 // unlisted returns the sorted ids of git checkouts in the plugins folder that
 // are not in listed. Symlinks, hidden folders (apply's staging area), folders

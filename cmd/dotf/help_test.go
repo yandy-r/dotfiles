@@ -698,7 +698,7 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		{"unlink", func(fs *flag.FlagSet) { setUnlinkFlags(fs) },
 			[]string{"all", "dry-run", "restore"}},
 		{"omarchy", func(fs *flag.FlagSet) { setOmarchyFlags(fs) },
-			[]string{"dry-run", "force", "json", "no-reload", "path", "prune", "reset", "uninstall", "video-path", "yes"}},
+			[]string{"dry-run", "force", "json", "no-reload", "path", "prune", "reset", "set-current", "uninstall", "video-path", "yes"}},
 		// install/plan/status/diff/sysconfig/lock each add --no-user-config via a
 		// SEPARATE setNoUserConfigFlag call (their runX + help closures), which is
 		// why these cases wrap the base setter with it — mirroring the real

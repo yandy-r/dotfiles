@@ -6,13 +6,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/yandy-r/dotfiles/internal/rc"
+	"github.com/yandy-r/dotfiles/internal/gitpin"
 )
 
 // stagePrefix names the hidden folders installs are prepared in. They sit in
@@ -177,9 +176,7 @@ func (e *Engine) planStep(p Plugin, force, dryRun bool) Step {
 }
 
 // resetCommand is the shell command that moves the checkout in dir to commit.
-func resetCommand(dir, commit string) string {
-	return "git -C " + rc.ShellQuote(dir) + " reset --hard " + commit
-}
+func resetCommand(dir, commit string) string { return gitpin.ResetCommand(dir, commit) }
 
 // Apply carries out a plan and returns one outcome per step, in order. One
 // plugin's failure does not stop the others. All code changes come first, then
@@ -356,50 +353,12 @@ func (e *Engine) moveToPin(s Step) (changed bool, err error) {
 	return false, fmt.Errorf("%w; went back to %s", err, head)
 }
 
-// recoverySteps says how to take dir back to commit by hand without losing
-// work: look first, then reset.
-func recoverySteps(dir, commit string) string {
-	return fmt.Sprintf("Run `git -C %s status` first and save any edits or commits of your own; then `%s` restores the old version",
-		rc.ShellQuote(dir), resetCommand(dir, commit))
-}
+// recoverySteps says how to take dir back to commit by hand without losing work.
+func recoverySteps(dir, commit string) string { return gitpin.RecoverySteps(dir, commit) }
 
 // checkOverwrites refuses a move that would replace files git does not track.
-// Status does not list ignored files, and both merge and reset overwrite them
-// without a word when the new commit has something at the same path.
 func (e *Engine) checkOverwrites(dir, from, to string) error {
-	out, err := e.gitRaw(dir, "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=A", from, to)
-	if err != nil {
-		return err
-	}
-	if out == "" {
-		return nil
-	}
-	added, folders := map[string]bool{}, map[string]bool{}
-	for _, f := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
-		added[f] = true
-		for d := path.Dir(f); d != "."; d = path.Dir(d) {
-			folders[d] = true
-		}
-	}
-	// Without an exclude option, --others lists ignored files as well.
-	out, err = e.gitRaw(dir, "ls-files", "--others", "-z")
-	if err != nil {
-		return err
-	}
-	for _, f := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
-		f = strings.TrimSuffix(f, "/") // a nested repository
-		if f == "" {
-			continue
-		}
-		clash := added[f] || folders[f]
-		for d := path.Dir(f); d != "." && !clash; d = path.Dir(d) {
-			clash = added[d]
-		}
-		if clash {
-			return fmt.Errorf("the pinned commit would overwrite the local file %s; left alone", filepath.Join(dir, f))
-		}
-	}
-	return nil
+	return e.g().CheckOverwrites(dir, from, to)
 }
 
 // verify checks that dir holds the pinned commit of the listed plugin and that
@@ -450,26 +409,10 @@ func (e *Engine) checkSoleID(id string) error {
 	return nil
 }
 
-func (e *Engine) hasCommit(dir, commit string) bool {
-	_, err := e.git(dir, "cat-file", "-e", commit+"^{commit}")
-	return err == nil
-}
+func (e *Engine) hasCommit(dir, commit string) bool { return e.g().HasCommit(dir, commit) }
 
-// fetchPin gets a commit that is not in the checkout: by hash, which works
-// even when no branch has it any more, or with a plain fetch from a server
-// that does not serve hashes.
-func (e *Engine) fetchPin(dir, commit string) error {
-	if _, err := e.git(dir, "fetch", "--quiet", "origin", commit); err == nil && e.hasCommit(dir, commit) {
-		return nil
-	}
-	if _, err := e.git(dir, "fetch", "--quiet", "origin"); err != nil {
-		return fmt.Errorf("could not fetch the pinned commit %s: %w", commit, err)
-	}
-	if !e.hasCommit(dir, commit) {
-		return fmt.Errorf("the pinned commit %s is not in the remote repository", commit)
-	}
-	return nil
-}
+// fetchPin gets a commit that is not in the checkout (gitpin.Git.FetchPin).
+func (e *Engine) fetchPin(dir, commit string) error { return e.g().FetchPin(dir, commit) }
 
 // refreshShell tells the shell about changed code: a rescan adds new plugins
 // in place, and only updated ones need the reload that rebuilds them all.

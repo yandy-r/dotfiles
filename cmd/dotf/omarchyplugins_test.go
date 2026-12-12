@@ -1010,7 +1010,7 @@ func TestOmarchyPlugins_MultiLineErrorsStayOffKeyValueLines(t *testing.T) {
 		{ID: "b.widget", Action: omarchyplugins.ActionNone, Enabled: true, Warning: "warn one\nwarn two"},
 	}
 	doc := omarchyPluginsApplyDoc{Outcomes: outcomes, Failed: len(omarchyPluginsFailed(outcomes))}
-	if err := omarchyPluginsEmit(env, doc, omarchyPluginsResultLines(doc)); err != nil {
+	if err := omarchyListEmit(env, doc, omarchyPluginsResultLines(doc)); err != nil {
 		t.Fatal(err)
 	}
 	omarchyPluginsWriteNotes(env, outcomes)

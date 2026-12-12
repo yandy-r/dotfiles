@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "current": "eva-01",
+  "themes": [
+    {
+      "name": "abstract-black",
+      "url": "https://github.com/devSviat/omarchy-abstract-black-theme",
+      "commit": "f3139d1c7dcff0e8f56cc376601d238dbace3ea6"
+    },
+    {
+      "name": "cthulhu-colour-out-of-space",
+      "url": "https://github.com/sonderbydk/omarchy-cthulhu-colour-out-of-space-theme.git",
+      "commit": "0b4c82b29a8c1611832b3bf6bb2c5cd4e7cfd35d"
+    },
+    {
+      "name": "eva-01",
+      "url": "https://github.com/ql1max/omarchy-eva-01",
+      "commit": "98c2f8e3fe36717b648fb5aa46339007182be018"
+    }
+  ]
+}

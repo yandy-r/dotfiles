@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/gitpin"
 )
 
 // Engine compares the plugin list with a host, and (in later layers) changes
@@ -44,41 +44,17 @@ func New(r exec.Runner, repoRoot, home string) *Engine {
 	}
 }
 
-// gitLocationVars point git at a repository and win over -C. git sets them for
-// its hooks, so dotf can inherit them.
-var gitLocationVars = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE"}
+// gitLocationVars point git at a repository and win over -C; see gitpin.
+var gitLocationVars = gitpin.LocationVars
 
-// git runs git in dir and returns its trimmed stdout. It never prompts: a
-// credential or host-key question fails instead of hanging. It works on the
-// repository in dir whatever the environment says. The error wraps
-// the runner's (so exitCode still works) and carries git's stderr.
+// git runs git in dir through gitpin and returns its trimmed stdout, without
+// prompts and whatever the environment says about the repository.
 func (e *Engine) git(dir string, args ...string) (string, error) {
-	out, err := e.gitRaw(dir, args...)
-	return strings.TrimSpace(out), err
+	return e.g().Run(dir, args...)
 }
 
-// gitRaw is git with stdout untouched, for -z lists: a file name may start
-// with a space.
-func (e *Engine) gitRaw(dir string, args ...string) (string, error) {
-	var full []string
-	for _, name := range gitLocationVars {
-		full = append(full, "-u", name)
-	}
-	full = append(full, "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", dir)
-	full = append(full, args...)
-	out, err := e.R.Output("env", full...)
-	if err != nil {
-		verb := "command"
-		for _, a := range args {
-			if !strings.HasPrefix(a, "-") {
-				verb = a
-				break
-			}
-		}
-		return "", commandError("git "+verb, err)
-	}
-	return string(out), nil
-}
+// g is the git layer shared with the themes group.
+func (e *Engine) g() gitpin.Git { return gitpin.Git{R: e.R} }
 
 // omarchy runs an Omarchy command for its effect; an error carries its stderr.
 func (e *Engine) omarchy(name string, args ...string) error {
@@ -88,27 +64,8 @@ func (e *Engine) omarchy(name string, args ...string) error {
 	return nil
 }
 
-// commandError wraps a runner error with what was run and, when the command
-// said why it failed, its stderr.
-func commandError(what string, err error) error {
-	var ee *osexec.ExitError
-	if errors.As(err, &ee) {
-		if msg := strings.TrimSpace(string(ee.Stderr)); msg != "" {
-			return fmt.Errorf("%s: %w: %s", what, err, msg)
-		}
-	}
-	return fmt.Errorf("%s: %w", what, err)
-}
-
-// exitCode is the exit status of a failed command, or -1 when err is not
-// about a command that ran and exited (it never started, for example).
-func exitCode(err error) int {
-	var ee *osexec.ExitError
-	if errors.As(err, &ee) {
-		return ee.ExitCode()
-	}
-	return -1
-}
+// commandError wraps a runner error with what was run and its stderr.
+func commandError(what string, err error) error { return gitpin.CommandError(what, err) }
 
 // livePlugin is what the running shell reports about one plugin.
 type livePlugin struct {

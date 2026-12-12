@@ -10,6 +10,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/omarchy"
 	"github.com/yandy-r/dotfiles/internal/omarchyplugins"
+	"github.com/yandy-r/dotfiles/internal/omarchythemes"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
@@ -158,4 +159,83 @@ func omarchyPluginsUnchecked(rep omarchyplugins.Report) string {
 		why = "the Omarchy shell does not list " + them
 	}
 	return fmt.Sprintf("; not checked whether %s %s enabled: %s", strings.Join(ids, ", "), verb, why)
+}
+
+// omarchyThemesEngine returns the themes engine for the repo at repoRoot, or
+// nil when the root is unknown.
+func omarchyThemesEngine(r exec.Runner, repoRoot, home, omarchyPath string) *omarchythemes.Engine {
+	if repoRoot == "" {
+		return nil
+	}
+	return omarchythemes.New(r, repoRoot, home, omarchyPath)
+}
+
+// checkOmarchyThemes composes the omarchythemes engine's read-only Status into
+// the omarchy.themes check: warn when the themes on this host, or the theme in
+// use, differ from the list omarchy/themes.json, ok otherwise. Status is
+// offline, so the check never fetches. It never fails, and the row is omitted
+// on a host that does not run Omarchy, when the repo root is unknown (e is
+// nil) and when there is no list. The remedy is Engine.Remedies, the rule
+// `status` uses.
+func checkOmarchyThemes(info platform.Info, e *omarchythemes.Engine) []doctorCheck {
+	if !info.Omarchy || e == nil {
+		return nil
+	}
+	if _, err := os.Stat(e.ListPath); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	rep, err := e.Status()
+	if err != nil {
+		return []doctorCheck{{
+			Category: "omarchy", Name: "themes", Status: checkWarn,
+			Detail: err.Error(), Remedy: "fix " + e.ListPath + " or the theme folders; `dotf omarchy themes status` shows the same error",
+		}}
+	}
+	if !rep.Exists {
+		return nil
+	}
+
+	var items []doctorItem
+	for _, it := range rep.Items {
+		if it.Drifted() {
+			items = append(items, doctorItem{Kind: "omarchy", Name: it.Theme.Name, Action: string(it.State)})
+		}
+	}
+	listedDrift := len(items)
+	if rep.CurrentDrifted() {
+		items = append(items, doctorItem{Kind: "omarchy", Name: rep.Current, Action: "not-current"})
+	}
+	for _, name := range rep.Unlisted {
+		items = append(items, doctorItem{Kind: "omarchy", Name: name, Action: "unlisted"})
+	}
+	if len(items) == 0 {
+		noun := "themes"
+		if len(rep.Items) == 1 {
+			noun = "theme"
+		}
+		detail := fmt.Sprintf("%d %s", len(rep.Items), noun)
+		if rep.Current != "" {
+			detail += "; current " + rep.Current
+		}
+		return []doctorCheck{{Category: "omarchy", Name: "themes", Status: checkOK, Detail: detail}}
+	}
+
+	var parts []string
+	if listedDrift > 0 {
+		parts = append(parts, fmt.Sprintf("%d of %d listed theme(s) differ from the list", listedDrift, len(rep.Items)))
+	}
+	if rep.CurrentDrifted() {
+		here := rep.CurrentHere
+		if here == "" {
+			here = "none recorded"
+		}
+		parts = append(parts, fmt.Sprintf("current theme is %s, the list has %s", here, rep.Current))
+	}
+	if len(rep.Unlisted) > 0 {
+		parts = append(parts, "not in the list: "+strings.Join(rep.Unlisted, ", "))
+	}
+	return []doctorCheck{{
+		Category: "omarchy", Name: "themes", Status: checkWarn,
+		Detail: strings.Join(parts, "; "), Remedy: strings.Join(e.Remedies(rep), "; "), Items: items,
+	}}
 }

@@ -16,7 +16,7 @@ already provides the bar, notifications, OSD, launcher, lock and idle handling.
 ```bash
 dotf link --dry-run --hyprland   # preview
 dotf link --hyprland             # link (existing files are backed up first)
-bash omarchy/setup.sh            # bar widgets + clock, plugins from git, default apps (ghostty, chrome, nvim)
+bash omarchy/setup.sh            # bar widgets + clock, plugins and themes from git, default apps (ghostty, chrome, nvim)
 bash omarchy/verify.sh           # template drift, links, hyprctl configerrors
 ```
 
@@ -169,6 +169,27 @@ Neither fetches anything.
 
 **The menu.** Omarchy swaps its built-in menu for `ricardosuman.menu-calc` when that
 plugin is enabled. So any host that applies a list holding it gets the swap too.
+
+## Themes from git
+
+Themes installed with `omarchy theme install` are git checkouts in
+`~/.config/omarchy/themes`. The list [`themes.json`](themes.json) records each one at a
+pinned commit, and the theme in use as `current` (a built-in theme in use is recorded by
+name). `dotf omarchy themes` keeps the list and the hosts in step. Full reference:
+[`docs/features/dotf-omarchy.md`](../docs/features/dotf-omarchy.md#themes).
+
+```bash
+dotf omarchy themes export                   # writes omarchy/themes.json
+git add omarchy/themes.json && git commit && git push
+
+dotf omarchy themes apply                    # on another host; or: bash omarchy/setup.sh
+dotf omarchy themes apply --set-current      # also switch to the recorded theme
+```
+
+`apply` asks first, never removes a theme and never touches local edits. `setup.sh`
+installs the themes but does not switch the desktop; `--set-current` does that. If the
+theme in use is updated, `apply` runs `omarchy theme refresh`. `dotf omarchy themes
+status` and `dotf doctor` (`omarchy.themes`) report differences. Neither fetches anything.
 
 ## Linking
 

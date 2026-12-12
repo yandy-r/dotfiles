@@ -3,9 +3,10 @@
 `dotf omarchy` swaps one of [Omarchy](https://omarchy.org)'s built-in desktop tools for another,
 and sets the folders Omarchy's capture tools save into. It never edits a file Omarchy owns: it
 writes a few user-local files, and the repo's [`omarchy/hypr/bindings.lua`](../../omarchy/hypr/bindings.lua)
-loads one of them last. The first replacement is **Satty** for screenshots. A second group,
-`plugins`, keeps the Omarchy shell plugins installed from git the same on every host (see
-[Plugins from git](#plugins-from-git)).
+loads one of them last. The first replacement is **Satty** for screenshots. Two more groups keep
+what you install from git the same on every host: `plugins` for Omarchy shell plugins (see
+[Plugins from git](#plugins-from-git)) and `themes` for Omarchy themes and the theme in use (see
+[Themes](#themes)).
 
 Each replaceable feature is a **group** with its own verbs, so features never collide:
 
@@ -17,6 +18,7 @@ dotf omarchy <group> <verb> [tool|dir] [flags]
 | --- | --- | --- |
 | `screenshot` | `ss` | `use`, `restore`, `path`, `status` |
 | `plugins` | | `export`, `apply`, `status` |
+| `themes` | | `export`, `apply`, `status` |
 
 `dotf omarchy ss use satty` is the same as `dotf omarchy screenshot use satty`. The old
 pre-group spelling (`dotf omarchy use satty`) has been removed and now fails as an unknown group.
@@ -330,3 +332,99 @@ Two things do not turn the row into a warning:
   stays `ok` and says which plugins were not checked.
 
 The row is absent off Omarchy, when the repo root is unknown, and when there is no list.
+
+## Themes
+
+Themes installed with `omarchy theme install` live in `~/.config/omarchy/themes` as git checkouts.
+The list [`omarchy/themes.json`](../../omarchy/themes.json) in this repo records them, and the theme
+in use, so every host can install the same set and switch to the same theme. It stores:
+
+- `current`: the theme in use when the list was exported. It always names a listed theme, and is
+  absent when the theme in use could not be recorded (see [below](#what-export-records)).
+- For each theme installed from git: `name` (its folder name), `url` (the https URL of its git
+  repository) and `commit` (the full commit the host should be at).
+- For a built-in theme in use: `name` and `"builtin": true`. Built-in themes ship with Omarchy, so
+  only their name is needed.
+
+Themes carry no code Omarchy runs: `omarchy theme set` drops the Lua, terminal configs and
+`vscode.json` of a theme installed from git. Commits are still pinned, so every host shows exactly the
+colours and wallpapers you checked.
+
+### The everyday flow
+
+Install a theme, record it, commit and push:
+
+```bash
+omarchy theme install https://github.com/someone/omarchy-their-theme.git
+dotf omarchy themes export
+git add omarchy/themes.json && git commit && git push
+```
+
+On another host, pull and apply. `--set-current` also switches the desktop to the recorded theme:
+
+```bash
+git pull
+dotf omarchy themes apply --set-current
+```
+
+`bash omarchy/setup.sh` runs `dotf omarchy themes apply` after the plugins, without
+`--set-current`, so it installs the themes but does not switch the desktop. `setup.sh --dry-run`
+passes `--dry-run` on. If `dotf` is missing, you decline the prompt or `apply` fails, the script prints
+a line starting `themes:` and carries on. With no `omarchy/themes.json` in the repo it skips the step.
+
+To stop tracking a theme, remove it with `omarchy theme remove`, then run `dotf omarchy themes export
+--prune`. Other hosts keep it until you remove it there; `apply` never deletes a theme.
+
+### What `export` records
+
+- Every git checkout in `~/.config/omarchy/themes`, at its current commit. It refuses, writing nothing,
+  for a checkout with local changes, a commit that is not on a branch of `origin`, an origin that is not
+  an https URL, or a folder name Omarchy would not accept.
+- The theme in use, from `~/.local/state/omarchy/current/theme.name`, when it is one of those git themes
+  or a built-in theme.
+- Folders that are not git checkouts, and symlinks, are your own themes. They have no source to install
+  from, so `export` skips them and names them. If one of them is in use, the list gets no `current` and
+  `export` says why.
+
+`export` reads files only; it does not need the desktop session. Like the plugins group, it may fetch
+from a theme's remote to check that its commit is pushed.
+
+### Verbs
+
+| Verb | Effect |
+| --- | --- |
+| `export [--prune] [--dry-run]` | Write the list from this host, as [above](#what-export-records). `--prune` drops listed themes that are not installed here; without it, `export` refuses rather than empty the list on a new host. `--dry-run` prints the list it would write |
+| `apply [--dry-run] [--yes] [--force] [--set-current]` | Show the plan (name, source, URL, commit, action, and the current theme), ask once (`apply these theme changes?`), then clone missing themes and fast-forward ones that are behind, each at its pinned commit. Without a terminal and without `--yes` it refuses. A plan that changes nothing does not ask. `--dry-run` prints the plan and changes nothing |
+| `status` | Print each listed theme's source and state, the current theme in the list and here, the git themes installed but not listed, the drift count, and how to fix each difference. Read-only and offline. Drift exits 0 |
+
+The theme states are the [plugin states](#fixing-a-difference) for a theme installed from git, and
+`ok` or `unavailable` for a built-in theme (`unavailable`: this Omarchy does not ship it; update
+Omarchy). A different theme in use is also a difference.
+
+### The theme in use
+
+- If `apply` updates or resets the theme in use, it runs `omarchy theme refresh` so the desktop shows the
+  pinned files. A refresh that fails, for example over SSH, is a warning.
+- If the list's current theme is not the one in use, `apply` leaves the desktop alone and says so. With
+  `--set-current` it runs `omarchy theme set` once that theme is at its pin. It never switches to a theme
+  that is ahead of its pin, diverged, or refused.
+
+### What `apply` will not touch
+
+The same rules as for plugins: a theme with local changes, a different origin, or a folder that is not a
+git checkout is refused, even with `--force`; a theme ahead of its pin is kept with a note to export it;
+a diverged one is refused unless you pass `--force`, which resets it and shows the commit it drops
+(`head=…`) and the command that brings it back. Files git does not track are never overwritten. Themes
+not in the list are left alone.
+
+Installs are prepared in a hidden folder in `~/.config/omarchy`, next to `themes/` rather than inside
+it, because `omarchy theme list` shows every folder in `themes/`. The theme moves into place only once
+it is at its pin. A folder left by an interrupted run is removed on the next `apply`.
+
+### Doctor for themes
+
+`dotf doctor` has an `omarchy.themes` row on an Omarchy host with a theme list. It uses the same
+read-only code as `status`, so it never fetches. It is `ok` (with the theme count and the current theme)
+when every listed theme is as listed, the theme in use is the list's, and no git theme is missing from
+the list. Otherwise it warns, never fails, and gives the same advice as `status`. The row is absent off
+Omarchy, when the repo root is unknown, and when there is no list.

@@ -15,11 +15,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/yandy-r/dotfiles/internal/gitpin"
 )
 
 // listVersion is the only list format this package reads or writes.
@@ -35,7 +36,7 @@ var Sections = []string{"left", "centerBegin", "center", "centerEnd", "tray", "r
 var (
 	// idPattern is Omarchy's plugin id rule; ".." is rejected separately.
 	idPattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-	commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	commitPattern = gitpin.CommitPattern
 )
 
 // Plugin is one git-installed plugin pinned to a commit.
@@ -63,30 +64,8 @@ type List struct {
 type URLCheck func(string) error
 
 // CheckURL is the production URLCheck: a plain https URL with a host and no
-// credentials. Its errors never repeat the URL, which may carry a secret; the
-// caller names the plugin instead.
-func CheckURL(raw string) error {
-	if !strings.HasPrefix(raw, "https://") {
-		return errors.New("url must start with https://")
-	}
-	for _, r := range raw {
-		if r <= ' ' || r == 0x7f {
-			return errors.New("url contains whitespace or a control character")
-		}
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		// url.Error repeats the input, which may hold credentials.
-		return errors.New("url is not a valid https URL")
-	}
-	if u.User != nil {
-		return errors.New("url must not contain credentials")
-	}
-	if u.Hostname() == "" {
-		return errors.New("url has no host")
-	}
-	return nil
-}
+// credentials (gitpin.CheckURL). Its errors never repeat the URL.
+func CheckURL(raw string) error { return gitpin.CheckURL(raw) }
 
 // ParseList decodes and validates a list. A nil check means CheckURL.
 func ParseList(data []byte, check URLCheck) (List, error) {

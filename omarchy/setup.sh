@@ -12,8 +12,10 @@
 # Also makes SecureCRT the telnet:// / ssh:// handler (EVE-NG node links) when
 # `dotf link` has placed securecrt-url.desktop; DOTF_OMARCHY_PORTAL_APPS lists
 # the portal app ids (default: the Chrome browser) that skip "Open With...".
-# Also installs the shell plugins pinned in omarchy/plugins.json, through
-# `dotf omarchy plugins apply` (it asks before it installs; --dry-run is passed on).
+# Also installs the shell plugins pinned in omarchy/plugins.json and the themes
+# pinned in omarchy/themes.json, through `dotf omarchy plugins apply` and
+# `dotf omarchy themes apply` (each asks before it installs; --dry-run is
+# passed on; the theme in use is not switched).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -87,31 +89,38 @@ for widget in dotfiles.disk-activity dotfiles.net-activity; do
     previous="$widget"
   fi
 done
-# Plugins from git: install and enable the ones pinned in omarchy/plugins.json.
-# dotf asks before it installs anything (third-party code, no sandbox), so no
-# --yes here. A missing dotf, a declined prompt or a failure only prints a
-# message: the rest of the setup does not depend on the plugins. Ctrl+C at the
-# prompt (130) stops the script. apply --dry-run changes nothing, so it runs
-# for real under --dry-run.
-if [[ ! -f "$REPO_ROOT/omarchy/plugins.json" ]]; then
-  echo "plugins: no omarchy/plugins.json in the repo; skipping (record plugins with: dotf omarchy plugins export)"
-elif ! command -v dotf >/dev/null 2>&1; then
-  echo "plugins: dotf not found; install the plugins later with: dotf omarchy plugins apply"
-else
-  plugins_cmd=(dotf omarchy plugins apply)
+# Plugins and themes from git: install the ones pinned in omarchy/plugins.json
+# and omarchy/themes.json (plugins are also enabled). dotf asks before it
+# installs anything, so no --yes here. A missing dotf, a declined prompt or a
+# failure only prints a message: the rest of the setup does not depend on
+# them. Ctrl+C at a prompt (130) stops the script. apply --dry-run changes
+# nothing, so it runs for real under --dry-run. themes apply is not given
+# --set-current: switching the desktop's theme stays a deliberate step.
+apply_pinned() {
+  local group="$1" list="$REPO_ROOT/omarchy/$1.json"
+  if [[ ! -f "$list" ]]; then
+    echo "$group: no omarchy/$group.json in the repo; skipping (record $group with: dotf omarchy $group export)"
+    return 0
+  fi
+  if ! command -v dotf >/dev/null 2>&1; then
+    echo "$group: dotf not found; install the $group later with: dotf omarchy $group apply"
+    return 0
+  fi
+  local cmd=(dotf omarchy "$group" apply) status=0
   if [[ "$DRY_RUN" == "true" ]]; then
-    plugins_cmd+=(--dry-run)
+    cmd+=(--dry-run)
   fi
-  printf 'running: %s\n' "${plugins_cmd[*]}"
-  plugins_status=0
-  DOTFILES_ROOT="$REPO_ROOT" "${plugins_cmd[@]}" || plugins_status=$?
-  if [[ "$plugins_status" -eq 130 ]]; then
-    echo "plugins: aborted" >&2
+  printf 'running: %s\n' "${cmd[*]}"
+  DOTFILES_ROOT="$REPO_ROOT" "${cmd[@]}" || status=$?
+  if [[ "$status" -eq 130 ]]; then
+    echo "$group: aborted" >&2
     exit 130
-  elif [[ "$plugins_status" -ne 0 ]]; then
-    echo "plugins: dotf omarchy plugins apply exited $plugins_status; carrying on (run it again to install the plugins)" >&2
+  elif [[ "$status" -ne 0 ]]; then
+    echo "$group: dotf omarchy $group apply exited $status; carrying on (run it again to install the $group)" >&2
   fi
-fi
+}
+apply_pinned plugins
+apply_pinned themes
 
 run omarchy bar set omarchy.clock format "ddd MMM d  HH:mm"
 run omarchy bar set omarchy.clock formatAlt "HH:mm"

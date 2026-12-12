@@ -192,34 +192,9 @@ func (e *Engine) exportOne(id string, live map[string]livePlugin, layout map[str
 	return it, issues
 }
 
-// checkPushed reports a problem when commit, the one the list will record, is
-// on no remote-tracking branch of origin, the remote whose URL is recorded: a
-// commit pushed only to another remote could not be installed from that URL.
-// `omarchy plugin update` fetches without moving the remote-tracking branch,
-// so an updated checkout looks unpushed; fetch once and look again before
-// refusing. The fetch's own error is not repeated: it can carry the URL.
-func (e *Engine) checkPushed(dir, commit string) string {
-	contained := func() (bool, error) {
-		out, err := e.git(dir, "branch", "-r", "--contains", commit, "--list", "origin/*")
-		return out != "", err
-	}
-	ok, err := contained()
-	if err != nil {
-		return "cannot tell whether its commit is on a branch of origin"
-	}
-	if ok {
-		return ""
-	}
-	if _, err := e.git(dir, "fetch", "--quiet", "origin"); err != nil {
-		return "its commit is not on a branch of origin, and the fetch from origin to check again failed"
-	}
-	if ok, err := contained(); err != nil {
-		return "cannot tell whether its commit is on a branch of origin"
-	} else if !ok {
-		return "its commit is not on any branch of origin (unpushed)"
-	}
-	return ""
-}
+// checkPushed reports a problem when commit is on no remote-tracking branch of
+// origin, fetching once before refusing (gitpin.Git.CheckPushed).
+func (e *Engine) checkPushed(dir, commit string) string { return e.g().CheckPushed(dir, commit) }
 
 // readManifestID reads the id from dir/manifest.json.
 func readManifestID(dir string) (string, error) {

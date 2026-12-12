@@ -51,6 +51,7 @@ type omarchyGroup struct {
 var omarchyGroups = []omarchyGroup{
 	{name: omarchyGroupScreenshot, aliases: []string{"ss"}, verbs: omarchyScreenshotVerbs, flagVerbs: omarchyFlagVerbs},
 	{name: omarchyGroupPlugins, verbs: omarchyPluginsVerbs, flagVerbs: omarchyPluginsFlagVerbs},
+	{name: omarchyGroupThemes, verbs: omarchyThemesVerbs, flagVerbs: omarchyThemesFlagVerbs},
 }
 
 // omarchyLookupGroup resolves a group name or alias.
@@ -98,16 +99,17 @@ var omarchyGetenv = os.Getenv
 
 // omarchyOpts holds the parsed flag values for `dotf omarchy`.
 type omarchyOpts struct {
-	path      string
-	videoPath string
-	dryRun    bool
-	yes       bool
-	noReload  bool
-	uninstall bool
-	reset     bool
-	prune     bool
-	force     bool
-	jsonOut   bool
+	path       string
+	videoPath  string
+	dryRun     bool
+	yes        bool
+	noReload   bool
+	uninstall  bool
+	reset      bool
+	prune      bool
+	force      bool
+	setCurrent bool
+	jsonOut    bool
 }
 
 // setOmarchyFlags registers omarchy's flags on fs and returns the opts pointer
@@ -122,14 +124,16 @@ func setOmarchyFlags(fs *flag.FlagSet) *omarchyOpts {
 		"screen-recording directory path (use, path; default: the stored one, else ~/Videos)")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the plan without executing")
 	fs.BoolVar(&o.yes, "yes", false,
-		"install (use) or uninstall (restore --uninstall) packages, or change plugins (plugins apply), without a confirmation prompt")
+		"install (use) or uninstall (restore --uninstall) packages, or change plugins or themes (plugins apply, themes apply), without a confirmation prompt")
 	fs.BoolVar(&o.noReload, "no-reload", false,
 		"write the files but do not reload Hyprland, the session environment, the menu or the shell")
 	fs.BoolVar(&o.uninstall, "uninstall", false, "also remove the replacement tool's package (restore)")
 	fs.BoolVar(&o.reset, "reset", false, "reset both capture directories to Omarchy's defaults (path)")
-	fs.BoolVar(&o.prune, "prune", false, "drop listed plugins that are not installed here from the list (plugins export)")
+	fs.BoolVar(&o.prune, "prune", false, "drop listed plugins or themes that are not installed here from the list (plugins export, themes export)")
 	fs.BoolVar(&o.force, "force", false,
-		"reset a plugin that is ahead of, or has diverged from, its pinned commit (plugins apply)")
+		"reset a plugin or theme that is ahead of, or has diverged from, its pinned commit (plugins apply, themes apply)")
+	fs.BoolVar(&o.setCurrent, "set-current", false,
+		"also switch to the list's current theme (themes apply)")
 	fs.BoolVar(&o.jsonOut, "json", false, jsonFlagUsage)
 	return o
 }
@@ -200,8 +204,8 @@ func runOmarchy(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec
 	if !omarchyCheckFlags(fs, g, verb, stderr) {
 		return 2
 	}
-	if g.name == omarchyGroupPlugins {
-		if !omarchyPluginsCheckOperands(verb, operands, stderr) {
+	if g.name == omarchyGroupPlugins || g.name == omarchyGroupThemes {
+		if !omarchyListCheckOperands(g.name, verb, operands, stderr) {
 			return 2
 		}
 	} else if !omarchyCheckOperands(verb, operands, o, stderr) {
@@ -226,8 +230,11 @@ func runOmarchy(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec
 	}
 	env.paths = omarchy.NewPaths(home, xdgConfigHome(home), xdgDataHome(home))
 
-	if g.name == omarchyGroupPlugins {
+	switch g.name {
+	case omarchyGroupPlugins:
 		return runOmarchyPlugins(env)
+	case omarchyGroupThemes:
+		return runOmarchyThemes(env)
 	}
 
 	switch verb {
@@ -316,8 +323,8 @@ func omarchyCheckOperands(verb string, operands []string, o *omarchyOpts, stderr
 func omarchyFail(env omarchyEnv, err error) int {
 	if env.o.jsonOut {
 		var doc any = omarchyResult{Command: "omarchy", Group: env.group, Verb: env.verb, DryRun: env.o.dryRun, Error: err.Error()}
-		if env.group == omarchyGroupPlugins {
-			head := omarchyPluginsHeadFor(env)
+		if env.group == omarchyGroupPlugins || env.group == omarchyGroupThemes {
+			head := omarchyListHeadFor(env)
 			head.Error = err.Error()
 			doc = head
 		}
