@@ -791,3 +791,47 @@ func TestRemovedLinuxDesktopFlag(t *testing.T) {
 		}
 	}
 }
+
+// TestRun_Help_SelectionRules pins that install and apply help explain the
+// package selection rules (YAN-2764): the default set, --intent, --with,
+// --all, --only and optional members, plus apply --dry-run previewing the
+// headless set. Whitespace is collapsed so wrapping changes do not break it.
+func TestRun_Help_SelectionRules(t *testing.T) {
+	space := regexp.MustCompile(`\s+`)
+	cases := map[string][]string{
+		"install": {
+			"With no --intent the default set is installed",
+			"Each --intent selects that intent's automatic members instead of the default set",
+			"--with <name> adds one package",
+			"--all adds every optional member of the selected intents",
+			"--all with no --intent selects every manifest package",
+			"--only <name> and positional names",
+			"mark optional packages",
+			"instead of the default set (repeatable)",
+		},
+		"apply": {
+			"installs the default set",
+			"each --intent selects that intent instead",
+			"--with <name> adds one package",
+			"--all adds every optional member of the selected intents",
+			"--only selects exactly the named packages",
+			"--dry-run never opens the wizard: it previews the set a headless apply with the same flags would install",
+			"select it instead of the default set (repeatable)",
+		},
+	}
+	for name, wants := range cases {
+		stdout, _, code := captureOutput(t, func() int { return run([]string{"help", name}) })
+		if code != 0 {
+			t.Fatalf("run([help %s]) code = %d, want 0", name, code)
+		}
+		got := space.ReplaceAllString(stdout, " ")
+		for _, want := range wants {
+			if !strings.Contains(got, want) {
+				t.Errorf("help %s missing %q", name, want)
+			}
+		}
+		if strings.Contains(got, "narrow the headless intent set") || strings.Contains(got, "limit installs to packages from this intent") {
+			t.Errorf("help %s still carries the old --intent wording", name)
+		}
+	}
+}

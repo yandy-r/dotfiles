@@ -459,7 +459,7 @@ func setInstallFlags(fs *flag.FlagSet) *installOpts {
 	fs.BoolVar(&o.update, "update", false, "update the named package(s) in place (backend must support it)")
 	fs.BoolVar(&o.remove, "remove", false, "remove the named package(s) (backend must support it)")
 	fs.BoolVar(&o.desktop, "desktop", false, desktopFlagUsage)
-	fs.Var(&o.intents, "intent", "limit installs to packages from this intent (repeatable)")
+	fs.Var(&o.intents, "intent", "install this intent's automatic members instead of the default set (repeatable)")
 	fs.Var(&o.only, "only", "install only these named packages, independent of --intent (repeatable)")
 	fs.Var(&o.with, "with", withFlagUsage)
 	fs.BoolVar(&o.all, "all", false, installAllFlagUsage)

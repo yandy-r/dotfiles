@@ -51,7 +51,7 @@ func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 	// boolean's env twin through applyFlags→resolveApplyOptions; the usage string
 	// still reuses the shared const so the wording cannot drift.
 	fs.BoolVar(&f.NoUserConfig, "no-user-config", false, noUserConfigFlagUsage)
-	fs.Var(&f.Intents, "intent", "preselect an intent in the wizard or narrow the headless intent set (repeatable)")
+	fs.Var(&f.Intents, "intent", "preselect an intent in the wizard; headless, select it instead of the default set (repeatable)")
 	fs.Var(&f.Only, "only", "install only these named packages, independent of --intent (repeatable)")
 	fs.Var(&f.With, "with", withFlagUsage)
 	fs.BoolVar(&f.All, "all", false, allFlagUsage)
