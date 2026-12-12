@@ -188,10 +188,13 @@ func pkgMgrBinary(p platform.PkgMgr) string {
 // checkPackages aggregates the declared-package probe into a single drift check.
 // It reuses the engine's public Applicable/Installed primitives (the same ones
 // driftReport loops) rather than refactoring that byte-identical formatter: a
-// probe error fails the check, any not-installed applicable package is an
-// advisory warn, and a fully provisioned set is ok.
+// probe error fails the check, and only a missing package of the default set
+// (the default intents' automatic members plus their requires, exactly what
+// bare `dotf install` and bare `dotf apply` select) warns. Any other missing
+// applicable package is opt-in, so it appears only as a count in Detail, and
+// the suggested `dotf install` therefore always clears the warning.
 func checkPackages(m *manifest.Manifest, engine *backend.Engine, info platform.Info) doctorCheck {
-	missing, applicable, err := missingPackages(m, engine, info)
+	missing, others, applicable, err := missingPackages(m, engine, info)
 	if err != nil {
 		return doctorCheck{
 			Category: "packages", Name: "drift", Status: checkFail,
@@ -199,37 +202,50 @@ func checkPackages(m *manifest.Manifest, engine *backend.Engine, info platform.I
 			Remedy: "fix the failing package's backend or manifest entry",
 		}
 	}
+	optional := ""
+	if others > 0 {
+		optional = fmt.Sprintf("; %d optional package(s) not installed", others)
+	}
 	if len(missing) > 0 {
 		return doctorCheck{
 			Category: "packages", Name: "drift", Status: checkWarn,
-			Detail: fmt.Sprintf("%d of %d applicable packages not installed", len(missing), applicable),
+			Detail: fmt.Sprintf("%d of %d applicable default packages not installed%s", len(missing), applicable, optional),
 			Remedy: "run `dotf install` or `dotf apply`",
 			Items:  missing,
 		}
 	}
 	return doctorCheck{
 		Category: "packages", Name: "drift", Status: checkOK,
-		Detail: fmt.Sprintf("all %d applicable packages installed", applicable),
+		Detail: fmt.Sprintf("all %d applicable default packages installed%s", applicable, optional),
 	}
 }
 
 // missingPackages probes every declared package read-only, skipping the ones
-// whose backend cannot run on this host (Applicable=false), and returns one
-// item per applicable-but-not-installed package (name + backend + effective
-// class) alongside the applicable count. The items are sorted by name so the
-// itemized output is deterministic regardless of manifest declaration order. A
-// probe error from Applicable/Installed is returned immediately, tagged with the
-// offending package name.
-func missingPackages(m *manifest.Manifest, engine *backend.Engine, info platform.Info) (missing []doctorItem, applicable int, err error) {
+// whose backend cannot run on this host (Applicable=false). Packages in the
+// default set (defaultPackageSet) each yield one item per
+// applicable-but-not-installed package (name + backend + effective class),
+// counted against applicable; every other applicable-but-not-installed package
+// only increments others. The items are sorted by name so the itemized output
+// is deterministic regardless of manifest declaration order. A probe error from
+// Applicable/Installed is returned immediately, tagged with the offending
+// package name.
+func missingPackages(m *manifest.Manifest, engine *backend.Engine, info platform.Info) (missing []doctorItem, others, applicable int, err error) {
+	defaults, err := defaultPackageSet(m, info)
+	if err != nil {
+		return nil, 0, 0, err
+	}
 	for _, pkg := range m.Packages {
 		ok, probeErr := engine.Applicable(pkg, info)
 		if probeErr != nil {
-			return nil, 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)
+			return nil, 0, 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)
 		}
 		if !ok {
 			continue
 		}
-		applicable++
+		inDefault := defaults[pkg.Name]
+		if inDefault {
+			applicable++
+		}
 		// A package the system mise config provides is the system's to keep
 		// installed (install skips it), so it never counts as drift.
 		if _, provided := engine.SystemProvider(pkg); provided {
@@ -238,19 +254,39 @@ func missingPackages(m *manifest.Manifest, engine *backend.Engine, info platform
 
 		installed, probeErr := engine.Installed(pkg, info)
 		if probeErr != nil {
-			return nil, 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)
+			return nil, 0, 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)
 		}
-		if !installed {
-			missing = append(missing, doctorItem{
-				Kind:    "package",
-				Name:    pkg.Name,
-				Backend: string(pkg.Backend),
-				Class:   string(pkg.EffectiveClass()),
-			})
+		if installed {
+			continue
 		}
+		if !inDefault {
+			others++
+			continue
+		}
+		missing = append(missing, doctorItem{
+			Kind:    "package",
+			Name:    pkg.Name,
+			Backend: string(pkg.Backend),
+			Class:   string(pkg.EffectiveClass()),
+		})
 	}
 	sort.Slice(missing, func(i, j int) bool { return missing[i].Name < missing[j].Name })
-	return missing, applicable, nil
+	return missing, others, applicable, nil
+}
+
+// defaultPackageSet returns the names bare `dotf install` selects on this host:
+// the default intents' automatic members plus their requires, expanded with the
+// same host-aware filter install uses.
+func defaultPackageSet(m *manifest.Manifest, info platform.Info) (map[string]bool, error) {
+	pkgs, err := filterPackagesForHost(m, packagesForInstall(m, nil, false), nil, nil, info)
+	if err != nil {
+		return nil, fmt.Errorf("default package set: %w", err)
+	}
+	set := make(map[string]bool, len(pkgs))
+	for _, pkg := range pkgs {
+		set[pkg.Name] = true
+	}
+	return set, nil
 }
 
 // checkSymlinks composes the symlink engine's read-only Plan/Validate/FindStale

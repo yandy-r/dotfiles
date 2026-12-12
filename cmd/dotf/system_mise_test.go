@@ -189,7 +189,7 @@ func TestCheckSystemMise(t *testing.T) {
 	}
 
 	// A provided package never counts as drift, even when its probe misses.
-	missing, _, err := missingPackages(m, engine, archInfo())
+	missing, _, _, err := missingPackages(m, engine, archInfo())
 	if err != nil {
 		t.Fatal(err)
 	}
