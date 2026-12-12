@@ -52,8 +52,9 @@ env:
   # Pinned to the version the tree is verified clean against at
   # --severity=warning. Bumping it is a deliberate change that may surface new
   # findings across common/ and bin/, so it does not ride along with unrelated
-  # work.
-  SHELLCHECK_VERSION: v0.9.0
+  # work. Keep it equal to the `shellcheck` pin in mise/config.toml, so local
+  # and CI runs report the same findings.
+  SHELLCHECK_VERSION: v0.10.0
 
 jobs:
   shellcheck:
