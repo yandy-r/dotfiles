@@ -80,6 +80,17 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, err)
 		return 2
 	}
+	// --with adds to the selection; beside --only, which replaces it, there is
+	// nothing to add to. Unknown --with names are the same usage error as
+	// unknown --only names, caught here before the wizard or sudo.
+	if len(opts.With) > 0 && len(opts.Only) > 0 {
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, errWithAndOnly)
+		return 2
+	}
+	if err := validatePackageNames(m, opts.With); err != nil {
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, err)
+		return 2
+	}
 
 	info := platform.Detect(r)
 
@@ -123,10 +134,19 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	case opts.DryRun:
 		return applyDryRun(stdout, stderr, r, m, opts, info, home, repoRoot, fwMode, sshMode)
 	case opts.Headless:
-		pkgs = packagesForIntents(m, resolveIntents(m, opts))
+		intents := resolveIntents(m, opts)
+		pkgs, err = withAdditions(m, packagesForIntents(m, intents), intents, opts.All, opts.With)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, err)
+			return 2
+		}
 	case stdoutIsTTY(stdout):
 		accessible := os.Getenv("ACCESSIBLE") != ""
-		sel, serr := tui.Run(m, info, wizardApplies(r), accessible, opts.requestedIntents()...)
+		// --with names arrive ticked in the Packages step and --all ticks the
+		// selected intents' optional members, so both are shown before the
+		// user confirms; the confirmed set is then honored verbatim.
+		extras := tui.Extras{With: withPlatformSiblings(m, opts.With), All: opts.All}
+		sel, serr := tui.RunWith(m, info, wizardApplies(r), accessible, extras, opts.requestedIntents()...)
 		if serr != nil {
 			return wizardExit(stderr, serr)
 		}

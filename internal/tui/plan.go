@@ -163,8 +163,15 @@ func confirmField(value *bool) *huh.Confirm {
 // manual validation; the accessible path is unit-tested through
 // runAccessible with scripted input.
 func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible bool, requested ...string) (Selection, error) {
+	return RunWith(m, info, applies, accessible, Extras{}, requested...)
+}
+
+// RunWith is Run with extras: packages the Packages step adds, ticked, to the
+// ones the selected intents resolve to, so `dotf apply --with/--all` shows
+// them before the user confirms.
+func RunWith(m *manifest.Manifest, info platform.Info, applies Applies, accessible bool, extras Extras, requested ...string) (Selection, error) {
 	if accessible {
-		return runAccessible(m, info, applies, os.Stdin, os.Stderr, requested...)
+		return runAccessible(m, info, applies, extras, os.Stdin, os.Stderr, requested...)
 	}
 
 	osValue := info.OS
@@ -187,7 +194,7 @@ func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible b
 			// Offer only what can install on the confirmed (possibly
 			// overridden) OS, so a per-platform app shows once.
 			host := WizardHost(info, osValue)
-			return PackageOptions(m, selectedIntents, host, applies, offered, selectedPackages)
+			return packageOptions(m, selectedIntents, extras, host, applies, offered, selectedPackages)
 		}, &packageBindings{OS: &osValue, Intents: &selectedIntents}).
 		Height(packageSelectHeight(m)).
 		Value(&selectedPackages)
@@ -226,7 +233,7 @@ func Run(m *manifest.Manifest, info platform.Info, applies Applies, accessible b
 // selected but none of their packages can install on the host, it returns
 // ErrNoPackageOptions rather than offering an empty list. With no intents
 // selected there is nothing to offer, so the Packages step is skipped.
-func runAccessible(m *manifest.Manifest, info platform.Info, applies Applies, in io.Reader, out io.Writer, requested ...string) (Selection, error) {
+func runAccessible(m *manifest.Manifest, info platform.Info, applies Applies, extras Extras, in io.Reader, out io.Writer, requested ...string) (Selection, error) {
 	osValue := info.OS
 	selectedIntents := make([]string, 0)
 
@@ -242,7 +249,7 @@ func runAccessible(m *manifest.Manifest, info platform.Info, applies Applies, in
 	// (charmbracelet/huh#547).
 	intents := dedupeSorted(selectedIntents)
 	host := WizardHost(info, osValue)
-	options := PackageOptions(m, intents, host, applies, make(map[string]struct{}), nil)
+	options := packageOptions(m, intents, extras, host, applies, make(map[string]struct{}), nil)
 	if len(intents) > 0 && len(options) == 0 {
 		return Selection{}, fmt.Errorf("%w: %s on %s", ErrNoPackageOptions, strings.Join(intents, ", "), osValue)
 	}
