@@ -203,7 +203,9 @@ var helpRegistry = []commandHelp{
 			"(both omitted entirely on an OS plasma does not target), and on an Omarchy\n" +
 			"host omarchy.capture: drift from the `dotf omarchy screenshot` state (warn only),\n" +
 			"and, with a plugin list, omarchy.plugins: installed plugins that differ from\n" +
-			"omarchy/plugins.json (warn only; read-only and offline, it never fetches).\n" +
+			"omarchy/plugins.json (warn only; read-only and offline, it never fetches),\n" +
+			"and, with a theme list, omarchy.themes: installed themes or the theme in use\n" +
+			"differing from omarchy/themes.json (warn only; read-only and offline).\n" +
 			"t3.drift and t3.version warn when T3 Code settings differ from t3/files/, or the\n" +
 			"installed T3 version differs from the exported one in major or minor (omitted\n" +
 			"when T3 Code is not installed or nothing is exported).\n" +
@@ -598,13 +600,13 @@ var helpRegistry = []commandHelp{
 	},
 	{
 		name:    "omarchy",
-		summary: "Replace Omarchy built-in tools (screenshots: Satty), set capture folders, pin shell plugins",
+		summary: "Replace Omarchy built-in tools (screenshots: Satty), set capture folders, pin shell plugins and themes",
 		usage:   "dotf omarchy <group> <verb> [tool|dir] [flags]",
 		long: "Swap one of Omarchy's built-in desktop tools for another without editing any\n" +
 			"file Omarchy owns. Each replaceable feature is a GROUP with its own verbs, so\n" +
 			"features never collide: `dotf omarchy <group> <verb>`. Groups: screenshot\n" +
-			"(alias ss), with the verbs use, restore, path and status; and plugins, with the\n" +
-			"verbs export, apply and status.\n" +
+			"(alias ss), with the verbs use, restore, path and status; plugins and themes,\n" +
+			"each with the verbs export, apply and status.\n" +
 			"\n" +
 			"`screenshot use satty` replaces Omarchy's screenshot tool (omasnap)\n" +
 			"with grim/slurp capture plus the Satty annotation editor: it installs the\n" +
@@ -656,6 +658,22 @@ var helpRegistry = []commandHelp{
 			"the shell has it enabled, the git plugins installed but not in the list, and the\n" +
 			"drift count, and says how to settle each difference; drift exits 0.\n" +
 			"\n" +
+			"`themes` does the same for themes: omarchy/themes.json records each theme\n" +
+			"installed from git in ~/.config/omarchy/themes (name, https URL, full commit),\n" +
+			"and the theme in use as `current` (a built-in theme in use is listed by name).\n" +
+			"`themes export` writes it (it refuses, writing nothing, for a checkout with\n" +
+			"local changes or an unpushed commit; themes that are not git checkouts are\n" +
+			"skipped and named; --prune and --dry-run as for plugins). `themes apply` shows\n" +
+			"the plan, asks once (--yes skips it), clones missing themes and fast-forwards\n" +
+			"ones that are behind, each at its pin; --force also resets an ahead or diverged\n" +
+			"checkout, showing the HEAD it drops. When the theme in use changed it runs\n" +
+			"`omarchy theme refresh`; --set-current also switches to the list's current\n" +
+			"theme with `omarchy theme set`, never to one that is not at its pin. It never\n" +
+			"removes a theme or touches local edits. `themes status` is read-only: per theme\n" +
+			"its state (the plugins states, or ok/unavailable/shadowed for a built-in), the\n" +
+			"current\n" +
+			"theme listed and here, unlisted git themes and the drift count; drift exits 0.\n" +
+			"\n" +
 			"Omarchy hosts only (exit 1 elsewhere); refuses to run as root.",
 		examples: []string{
 			"dotf omarchy screenshot use satty --dry-run",
@@ -670,6 +688,10 @@ var helpRegistry = []commandHelp{
 			"dotf omarchy plugins export --prune",
 			"dotf omarchy plugins apply --dry-run",
 			"dotf omarchy plugins apply --yes",
+			"dotf omarchy themes status",
+			"dotf omarchy themes export",
+			"dotf omarchy themes apply --dry-run",
+			"dotf omarchy themes apply --set-current",
 		},
 		setFlags: func(fs *flag.FlagSet) { setOmarchyFlags(fs) },
 	},

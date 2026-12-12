@@ -145,3 +145,41 @@ line_of() { grep -nF -m1 -- "$1" "$STUB_LOG" | cut -d: -f1; }
 	[[ "$output" == *"plugins: "* ]] || fail "output=$output"
 	grep -qF 'omarchy default browser' "$STUB_LOG" || fail "calls: $(calls)"
 }
+
+@test "setup.sh applies the theme list after the plugins, without --set-current" {
+	printf '{"version":1,"themes":[]}\n' >"$FAKE_REPO/omarchy/themes.json"
+	run_setup --
+	[[ "$status" -eq 0 ]] || fail "status=$status output=$output"
+	local plugins themes
+	plugins="$(line_of "dotf [DOTFILES_ROOT=$FAKE_REPO] omarchy plugins apply")"
+	themes="$(line_of "dotf [DOTFILES_ROOT=$FAKE_REPO] omarchy themes apply")"
+	[[ -n "$plugins" && -n "$themes" ]] || fail "calls: $(calls)"
+	((themes > plugins)) || fail "themes ($themes) ran before plugins ($plugins): $(calls)"
+	grep -qxF "dotf [DOTFILES_ROOT=$FAKE_REPO] omarchy themes apply" "$STUB_LOG" ||
+		fail "themes apply got extra arguments: $(calls)"
+	grep -qF -- '--set-current' "$STUB_LOG" && fail "--set-current was passed: $(calls)"
+	grep -qF 'omarchy default browser' "$STUB_LOG" || fail "calls: $(calls)"
+}
+
+@test "setup.sh --dry-run passes --dry-run to dotf omarchy themes apply" {
+	printf '{"version":1,"themes":[]}\n' >"$FAKE_REPO/omarchy/themes.json"
+	run_setup -- --dry-run
+	[[ "$status" -eq 0 ]] || fail "status=$status output=$output"
+	grep -qxF "dotf [DOTFILES_ROOT=$FAKE_REPO] omarchy themes apply --dry-run" "$STUB_LOG" ||
+		fail "calls: $(calls)"
+}
+
+@test "setup.sh skips the themes step when the repo has no theme list" {
+	run_setup --
+	[[ "$status" -eq 0 ]] || fail "status=$status output=$output"
+	grep -qF 'omarchy themes' "$STUB_LOG" && fail "dotf ran without a theme list: $(calls)"
+	[[ "$output" == *"themes: no omarchy/themes.json"* ]] || fail "output=$output"
+}
+
+@test "setup.sh carries on when dotf omarchy themes apply fails" {
+	printf '{"version":1,"themes":[]}\n' >"$FAKE_REPO/omarchy/themes.json"
+	run_setup DOTF_EXIT=1 --
+	[[ "$status" -eq 0 ]] || fail "status=$status output=$output"
+	[[ "$output" == *"themes: dotf omarchy themes apply exited 1"* ]] || fail "output=$output"
+	grep -qF 'omarchy default browser' "$STUB_LOG" || fail "calls: $(calls)"
+}

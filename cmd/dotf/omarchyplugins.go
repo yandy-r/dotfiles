@@ -40,9 +40,10 @@ var omarchyPluginsFlagVerbs = map[string][]string{
 // omarchyPluginsConfirmPrompt gates apply: the plugins are third-party code.
 const omarchyPluginsConfirmPrompt = "apply these plugin changes? Plugins run unsandboxed in the Omarchy shell. [y/N] "
 
-// omarchyPluginsHead is what every plugins --json document starts with, and the
-// whole document of a failure that happened before any result existed.
-type omarchyPluginsHead struct {
+// omarchyListHead is what every plugins and themes --json document starts
+// with, and the whole document of a failure that happened before any result
+// existed.
+type omarchyListHead struct {
 	Command string `json:"command"`
 	Group   string `json:"group"`
 	Verb    string `json:"verb"`
@@ -50,14 +51,15 @@ type omarchyPluginsHead struct {
 	Error   string `json:"error,omitempty"`
 }
 
-func omarchyPluginsHeadFor(env omarchyEnv) omarchyPluginsHead {
-	return omarchyPluginsHead{Command: "omarchy", Group: env.group, Verb: env.verb, DryRun: env.o.dryRun}
+func omarchyListHeadFor(env omarchyEnv) omarchyListHead {
+	return omarchyListHead{Command: "omarchy", Group: env.group, Verb: env.verb, DryRun: env.o.dryRun}
 }
 
-// omarchyPluginsCheckOperands rejects any operand: no plugins verb takes one.
-func omarchyPluginsCheckOperands(verb string, operands []string, stderr io.Writer) bool {
+// omarchyListCheckOperands rejects any operand: no plugins or themes verb
+// takes one.
+func omarchyListCheckOperands(group, verb string, operands []string, stderr io.Writer) bool {
 	if len(operands) > 0 {
-		_, _ = fmt.Fprintf(stderr, "%s: omarchy plugins %s takes no arguments, got %d\n", progName, verb, len(operands))
+		_, _ = fmt.Fprintf(stderr, "%s: omarchy %s %s takes no arguments, got %d\n", progName, group, verb, len(operands))
 		return false
 	}
 	return true
@@ -84,9 +86,9 @@ func runOmarchyPlugins(env omarchyEnv) int {
 	}
 }
 
-// omarchyPluginsEmit writes the verb's result to stdout: doc under --json,
+// omarchyListEmit writes the verb's result to stdout: doc under --json,
 // otherwise lines.
-func omarchyPluginsEmit(env omarchyEnv, doc any, lines []string) error {
+func omarchyListEmit(env omarchyEnv, doc any, lines []string) error {
 	if env.o.jsonOut {
 		return writeJSON(env.stdout, doc)
 	}
@@ -102,7 +104,7 @@ type omarchyPluginsItem struct {
 }
 
 type omarchyPluginsStatusDoc struct {
-	omarchyPluginsHead
+	omarchyListHead
 	ListPath     string               `json:"list_path"`
 	Configured   bool                 `json:"configured"`
 	ShellRunning bool                 `json:"shell_running"`
@@ -120,7 +122,7 @@ func omarchyPluginsStatus(env omarchyEnv, eng *omarchyplugins.Engine) int {
 		return omarchyFail(env, err)
 	}
 	doc := omarchyPluginsStatusDoc{
-		omarchyPluginsHead: omarchyPluginsHeadFor(env), ListPath: eng.ListPath, Configured: rep.Exists,
+		omarchyListHead: omarchyListHeadFor(env), ListPath: eng.ListPath, Configured: rep.Exists,
 		ShellRunning: rep.ShellRunning, Plugins: []omarchyPluginsItem{}, Unlisted: append([]string{}, rep.Unlisted...),
 	}
 	lines := []string{
@@ -147,7 +149,7 @@ func omarchyPluginsStatus(env omarchyEnv, eng *omarchyplugins.Engine) int {
 		lines = append(lines, "omarchy.plugin.unlisted="+id)
 	}
 	lines = append(lines, "omarchy.plugins.drift.count="+strconv.Itoa(doc.DriftCount))
-	if err := omarchyPluginsEmit(env, doc, lines); err != nil {
+	if err := omarchyListEmit(env, doc, lines); err != nil {
 		return reportErr(env.stderr, err)
 	}
 
@@ -177,7 +179,7 @@ func omarchyPluginsStatus(env omarchyEnv, eng *omarchyplugins.Engine) int {
 // ---- export ----------------------------------------------------------------
 
 type omarchyPluginsExportDoc struct {
-	omarchyPluginsHead
+	omarchyListHead
 	ListPath string                  `json:"list_path"`
 	Count    int                     `json:"count"`
 	Changed  bool                    `json:"changed"`
@@ -192,7 +194,7 @@ func omarchyPluginsExport(env omarchyEnv, eng *omarchyplugins.Engine) int {
 		return omarchyFail(env, err)
 	}
 	doc := omarchyPluginsExportDoc{
-		omarchyPluginsHead: omarchyPluginsHeadFor(env), ListPath: eng.ListPath, Count: len(res.List.Plugins), Changed: res.Changed,
+		omarchyListHead: omarchyListHeadFor(env), ListPath: eng.ListPath, Count: len(res.List.Plugins), Changed: res.Changed,
 		Dropped: append([]string{}, res.Dropped...), Plugins: append([]omarchyplugins.Plugin{}, res.List.Plugins...),
 	}
 	var lines []string
@@ -214,7 +216,7 @@ func omarchyPluginsExport(env omarchyEnv, eng *omarchyplugins.Engine) int {
 		}
 		lines = append(lines, strings.TrimSuffix(string(data), "\n"))
 	}
-	if err := omarchyPluginsEmit(env, doc, lines); err != nil {
+	if err := omarchyListEmit(env, doc, lines); err != nil {
 		return reportErr(env.stderr, err)
 	}
 	if !env.o.dryRun && res.Changed {
@@ -226,7 +228,7 @@ func omarchyPluginsExport(env omarchyEnv, eng *omarchyplugins.Engine) int {
 // ---- apply -----------------------------------------------------------------
 
 type omarchyPluginsApplyDoc struct {
-	omarchyPluginsHead
+	omarchyListHead
 	ListPath     string                   `json:"list_path"`
 	ShellRunning bool                     `json:"shell_running"`
 	Plan         []omarchyplugins.Step    `json:"plan"`
@@ -273,7 +275,7 @@ func omarchyPluginsApply(env omarchyEnv, eng *omarchyplugins.Engine) int {
 		return omarchyFail(env, err)
 	}
 	doc := omarchyPluginsApplyDoc{
-		omarchyPluginsHead: omarchyPluginsHeadFor(env), ListPath: eng.ListPath, ShellRunning: plan.ShellRunning,
+		omarchyListHead: omarchyListHeadFor(env), ListPath: eng.ListPath, ShellRunning: plan.ShellRunning,
 		Plan: append([]omarchyplugins.Step{}, plan.Steps...), Outcomes: []omarchyplugins.Outcome{},
 	}
 	if !plan.ShellRunning && len(plan.Steps) > 0 {
@@ -313,7 +315,7 @@ func omarchyPluginsApply(env omarchyEnv, eng *omarchyplugins.Engine) int {
 	if len(failed) > 0 {
 		doc.Error = fmt.Sprintf("%d plugin(s) failed: %s", len(failed), strings.Join(failed, ", "))
 	}
-	writeErr := omarchyPluginsEmit(env, doc, omarchyPluginsResultLines(doc))
+	writeErr := omarchyListEmit(env, doc, omarchyPluginsResultLines(doc))
 	omarchyPluginsWriteNotes(env, doc.Outcomes)
 	if writeErr != nil {
 		// Plugins may have changed without the caller being told.
@@ -344,7 +346,7 @@ func omarchyPluginsDryRun(env omarchyEnv, plan omarchyplugins.Plan, doc omarchyP
 		doc.Error = fmt.Sprintf("%d plugin(s) cannot be applied: %s", len(refused), strings.Join(refused, ", "))
 	}
 	lines := append([]string{"dry-run=true"}, omarchyPluginsPlanLines(plan)...)
-	if err := omarchyPluginsEmit(env, doc, lines); err != nil {
+	if err := omarchyListEmit(env, doc, lines); err != nil {
 		return reportErr(env.stderr, err)
 	}
 	for _, s := range plan.Steps {
