@@ -138,7 +138,7 @@ No arm64 runner is bought — architecture variance is rehearsed locally instead
 #### The shellcheck workflow and its one known gap
 
 `shell.yml` runs `bin/lint.sh --shell` — the same dispatcher `npm run lint` uses — so CI and local linting cannot
-drift apart. shellcheck is pinned to `v0.9.0` and installed from its upstream tarball under `$HOME` (no sudo, no
+drift apart. shellcheck is pinned to `v0.10.0` (the same version `mise/config.toml` installs) and installed from its upstream tarball under `$HOME` (no sudo, no
 third-party action).
 
 Its `regression` job runs every `scripts/test-*.sh` driver plus the bats-core
