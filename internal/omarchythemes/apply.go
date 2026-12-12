@@ -61,7 +61,11 @@ type CurrentStep struct {
 	Name   string        `json:"name,omitempty"`
 	Here   string        `json:"here"`
 	Action CurrentAction `json:"action"`
-	Detail string        `json:"detail,omitempty"`
+	// RefreshHere is set when the theme in use is not the one the step is
+	// about (skip or set) but its checkout changes: if it is still in use
+	// afterwards, it is refreshed too.
+	RefreshHere bool   `json:"refresh_here,omitempty"`
+	Detail      string `json:"detail,omitempty"`
 }
 
 // Plan is one step per listed theme, in list order, and the current step.
@@ -73,7 +77,7 @@ type Plan struct {
 // NeedsConfirm reports whether applying the plan changes a theme or the
 // desktop.
 func (p Plan) NeedsConfirm() bool {
-	if p.Current.Action == CurrentSet || p.Current.Action == CurrentRefresh {
+	if p.Current.Action == CurrentSet || p.Current.Action == CurrentRefresh || p.Current.RefreshHere {
 		return true
 	}
 	return slices.ContainsFunc(p.Steps, func(s Step) bool { return s.Action.changesCode() })
@@ -91,10 +95,20 @@ type Outcome struct {
 
 // CurrentOutcome is what Apply did about the theme in use.
 type CurrentOutcome struct {
-	Name    string        `json:"name,omitempty"`
-	Action  CurrentAction `json:"action"`
-	Warning string        `json:"warning,omitempty"`
-	Error   string        `json:"error,omitempty"`
+	Name   string        `json:"name,omitempty"`
+	Action CurrentAction `json:"action"`
+	// Refreshed is the theme in use that was refreshed alongside a skip or a
+	// failed switch (see CurrentStep.RefreshHere).
+	Refreshed string `json:"refreshed,omitempty"`
+	Warning   string `json:"warning,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+func (o *CurrentOutcome) warn(msg string) {
+	if o.Warning != "" {
+		o.Warning += "; "
+	}
+	o.Warning += msg
 }
 
 // Plan works out what Apply would do. With force, a checkout ahead of its pin
@@ -141,7 +155,9 @@ func planCurrent(listed, here string, steps []Step, setCurrent bool) CurrentStep
 		return cs
 	}
 
-	cs.Name = listed
+	if s, ok := stepOf(here); ok && here != "" && s.Action.changesCode() {
+		cs.RefreshHere = true
+	}
 	if !setCurrent {
 		cs.Action = CurrentSkip
 		cs.Detail = fmt.Sprintf("the list's current theme is %s; this host keeps %s. Pass --set-current to switch", listed, inUse(here))
@@ -272,34 +288,47 @@ func (e *Engine) applyCurrent(p Plan, atPin, changed map[string]bool) CurrentOut
 	co := CurrentOutcome{Name: cs.Name, Action: CurrentNone}
 	switch cs.Action {
 	case CurrentRefresh:
-		// Restaging a half-updated checkout would show broken files.
-		if !changed[cs.Name] || !atPin[cs.Name] {
-			return co
+		if e.refresh(&co, cs.Name, atPin, changed) {
+			co.Action = CurrentRefresh
 		}
-		if err := e.omarchy("theme", "refresh"); err != nil {
-			co.Warning = "the theme in use changed, but Omarchy could not restage it (" + err.Error() + "); run `omarchy theme refresh` in the desktop session"
-			return co
-		}
-		co.Action = CurrentRefresh
+		return co
 	case CurrentSet:
-		if !atPin[cs.Name] {
+		switch {
+		case !atPin[cs.Name]:
 			co.Error = fmt.Sprintf("not switched to %s: it is not at its pin", cs.Name)
-			return co
+		default:
+			if err := e.checkAtPin(cs.Name, p.Steps); err != nil {
+				co.Error = fmt.Sprintf("not switched to %s: %v", cs.Name, err)
+			} else if err := e.omarchy("theme", "set", cs.Name); err != nil {
+				co.Error = fmt.Sprintf("could not switch to %s: %v", cs.Name, err)
+			} else {
+				co.Action = CurrentSet
+				return co // the theme in use is now another one
+			}
 		}
-		if err := e.checkAtPin(cs.Name, p.Steps); err != nil {
-			co.Error = fmt.Sprintf("not switched to %s: %v", cs.Name, err)
-			return co
-		}
-		if err := e.omarchy("theme", "set", cs.Name); err != nil {
-			co.Error = fmt.Sprintf("could not switch to %s: %v", cs.Name, err)
-			return co
-		}
-		co.Action = CurrentSet
 	case CurrentSkip:
 		co.Action = CurrentSkip
-		co.Warning = cs.Detail
+		co.warn(cs.Detail)
+	}
+	// No switch happened, so the theme in use stays; refresh it if it changed.
+	if cs.RefreshHere && e.refresh(&co, cs.Here, atPin, changed) {
+		co.Refreshed = cs.Here
 	}
 	return co
+}
+
+// refresh restages the theme in use, name, when this run changed its
+// checkout and left it at its pin: restaging a half-updated checkout would
+// show broken files. A failure is a warning: the checkout itself is right.
+func (e *Engine) refresh(co *CurrentOutcome, name string, atPin, changed map[string]bool) bool {
+	if !changed[name] || !atPin[name] {
+		return false
+	}
+	if err := e.omarchy("theme", "refresh"); err != nil {
+		co.warn("the theme in use (" + name + ") changed, but Omarchy could not restage it (" + err.Error() + "); run `omarchy theme refresh` in the desktop session")
+		return false
+	}
+	return true
 }
 
 // checkAtPin confirms, just before a switch, that the named theme is still as

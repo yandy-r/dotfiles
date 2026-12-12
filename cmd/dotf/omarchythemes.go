@@ -237,7 +237,11 @@ func omarchyThemesPlanLines(plan omarchythemes.Plan) []string {
 		}
 		lines = append(lines, line)
 	}
-	return append(lines, fmt.Sprintf("omarchy.themes.current.plan=%s here=%s action=%s", plan.Current.Name, plan.Current.Here, plan.Current.Action))
+	cur := fmt.Sprintf("omarchy.themes.current.plan=%s here=%s action=%s", plan.Current.Name, plan.Current.Here, plan.Current.Action)
+	if plan.Current.RefreshHere {
+		cur += " refresh_here=true"
+	}
+	return append(lines, cur)
 }
 
 // omarchyThemesWriteDetails prints the plan's free text on stderr: every
@@ -251,6 +255,9 @@ func omarchyThemesWriteDetails(env omarchyEnv, plan omarchythemes.Plan, all bool
 	cs := plan.Current
 	if cs.Detail != "" && (all || cs.Action == omarchythemes.CurrentSet || cs.Action == omarchythemes.CurrentRefresh) {
 		_, _ = fmt.Fprintf(env.stderr, "%s: current theme: %s\n", progName, cs.Detail)
+	}
+	if cs.RefreshHere {
+		_, _ = fmt.Fprintf(env.stderr, "%s: current theme: %s, in use here, changes; it is refreshed with `omarchy theme refresh` if it stays in use\n", progName, cs.Here)
 	}
 }
 
@@ -380,7 +387,7 @@ func omarchyThemesAnythingHappened(outcomes []omarchythemes.Outcome, cur omarchy
 			return true
 		}
 	}
-	return cur.Action != omarchythemes.CurrentNone || cur.Warning != "" || cur.Error != ""
+	return cur.Action != omarchythemes.CurrentNone || cur.Refreshed != "" || cur.Warning != "" || cur.Error != ""
 }
 
 // omarchyThemesResultLines is what apply did as key=value lines: one per
@@ -391,7 +398,11 @@ func omarchyThemesResultLines(doc omarchyThemesApplyDoc) []string {
 		lines = append(lines, fmt.Sprintf("omarchy.theme.result=%s action=%s ok=%t", o.Name, o.Action, o.Error == ""))
 	}
 	if c := doc.CurrentOutcome; c != nil {
-		lines = append(lines, fmt.Sprintf("omarchy.themes.current.result=%s action=%s ok=%t", c.Name, c.Action, c.Error == ""))
+		line := fmt.Sprintf("omarchy.themes.current.result=%s action=%s ok=%t", c.Name, c.Action, c.Error == "")
+		if c.Refreshed != "" {
+			line += " refreshed=" + c.Refreshed
+		}
+		lines = append(lines, line)
 	}
 	return append(lines, "omarchy.themes.failed="+strconv.Itoa(doc.Failed))
 }

@@ -184,6 +184,11 @@ func TestApply_Current(t *testing.T) {
 		{"ahead never switched to", "eva", "nord", true, 2, false, CurrentSkip, CurrentSkip, "nord", nil, ""},
 		{"none here, flag sets", "eva", "", true, 1, false, CurrentSet, CurrentSet, "eva", []string{"omarchy theme set eva"}, ""},
 		{"nothing listed", "", "nord", true, 1, false, CurrentNone, CurrentNone, "nord", nil, ""},
+		// The theme in use is not the list's but its checkout changes: it is
+		// refreshed whenever it stays in use.
+		{"different, in use updated, no flag", "nord", "eva", false, 0, false, CurrentSkip, CurrentSkip, "eva", []string{"omarchy theme refresh"}, ""},
+		{"switch skipped, in use updated", "gone", "eva", true, 0, false, CurrentSkip, CurrentSkip, "eva", []string{"omarchy theme refresh"}, ""},
+		{"switched, in use updated", "nord", "eva", true, 0, false, CurrentSet, CurrentSet, "nord", []string{"omarchy theme set nord"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -198,6 +203,7 @@ func TestApply_Current(t *testing.T) {
 			}
 			writeList(t, e, List{Current: tt.listed, Themes: []Theme{
 				{Name: "eva", URL: url, Commit: c[1]},
+				{Name: "gone", Builtin: true}, // not shipped: always refused
 				{Name: "nord", Builtin: true},
 			}})
 
@@ -206,6 +212,13 @@ func TestApply_Current(t *testing.T) {
 				t.Fatalf("planned %s (%s), want %s", p.Current.Action, p.Current.Detail, tt.wantPlan)
 			}
 			_, cur := e.Apply(p)
+			wantRefreshed := ""
+			if tt.here != tt.listed && slices.Contains(tt.wantCalls, "omarchy theme refresh") {
+				wantRefreshed = tt.here
+			}
+			if cur.Refreshed != wantRefreshed {
+				t.Errorf("refreshed = %q, want %q", cur.Refreshed, wantRefreshed)
+			}
 			if cur.Action != tt.wantDone {
 				t.Errorf("did %s (%+v), want %s", cur.Action, cur, tt.wantDone)
 			}
