@@ -116,8 +116,8 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 
 	forceDesktop(o.desktop)
 	info := platform.Detect(r)
-	pkgs := packagesForInstall(m, o.intents)
-	// Selection order: intents, then --all/--with, then --skip and requires
+	pkgs := packagesForInstall(m, o.intents, o.all)
+	// Selection order: intents (or the default set), then --all/--with, then --skip and requires
 	// (filterPackagesForAction). An unknown --with name exits 2 like --only.
 	pkgs, err = withAdditions(m, pkgs, o.intents, o.all, o.with)
 	if err != nil {
@@ -462,7 +462,7 @@ func setInstallFlags(fs *flag.FlagSet) *installOpts {
 	fs.Var(&o.intents, "intent", "limit installs to packages from this intent (repeatable)")
 	fs.Var(&o.only, "only", "install only these named packages, independent of --intent (repeatable)")
 	fs.Var(&o.with, "with", withFlagUsage)
-	fs.BoolVar(&o.all, "all", false, allFlagUsage)
+	fs.BoolVar(&o.all, "all", false, installAllFlagUsage)
 	fs.Var(&o.skip, "skip", "exclude these named packages after intent/only/with selection (repeatable)")
 	return o
 }
@@ -498,13 +498,18 @@ func validateIntents(m *manifest.Manifest, intents []string) error {
 	return nil
 }
 
-// packagesForInstall preserves the bare install default of every manifest
-// package when no --intent flags were given.
-func packagesForInstall(m *manifest.Manifest, intents []string) []manifest.Package {
-	if len(intents) == 0 {
+// packagesForInstall returns install's base selection. With --intent flags it
+// is those intents' packages. With none, bare install selects the same default
+// set as bare `apply --headless` (the default intents' automatic members), and
+// --all widens that to every manifest package, opt-in intents included.
+func packagesForInstall(m *manifest.Manifest, intents []string, all bool) []manifest.Package {
+	if len(intents) > 0 {
+		return packagesForIntents(m, intents)
+	}
+	if all {
 		return m.Packages
 	}
-	return packagesForIntents(m, intents)
+	return packagesForIntents(m, resolveIntents(m, applyOptions{}))
 }
 
 // packagesForIntents returns packages referenced by the selected intents in

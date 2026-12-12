@@ -73,6 +73,9 @@ func TestRunInstall_WithAndAll(t *testing.T) {
 		args []string
 		want []string
 	}{
+		{"bare install selects the default intents", nil, []string{"rust", "rg"}},
+		{"bare --all selects the whole manifest", []string{"--all"}, []string{"rust", "rg", "fd", "bat", "lutris", "steam"}},
+		{"bare --with adds to the default set", []string{"--with", "steam"}, []string{"rust", "rg", "steam"}},
 		{"intent alone leaves optional members out", []string{"--intent", "gaming"}, []string{"rust", "lutris"}},
 		{"--all adds the intent's optional members", []string{"--intent", "gaming", "--all"}, []string{"rust", "lutris", "steam"}},
 		{"--with adds the named package", []string{"--intent", "gaming", "--with", "steam"}, []string{"rust", "lutris", "steam"}},
