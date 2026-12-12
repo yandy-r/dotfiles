@@ -21,8 +21,10 @@ type applyFlags struct {
 	DryRun             bool
 	NoBackup           bool
 	NoUserConfig       bool
+	All                bool      // add every optional member of the selected intents
 	Intents            multiFlag // reuse the type from install.go
 	Only, Skip         multiFlag // package-level filters, reuse multiFlag
+	With               multiFlag // package-level additions, reuse multiFlag
 }
 
 // setApplyFlags registers apply's flags on fs into a fresh applyFlags and
@@ -51,7 +53,9 @@ func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 	fs.BoolVar(&f.NoUserConfig, "no-user-config", false, noUserConfigFlagUsage)
 	fs.Var(&f.Intents, "intent", "preselect an intent in the wizard or narrow the headless intent set (repeatable)")
 	fs.Var(&f.Only, "only", "install only these named packages, independent of --intent (repeatable)")
-	fs.Var(&f.Skip, "skip", "exclude these named packages after intent/only selection (repeatable)")
+	fs.Var(&f.With, "with", withFlagUsage)
+	fs.BoolVar(&f.All, "all", false, allFlagUsage)
+	fs.Var(&f.Skip, "skip", "exclude these named packages after intent/only/with selection (repeatable)")
 	return f
 }
 
@@ -71,8 +75,10 @@ type applyOptions struct {
 	DryRun             bool
 	NoBackup           bool
 	NoUserConfig       bool
+	All                bool
 	Intents            []string
 	Only, Skip         []string
+	With               []string
 }
 
 // envTrue reports whether v is exactly "true" (bootstrap's == "true" contract).
@@ -84,8 +90,8 @@ func envTrue(v string) bool { return v == "true" }
 // env), matching bootstrap's behavior. getenv is injected (os.Getenv in prod, a
 // map lookup in tests) so env parity is table-testable without touching the
 // process environment. Homebrew is a flag-only tristate; DryRun, NoBackup,
-// Manifest, Intents, and the package-level Only/Skip filters pass through
-// unchanged (like --intent, the package filters have no env twin).
+// Manifest, Intents, the package-level Only/Skip filters, and the With/All
+// additions pass through unchanged (like --intent, they have no env twin).
 func resolveApplyOptions(f applyFlags, getenv func(string) string) applyOptions {
 	return applyOptions{
 		Manifest: f.Manifest,
@@ -109,6 +115,8 @@ func resolveApplyOptions(f applyFlags, getenv func(string) string) applyOptions 
 		Intents:      f.Intents,
 		Only:         f.Only,
 		Skip:         f.Skip,
+		With:         f.With,
+		All:          f.All,
 	}
 }
 

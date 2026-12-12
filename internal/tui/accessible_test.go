@@ -144,7 +144,7 @@ func TestRunAccessible(t *testing.T) {
 			}
 
 			var out bytes.Buffer
-			sel, err := runAccessible(m, info, tt.applies, newLineReader(tt.answers...), &out, tt.requested...)
+			sel, err := runAccessible(m, info, tt.applies, Extras{}, newLineReader(tt.answers...), &out, tt.requested...)
 
 			if tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
@@ -192,7 +192,7 @@ func TestRunAccessible_OSOverrideResolvesHostPackages(t *testing.T) {
 
 	// osOptions lists knownOSValues in order; macOS is option 1.
 	var out bytes.Buffer
-	sel, err := runAccessible(m, platform.Info{OS: platform.OSArch}, applies, newLineReader("1", "0", "0", "y"), &out)
+	sel, err := runAccessible(m, platform.Info{OS: platform.OSArch}, applies, Extras{}, newLineReader("1", "0", "0", "y"), &out)
 	if err != nil {
 		t.Fatalf("runAccessible error = %v", err)
 	}

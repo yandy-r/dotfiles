@@ -74,6 +74,19 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		return 2
 	}
 
+	// --with adds to a selection, so it has nothing to add to beside an
+	// explicit target set; and update/remove never take a widened selection.
+	// Checked before the target rule below, so --all is never mistaken for
+	// the target update/remove require.
+	if len(o.with) > 0 && (len(o.only) > 0 || len(names) > 0) {
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, errWithAndOnly)
+		return 2
+	}
+	if action != backend.ActionInstall && (len(o.with) > 0 || o.all) {
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, errAddsWithAction)
+		return 2
+	}
+
 	// update/remove are scoped, imperative verbs: they must name a target
 	// (positional, --only, or --intent) and never operate on the implicit
 	// whole-manifest set — "update/remove the world" is deliberately unreachable.
@@ -104,6 +117,13 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 	forceDesktop(o.desktop)
 	info := platform.Detect(r)
 	pkgs := packagesForInstall(m, o.intents)
+	// Selection order: intents, then --all/--with, then --skip and requires
+	// (filterPackagesForAction). An unknown --with name exits 2 like --only.
+	pkgs, err = withAdditions(m, pkgs, o.intents, o.all, o.with)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, err)
+		return 2
+	}
 
 	// Positional names fold into the --only set: an explicit target selection,
 	// independent of --intent and validated (unknown name → exit 2) exactly like
@@ -420,8 +440,10 @@ type installOpts struct {
 	update   bool
 	remove   bool
 	desktop  bool
+	all      bool
 	intents  multiFlag
 	only     multiFlag
+	with     multiFlag
 	skip     multiFlag
 }
 
@@ -439,7 +461,9 @@ func setInstallFlags(fs *flag.FlagSet) *installOpts {
 	fs.BoolVar(&o.desktop, "desktop", false, desktopFlagUsage)
 	fs.Var(&o.intents, "intent", "limit installs to packages from this intent (repeatable)")
 	fs.Var(&o.only, "only", "install only these named packages, independent of --intent (repeatable)")
-	fs.Var(&o.skip, "skip", "exclude these named packages after intent/only selection (repeatable)")
+	fs.Var(&o.with, "with", withFlagUsage)
+	fs.BoolVar(&o.all, "all", false, allFlagUsage)
+	fs.Var(&o.skip, "skip", "exclude these named packages after intent/only/with selection (repeatable)")
 	return o
 }
 
