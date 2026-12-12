@@ -101,6 +101,16 @@ points the bash under test at another binary; `SHELL_STARTUP_BUDGET_MS`
 Both macOS CI smoke steps use a 1300 ms budget to account for hosted runner
 variability. Linux CI and local runs keep the 1000 ms default budget.
 
+`npm run test:shell` (`scripts/run-shell-tests.sh`) runs the same set CI's
+`regression` job runs: every `scripts/test-*.sh` driver, then `bats tests/shell`.
+The drivers are an explicit allowlist in that script. The tool and installer
+drivers (`test-cursor-export-secrets.sh`, `test-install-*.sh`,
+`test-tea-tools.sh`) run on Linux only, as in CI, because their fixtures rely on
+GNU userland (`stat -c`, apt/dnf stubs). A `scripts/test-*.sh` missing from the
+allowlist fails the run, and `tests/shell/shell-test-set.bats` checks that each
+listed driver is also a step in `shell.yml`. `--list` prints the allowlist;
+`--no-bats` skips the bats suite.
+
 bats-core is not vendored: install the pinned release locally under `/tmp`
 (the same commands CI runs) with
 `git clone --depth 1 --branch v1.11.1 https://github.com/bats-core/bats-core /tmp/bats-core && /tmp/bats-core/install.sh /tmp/bats`

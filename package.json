@@ -9,6 +9,7 @@
     "lint:secrets": "scripts/secrets-policy-check.sh",
     "lint:md": "bin/lint.sh --docs",
     "format": "bin/format.sh --docs --go",
+    "test:shell": "scripts/run-shell-tests.sh",
     "test:espanso": "espanso/scripts/check-prompt-length",
     "go:test": "go test ./...",
     "go:vet": "go vet ./...",
