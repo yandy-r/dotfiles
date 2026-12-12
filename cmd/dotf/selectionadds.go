@@ -11,6 +11,8 @@ import (
 const (
 	withFlagUsage = "add this package (and its platform siblings) to the selection (repeatable)"
 	allFlagUsage  = "add every optional member of the selected intents"
+	// installAllFlagUsage extends allFlagUsage with install's no-intent case.
+	installAllFlagUsage = allFlagUsage + "; with no --intent, select every manifest package"
 )
 
 var (

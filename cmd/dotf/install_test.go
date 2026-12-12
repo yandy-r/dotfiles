@@ -85,7 +85,7 @@ func TestRunInstall_DryRun(t *testing.T) {
 	f := exectest.NewFake()
 
 	var stdout, stderr bytes.Buffer
-	code := runInstall([]string{"--manifest", manifestPath, "--dry-run"}, &stdout, &stderr, f)
+	code := runInstall([]string{"--manifest", manifestPath, "--dry-run", "--all"}, &stdout, &stderr, f)
 
 	if code != 0 {
 		t.Fatalf("runInstall() code = %d, want 0", code)
@@ -118,7 +118,7 @@ func TestRunInstall_SudoPrimeOnce(t *testing.T) {
 	f := newInstallFake(t)
 
 	var stdout, stderr bytes.Buffer
-	code := runInstall([]string{"--manifest", manifestPath}, &stdout, &stderr, f)
+	code := runInstall([]string{"--manifest", manifestPath, "--all"}, &stdout, &stderr, f)
 
 	if code != 0 {
 		t.Fatalf("runInstall() code = %d, want 0; stderr=%q", code, stderr.String())
@@ -396,7 +396,7 @@ tool = "cargo"
 	f.RunErrors[exectest.CommandKey("cargo", "install", "rg")] = os.ErrPermission
 
 	var stdout, stderr bytes.Buffer
-	code := runInstall([]string{"--manifest", manifestPath}, &stdout, &stderr, f)
+	code := runInstall([]string{"--manifest", manifestPath, "--all"}, &stdout, &stderr, f)
 
 	if code != 1 {
 		t.Errorf("runInstall() code = %d, want 1", code)
@@ -514,7 +514,7 @@ func TestRunInstall_NotApplicableBackendExitsZero(t *testing.T) {
 	fake := archPacmanFake(t)
 
 	var stdout, stderr bytes.Buffer
-	code := runInstall([]string{"--manifest", manifestPath}, &stdout, &stderr, fake)
+	code := runInstall([]string{"--manifest", manifestPath, "--all"}, &stdout, &stderr, fake)
 
 	if code != 0 {
 		t.Fatalf("runInstall() code = %d, want 0; stderr = %q", code, stderr.String())
@@ -552,7 +552,7 @@ func TestRunInstall_DryRunSplitsNotApplicable(t *testing.T) {
 	fake := archPacmanFake(t)
 
 	var stdout, stderr bytes.Buffer
-	code := runInstall([]string{"--dry-run", "--manifest", manifestPath}, &stdout, &stderr, fake)
+	code := runInstall([]string{"--dry-run", "--all", "--manifest", manifestPath}, &stdout, &stderr, fake)
 	if code != 0 {
 		t.Fatalf("runInstall(--dry-run) code = %d, want 0; stderr = %q", code, stderr.String())
 	}
@@ -593,7 +593,7 @@ names = { pacman = "compose-extra", apt = "compose-extra" }
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := runInstall([]string{"--dry-run", "--manifest", manifestPath}, &stdout, &stderr, archPacmanFake(t))
+	code := runInstall([]string{"--dry-run", "--all", "--manifest", manifestPath}, &stdout, &stderr, archPacmanFake(t))
 	if code != 0 {
 		t.Fatalf("runInstall(--dry-run) code = %d, want 0; stderr = %q", code, stderr.String())
 	}
@@ -872,11 +872,72 @@ func TestRunInstall_ManifestResolutionError(t *testing.T) {
 	}
 }
 
-func TestPackagesForInstall_AllPackages(t *testing.T) {
-	m := testPlanManifest()
-	got := packagesForInstall(m, nil)
-	if len(got) != len(m.Packages) {
-		t.Fatalf("len(packagesForInstall) = %d, want %d", len(got), len(m.Packages))
+// TestPackagesForInstall covers install's base selection: --intent picks those
+// intents, bare install picks the default set (as bare apply --headless does),
+// and --all with no intent picks every manifest package.
+func TestPackagesForInstall(t *testing.T) {
+	m := parseManifestString(t, testIntentManifest)
+	names := func(pkgs []manifest.Package) []string {
+		out := make([]string, 0, len(pkgs))
+		for _, p := range pkgs {
+			out = append(out, p.Name)
+		}
+		return out
+	}
+	if got, want := names(packagesForInstall(m, nil, false)), []string{"rg"}; !slices.Equal(got, want) {
+		t.Errorf("bare = %v, want %v (default intents only)", got, want)
+	}
+	if got := packagesForInstall(m, nil, true); len(got) != len(m.Packages) {
+		t.Errorf("--all = %v, want every manifest package %v", names(got), names(m.Packages))
+	}
+	if got, want := names(packagesForInstall(m, []string{"dev"}, true)), []string{"fd"}; !slices.Equal(got, want) {
+		t.Errorf("--intent dev --all base = %v, want %v (--all adds optional members later)", got, want)
+	}
+}
+
+// TestRunInstall_EmbeddedDefaultAndAll checks the real manifest: bare install
+// previews the same packages as bare apply --headless, and install --all
+// previews every manifest package (selected or not-applicable on this host).
+func TestRunInstall_EmbeddedDefaultAndAll(t *testing.T) {
+	m, err := manifest.Resolve("", "", dotfiles.ManifestFS, manifest.ResolveOptions{})
+	if err != nil {
+		t.Fatalf("resolve embedded manifest: %v", err)
+	}
+	var applyOut, applyErr bytes.Buffer
+	if code := runApply([]string{"--dry-run", "--headless", "--no-user-config"}, &applyOut, &applyErr, archPacmanFake(t)); code != 0 {
+		t.Fatalf("runApply(--headless --dry-run) code = %d, want 0; stderr=%q", code, applyErr.String())
+	}
+	want := planned(t, applyOut.String())
+
+	run := func(args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		args = append([]string{"--dry-run", "--no-user-config"}, args...)
+		if code := runInstall(args, &stdout, &stderr, archPacmanFake(t)); code != 0 {
+			t.Fatalf("runInstall(%v) code = %d, want 0; stderr=%q", args, code, stderr.String())
+		}
+		return stdout.String()
+	}
+
+	if got := planned(t, run()); !slices.Equal(got, want) {
+		t.Errorf("bare install = %v, want the bare apply --headless set %v", got, want)
+	}
+
+	out := run("--all")
+	seen := map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		for _, prefix := range []string{"packages=", "plan.not-applicable="} {
+			if v, ok := strings.CutPrefix(line, prefix); ok && v != "" {
+				for _, name := range strings.Split(v, ",") {
+					seen[name] = true
+				}
+			}
+		}
+	}
+	for _, p := range m.Packages {
+		if !seen[p.Name] {
+			t.Errorf("install --all --dry-run does not list %q", p.Name)
+		}
 	}
 }
 
@@ -889,8 +950,7 @@ func TestPackagesByName(t *testing.T) {
 		t.Errorf("packagesByName = %+v, want [git rust] in manifest order", got)
 	}
 
-	// An empty selection installs nothing — unlike packagesForInstall, whose
-	// empty argument means "every package". This is the guided-mode contract:
+	// An empty selection installs nothing. This is the guided-mode contract:
 	// deselecting everything in the TUI must not install the whole manifest.
 	if got := packagesByName(m, nil); len(got) != 0 {
 		t.Errorf("packagesByName(nil) = %+v, want empty", got)
@@ -927,7 +987,7 @@ func TestFilterPackages_GitHubMCPServer(t *testing.T) {
 		t.Fatalf("resolve embedded manifest: %v", err)
 	}
 
-	pkgs := packagesForInstall(m, []string{"ai"})
+	pkgs := packagesForInstall(m, []string{"ai"}, false)
 	if !slices.ContainsFunc(pkgs, func(p manifest.Package) bool { return p.Name == "github-mcp-server" }) {
 		t.Fatal("--intent ai does not include github-mcp-server")
 	}

@@ -95,8 +95,10 @@ var helpRegistry = []commandHelp{
 		summary: "Install packages declared in the manifest",
 		usage:   "dotf install [flags] [name...]",
 		long: "Resolve the manifest, detect the host platform, and install the declared\n" +
-			"packages via the backend engine. With no --intent flags every package is\n" +
-			"installed; each --intent narrows the set to that intent's packages, and\n" +
+			"packages via the backend engine. With no --intent flags the default set is\n" +
+			"installed (the same packages as bare apply --headless); --all with no\n" +
+			"--intent installs every manifest package, opt-in intents included. Each\n" +
+			"--intent selects that intent's packages instead, and\n" +
 			"positional names install just those packages (folded into the --only set).\n" +
 			"Packages whose backend cannot run on this host are skipped as\n" +
 			"\"not-applicable\", not failed. GUI packages (claude-desktop, espanso) are also\n" +
@@ -124,6 +126,7 @@ var helpRegistry = []commandHelp{
 		examples: []string{
 			"dotf install",
 			"dotf install --dry-run",
+			"dotf install --all --dry-run",
 			"dotf install --intent ai --intent desktop",
 			"dotf install claude",
 			"dotf install --only claude-desktop --only espanso",
