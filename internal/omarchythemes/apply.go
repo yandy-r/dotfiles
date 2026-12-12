@@ -236,6 +236,8 @@ func (e *Engine) planStep(t Theme, force, dryRun bool) Step {
 		return refuse(state, "its origin is not the listed URL: "+dir)
 	case StateNotGit:
 		return refuse(state, "is not a git checkout: "+dir)
+	case StateShadowed:
+		return refuse(state, "the folder "+dir+" hides the built-in theme "+t.Name+": Omarchy would use it instead; rename or remove it")
 	case StateUnavailable:
 		return refuse(state, "this Omarchy has no built-in theme "+t.Name+"; update Omarchy with `omarchy update`")
 	default:

@@ -1,7 +1,10 @@
 package omarchythemes
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"strings"
 
@@ -25,6 +28,9 @@ const (
 	StateNotGit   = gitpin.StateNotGit
 	// StateUnavailable is a built-in theme this Omarchy does not ship.
 	StateUnavailable State = "unavailable"
+	// StateShadowed is a built-in theme hidden by a folder of the same name in
+	// the themes folder: Omarchy uses that folder instead.
+	StateShadowed State = "shadowed"
 )
 
 // Item is one listed theme as found on this host.
@@ -108,6 +114,12 @@ func (e *Engine) Status() (Report, error) {
 // inspect classifies one listed theme on this host. It never fetches.
 func (e *Engine) inspect(t Theme) (State, string, error) {
 	if t.Builtin {
+		// Omarchy prefers a user folder of the same name over the built-in.
+		if _, err := os.Lstat(e.themeDir(t.Name)); err == nil {
+			return StateShadowed, "", nil
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return "", "", err
+		}
 		ok, err := e.builtinAvailable(t.Name)
 		if err != nil {
 			return "", "", err
@@ -132,7 +144,7 @@ func (e *Engine) Remedies(rep Report) []string {
 			ahead = append(ahead, it.Theme.Name)
 		case StateDiverged:
 			diverged = append(diverged, it.Theme.Name)
-		case StateModified, StateWrongURL, StateNotGit:
+		case StateModified, StateWrongURL, StateNotGit, StateShadowed:
 			look = append(look, fmt.Sprintf("%s (%s)", e.themeDir(it.Theme.Name), it.State))
 		case StateUnavailable:
 			unavailable = append(unavailable, it.Theme.Name)

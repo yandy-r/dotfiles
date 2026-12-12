@@ -670,7 +670,8 @@ var helpRegistry = []commandHelp{
 			"`omarchy theme refresh`; --set-current also switches to the list's current\n" +
 			"theme with `omarchy theme set`, never to one that is not at its pin. It never\n" +
 			"removes a theme or touches local edits. `themes status` is read-only: per theme\n" +
-			"its state (the plugins states, or ok/unavailable for a built-in), the current\n" +
+			"its state (the plugins states, or ok/unavailable/shadowed for a built-in), the\n" +
+			"current\n" +
 			"theme listed and here, unlisted git themes and the drift count; drift exits 0.\n" +
 			"\n" +
 			"Omarchy hosts only (exit 1 elsewhere); refuses to run as root.",

@@ -370,3 +370,30 @@ func TestPlan_NoList(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestBuiltinShadowedByUserFolder(t *testing.T) {
+	e, h := newHost(t)
+	if err := os.MkdirAll(e.themeDir("nord"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setCurrent(t, e, "eva")
+	writeList(t, e, List{Current: "nord", Themes: []Theme{{Name: "nord", Builtin: true}}})
+	rep, err := e.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Items[0].State != StateShadowed || !strings.Contains(strings.Join(e.Remedies(rep), "\n"), "nord (shadowed)") {
+		t.Fatalf("status: %+v", rep.Items)
+	}
+	p := mustPlan(t, e, true, false, true)
+	if p.Steps[0].Action != ActionRefuse || p.Current.Action != CurrentSkip {
+		t.Fatalf("plan: %+v %+v", p.Steps[0], p.Current)
+	}
+	out, cur := e.Apply(p)
+	if !strings.Contains(out[0].Error, "hides the built-in") || cur.Action != CurrentSkip || len(h.calls) != 0 || readCurrent(t, e) != "eva" {
+		t.Errorf("apply: %+v %+v calls %v", out[0], cur, h.calls)
+	}
+	if !exists(t, e.themeDir("nord")) {
+		t.Error("the user folder was removed")
+	}
+}

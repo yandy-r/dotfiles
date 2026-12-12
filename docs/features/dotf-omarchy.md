@@ -398,8 +398,9 @@ from a theme's remote to check that its commit is pushed.
 | `status` | Print each listed theme's source and state, the current theme in the list and here, the git themes installed but not listed, the drift count, and how to fix each difference. Read-only and offline. Drift exits 0 |
 
 The theme states are the [plugin states](#fixing-a-difference) for a theme installed from git, and
-`ok` or `unavailable` for a built-in theme (`unavailable`: this Omarchy does not ship it; update
-Omarchy). A different theme in use is also a difference.
+`ok`, `unavailable` or `shadowed` for a built-in theme (`unavailable`: this Omarchy does not ship it;
+update Omarchy. `shadowed`: a folder of the same name in `~/.config/omarchy/themes` hides it, because
+Omarchy prefers that folder; `apply` refuses it and never switches to it). A different theme in use is also a difference.
 
 ### The theme in use
 
