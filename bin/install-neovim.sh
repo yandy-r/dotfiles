@@ -182,31 +182,47 @@ validate_environment() {
 	log "Environment validation passed"
 }
 
-remove_existing_neovim() {
-	local platform="$1"
-	local nvim_dir="${INSTALL_DIR}/nvim-${platform}"
-
-	if [[ -d "$nvim_dir" ]]; then
-		log "Removing existing Neovim installation at $nvim_dir"
-		if [[ "$DRY_RUN" == "true" ]]; then
-			log "DRY-RUN: Would remove $nvim_dir"
-		else
-			if [[ -w "$INSTALL_DIR" ]]; then
-				rm -rf "$nvim_dir"
-			else
-				log "Elevated privileges required to remove existing Neovim installation"
-				log "The following command will be executed:"
-				log "    sudo rm -rf $nvim_dir"
-				echo
-
-				if ! prompt_confirmation "Do you want to proceed with sudo?"; then
-					error_exit "Cannot remove existing installation without elevated privileges"
-				fi
-
-				sudo rm -rf "$nvim_dir"
-			fi
-		fi
+# Run a command that writes to INSTALL_DIR, through sudo when the directory is
+# not writable. Asks once per run before the first sudo.
+INSTALL_DIR_SUDO_OK=false
+install_dir_cmd() {
+	if [[ -w "$INSTALL_DIR" ]]; then
+		"$@"
+		return
 	fi
+	if [[ "$INSTALL_DIR_SUDO_OK" != "true" ]]; then
+		log "Elevated privileges required to write to $INSTALL_DIR"
+		if ! prompt_confirmation "Do you want to proceed with sudo?"; then
+			return 1
+		fi
+		INSTALL_DIR_SUDO_OK=true
+	fi
+	log "    sudo $*"
+	sudo "$@"
+}
+
+# Move a staged release into place. The current install is renamed aside
+# first and restored if the move fails, so there is always a working copy;
+# it is deleted only once the new one is in place (YAN-1399).
+swap_in_neovim() {
+	local staged="$1"
+	local dest="$2"
+	local old=""
+
+	if [[ -e "$dest" ]]; then
+		old="${dest}.old-$$"
+		install_dir_cmd mv "$dest" "$old" || return 1
+	fi
+	if ! install_dir_cmd mv "$staged" "$dest"; then
+		if [[ -n "$old" ]]; then
+			install_dir_cmd mv "$old" "$dest" || log "ERROR: could not restore $dest from $old"
+		fi
+		return 1
+	fi
+	if [[ -n "$old" ]]; then
+		install_dir_cmd rm -rf "$old" || log "Warning: could not remove the previous install at $old"
+	fi
+	return 0
 }
 
 install_neovim() {
@@ -224,7 +240,8 @@ install_neovim() {
 
 	if [[ "$DRY_RUN" == "true" ]]; then
 		log "DRY-RUN: Would download from $download_url"
-		log "DRY-RUN: Would extract to $nvim_dir"
+		log "DRY-RUN: Would extract to a staging directory in $INSTALL_DIR"
+		log "DRY-RUN: Would replace $nvim_dir only after the new release is in place"
 		log "DRY-RUN: Would create symlink at /usr/local/bin/nvim"
 		return 0
 	fi
@@ -300,29 +317,33 @@ install_neovim() {
 		error_exit "Downloaded file is not a valid tar.gz archive. URL may be incorrect: $download_url"
 	fi
 
-	# Remove existing installation
-	remove_existing_neovim "$platform"
-
-	# Extract
-	log "Extracting Neovim to $INSTALL_DIR..."
-	if [[ -w "$INSTALL_DIR" ]]; then
-		tar -C "$INSTALL_DIR" -xzf "$temp_file"
-	else
-		log "Elevated privileges required to extract to $INSTALL_DIR"
-		log "The following command will be executed:"
-		log "    sudo tar -C $INSTALL_DIR -xzf $temp_file"
-		echo
-
-		if ! prompt_confirmation "Do you want to proceed with sudo?"; then
-			rm -f "$temp_file"
-			error_exit "Cannot extract without elevated privileges"
-		fi
-
-		sudo tar -C "$INSTALL_DIR" -xzf "$temp_file"
+	# Extract into a staging directory beside the live install (same
+	# filesystem, so the swap is a rename) and keep the current install until
+	# the new one is in place (YAN-1399).
+	local staging="${INSTALL_DIR}/.nvim-staging-$$"
+	if ! install_dir_cmd rm -rf "$staging" || ! install_dir_cmd mkdir -p "$staging"; then
+		rm -f "$temp_file"
+		error_exit "Cannot create a staging directory in $INSTALL_DIR"
 	fi
 
-	# Clean up
+	log "Extracting Neovim to $staging..."
+	if ! install_dir_cmd tar -C "$staging" -xzf "$temp_file"; then
+		rm -f "$temp_file"
+		install_dir_cmd rm -rf "$staging" || true
+		error_exit "Failed to extract $temp_file; the existing installation was left in place"
+	fi
 	rm -f "$temp_file"
+
+	if [[ ! -x "${staging}/nvim-${platform}/bin/nvim" ]]; then
+		install_dir_cmd rm -rf "$staging" || true
+		error_exit "Archive has no nvim-${platform}/bin/nvim; the existing installation was left in place"
+	fi
+
+	if ! swap_in_neovim "${staging}/nvim-${platform}" "$nvim_dir"; then
+		install_dir_cmd rm -rf "$staging" || true
+		error_exit "Could not move the new release into $nvim_dir; the existing installation was kept"
+	fi
+	install_dir_cmd rm -rf "$staging" || log "Warning: could not remove $staging"
 
 	# Create symlink
 	log "Creating symlink at /usr/local/bin/nvim..."
@@ -374,10 +395,8 @@ update_neovim() {
 	current_version="$(nvim --version | head -n1)"
 	log "Current version: $current_version"
 	
-	# Remove existing installation
-	remove_existing_neovim "$platform"
-	
-	# Install new version
+	# Install new version; the current install is replaced only once the new
+	# release has downloaded, verified and extracted (YAN-1399).
 	install_neovim "$NVIM_VERSION" "$platform"
 	
 	# Verify new version after update
@@ -387,33 +406,37 @@ update_neovim() {
 }
 
 # Parse command line arguments
-while [[ $# -gt 0 ]]; do
-	case "$1" in
-	--version)
-		NVIM_VERSION="$2"
-		shift 2
-		;;
-	--update)
-		shift
-		;;
-	--install-dir)
-		INSTALL_DIR="$2"
-		shift 2
-		;;
-	--dry-run)
-		DRY_RUN="true"
-		shift
-		;;
-	-h | --help)
-		usage 0
-		;;
-	*)
-		error_exit "Unknown option: $1. Use --help for usage information."
-		;;
-	esac
-done
+parse_args() {
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--version)
+			NVIM_VERSION="$2"
+			shift 2
+			;;
+		--update)
+			shift
+			;;
+		--install-dir)
+			INSTALL_DIR="$2"
+			shift 2
+			;;
+		--dry-run)
+			DRY_RUN="true"
+			shift
+			;;
+		-h | --help)
+			usage 0
+			;;
+		*)
+			error_exit "Unknown option: $1. Use --help for usage information."
+			;;
+		esac
+	done
+}
 
 main() {
+	parse_args "$@"
+
 	log "Starting Neovim installation process..."
 	[[ "$DRY_RUN" == "true" ]] && log "DRY-RUN MODE: No changes will be made"
 
@@ -438,4 +461,6 @@ main() {
 	log "Neovim installation completed successfully"
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+	main "$@"
+fi
