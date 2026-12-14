@@ -13,8 +13,10 @@ readonly LOG_PREFIX="[LUA-INSTALL]"
 # Shared logging and platform detection.
 # shellcheck source=bin/lib/installer.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
-readonly LUA_VERSION="${LUA_VERSION:-5.1}"
-readonly LUAROCKS_VERSION="${LUAROCKS_VERSION:-3.11.1}"
+# Not readonly yet: --lua-version / --rocks-version override these in
+# parse_args, and main locks them once parsing is done (YAN-1395).
+LUA_VERSION="${LUA_VERSION:-5.1}"
+LUAROCKS_VERSION="${LUAROCKS_VERSION:-3.11.1}"
 
 # Configuration
 ACTION="${ACTION:-install}"
@@ -546,10 +548,12 @@ parse_args() {
 			shift
 			;;
 		--lua-version)
+			[[ $# -ge 2 && -n "$2" ]] || error_exit "--lua-version requires a value"
 			LUA_VERSION="$2"
 			shift 2
 			;;
 		--rocks-version)
+			[[ $# -ge 2 && -n "$2" ]] || error_exit "--rocks-version requires a value"
 			LUAROCKS_VERSION="$2"
 			shift 2
 			;;
@@ -574,6 +578,7 @@ parse_args() {
 # Main function
 main() {
 	parse_args "$@"
+	readonly LUA_VERSION LUAROCKS_VERSION
 
 	case "$ACTION" in
 	"install")
