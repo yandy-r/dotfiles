@@ -18,6 +18,14 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 LUA_VERSION="${LUA_VERSION:-5.1}"
 LUAROCKS_VERSION="${LUAROCKS_VERSION:-3.11.1}"
 
+# Homebrew formulae on macOS, shared by install and uninstall so --uninstall
+# removes what --install added (YAN-1397). The interpreters are tried in order
+# (luajit, then lua as the fallback); luarocks comes last on install and is
+# removed first on uninstall, since it depends on an interpreter.
+MACOS_LUA_FORMULAE=(luajit lua)
+readonly MACOS_LUA_FORMULAE
+readonly MACOS_LUAROCKS_FORMULA="luarocks"
+
 # Configuration
 ACTION="${ACTION:-install}"
 FORCE_INSTALL="${FORCE_INSTALL:-false}"
@@ -54,7 +62,7 @@ EXAMPLES:
 
 INSTALLATION METHODS (by platform):
     macOS:
-        1. Homebrew: brew install lua@5.1 luarocks
+        1. Homebrew: brew install luajit (or lua) luarocks
         
     Linux (Ubuntu/Debian):
         1. APT: apt install lua5.1 liblua5.1-dev luarocks
@@ -151,31 +159,32 @@ install_lua_macos() {
 	# We install LuaJIT separately for LuaRocks compatibility
 	# LuaJIT is Lua 5.1 API compatible and works with most Lua 5.1 code
 	
-	local lua_package="luajit"
-	
-	# Install LuaJIT (Lua 5.1 compatible)
-	if ! brew list "$lua_package" &>/dev/null 2>&1; then
-		log "Installing $lua_package (Lua 5.1 compatible JIT compiler)..."
-		if ! brew install "$lua_package"; then
-			log_warning "Failed to install $lua_package via Homebrew, trying fallback..."
-			# Fallback to regular lua if luajit fails
-			lua_package="lua"
-			if ! brew install "$lua_package"; then
-				error_exit "Failed to install Lua via Homebrew"
-			fi
+	# Install the first interpreter formula that works: LuaJIT (Lua 5.1
+	# compatible), falling back to plain lua.
+	local lua_package installed_pkg=""
+	for lua_package in "${MACOS_LUA_FORMULAE[@]}"; do
+		if brew list --formula "$lua_package" &>/dev/null; then
+			log_success "$lua_package is already installed"
+			installed_pkg="$lua_package"
+			break
 		fi
-	else
-		log_success "$lua_package is already installed"
-	fi
+		log "Installing $lua_package via Homebrew..."
+		if brew install "$lua_package"; then
+			installed_pkg="$lua_package"
+			break
+		fi
+		log_warning "Failed to install $lua_package via Homebrew, trying fallback..."
+	done
+	[[ -n $installed_pkg ]] || error_exit "Failed to install Lua via Homebrew"
 
 	# Install LuaRocks
-	if ! brew list luarocks &>/dev/null 2>&1; then
-		log "Installing luarocks..."
-		if ! brew install luarocks; then
-			error_exit "Failed to install luarocks via Homebrew"
+	if ! brew list --formula "$MACOS_LUAROCKS_FORMULA" &>/dev/null; then
+		log "Installing $MACOS_LUAROCKS_FORMULA..."
+		if ! brew install "$MACOS_LUAROCKS_FORMULA"; then
+			error_exit "Failed to install $MACOS_LUAROCKS_FORMULA via Homebrew"
 		fi
 	else
-		log_success "luarocks is already installed"
+		log_success "$MACOS_LUAROCKS_FORMULA is already installed"
 	fi
 
 	log_success "Lua and LuaRocks installed successfully via Homebrew"
@@ -398,6 +407,28 @@ build_luarocks_from_source() {
 	log_success "LuaRocks built and installed from source"
 }
 
+# Uninstall the Homebrew formulae install_lua_macos can add: luarocks first,
+# then each interpreter. Only installed formulae are touched, and any failed
+# removal fails the run so callers never report a half-removed install.
+uninstall_lua_macos() {
+	if ! command -v brew &>/dev/null; then
+		log_warning "Homebrew not found; nothing to uninstall"
+		return 0
+	fi
+
+	local formula failed=()
+	for formula in "$MACOS_LUAROCKS_FORMULA" "${MACOS_LUA_FORMULAE[@]}"; do
+		brew list --formula "$formula" &>/dev/null || continue
+		log "Uninstalling $formula via Homebrew..."
+		brew uninstall "$formula" || failed+=("$formula")
+	done
+
+	if [[ ${#failed[@]} -gt 0 ]]; then
+		error_exit "Failed to uninstall via Homebrew: ${failed[*]}"
+	fi
+	log_success "Lua and LuaRocks uninstalled via Homebrew"
+}
+
 # Uninstall Lua and LuaRocks
 uninstall_lua() {
 	log "Uninstalling Lua and LuaRocks..."
@@ -407,11 +438,7 @@ uninstall_lua() {
 
 	case "$os_type" in
 	"macos")
-		if command -v brew &>/dev/null; then
-			brew list lua@5.1 &>/dev/null && brew uninstall lua@5.1
-			brew list luarocks &>/dev/null && brew uninstall luarocks
-			log_success "Lua and LuaRocks uninstalled via Homebrew"
-		fi
+		uninstall_lua_macos
 		;;
 	"debian")
 		sudo apt remove -y lua5.1 liblua5.1-0-dev luarocks
