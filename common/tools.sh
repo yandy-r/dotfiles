@@ -426,13 +426,12 @@ setup_modern_alternatives() {
         unset _bat_cmd
     fi
 
-    # Enhanced diff
+    # Enhanced diff. The git side (core.pager, interactive.diffFilter, [delta])
+    # lives in common/gitconfig; never write it from here: ~/.gitconfig is a
+    # symlink to that tracked file, and a `git config --global` on every shell
+    # start rewrites it and races on its lock file (YAN-1436).
     if tool_exists delta; then
         export GIT_PAGER="delta"
-        git config --global core.pager delta 2>/dev/null || true
-        git config --global interactive.diffFilter "delta --color-only" 2>/dev/null || true
-        git config --global delta.navigate true 2>/dev/null || true
-        git config --global delta.light false 2>/dev/null || true
     fi
 }
 
