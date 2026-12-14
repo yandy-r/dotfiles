@@ -101,12 +101,12 @@ Files that MUST be read before implementing:
 
 | Topic                | Source                                           | Key Takeaway                                                                                       |
 | -------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| Go project layout    | https://go.dev/doc/modules/layout                | `cmd/<bin>/main.go` thin entry + `internal/*` packages; keep `main` tiny                           |
-| Version via ldflags  | https://pkg.go.dev/cmd/go#hdr-Compile_packages   | `-ldflags "-X github.com/yandy-r/dotfiles/internal/version.Version=…"` sets a package var at build |
-| golangci-lint v2     | https://golangci-lint.run/usage/configuration/   | `.golangci.yml` uses `version: "2"` schema; `bin/go-tools.sh:98` already emits a v2 config         |
-| golangci-lint-action | https://github.com/golangci/golangci-lint-action | Pin by tag (`@v6`); manages its own lint cache; pass `version:` input                              |
-| setup-go cache       | https://github.com/actions/setup-go              | `actions/setup-go@v5` with `cache: true` caches module + build cache by `go.sum`                   |
-| Exec seam idiom      | https://pkg.go.dev/os/exec                       | Wrap `exec.Command` behind a small interface; inject a fake in tests — no mocking framework needed |
+| Go project layout    | <https://go.dev/doc/modules/layout>                | `cmd/<bin>/main.go` thin entry + `internal/*` packages; keep `main` tiny                           |
+| Version via ldflags  | <https://pkg.go.dev/cmd/go#hdr-Compile_packages>   | `-ldflags "-X github.com/yandy-r/dotfiles/internal/version.Version=…"` sets a package var at build |
+| golangci-lint v2     | <https://golangci-lint.run/usage/configuration/>   | `.golangci.yml` uses `version: "2"` schema; `bin/go-tools.sh:98` already emits a v2 config         |
+| golangci-lint-action | <https://github.com/golangci/golangci-lint-action> | Pin by tag (`@v6`); manages its own lint cache; pass `version:` input                              |
+| setup-go cache       | <https://github.com/actions/setup-go>              | `actions/setup-go@v5` with `cache: true` caches module + build cache by `go.sum`                   |
+| Exec seam idiom      | <https://pkg.go.dev/os/exec>                       | Wrap `exec.Command` behind a small interface; inject a fake in tests — no mocking framework needed |
 | os-release parsing   | std-lib only                                     | Read `/etc/os-release` `ID`/`ID_LIKE` with `bufio.Scanner`; no dependency warranted                |
 
 ---
@@ -436,7 +436,7 @@ The repo's live dispatcher is `bin/style.sh` (34k), already Go-aware — it runs
 - Binary/dir is `dotf` / `cmd/dotf` (Decisions Log), not the `cmd/dotfiles` that appears in one older PRD prose line — the Decisions Log + issue #4 are authoritative.
 - This phase is the **gate** for PRD Phases 2–5 (issue #16 tracker); keep the exec seam and platform `Info` contract clean and stable — later phases import them heavily.
 - Go 1.26.4 resolves via mise shims, but **no version is pinned in-repo** — `go.mod`'s `go 1.26` introduces the pin; `go-version-file: go.mod` keeps CI on the declared version. `.github/workflows/` does not exist yet — `go.yml` is the repo's first workflow.
-- **Asset-arch mapper (forward-looking, NOT required this phase)**: the install scripts each need a *release-asset* arch string (`amd64`/`x64`/`arm64`) that differs from the canonical detection enum. Design the `Arch` enum so a future `ReleaseArch()` mapper (the actual consumer is the Phase 3 `github-release` backend) can be added without reshaping the type — but do not build the mapper in Phase 1.
+- **Asset-arch mapper (forward-looking, NOT required this phase)**: the install scripts each need a _release-asset_ arch string (`amd64`/`x64`/`arm64`) that differs from the canonical detection enum. Design the `Arch` enum so a future `ReleaseArch()` mapper (the actual consumer is the Phase 3 `github-release` backend) can be added without reshaping the type — but do not build the mapper in Phase 1.
 - **Commit convention**: this plan file lives under `docs/prps/plans/`, so commit it as `docs(internal): …`. The Go code/CI/tooling commits use `feat(go):` / `feat(tool):` per the PRD; `go` is already a valid commitlint scope (no `commitlint.config.cjs` change needed).
 
 **Confidence Score: 9/10** — greenfield with no `go.mod`/CI to untangle, exact canonical vocab in hand, the formatter bundle already supports Go, and the one open decision (bundle path) is resolved by repo reality. The single point of residual uncertainty is exact `ycc:init`/`ycc:formatters` interactive diff behavior during the doc refresh (Task 5.1), which is interactive and low-risk.
