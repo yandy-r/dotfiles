@@ -100,3 +100,47 @@ error_exit() {
     log_error "$1"
     exit "${2:-1}"
 }
+
+# ---------------------------------------------------------------- shell rc
+
+# cleanup_shell_config_modifications TOOL removes the lines a vendor installer
+# appended to the user's shell rc files for TOOL: any line containing
+# "# TOOL", ".TOOL/bin" or "TOOL_INSTALL" (fixed strings). Each changed file is
+# backed up first to FILE.backup.<timestamp>, and only a file that has such a
+# line is touched, so a run with nothing to remove leaves no backups behind.
+#
+# Symlinked rc files are skipped: `dotf link` points them into the dotfiles
+# repo, whose own TOOL lines are intended and must never be edited through the
+# link. The file is rewritten in place (cat > FILE), keeping its inode, mode
+# and owner.
+cleanup_shell_config_modifications() {
+    local tool_name="$1"
+    local -a patterns=(-e "# ${tool_name}" -e ".${tool_name}/bin" -e "${tool_name}_INSTALL")
+    local config backup tmp status
+
+    for config in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile"; do
+        [[ -f "$config" && ! -L "$config" ]] || continue
+        # 'command grep' bypasses grep aliases (rg and the like).
+        command grep -qF "${patterns[@]}" "$config" 2>/dev/null || continue
+
+        log "Cleaning up shell config modifications in $config"
+        backup="${config}.backup.$(date +%Y%m%d_%H%M%S)"
+        if ! cp -p "$config" "$backup"; then
+            log_warning "Could not back up $config; leaving it unchanged"
+            continue
+        fi
+        if ! tmp="$(mktemp "${config}.XXXXXX")"; then
+            log_warning "Could not create a temp file next to $config; leaving it unchanged"
+            continue
+        fi
+        # grep -v exits 1 when every line matched (empty output): still a success.
+        status=0
+        command grep -vF "${patterns[@]}" "$config" >"$tmp" || status=$?
+        if ((status > 1)) || ! cat "$tmp" >"$config"; then
+            log_warning "Could not rewrite $config; restore it from $backup if needed"
+        else
+            log "Backup created at: $backup"
+        fi
+        rm -f "$tmp"
+    done
+}
