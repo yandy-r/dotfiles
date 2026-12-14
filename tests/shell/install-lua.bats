@@ -57,3 +57,69 @@ run_installer() {
 	[[ $status -eq 1 ]] || fail "status $status: $output"
 	[[ $output == *"--rocks-version requires a value"* ]] || fail "$output"
 }
+
+# macOS: install and uninstall share one formula list (YAN-1397). brew is a
+# stub over a fake installed set ($INSTALLED); every call is logged.
+run_macos() {
+	INSTALLED="${INSTALLED-}" FAIL="${FAIL-}" run bash -c '
+		source "$1"
+		shift
+		installer_os() { echo macos; }
+		command() {
+			if [[ "$1" == "-v" && "$2" == "brew" ]]; then return 0; fi
+			builtin command "$@"
+		}
+		brew() {
+			echo "brew $*" >&2
+			case "$1" in
+				list) [[ " $INSTALLED " == *" ${!#} "* ]] ;;
+				install|uninstall) [[ " $FAIL " != *" $2 "* ]] ;;
+			esac
+		}
+		"$@"
+	' _ "$REPO_ROOT/bin/install-lua.sh" "$@"
+}
+
+@test "macOS install adds luajit and luarocks" {
+	INSTALLED='' run_macos install_lua_macos
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	[[ $output == *"brew install luajit"* ]] || fail "$output"
+	[[ $output == *"brew install luarocks"* ]] || fail "$output"
+	! grep -qx 'brew install lua' <<<"$output" || fail "$output"
+}
+
+@test "macOS install falls back to lua when luajit fails" {
+	INSTALLED='' FAIL='luajit' run_macos install_lua_macos
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	grep -qx 'brew install luajit' <<<"$output" || fail "$output"
+	grep -qx 'brew install lua' <<<"$output" || fail "$output"
+}
+
+@test "macOS uninstall removes luarocks, luajit and lua when installed" {
+	INSTALLED='luajit lua luarocks' run_macos uninstall_lua_macos
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	local removed
+	removed="$(grep '^brew uninstall' <<<"$output")"
+	[[ $removed == $'brew uninstall luarocks\nbrew uninstall luajit\nbrew uninstall lua' ]] ||
+		fail "removed: $removed"
+	[[ $output != *"lua@5.1"* ]] || fail "$output"
+}
+
+@test "macOS uninstall skips formulae that are not installed" {
+	INSTALLED='luajit' run_macos uninstall_lua_macos
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	[[ "$(grep '^brew uninstall' <<<"$output")" == "brew uninstall luajit" ]] || fail "$output"
+}
+
+@test "macOS uninstall fails when a formula cannot be removed" {
+	INSTALLED='lua luarocks' FAIL='lua' run_macos uninstall_lua_macos
+	[[ $status -eq 1 ]] || fail "status $status: $output"
+	[[ $output == *"Failed to uninstall via Homebrew: lua"* ]] || fail "$output"
+	[[ $output == *"brew uninstall luarocks"* ]] || fail "$output"
+}
+
+@test "uninstall_lua dispatches to the macOS formula list" {
+	INSTALLED='luajit luarocks' run_macos uninstall_lua
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	[[ $output == *"brew uninstall luarocks"* && $output == *"brew uninstall luajit"* ]] || fail "$output"
+}
