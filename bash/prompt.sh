@@ -37,6 +37,23 @@ declare -A colors=(
     [bright_white]='\[\033[1;37m\]'
 )
 
+# Semantic colors, by terminal capability
+if [[ "$TERM" == *"256color"* ]]; then
+    colors[user_color]='\[\033[38;5;39m\]'    # Blue
+    colors[host_color]='\[\033[38;5;208m\]'   # Orange
+    colors[path_color]='\[\033[38;5;159m\]'   # Light cyan
+    colors[git_clean]='\[\033[38;5;118m\]'    # Light green
+    colors[git_dirty]='\[\033[38;5;208m\]'    # Orange
+    colors[git_staged]='\[\033[38;5;226m\]'   # Yellow
+else
+    colors[user_color]="${colors[bright_blue]}"
+    colors[host_color]="${colors[bright_yellow]}"
+    colors[path_color]="${colors[bright_cyan]}"
+    colors[git_clean]="${colors[bright_green]}"
+    colors[git_dirty]="${colors[yellow]}"
+    colors[git_staged]="${colors[bright_yellow]}"
+fi
+
 # ================================================================
 # GIT STATUS FUNCTIONS
 # ================================================================
