@@ -395,7 +395,11 @@ unset DOTFILES_LANG DOTFILES_LC_ALL DOTFILES_LC_CTYPE
 # Language-specific environment variables for Go, Rust, Python, Node.js, etc.
 # These set up GOPATH, CARGO_HOME, virtual environments, and package managers.
 
-# Go environment
+# Go environment. ~/go is the default; an existing ~/dev/go workspace is kept
+# when ~/go is absent.
+if [[ -z "${GOPATH:-}" && ! -d "$HOME/go" && -d "$HOME/dev/go" ]]; then
+    export GOPATH="$HOME/dev/go"
+fi
 export GOPATH="${GOPATH:-$HOME/go}"
 export GOBIN="$GOPATH/bin"
 export GO111MODULE="on"
@@ -529,11 +533,17 @@ export HOMEBREW_CASK_OPTS="--require-sha"
 # are set by dotfiles_resolve_tool_cmds (platform.sh), called in the pager
 # section above and again from aliases.sh after paths.sh.
 
-# Ripgrep configuration (ripgrep/config, linked by `dotf link`). Export it
-# only when the file is there: rg errors on every call when the variable
-# points at a missing file.
-[[ -f "$XDG_CONFIG_HOME/ripgrep/config" ]] &&
-    export RIPGREP_CONFIG_PATH="$XDG_CONFIG_HOME/ripgrep/config"
+# Ripgrep configuration. `dotf link` links ripgrep/config to
+# ~/.config/ripgrep/config; a config under a custom $XDG_CONFIG_HOME wins.
+# Export only an existing file: rg errors on every call when the variable
+# points at a missing one.
+for _rg_config in "$XDG_CONFIG_HOME/ripgrep/config" "$HOME/.config/ripgrep/config"; do
+    if [[ -f "$_rg_config" ]]; then
+        export RIPGREP_CONFIG_PATH="$_rg_config"
+        break
+    fi
+done
+unset _rg_config
 
 # Bat (better cat) configuration
 export BAT_THEME="${BAT_THEME:-Sublime Snazzy}"

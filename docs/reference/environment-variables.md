@@ -253,13 +253,13 @@ Variables for programming language environments.
 
 ### Go
 
-| Variable      | Default                           | Description         |
-| ------------- | --------------------------------- | ------------------- |
-| `GOPATH`      | `$HOME/go`                        | Go workspace        |
-| `GOBIN`       | `$GOPATH/bin`                     | Go binary directory |
-| `GO111MODULE` | `on`                              | Enable Go modules   |
-| `GOPROXY`     | `https://proxy.golang.org,direct` | Module proxy        |
-| `GOSUMDB`     | `sum.golang.org`                  | Checksum database   |
+| Variable      | Default                           | Description                                                         |
+| ------------- | --------------------------------- | ------------------------------------------------------------------- |
+| `GOPATH`      | `$HOME/go`                        | Go workspace (an existing `~/dev/go` is kept when `~/go` is absent) |
+| `GOBIN`       | `$GOPATH/bin`                     | Go binary directory                                                 |
+| `GO111MODULE` | `on`                              | Enable Go modules                                                   |
+| `GOPROXY`     | `https://proxy.golang.org,direct` | Module proxy                                                        |
+| `GOSUMDB`     | `sum.golang.org`                  | Checksum database                                                   |
 
 ### Rust
 
@@ -413,9 +413,9 @@ Variables for specific CLI tools.
 
 ### Ripgrep
 
-| Variable              | Default                           | Description                                                    |
-| --------------------- | --------------------------------- | -------------------------------------------------------------- |
-| `RIPGREP_CONFIG_PATH` | `$XDG_CONFIG_HOME/ripgrep/config` | Ripgrep config (`ripgrep/config`); set only when the file exists |
+| Variable              | Default                           | Description                                                                                      |
+| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `RIPGREP_CONFIG_PATH` | `$XDG_CONFIG_HOME/ripgrep/config` | Ripgrep config; falls back to the linked `~/.config/ripgrep/config`, set only when a file exists |
 
 ### Bat (Syntax Highlighting)
 
