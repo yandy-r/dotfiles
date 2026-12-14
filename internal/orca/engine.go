@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 )
 
 // Engine runs export, diff and apply over one resolved profile.
@@ -600,30 +602,10 @@ func (e *Engine) SortedDomains(m map[string][]string) []string {
 }
 
 // writeFileAtomic writes data with mode perm from the start (no window with a
-// looser mode), creating missing parents with dirPerm.
+// looser mode) via fsutil.WriteAtomic, creating missing parents with dirPerm.
 func writeFileAtomic(path string, data []byte, perm, dirPerm os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
-		return fmt.Errorf("orca: create %s: %w", filepath.Dir(path), err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return fmt.Errorf("orca: write %s: %w", path, err)
-	}
-	name := tmp.Name()
-	defer func() { _ = os.Remove(name) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("orca: write %s: %w", path, err)
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("orca: chmod %s: %w", path, err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("orca: write %s: %w", path, err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return fmt.Errorf("orca: write %s: %w", path, err)
+	if err := fsutil.WriteAtomic(path, data, perm, dirPerm); err != nil {
+		return fmt.Errorf("orca: %w", err)
 	}
 	return nil
 }

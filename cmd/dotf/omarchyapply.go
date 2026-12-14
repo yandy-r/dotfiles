@@ -1,12 +1,9 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -298,21 +295,7 @@ func omarchyConfirm(env omarchyEnv, res omarchyResult) (int, bool) {
 	} else if len(res.Uninstall) > 0 {
 		what += " and uninstall " + strings.Join(res.Uninstall, " ")
 	}
-	if !stdoutIsTTY(env.stdout) {
-		_, _ = fmt.Fprintf(env.stderr, "%s: refusing to %s without --yes (non-interactive)\n", progName, what)
-		return 1, false
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	switch confirmPromptCtx(ctx, env.stdout, what+" with pacman (sudo)? [y/N] ", env.stdin) {
-	case confirmAborted:
-		return reportAbort(env.stderr), false
-	case confirmNo:
-		_, _ = fmt.Fprintf(env.stderr, "%s: package change not confirmed\n", progName)
-		return 1, false
-	default:
-		return 0, true
-	}
+	return confirmOrRefuse(env.stdout, env.stderr, env.stdin, false, what, what+" with pacman (sudo)? [y/N] ", "package change not confirmed")
 }
 
 // omarchyReload applies the configured files to the running session, each

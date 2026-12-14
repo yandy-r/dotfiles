@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 )
 
 // SettingsFile is the user settings file inside a Claude config dir: the one
@@ -81,39 +83,11 @@ func SyncPermissions(configDir string, p Permissions, dryRun bool) (changed bool
 	if err := enc.Encode(doc); err != nil {
 		return false, path, fmt.Errorf("encode %s: %w", path, err)
 	}
-	if err := writeFileAtomic(path, buf.Bytes(), mode); err != nil {
+	// The parent dir is 0700: it holds credentials.
+	if err := fsutil.WriteAtomic(path, buf.Bytes(), mode, 0o700); err != nil {
 		return false, path, err
 	}
 	return true, path, nil
-}
-
-// writeFileAtomic writes data to path via a temp file and rename, creating the
-// parent directory (0700: it holds credentials).
-func writeFileAtomic(path string, data []byte, mode fs.FileMode) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", dir, err)
-	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
-	if err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	if err := tmp.Chmod(mode); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
 }
 
 // ProfilePermissions is one profile whose permissions `up` syncs.

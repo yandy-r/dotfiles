@@ -14,10 +14,10 @@ import (
 	"github.com/yandy-r/dotfiles/internal/sysconfig"
 )
 
-// TestConfirmApplyCtx covers the context-injected core of the sysconfig confirm
+// TestConfirmPromptCtx covers the context-injected core of the sysconfig confirm
 // prompt: a cancelled context (Ctrl+C) aborts without depending on stdin, and
 // the normal y/N/EOF answers keep their historical meaning.
-func TestConfirmApplyCtx(t *testing.T) {
+func TestConfirmPromptCtx(t *testing.T) {
 	t.Run("cancelled context aborts without consuming stdin", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
@@ -27,8 +27,8 @@ func TestConfirmApplyCtx(t *testing.T) {
 		defer func() { _ = pw.Close() }()
 
 		var stdout strings.Builder
-		if got := confirmApplyCtx(ctx, &stdout, pr); got != confirmAborted {
-			t.Errorf("confirmApplyCtx(cancelled) = %v, want confirmAborted", got)
+		if got := confirmPromptCtx(ctx, &stdout, sysconfigConfirmPrompt, pr); got != confirmAborted {
+			t.Errorf("confirmPromptCtx(cancelled) = %v, want confirmAborted", got)
 		}
 	})
 
@@ -46,9 +46,9 @@ func TestConfirmApplyCtx(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout strings.Builder
-			got := confirmApplyCtx(context.Background(), &stdout, strings.NewReader(tc.in))
+			got := confirmPromptCtx(context.Background(), &stdout, sysconfigConfirmPrompt, strings.NewReader(tc.in))
 			if got != tc.want {
-				t.Errorf("confirmApplyCtx(%q) = %v, want %v", tc.in, got, tc.want)
+				t.Errorf("confirmPromptCtx(%q) = %v, want %v", tc.in, got, tc.want)
 			}
 		})
 	}

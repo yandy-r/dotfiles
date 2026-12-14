@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 )
 
 // Execute performs a plan's mutations in order. It never re-plans — the SET of
@@ -295,51 +297,15 @@ func (e *Engine) writeRepo(act FileAction) error {
 	return writeAtomic(act.SrcAbs, act.Content, act.Mode)
 }
 
-// writeAtomic writes content to path via a temp file in the SAME directory,
-// then renames. Same-directory is load-bearing: the rename is then guaranteed
-// same-filesystem and therefore atomic, so a crash at any point leaves either
-// the old file or the new one and never a truncated one.
-//
-// Chmod is explicit rather than relying on the create mode so the process umask
-// cannot weaken it.
+// writeAtomic replaces path through fsutil.WriteAtomic (same-directory temp
+// file, explicit chmod, sync, rename), creating missing parents with dirPerm.
+// A zero mode means livePerm.
 func writeAtomic(path string, content []byte, mode os.FileMode) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, dirPerm); err != nil {
-		return fmt.Errorf("plasma: create parent dir for %q: %w", path, err)
-	}
 	if mode == 0 {
 		mode = livePerm
 	}
-
-	tmp, err := os.CreateTemp(dir, ".dotf-plasma-*")
-	if err != nil {
-		return fmt.Errorf("plasma: create temp file in %q: %w", dir, err)
-	}
-	tmpName := tmp.Name()
-	cleanup := func() { _ = os.Remove(tmpName) }
-
-	if _, err := tmp.Write(content); err != nil {
-		_ = tmp.Close()
-		cleanup()
-		return fmt.Errorf("plasma: write %q: %w", tmpName, err)
-	}
-	if err := tmp.Chmod(mode); err != nil {
-		_ = tmp.Close()
-		cleanup()
-		return fmt.Errorf("plasma: chmod %q: %w", tmpName, err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		cleanup()
-		return fmt.Errorf("plasma: sync %q: %w", tmpName, err)
-	}
-	if err := tmp.Close(); err != nil {
-		cleanup()
-		return fmt.Errorf("plasma: close %q: %w", tmpName, err)
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		cleanup()
-		return fmt.Errorf("plasma: rename %q -> %q: %w", tmpName, path, err)
+	if err := fsutil.WriteAtomic(path, content, mode, dirPerm); err != nil {
+		return fmt.Errorf("plasma: %w", err)
 	}
 	return nil
 }

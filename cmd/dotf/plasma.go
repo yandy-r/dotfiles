@@ -1,14 +1,11 @@
 package main
 
 import (
-	"bufio"
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 
@@ -113,7 +110,7 @@ func runPlasma(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 		rest = fs.Args()[1:]
 	}
 
-	verb, ok := plasmaResolveVerb(positionals, stderr)
+	verb, ok := resolveVerb("plasma", plasmaVerbs, positionals, stderr)
 	if !ok {
 		return 2
 	}
@@ -198,32 +195,6 @@ func plasmaSystemColorSchemeDirs() []string {
 		dirs = append(dirs, filepath.Join(dir, "color-schemes"))
 	}
 	return dirs
-}
-
-// plasmaResolveVerb extracts the single verb positional, reporting the exact
-// arity or membership error to stderr. It returns ok=false for every usage
-// error so the caller maps them all to one exit code.
-func plasmaResolveVerb(positionals []string, stderr io.Writer) (string, bool) {
-	available := strings.Join(plasmaVerbs, ", ")
-	switch len(positionals) {
-	case 0:
-		_, _ = fmt.Fprintf(stderr, "%s: plasma requires a verb; available: %s\n", progName, available)
-		return "", false
-	case 1:
-		// exactly one verb named — proceed.
-	default:
-		_, _ = fmt.Fprintf(stderr, "%s: plasma takes exactly one verb, got %d\n", progName, len(positionals))
-		return "", false
-	}
-
-	verb := positionals[0]
-	for _, known := range plasmaVerbs {
-		if verb == known {
-			return verb, true
-		}
-	}
-	_, _ = fmt.Fprintf(stderr, "%s: unknown verb %q; available: %s\n", progName, verb, available)
-	return "", false
 }
 
 // plasmaCheckApplyOnlyFlags rejects --link, --unlink and --reload on any verb
@@ -312,73 +283,5 @@ func plasmaSelectFiles(all []plasma.FileSpec, only string) ([]plasma.FileSpec, e
 // confirm gates the mutating apply path. It returns ok=false with the exit code
 // to use for a refusal, a decline, or an abort.
 func (p *plasmaRun) confirm() (int, bool) {
-	if p.o.yes {
-		return 0, true
-	}
-	if !stdoutIsTTY(p.stdout) {
-		_, _ = fmt.Fprintf(p.stderr, "%s: refusing to run plasma apply without --yes (non-interactive)\n", progName)
-		return 1, false
-	}
-	switch confirmPlasmaApply(p.stdout, p.stdin) {
-	case confirmAborted:
-		return reportAbort(p.stderr), false
-	case confirmNo:
-		_, _ = fmt.Fprintf(p.stderr, "%s: plasma not confirmed\n", progName)
-		return 1, false
-	default:
-		return 0, true
-	}
-}
-
-// confirmPlasmaApply prompts for the plasma apply and reads one line from stdin,
-// reusing sysconfig's confirmDecision enum and its SIGINT discipline:
-// signal.NotifyContext is installed before the prompt and stopped the moment the
-// read returns, so a Ctrl+C during any later execution phase keeps Go's default
-// terminate semantics.
-//
-// It does not call confirmApplyCtx because that function bakes in sysconfig's
-// own prompt text, and parameterising it would mean editing the sysconfig
-// command and its tests for a string this command owns.
-func confirmPlasmaApply(stdout io.Writer, stdin io.Reader) confirmDecision {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	return confirmPlasmaApplyCtx(ctx, stdout, stdin)
-}
-
-// confirmPlasmaApplyCtx is the pure, context-injected core of
-// confirmPlasmaApply. It returns confirmAborted as soon as ctx is done (Ctrl+C),
-// confirmYes for an explicit yes, and confirmNo for any other answer, EOF, or
-// read error — a decline, deliberately, so an unreadable stdin never mutates the
-// desktop. On abort the read goroutine is left blocked on stdin; the process is
-// exiting, so that is harmless.
-func confirmPlasmaApplyCtx(ctx context.Context, stdout io.Writer, stdin io.Reader) confirmDecision {
-	_, _ = fmt.Fprint(stdout, plasmaConfirmPrompt)
-
-	type readResult struct {
-		line string
-		err  error
-	}
-	resultCh := make(chan readResult, 1)
-	go func() {
-		line, err := bufio.NewReader(stdin).ReadString('\n')
-		resultCh <- readResult{line: line, err: err}
-	}()
-
-	select {
-	case <-ctx.Done():
-		// Break the line so the caller's "dotf: aborted" starts fresh, not
-		// appended to the dangling prompt.
-		_, _ = fmt.Fprintln(stdout)
-		return confirmAborted
-	case res := <-resultCh:
-		if res.err != nil && res.line == "" {
-			return confirmNo
-		}
-		switch strings.TrimSpace(strings.ToLower(res.line)) {
-		case "y", "yes":
-			return confirmYes
-		default:
-			return confirmNo
-		}
-	}
+	return confirmOrRefuse(p.stdout, p.stderr, p.stdin, p.o.yes, "run plasma apply", plasmaConfirmPrompt, "plasma not confirmed")
 }

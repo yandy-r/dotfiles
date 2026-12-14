@@ -338,7 +338,7 @@ func TestApply_MergesBacksUpAndKeepsMode(t *testing.T) {
 	if got := read(t, filepath.Join(res.BackupDir, ".t3/userdata/settings.json")); got != orig {
 		t.Errorf("backup = %q", got)
 	}
-	if left, _ := filepath.Glob(h.live(".dotf-t3-*")); len(left) != 0 {
+	if left, _ := filepath.Glob(h.live(".*.dotf-*")); len(left) != 0 {
 		t.Errorf("temp files left: %v", left)
 	}
 }

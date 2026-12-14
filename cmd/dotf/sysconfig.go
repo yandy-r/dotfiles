@@ -1,13 +1,11 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"sort"
 	"strings"
 
@@ -103,20 +101,8 @@ func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 		return 0
 	}
 
-	if !o.yes {
-		if !stdoutIsTTY(stdout) {
-			_, _ = fmt.Fprintf(stderr, "%s: refusing to apply without --yes (non-interactive)\n", progName)
-			return 1
-		}
-		switch confirmApply(stdout, os.Stdin) {
-		case confirmAborted:
-			return reportAbort(stderr)
-		case confirmNo:
-			_, _ = fmt.Fprintf(stderr, "%s: sysconfig not confirmed\n", progName)
-			return 1
-		case confirmYes:
-			// proceed to apply
-		}
+	if code, ok := confirmOrRefuse(stdout, stderr, os.Stdin, o.yes, "apply", sysconfigConfirmPrompt, "sysconfig not confirmed"); !ok {
+		return code
 	}
 
 	if sudo == nil {
@@ -212,62 +198,8 @@ func stdoutIsTTY(stdout io.Writer) bool {
 	return isTTY(f)
 }
 
-// confirmDecision is the outcome of the interactive sysconfig apply prompt.
-type confirmDecision int
-
-const (
-	confirmNo      confirmDecision = iota // declined ("n", empty, EOF, or read error)
-	confirmYes                            // explicit "y"/"yes"
-	confirmAborted                        // Ctrl+C while the prompt was waiting
-)
-
-// confirmApply prompts for the sysconfig apply and reads one line from stdin.
-// SIGINT handling is scoped to this read: signal.NotifyContext is installed
-// before the prompt and stopped (restoring Go's default SIGINT behavior) the
-// moment it returns, so a Ctrl+C during any later execution phase keeps its
-// normal terminate semantics. Only os.Interrupt is registered.
-func confirmApply(stdout io.Writer, stdin io.Reader) confirmDecision {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	return confirmApplyCtx(ctx, stdout, stdin)
-}
-
-// confirmApplyCtx is the pure, context-injected core of confirmApply. It prompts
-// on stdout, reads a line from stdin in a goroutine, and returns confirmAborted
-// as soon as ctx is done (Ctrl+C), confirmYes for an explicit yes, or confirmNo
-// for any other answer, EOF, or read error. On abort the read goroutine is left
-// blocked on stdin; the process is exiting, so that is harmless.
-func confirmApplyCtx(ctx context.Context, stdout io.Writer, stdin io.Reader) confirmDecision {
-	_, _ = fmt.Fprint(stdout, "apply system configuration? [y/N] ")
-
-	type readResult struct {
-		line string
-		err  error
-	}
-	resultCh := make(chan readResult, 1)
-	go func() {
-		line, err := bufio.NewReader(stdin).ReadString('\n')
-		resultCh <- readResult{line: line, err: err}
-	}()
-
-	select {
-	case <-ctx.Done():
-		// Break the line so the caller's "dotf: aborted" starts fresh, not
-		// appended to the dangling prompt.
-		_, _ = fmt.Fprintln(stdout)
-		return confirmAborted
-	case res := <-resultCh:
-		if res.err != nil && res.line == "" {
-			return confirmNo
-		}
-		switch strings.TrimSpace(strings.ToLower(res.line)) {
-		case "y", "yes":
-			return confirmYes
-		default:
-			return confirmNo
-		}
-	}
-}
+// sysconfigConfirmPrompt gates `dotf sysconfig` before it changes the system.
+const sysconfigConfirmPrompt = "apply system configuration? [y/N] "
 
 // printSysconfigDryRun writes the resolved Config and planned Steps as
 // machine-greppable key=value lines to stdout, led by a literal dry-run=true.
