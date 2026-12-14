@@ -114,41 +114,6 @@ prompt_confirmation() {
 	esac
 }
 
-# Clean up shell config modifications made by installers
-# This removes PATH exports and other modifications that installers might add
-cleanup_shell_config_modifications() {
-	local tool_name="$1"
-	local shell_configs=(
-		"$HOME/.zshrc"
-		"$HOME/.bashrc"
-		"$HOME/.bash_profile"
-		"$HOME/.profile"
-	)
-
-	for config in "${shell_configs[@]}"; do
-		if [[ -f "$config" ]]; then
-			# Create backup
-			local backup
-			backup="${config}.backup.$(date +%Y%m%d_%H%M%S)"
-
-			# Remove lines containing the tool's PATH export
-			# This handles various formats: export PATH=...tool..., # tool, etc.
-			# Use 'command grep' to bypass any grep aliases (e.g., rg/ripgrep)
-			if command grep -q "$tool_name" "$config" 2>/dev/null; then
-				log "Cleaning up shell config modifications in $config"
-				cp "$config" "$backup"
-
-				# Remove lines related to this tool (PATH exports, comments, etc.)
-				sed -i.tmp "/# ${tool_name}/d; /.${tool_name}\/bin/d; /${tool_name}_INSTALL/d" "$config" 2>/dev/null || \
-					command grep -v -e "# ${tool_name}" -e ".${tool_name}/bin" -e "${tool_name}_INSTALL" "$config" > "${config}.tmp" && mv "${config}.tmp" "$config"
-
-				rm -f "${config}.tmp"
-				log "Backup created at: $backup"
-			fi
-		fi
-	done
-}
-
 # Check if Claude is already installed
 check_claude_installed() {
 	if command -v claude &>/dev/null; then
