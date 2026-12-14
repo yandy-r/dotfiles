@@ -7,6 +7,7 @@ Comprehensive collection of installer scripts for cloud tools, CLI utilities, an
 - [AWS Tools](#aws-tools)
 - [Azure CLI](#azure-cli)
 - [IaC, Container and Kubernetes CLIs](#iac-container-and-kubernetes-clis)
+- [Manual Installers](#manual-installers)
 - [Common Features](#common-features)
 
 ---
@@ -135,6 +136,19 @@ the probe, so a plain `dotf install` leaves it alone and `dotf status` reports
 copy, but it only takes effect where the mise shims directory comes first on PATH
 (the repo's shell config prepends it). Check with `command -v <tool>`, and remove
 the old copy to avoid running two versions.
+
+---
+
+## Manual Installers
+
+These installers are not in the manifest, so `dotf apply` never runs them. Run
+them by hand when you need them.
+
+| Script                 | What it installs                                               | Notes                                                                                     |
+| ---------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `install-arch-pkgs.sh` | Arch packages, plus the Hyprland desktop set with `--hyprland` | See the main README's Hyprland section.                                                   |
+| `install-brew.sh`      | Homebrew and its formulae and casks                            | `dotf` installs Homebrew itself where the manifest needs it; this is the standalone path. |
+| `install-tailscale.sh` | Tailscale: official install script on Linux, Homebrew on macOS | Supports `--dry-run` and `--skip-post`. A manifest entry is tracked separately.           |
 
 ---
 

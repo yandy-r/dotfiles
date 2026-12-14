@@ -5,15 +5,15 @@ repository. All scripts are designed to be cross-platform and follow consistent 
 
 ## Quick Reference
 
-| Category         | Scripts                                                                              | Purpose                     |
-| ---------------- | ------------------------------------------------------------------------------------ | --------------------------- |
-| Setup            | `bootstrap.sh`                                                                       | Shim: downloads `dotf`, runs `dotf apply` |
-| Package Managers | `install-brew.sh`, `up-brew.sh`, `un-brew.sh`                                        | Homebrew management         |
-| Cloud Tools      | `install-aws-tools.sh`, `install-azure-cli.sh`, `install-1password-cli.sh`           | Cloud CLI tools             |
-| Modern CLI       | `install-espanso.sh`, `install-blesh.sh`                                             | Modern command-line tools   |
-| AI/Development   | `install-claude.sh`, `install-codex.sh`, `install-opencode.sh`, `install-omp.sh`, `install-agy.sh`, `install-muse-code.sh`, `install-playwright-cli.sh`, `install-fabric.sh`, `install-graphify.sh`, `install-neovim.sh` | Development tools           |
-| Utilities        | `sync-configs.sh`, `cursor-export-secrets.sh`, `cleanup-*.sh`                        | System utilities            |
-| Style / Lint     | `style.sh`, `lint.sh`, `format.sh`                                                   | Multi-language lint/format  |
+| Category         | Scripts                                                                                                                                                                                                                  | Purpose                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| Setup            | `bootstrap.sh`                                                                                                                                                                                                           | Shim: downloads `dotf`, runs `dotf apply` |
+| Package Managers | `install-brew.sh`, `up-brew.sh`, `un-brew.sh`                                                                                                                                                                            | Homebrew management                       |
+| Cloud Tools      | `install-aws-tools.sh`, `install-azure-cli.sh`, `install-1password-cli.sh`                                                                                                                                               | Cloud CLI tools                           |
+| Modern CLI       | `install-espanso.sh`, `install-blesh.sh`                                                                                                                                                                                 | Modern command-line tools                 |
+| AI/Development   | `install-claude.sh`, `install-codex.sh`, `install-opencode.sh`, `install-omp.sh`, `install-agy.sh`, `install-muse-code.sh`, `install-playwright-cli.sh`, `install-fabric.sh`, `install-graphify.sh`, `install-neovim.sh` | Development tools                         |
+| Utilities        | `sync-configs.sh`, `cursor-export-secrets.sh`                                                                                                                                                                            | System utilities                          |
+| Style / Lint     | `style.sh`, `lint.sh`, `format.sh`                                                                                                                                                                                       | Multi-language lint/format                |
 
 ## Key Scripts
 
@@ -535,14 +535,6 @@ Run `tea-tools completion <shell>` whenever the wrapper changes to refresh the g
 file. For zsh, the default target is `~/.zsh/completions/_tea-tools`, matching the existing external
 completion path used by `_tea`. Bash and fish use their normal user completion directories.
 
-#### cleanup-temp.sh
-
-Clean temporary files and caches.
-
-```bash
-./bin/cleanup-temp.sh
-```
-
 #### standardize-md-names.sh
 
 Standardize markdown filenames.
@@ -851,18 +843,16 @@ main "$@"
 
 ## Documentation Files
 
-| File                         | Description                              |
-| ---------------------------- | ---------------------------------------- |
-| `installers.md`              | Comprehensive installer script reference |
-| `NON_INTERACTIVE.md`         | Non-interactive installation guide       |
-| `smartsheet-cli.md`          | Smartsheet CLI documentation             |
+| File            | Description                              |
+| --------------- | ---------------------------------------- |
+| `installers.md` | Comprehensive installer script reference |
 
 ## Subdirectories
 
-| Directory       | Contents                                  |
-| --------------- | ----------------------------------------- |
-| `scripts/`      | Additional utility scripts                |
-| `node_modules/` | Node.js dependencies (for smartsheet-cli) |
+| Directory    | Contents                                                                 |
+| ------------ | ------------------------------------------------------------------------ |
+| `lib/`       | Shared helpers sourced by the installers                                 |
+| `templates/` | Linter and formatter configs used by `init-formatters.sh` and `style.sh` |
 
 ## Related Documentation
 
