@@ -21,7 +21,7 @@ OPTIONS:
     --version VERSION   Neovim version to install (default: stable)
                         Use 'nightly' for latest pre-release
                         Use 'stable' for latest stable release
-                        Use specific version like 'v0.10.0'
+                        Use specific version like 'v0.10.4'
     --update            Update an existing installation (uses stable by default)
     --install-dir DIR   Installation directory (default: /opt)
     --dry-run           Show what would be installed without actually installing
@@ -35,7 +35,7 @@ ENVIRONMENT VARIABLES:
 EXAMPLES:
     $SCRIPT_NAME --version nightly
     $SCRIPT_NAME --version stable
-    $SCRIPT_NAME --version v0.10.0
+    $SCRIPT_NAME --version v0.10.4
     DRY_RUN=true $SCRIPT_NAME
 EOF
 	exit "${1:-0}"
@@ -139,6 +139,39 @@ detect_platform() {
 	esac
 }
 
+# Print a file's SHA-256, or fail when neither sha256sum nor shasum exists.
+sha256_of() {
+	if check_command sha256sum; then
+		sha256sum "$1" | awk '{print $1}'
+	elif check_command shasum; then
+		shasum -a 256 "$1" | awk '{print $1}'
+	else
+		return 1
+	fi
+}
+
+# Print the published SHA-256 of an asset: from its .sha256sum sidecar, else
+# from the release's shasum.txt. Prints nothing when neither lists it. The
+# hash is compared directly; `sha256sum -c` would look for the asset's own
+# filename, which the downloaded temp file does not have (YAN-1400).
+expected_sha256() {
+	local download_url="$1"
+	local asset="$2"
+	local sums=""
+
+	sums="$(curl -L -f -s "${download_url}.sha256sum" 2>/dev/null)" ||
+		sums="$(curl -L -f -s "${download_url%/*}/shasum.txt" 2>/dev/null)" ||
+		return 0
+
+	awk -v asset="$asset" '
+		NF == 0 { next }
+		{ name = $2; sub(/^\*/, "", name) }
+		name == asset { print $1; found = 1; exit }
+		first == "" && (NF == 1 || name == "") { first = $1 }
+		END { if (!found && first != "") print first }
+	' <<<"$sums"
+}
+
 get_download_url() {
 	local version="$1"
 	local platform="$2"
@@ -154,7 +187,7 @@ get_download_url() {
 		echo "https://github.com/neovim/neovim/releases/download/${version}/nvim-${platform}.tar.gz"
 		;;
 	*)
-		error_exit "Invalid version format: $version. Use 'nightly', 'stable', or 'v0.10.0' format"
+		error_exit "Invalid version format: $version. Use 'nightly', 'stable', or 'v0.10.4' format"
 		;;
 	esac
 }
@@ -253,40 +286,20 @@ install_neovim() {
 		error_exit "Failed to download Neovim from $download_url"
 	fi
 
-	# Attempt to download and verify checksum
-	local checksum_url="${download_url}.sha256sum"
-	local checksum_file="${temp_file}.sha256sum"
-	local checksum_verified=false
-
-	log "Attempting to download checksum file..."
-	if curl -L -f -s -o "$checksum_file" "$checksum_url" 2>/dev/null; then
-		log "Checksum file downloaded, verifying..."
-
-		# Verify checksum using sha256sum or shasum
-		if check_command sha256sum; then
-			if (cd "$(dirname "$temp_file")" && sha256sum -c "$checksum_file" 2>/dev/null | grep -q "$(basename "$temp_file"): OK"); then
-				checksum_verified=true
-				log "Checksum verification passed"
-			else
-				rm -f "$temp_file" "$checksum_file"
-				error_exit "Checksum verification failed - file may be corrupted or tampered with"
-			fi
-		elif check_command shasum; then
-			if (cd "$(dirname "$temp_file")" && shasum -a 256 -c "$checksum_file" 2>/dev/null | grep -q "$(basename "$temp_file"): OK"); then
-				checksum_verified=true
-				log "Checksum verification passed"
-			else
-				rm -f "$temp_file" "$checksum_file"
-				error_exit "Checksum verification failed - file may be corrupted or tampered with"
-			fi
-		else
-			log "Warning: Neither sha256sum nor shasum available, cannot verify checksum"
-		fi
-
-		rm -f "$checksum_file"
-	else
-		log "Warning: Checksum file not available at $checksum_url"
+	# Verify the download against the published checksum
+	log "Looking up the published checksum..."
+	local expected_sum actual_sum
+	expected_sum="$(expected_sha256 "$download_url" "nvim-${platform}.tar.gz")"
+	if [[ ! "$expected_sum" =~ ^[0-9a-fA-F]{64}$ ]]; then
+		log "Warning: No published checksum found for nvim-${platform}.tar.gz"
 		log "Warning: Cannot verify download integrity - proceeding without checksum verification"
+	elif ! actual_sum="$(sha256_of "$temp_file")"; then
+		log "Warning: Neither sha256sum nor shasum available, cannot verify checksum"
+	elif [[ "$(tr 'A-F' 'a-f' <<<"$actual_sum")" == "$(tr 'A-F' 'a-f' <<<"$expected_sum")" ]]; then
+		log "Checksum verification passed"
+	else
+		rm -f "$temp_file"
+		error_exit "Checksum mismatch for nvim-${platform}.tar.gz (expected $expected_sum, got $actual_sum) - file may be corrupted or tampered with"
 	fi
 
 	# Validate downloaded file is a valid gzip archive

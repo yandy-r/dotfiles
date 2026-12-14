@@ -44,7 +44,18 @@ run_update() {
 				esac
 				shift
 			done
-			[[ $url == *.sha256sum ]] && return 22
+			case "$url" in
+				*.sha256sum)
+					[[ -n "${SIDECAR:-}" ]] || return 22
+					printf "%s\n" "$SIDECAR"
+					return 0
+					;;
+				*/shasum.txt)
+					[[ -n "${SHASUMS:-}" ]] || return 22
+					printf "%s\n" "$SHASUMS"
+					return 0
+					;;
+			esac
 			case "$MODE" in
 				ok) cp "$FIXTURE" "$out" ;;
 				empty) cp "$EMPTY" "$out" ;;
@@ -122,4 +133,62 @@ leftovers() {
 @test "--help still exits 0 when run directly" {
 	run bash "$REPO_ROOT/bin/install-neovim.sh" --help
 	[[ $status -eq 0 ]] || fail "status $status: $output"
+}
+
+# Checksums (YAN-1400): the published hash is compared with the download's
+# hash directly, whatever name the temp file has.
+fixture_sum() {
+	if command -v sha256sum >/dev/null; then
+		sha256sum "$FIXTURE" | awk '{print $1}'
+	else
+		shasum -a 256 "$FIXTURE" | awk '{print $1}'
+	fi
+}
+
+@test "a matching .sha256sum sidecar verifies and installs" {
+	existing_install
+	SIDECAR="$(fixture_sum)  nvim-$PLATFORM.tar.gz" run_update ok
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	[[ $output == *"Checksum verification passed"* ]] || fail "$output"
+	[[ "$("$INSTALL/nvim-$PLATFORM/bin/nvim")" == new ]] || fail "not replaced: $output"
+}
+
+@test "an upper-case sidecar hash still matches" {
+	SIDECAR="$(fixture_sum | tr 'a-f' 'A-F')  nvim-$PLATFORM.tar.gz" run_update ok
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	[[ $output == *"Checksum verification passed"* ]] || fail "$output"
+}
+
+@test "a mismatched sidecar fails and keeps the existing install" {
+	existing_install
+	SIDECAR="$(printf '0%.0s' {1..64})  nvim-$PLATFORM.tar.gz" run_update ok
+	[[ $status -ne 0 ]] || fail "expected failure: $output"
+	[[ $output == *"Checksum mismatch"* ]] || fail "$output"
+	[[ "$("$INSTALL/nvim-$PLATFORM/bin/nvim")" == old ]] || fail "existing install gone: $output"
+	[[ -z "$(leftovers)" ]] || fail "leftovers: $(leftovers)"
+}
+
+@test "without a sidecar the release shasum.txt is used" {
+	SHASUMS="$(printf '%s  nvim-other.tar.gz\n%s  nvim-%s.tar.gz' "$(printf '1%.0s' {1..64})" "$(fixture_sum)" "$PLATFORM")" \
+		run_update ok
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	[[ $output == *"Checksum verification passed"* ]] || fail "$output"
+}
+
+@test "a shasum.txt mismatch fails" {
+	SHASUMS="$(printf '2%.0s' {1..64})  nvim-$PLATFORM.tar.gz" run_update ok
+	[[ $status -ne 0 ]] || fail "expected failure: $output"
+	[[ $output == *"Checksum mismatch"* ]] || fail "$output"
+}
+
+@test "with no published checksum the install warns and proceeds" {
+	run_update ok
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	[[ $output == *"No published checksum found"* ]] || fail "$output"
+}
+
+@test "the usage example names a release with the current asset naming" {
+	run bash "$REPO_ROOT/bin/install-neovim.sh" --help
+	[[ $output != *"v0.10.0"* ]] || fail "$output"
+	[[ $output == *"--version v0.10.4"* ]] || fail "$output"
 }
