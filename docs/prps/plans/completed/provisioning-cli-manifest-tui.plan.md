@@ -128,17 +128,17 @@ Files that MUST be read before implementing:
 
 | Topic                               | Source                                                 | Key Takeaway                                                                                                                                                                                                                                         |
 | ----------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TOML strict decode (**chosen lib**) | https://pkg.go.dev/github.com/pelletier/go-toml/v2     | **Use `pelletier/go-toml/v2`.** `Decoder.DisallowUnknownFields()` → typed `*toml.StrictMissingError` (line-pointed). First-class fail-fast.                                                                                                          |
-| BurntSushi alternative (rejected)   | https://github.com/pelletier/go-toml/discussions/506   | No strict toggle — must inspect `MetaData.Undecoded()` manually. Effectively unmaintained. Rejected.                                                                                                                                                 |
-| Strict-mode caveat                  | https://pkg.go.dev/github.com/pelletier/go-toml/v2     | Unknown-field rejection works only against **structs**, not `map[string]T`. Model `[[package]]` as `[]Package` structs; `[intents.*]` as `map[string]Intent` (map value is a struct).                                                                |
-| Array-of-tables + named maps        | https://github.com/pelletier/go-toml/blob/v2/README.md | `[[package]]`→`[]Package`; `[intents.<name>]`→`map[string]Intent`; explicit `toml:"…"` tags (v2 matching is case-insensitive).                                                                                                                       |
-| Decode from `io.Reader`/`fs.FS`     | https://pkg.go.dev/github.com/pelletier/go-toml/v2     | `d := toml.NewDecoder(r); d.DisallowUnknownFields(); d.Decode(&m)` — composes with `fs.FS.Open()` for embed + override with one code path.                                                                                                           |
-| huh MultiSelect + pre-check         | https://github.com/charmbracelet/huh                   | `huh.NewOption(label,val).Selected(true)` = pre-checked → maps `default=true`. `.Value(&slice)` binds results.                                                                                                                                       |
-| huh multi-step Group/Form           | https://github.com/charmbracelet/huh                   | Each `NewGroup` = a wizard page. `huh.NewForm(g1,g2,…).Run()` → OS → intents → packages → confirm.                                                                                                                                                   |
-| huh dynamic dependent options       | https://github.com/charmbracelet/huh                   | `.OptionsFunc(fn, &binding)` re-evaluates when a prior binding changes — packages depend on selected intents.                                                                                                                                        |
-| huh accessible / non-TTY            | https://github.com/charmbracelet/huh                   | `.WithAccessible(true)` fallback. GOTCHA (#547): accessible mode can double-count pre-selected answers — dedupe results.                                                                                                                             |
-| huh version pick                    | https://github.com/charmbracelet/huh/releases          | v2 stable (v2.0.x, on Bubble Tea v2). Pin exact version; isolate the dep to the TUI package only.                                                                                                                                                    |
-| go:embed default + override         | https://pkg.go.dev/embed                               | `//go:embed manifest/*.toml` (glob non-recursive; dotfiles excluded). GOTCHA: `embed.FS` keeps the `manifest/` prefix; `os.DirFS(dir)` roots at `dir` — normalize with `fs.Sub(embedded,"manifest")` so both branches use identical `fs.FS` loading. |
+| TOML strict decode (**chosen lib**) | <https://pkg.go.dev/github.com/pelletier/go-toml/v2>     | **Use `pelletier/go-toml/v2`.** `Decoder.DisallowUnknownFields()` → typed `*toml.StrictMissingError` (line-pointed). First-class fail-fast.                                                                                                          |
+| BurntSushi alternative (rejected)   | <https://github.com/pelletier/go-toml/discussions/506>   | No strict toggle — must inspect `MetaData.Undecoded()` manually. Effectively unmaintained. Rejected.                                                                                                                                                 |
+| Strict-mode caveat                  | <https://pkg.go.dev/github.com/pelletier/go-toml/v2>     | Unknown-field rejection works only against **structs**, not `map[string]T`. Model `[[package]]` as `[]Package` structs; `[intents.*]` as `map[string]Intent` (map value is a struct).                                                                |
+| Array-of-tables + named maps        | <https://github.com/pelletier/go-toml/blob/v2/README.md> | `[[package]]`→`[]Package`; `[intents.<name>]`→`map[string]Intent`; explicit `toml:"…"` tags (v2 matching is case-insensitive).                                                                                                                       |
+| Decode from `io.Reader`/`fs.FS`     | <https://pkg.go.dev/github.com/pelletier/go-toml/v2>     | `d := toml.NewDecoder(r); d.DisallowUnknownFields(); d.Decode(&m)` — composes with `fs.FS.Open()` for embed + override with one code path.                                                                                                           |
+| huh MultiSelect + pre-check         | <https://github.com/charmbracelet/huh>                   | `huh.NewOption(label,val).Selected(true)` = pre-checked → maps `default=true`. `.Value(&slice)` binds results.                                                                                                                                       |
+| huh multi-step Group/Form           | <https://github.com/charmbracelet/huh>                   | Each `NewGroup` = a wizard page. `huh.NewForm(g1,g2,…).Run()` → OS → intents → packages → confirm.                                                                                                                                                   |
+| huh dynamic dependent options       | <https://github.com/charmbracelet/huh>                   | `.OptionsFunc(fn, &binding)` re-evaluates when a prior binding changes — packages depend on selected intents.                                                                                                                                        |
+| huh accessible / non-TTY            | <https://github.com/charmbracelet/huh>                   | `.WithAccessible(true)` fallback. GOTCHA (#547): accessible mode can double-count pre-selected answers — dedupe results.                                                                                                                             |
+| huh version pick                    | <https://github.com/charmbracelet/huh/releases>          | v2 stable (v2.0.x, on Bubble Tea v2). Pin exact version; isolate the dep to the TUI package only.                                                                                                                                                    |
+| go:embed default + override         | <https://pkg.go.dev/embed>                               | `//go:embed manifest/*.toml` (glob non-recursive; dotfiles excluded). GOTCHA: `embed.FS` keeps the `manifest/` prefix; `os.DirFS(dir)` roots at `dir` — normalize with `fs.Sub(embedded,"manifest")` so both branches use identical `fs.FS` loading. |
 
 ---
 
@@ -154,9 +154,9 @@ Code patterns discovered in the codebase. Follow these exactly.
 // values. MIRROR for `type Backend string` (7 backends) and reuse platform.OS/PkgMgr.
 type OS string
 const (
-	OSMacOS  OS = "macos"
-	OSDebian OS = "debian"
-	OSArch   OS = "arch"
+    OSMacOS  OS = "macos"
+    OSDebian OS = "debian"
+    OSArch   OS = "arch"
 )
 ```
 
@@ -225,8 +225,8 @@ app_configs:
 // impl + fake double. MIRROR: take io.Reader/fs.FS in the parser so tests feed hostile
 // TOML without disk; reuse exec.Runner in the plan command, never call os/exec directly.
 type Runner interface {
-	Output(name string, args ...string) ([]byte, error)
-	LookPath(file string) (string, error)
+    Output(name string, args ...string) ([]byte, error)
+    LookPath(file string) (string, error)
 }
 func New() Runner { return osRunner{} }
 ```
@@ -244,10 +244,10 @@ fmt.Printf("os=%s arch=%s pkg=%s\n", info.OS, info.Arch, info.PkgMgr)
 // SOURCE: huh (grounded via api/tech researcher) — multiselect pre-check + multi-step form.
 // default=true → .Selected(intent.Default); each NewGroup is one wizard page.
 huh.NewForm(
-	huh.NewGroup(osSelect),
-	huh.NewGroup(intentSelect), // .Options(opt.Selected(intent.Default))
-	huh.NewGroup(packageSelect),
-	huh.NewGroup(confirm),
+    huh.NewGroup(osSelect),
+    huh.NewGroup(intentSelect), // .Options(opt.Selected(intent.Default))
+    huh.NewGroup(packageSelect),
+    huh.NewGroup(confirm),
 ).WithAccessible(accessible).Run()
 ```
 
@@ -258,10 +258,10 @@ huh.NewForm(
 // fixtures written to t.TempDir() (NO committed testdata/ elsewhere in the repo; either
 // inline strings or TempDir is idiomatic here). Assertions: t.Errorf("Fn() = %q, want %q").
 func writeFixture(t *testing.T, content string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "os-release")
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil { t.Fatalf("…") }
-	return path
+    t.Helper()
+    path := filepath.Join(t.TempDir(), "os-release")
+    if err := os.WriteFile(path, []byte(content), 0o644); err != nil { t.Fatalf("…") }
+    return path
 }
 ```
 
@@ -310,7 +310,7 @@ func writeFixture(t *testing.T, content string) string {
 
 - **BATCH**: B1
 - **ACTION**: Create `internal/manifest/types.go` with the typed schema contract and a `Backend` enum. No third-party imports.
-- **IMPLEMENT**: `type Manifest struct { Intents map[string]Intent \`toml:"intents"\`; Packages []Package \`toml:"package"\`; Symlinks []Symlink \`toml:"symlink"\` }`. `Intent{ Description string; Default bool; Packages []string }`. `Package{ Name string; Backend Backend; Names map[string]string; Repo, Asset, SHA256, URL, Script, Tool string }`(superset of fields across all 7 backends, data-only).`Symlink{ Src, Dest, Type string; OS string }`(OS-faceted variant of the`{src,dest,type}`contract).`type Backend string` + const block for the 7 values (`pkg`, `github-release`, `aur`, `toolchain`, `apt-repo`, `script-url`, `custom-script`) + a `func (b Backend) Valid() bool`.
+- **IMPLEMENT**: ``type Manifest struct { Intents map[string]Intent `toml:"intents"`; Packages []Package `toml:"package"`; Symlinks []Symlink `toml:"symlink"` }``. `Intent{ Description string; Default bool; Packages []string }`. `Package{ Name string; Backend Backend; Names map[string]string; Repo, Asset, SHA256, URL, Script, Tool string }` (superset of fields across all 7 backends, data-only). `Symlink{ Src, Dest, Type string; OS string }` (OS-faceted variant of the `{src,dest,type}` contract). `type Backend string` + const block for the 7 values (`pkg`, `github-release`, `aur`, `toolchain`, `apt-repo`, `script-url`, `custom-script`) + a `func (b Backend) Valid() bool`.
 - **MIRROR**: NAMING_CONVENTION (`types.go:12-28` enum + `85-102` struct).
 - **IMPORTS**: none (struct tags only).
 - **GOTCHA**: Do NOT import `go-toml` or `huh` here — this file is imported by Phase 3/4 and must stay dependency-free. `names` map values are package names; keys are `platform.PkgMgr` strings but keep the field `map[string]string` (validation checks keys, not the type).
