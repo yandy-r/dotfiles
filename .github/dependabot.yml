@@ -18,17 +18,17 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "06:00"
+      time: '06:00'
       timezone: America/New_York
     commit-message:
       prefix: chore
       include: scope
     labels:
-      - "type:chore"
+      - 'type:chore'
     groups:
       github-actions-minor-patch:
         patterns:
-          - "*"
+          - '*'
         update-types:
           - minor
           - patch
@@ -38,42 +38,40 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "06:00"
+      time: '06:00'
       timezone: America/New_York
     commit-message:
       prefix: chore
       include: scope
     labels:
-      - "type:chore"
+      - 'type:chore'
     groups:
       gomod-minor-patch:
         patterns:
-          - "*"
+          - '*'
         update-types:
           - minor
           - patch
 
-  # Root: dev tooling (linters, commitlint, lefthook). bin/: the utility
-  # scripts' runtime dependencies, with their own package-lock.json.
+  # Root: dev tooling (linters, commitlint, lefthook).
   - package-ecosystem: npm
     directories:
       - /
-      - /bin
     schedule:
       interval: weekly
       day: monday
-      time: "06:00"
+      time: '06:00'
       timezone: America/New_York
     commit-message:
       prefix: chore
       prefix-development: chore
       include: scope
     labels:
-      - "type:chore"
+      - 'type:chore'
     groups:
       npm-minor-patch:
         patterns:
-          - "*"
+          - '*'
         update-types:
           - minor
           - patch
