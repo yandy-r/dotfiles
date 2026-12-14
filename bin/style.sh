@@ -301,6 +301,37 @@ run_ts_lint() {
   return "$exit_code"
 }
 
+# shell_lint_kind prints how a file is checked: "sh" for shellcheck, "zsh" for
+# `zsh -n` (shellcheck cannot parse zsh), nothing for a non-shell file. Files
+# are matched by suffix, by the bash/zsh rc names (which carry no shebang), or,
+# for an extensionless file, by its shebang.
+shell_lint_kind() {
+  local file="$1"
+  # list_repo_paths yields absolute paths; match the rc names repo-relative.
+  local path_value="${file#"${PROJECT_ROOT%/}"/}"
+  local base="${path_value##*/}"
+
+  case "$path_value" in
+    *.sh) echo sh; return 0 ;;
+    *.zsh) echo zsh; return 0 ;;
+    bash/bashrc | bash/bash_profile | bash/profile) echo sh; return 0 ;;
+    zsh/zshrc | zsh/zprofile | zsh/zshenv) echo zsh; return 0 ;;
+  esac
+
+  # Only extensionless files (ignoring a leading dot) are read for a shebang.
+  base="${base#.}"
+  [[ "$base" == *.* ]] && return 0
+
+  local first_line=""
+  [[ -f "$file" && ! -L "$file" ]] || return 0
+  IFS= read -r first_line < "$file" || true
+  if [[ "$first_line" =~ ^\#!.*[/[:space:]]zsh([[:space:]]|$) ]]; then
+    echo zsh
+  elif [[ "$first_line" =~ ^\#!.*[/[:space:]](ba|da|k)?sh([[:space:]]|$) ]]; then
+    echo sh
+  fi
+}
+
 run_shell_lint() {
   local git_scope="$1"
 
@@ -308,25 +339,50 @@ run_shell_lint() {
     return 1
   fi
 
-  local -a shell_files=()
+  local -a candidates=() sh_files=() zsh_files=()
   if [[ -n "$git_scope" ]]; then
-    mapfile -t shell_files < <(list_modified_repo_paths "$git_scope" "" ".sh")
-    if (( ${#shell_files[@]} == 0 )); then
-      echo "=== Shell ==="
-      echo "No $(scope_noun "$git_scope") shell scripts."
-      return 0
-    fi
+    mapfile -t candidates < <(list_modified_repo_paths "$git_scope" "")
   else
-    mapfile -t shell_files < <(list_repo_paths "" ".sh")
-    if (( ${#shell_files[@]} == 0 )); then
-      echo "=== Shell ==="
+    mapfile -t candidates < <(list_repo_paths "")
+  fi
+
+  local path_value
+  for path_value in "${candidates[@]}"; do
+    case "$(shell_lint_kind "$path_value")" in
+      sh) sh_files+=("$path_value") ;;
+      zsh) zsh_files+=("$path_value") ;;
+    esac
+  done
+
+  if (( ${#sh_files[@]} == 0 && ${#zsh_files[@]} == 0 )); then
+    echo "=== Shell ==="
+    if [[ -n "$git_scope" ]]; then
+      echo "No $(scope_noun "$git_scope") shell scripts."
+    else
       echo "No shell scripts found."
-      return 0
+    fi
+    return 0
+  fi
+
+  local exit_code=0
+  if (( ${#sh_files[@]} > 0 )); then
+    echo "=== Shell: shellcheck ==="
+    shellcheck --severity=warning "${sh_files[@]}" || exit_code=1
+  fi
+
+  if (( ${#zsh_files[@]} > 0 )); then
+    echo "=== Shell: zsh -n ==="
+    if command -v zsh >/dev/null 2>&1; then
+      local zsh_file
+      for zsh_file in "${zsh_files[@]}"; do
+        zsh -n "$zsh_file" || exit_code=1
+      done
+    else
+      print_skip "zsh -n" "zsh is not installed (${#zsh_files[@]} zsh file(s) unchecked)"
     fi
   fi
 
-  echo "=== Shell: shellcheck ==="
-  shellcheck --severity=warning "${shell_files[@]}"
+  return "$exit_code"
 }
 
 run_go_lint() {
@@ -664,7 +720,7 @@ Options:
   --rust      Rust only (clippy + rustfmt check)
   --ts        TypeScript only (biome + tsc when tsconfig exists)
   --go        Go only (golangci-lint)
-  --shell     Shell scripts only (shellcheck)
+  --shell     Shell scripts only (shellcheck; zsh -n for zsh files)
   --docs      Markdown only (markdownlint-cli2); opt-in, excluded from --all
   --all       All supported lint checks except --docs (default)
 

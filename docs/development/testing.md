@@ -145,7 +145,7 @@ step that asserts:
 
 No arm64 runner is bought — architecture variance is rehearsed locally instead (Tier 2).
 
-#### The shellcheck workflow and its one known gap
+#### The shellcheck workflow
 
 `shell.yml` runs `bin/lint.sh --shell` — the same dispatcher `npm run lint` uses — so CI and local linting cannot
 drift apart. shellcheck is pinned to `v0.10.0` (the same version `mise/config.toml` installs) and installed from its upstream tarball under `$HOME` (no sudo, no
@@ -157,15 +157,15 @@ release tag under `$HOME` — again no sudo and no third-party action). The job
 also covers macOS with Homebrew bash 5 and re-runs the local-hook, parity,
 smoke and bats steps against the system `/bin/bash` 3.2.
 
-The gap: `bin/lint.sh --shell` discovers files by the **`.sh` extension only**. The extensionless shell files are
-therefore never linted by CI or by `npm run lint`:
+`bin/lint.sh --shell` finds shell files by more than the `.sh` extension. It also lints:
 
-- `bash/bashrc`
-- `bash/profile` (and `bash/bash_profile`)
-- `zsh/zshrc`
-- `zsh/zprofile`
+- the bash rc files `bash/bashrc`, `bash/bash_profile` and `bash/profile`, which have no shebang;
+- extensionless scripts whose shebang names `bash`, `sh`, `dash` or `ksh`, such as `bin/tea-tools`,
+  `bin/tmux-osc52-copy` and `bin/init-envrc`.
 
-Run `shellcheck` on those by hand when you edit them.
+shellcheck cannot parse zsh, so `zsh/zshrc`, `zsh/zprofile`, `*.zsh` files and zsh-shebang scripts get a
+`zsh -n` syntax check instead. The `shellcheck` job installs zsh for this. Where zsh is missing, the lint skips
+those files and says so. `tests/shell/style-shell-lint.bats` covers the file discovery.
 
 ## Tier 2 — Local container rehearsal (pre-PR)
 

@@ -3,7 +3,8 @@ name: Shell
 # Shell axis jobs:
 #   - shellcheck: runs shellcheck through the repo's single style dispatcher
 #     (bin/lint.sh --shell -> `shellcheck --severity=warning` over every tracked
-#     *.sh), so CI and `npm run lint` cannot drift apart. Fedora's provisioning
+#     *.sh, the bash rc files and extensionless bash/sh-shebang scripts, plus
+#     `zsh -n` over the zsh files), so CI and `npm run lint` cannot drift apart. Fedora's provisioning
 #     correctness lives as much in common/ and bin/ as it does in Go, and
 #     neither was gated by any workflow before.
 #   - regression: runs the hermetic shell regression scripts (scripts/test-*.sh
@@ -90,6 +91,16 @@ jobs:
         # declares and than any developer sees locally. Copying the tracked file
         # keeps a single source of truth for the disabled checks.
         run: install -m 0644 shellcheck/shellcheckrc "$HOME/.shellcheckrc"
+
+      - name: Install zsh
+        # bin/lint.sh --shell syntax-checks the zsh files with `zsh -n` (shellcheck
+        # cannot parse zsh) and skips them when zsh is missing. The man-db
+        # trigger is disabled as in the regression job, to keep this step short.
+        run: |
+          set -euo pipefail
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends zsh
 
       - name: Shellcheck
         run: |
