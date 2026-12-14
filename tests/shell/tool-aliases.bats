@@ -188,6 +188,7 @@ setup_modern_alternatives
 fact MODERN_MANPAGER "${MANPAGER:-}"
 fact BAT_THEME "${BAT_THEME:-}"
 fact BAT_PAGER "${BAT_PAGER:-}"
+fact GIT_PAGER "${GIT_PAGER:-}"
 EOF
 
 	# Real rc order: platform -> exports -> paths (auto) -> aliases -> functions.
@@ -497,6 +498,17 @@ $(cat "$STUB_LOG")"
 	expect_field MODERN_MANPAGER "sh -c 'col -bx | batcat -l man -p'" "$out"
 	expect_field BAT_THEME "Sublime Snazzy" "$out"
 	expect_field BAT_PAGER "less -RF" "$out"
+}
+
+@test "delta: setup_modern_alternatives sets GIT_PAGER and never runs git (YAN-1436)" {
+	reset_bin less
+	recording_stub delta
+	recording_stub git
+	: >"$STUB_LOG"
+	local out
+	out="$(run_tools_probe)"
+	expect_field GIT_PAGER delta "$out"
+	! grep -q '^git ' "$STUB_LOG" || fail "git was invoked at shell setup: $(cat "$STUB_LOG")"
 }
 
 @test "only bat: setup_modern_alternatives keeps exact bat strings (bash)" {
