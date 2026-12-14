@@ -41,10 +41,6 @@ resolve_script_path() {
   printf '%s/%s\n' "$resolved_dir" "$(basename "$source_path")"
 }
 
-resolve_script_dir() {
-  dirname "$(resolve_script_path "$1")"
-}
-
 canonicalize_dir() {
   local dir_path="$1"
   (cd "$dir_path" >/dev/null 2>&1 && pwd -P)

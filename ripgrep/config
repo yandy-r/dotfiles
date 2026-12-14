@@ -1,0 +1,13 @@
+# ripgrep defaults, read through RIPGREP_CONFIG_PATH (common/exports.sh).
+# One flag per line; see `rg --help` and the ripgrep GUIDE for the format.
+--hidden
+--follow
+--smart-case
+--glob=!.git/*
+--glob=!node_modules/*
+--glob=!.vscode/*
+--glob=!*.lock
+--colors=match:fg:yellow
+--colors=match:style:bold
+--colors=path:fg:green
+--colors=line:fg:blue

@@ -165,12 +165,14 @@ graph LR
 
 **Language Environment Setup**:
 
-| Function             | Purpose                              |
-| -------------------- | ------------------------------------ |
-| `setup_go_env()`     | Configure GOPATH, GOBIN, Go modules  |
-| `setup_rust_env()`   | Source cargo/env                     |
-| `setup_python_env()` | Configure Python paths, virtualenv   |
-| `setup_node_env()`   | Handle NVM/mise conflicts, yarn/pnpm |
+Language environment variables (GOPATH, CARGO_HOME, PYTHONUSERBASE, ...) are
+owned by `exports.sh`; `paths.sh` only edits PATH.
+
+| Function               | Purpose                                   |
+| ---------------------- | ----------------------------------------- |
+| `setup_rust_env()`     | Source cargo/env                          |
+| `setup_python_paths()` | Add the macOS per-version Python user bin |
+| `setup_node_env()`     | npm global prefix when mise is absent     |
 
 ---
 

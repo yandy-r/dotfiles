@@ -119,11 +119,6 @@ detect_desktop_environment() {
     esac
 }
 
-detect_gui_support() {
-    # Legacy function - kept for compatibility with get_desktop_platform
-    detect_desktop_environment
-}
-
 # Atuin Desktop ships from its GitHub releases. The vendor CDN serves only a
 # subset of platforms (YAN-1403), and there is no AppImage, Intel macOS or
 # Windows build, so the asset is resolved from the latest release instead.
@@ -145,7 +140,7 @@ get_desktop_platform() {
             esac
             ;;
         Linux*)
-            if ! detect_gui_support; then
+            if ! detect_desktop_environment; then
                 return 1
             fi
             if command -v apt-get >/dev/null 2>&1; then

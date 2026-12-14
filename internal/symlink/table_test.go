@@ -7,7 +7,7 @@ import (
 )
 
 func TestTable_Count(t *testing.T) {
-	if got, want := len(DefaultTable()), 64; got != want {
+	if got, want := len(DefaultTable()), 65; got != want {
 		t.Errorf("len(DefaultTable()) = %d, want %d", got, want)
 	}
 }
@@ -19,7 +19,7 @@ func TestTable_FacetCounts(t *testing.T) {
 	}
 
 	want := map[Facet]int{
-		FacetAll:         28,
+		FacetAll:         29,
 		FacetMacOS:       2,
 		FacetLinux:       3,
 		FacetUnix:        10,
@@ -100,6 +100,7 @@ func TestTable_Golden(t *testing.T) {
 		{Src: "branchlet/settings.json", Dest: ".branchlet/settings.json", Facet: FacetAll},
 		{Src: "atuin/config.toml", Dest: ".config/atuin/config.toml", Facet: FacetAll},
 		{Src: "lazygit/config.yml", Dest: ".config/lazygit/config.yml", Facet: FacetAll},
+		{Src: "ripgrep/config", Dest: ".config/ripgrep/config", Facet: FacetAll},
 		{Src: "zed/keymap.json", Dest: ".config/zed/keymap.json", Facet: FacetAll},
 		{Src: "zed/settings.json", Dest: ".config/zed/settings.json", Copy: true, Facet: FacetAll},
 	}

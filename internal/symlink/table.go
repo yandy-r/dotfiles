@@ -182,6 +182,7 @@ func DefaultTable() []LinkSpec {
 		{Src: "branchlet/settings.json", Dest: ".branchlet/settings.json", Facet: FacetAll},
 		{Src: "atuin/config.toml", Dest: ".config/atuin/config.toml", Facet: FacetAll},
 		{Src: "lazygit/config.yml", Dest: ".config/lazygit/config.yml", Facet: FacetAll},
+		{Src: "ripgrep/config", Dest: ".config/ripgrep/config", Facet: FacetAll},
 		{Src: "zed/keymap.json", Dest: ".config/zed/keymap.json", Facet: FacetAll},
 
 		// Zed settings copy exception (copy+overwrite, 0644; not symlinked)

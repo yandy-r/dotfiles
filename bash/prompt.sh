@@ -16,84 +16,26 @@ if [[ "${BASH_VERSION%%.*}" -lt 4 ]]; then
     return 0
 fi
 
-# Color definitions - check for bash 4.0+ for associative arrays
-if [[ "${BASH_VERSION%%.*}" -ge 4 ]]; then
-    declare -A colors=(
-        [reset]='\[\033[0m\]'
-        [black]='\[\033[0;30m\]'
-        [red]='\[\033[0;31m\]'
-        [green]='\[\033[0;32m\]'
-        [yellow]='\[\033[0;33m\]'
-        [blue]='\[\033[0;34m\]'
-        [magenta]='\[\033[0;35m\]'
-        [cyan]='\[\033[0;36m\]'
-        [white]='\[\033[0;37m\]'
-        [bright_black]='\[\033[1;30m\]'
-        [bright_red]='\[\033[1;31m\]'
-        [bright_green]='\[\033[1;32m\]'
-        [bright_yellow]='\[\033[1;33m\]'
-        [bright_blue]='\[\033[1;34m\]'
-        [bright_magenta]='\[\033[1;35m\]'
-        [bright_cyan]='\[\033[1;36m\]'
-        [bright_white]='\[\033[1;37m\]'
-    )
-else
-    # Fallback for bash 3.x - simple variables
-    color_reset='\[\033[0m\]'
-    color_red='\[\033[0;31m\]'
-    color_green='\[\033[0;32m\]'
-    color_yellow='\[\033[0;33m\]'
-    color_blue='\[\033[0;34m\]'
-    color_cyan='\[\033[0;36m\]'
-    color_bright_green='\[\033[1;32m\]'
-fi
-
-# Helper function to get color value (works with both bash 3.x and 4+)
-get_color() {
-    local color_name="$1"
-    if [[ "${BASH_VERSION%%.*}" -ge 4 ]]; then
-        echo "${colors[$color_name]}"
-    else
-        # Use simple variables for bash 3.x
-        case "$color_name" in
-            reset) echo "$color_reset" ;;
-            red) echo "$color_red" ;;
-            green) echo "$color_green" ;;
-            yellow) echo "$color_yellow" ;;
-            blue) echo "$color_blue" ;;
-            cyan) echo "$color_cyan" ;;
-            bright_green) echo "$color_bright_green" ;;
-            user_color) echo "$color_blue" ;;
-            host_color) echo "$color_yellow" ;;
-            path_color) echo "$color_cyan" ;;
-            git_clean) echo "$color_bright_green" ;;
-            git_dirty) echo "$color_yellow" ;;
-            git_staged) echo "$color_yellow" ;;
-            white) echo '\[\033[0;37m\]' ;;
-            magenta) echo '\[\033[0;35m\]' ;;
-            bright_white) echo '\[\033[1;37m\]' ;;
-            bright_red) echo '\[\033[1;31m\]' ;;
-            *) echo "$color_reset" ;;
-        esac
-    fi
-}
-
-# Set color scheme based on terminal capability
-if [[ "$TERM" == *"256color"* ]] && [[ "${BASH_VERSION%%.*}" -ge 4 ]]; then
-    colors[user_color]='\[\033[38;5;39m\]'    # Blue
-    colors[host_color]='\[\033[38;5;208m\]'   # Orange
-    colors[path_color]='\[\033[38;5;159m\]'   # Light cyan
-    colors[git_clean]='\[\033[38;5;118m\]'    # Light green
-    colors[git_dirty]='\[\033[38;5;208m\]'    # Orange
-    colors[git_staged]='\[\033[38;5;226m\]'   # Yellow
-elif [[ "${BASH_VERSION%%.*}" -ge 4 ]]; then
-    colors[user_color]="${colors[bright_blue]}"
-    colors[host_color]="${colors[bright_yellow]}"
-    colors[path_color]="${colors[bright_cyan]}"
-    colors[git_clean]="${colors[bright_green]}"
-    colors[git_dirty]="${colors[yellow]}"
-    colors[git_staged]="${colors[bright_yellow]}"
-fi
+# Color definitions (bash 4+; bash 3.x returned above with a simple prompt)
+declare -A colors=(
+    [reset]='\[\033[0m\]'
+    [black]='\[\033[0;30m\]'
+    [red]='\[\033[0;31m\]'
+    [green]='\[\033[0;32m\]'
+    [yellow]='\[\033[0;33m\]'
+    [blue]='\[\033[0;34m\]'
+    [magenta]='\[\033[0;35m\]'
+    [cyan]='\[\033[0;36m\]'
+    [white]='\[\033[0;37m\]'
+    [bright_black]='\[\033[1;30m\]'
+    [bright_red]='\[\033[1;31m\]'
+    [bright_green]='\[\033[1;32m\]'
+    [bright_yellow]='\[\033[1;33m\]'
+    [bright_blue]='\[\033[1;34m\]'
+    [bright_magenta]='\[\033[1;35m\]'
+    [bright_cyan]='\[\033[1;36m\]'
+    [bright_white]='\[\033[1;37m\]'
+)
 
 # ================================================================
 # GIT STATUS FUNCTIONS
@@ -239,23 +181,6 @@ build_prompt() {
     prompt+="\\n${colors[bright_white]}❯${colors[reset]} "
 
     PS1="$prompt"
-}
-
-# ================================================================
-# VI MODE INDICATOR
-# ================================================================
-
-# Show vi mode in prompt
-show_vi_mode() {
-    case $READLINE_LINE in
-        *) 
-            if [[ "$KEYMAP" == "vicmd" ]]; then
-                echo "${colors[bright_red]}[N]${colors[reset]} "
-            else
-                echo "${colors[bright_green]}[I]${colors[reset]} "
-            fi
-        ;;
-    esac
 }
 
 # ================================================================

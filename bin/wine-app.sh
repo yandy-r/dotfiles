@@ -6,81 +6,14 @@ SCRIPT_NAME="$(basename "$0")"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROTON_HELPERS="${SCRIPT_DIR}/proton-versions.sh"
 
-if [[ -f "${PROTON_HELPERS}" ]]; then
-  source "${PROTON_HELPERS}"
+if [[ ! -f "${PROTON_HELPERS}" ]]; then
+  printf '%s: missing %s\n' "${SCRIPT_NAME}" "${PROTON_HELPERS}" >&2
+  exit 1
 fi
+# shellcheck source=bin/proton-versions.sh
+source "${PROTON_HELPERS}"
 
 PROTON_DEFAULT="${PROTON_DEFAULT:-system}"
-
-if ! declare -f parse_proton_flag >/dev/null 2>&1; then
-  parse_proton_flag() {
-    local args=("$@")
-    local remaining=()
-    local selected_proton=""
-    local i=0
-
-    while [[ ${i} -lt ${#args[@]} ]]; do
-      case "${args[$i]}" in
-      -p)
-        i=$((i + 1))
-        [[ ${i} -lt ${#args[@]} ]] || die "-p requires a value"
-        selected_proton="${args[$i]}"
-        ;;
-      --proton)
-        i=$((i + 1))
-        [[ ${i} -lt ${#args[@]} ]] || die "--proton requires a value"
-        selected_proton="${args[$i]}"
-        ;;
-      --proton=*)
-        selected_proton="${args[$i]#--proton=}"
-        ;;
-      *)
-        remaining+=("${args[$i]}")
-        ;;
-      esac
-      i=$((i + 1))
-    done
-
-    if [[ -n "${selected_proton}" ]]; then
-      PROTON_PATH="${selected_proton}"
-    else
-      PROTON_PATH="${PROTON_PATH:-${PROTONPATH:-}}"
-    fi
-
-    REMAINING_ARGS=("${remaining[@]}")
-  }
-fi
-
-if ! declare -f resolve_proton_executable >/dev/null 2>&1; then
-  resolve_proton_executable() {
-    local selection="${1:-}"
-
-    if [[ -z "${selection}" ]]; then
-      if command -v proton >/dev/null 2>&1; then
-        command -v proton
-        return 0
-      fi
-      return 1
-    fi
-
-    if [[ -x "${selection}" ]]; then
-      printf '%s\n' "${selection}"
-      return 0
-    fi
-
-    if [[ -d "${selection}" && -x "${selection}/proton" ]]; then
-      printf '%s\n' "${selection}/proton"
-      return 0
-    fi
-
-    if command -v "${selection}" >/dev/null 2>&1; then
-      command -v "${selection}"
-      return 0
-    fi
-
-    return 1
-  }
-fi
 
 DEFAULT_PREFIX_ROOT="${WINE_PREFIX_ROOT:-${XDG_DATA_HOME:-${HOME}/.local/share}/wine-prefixes}"
 DEFAULT_STEAM_ROOT="${STEAM_ROOT:-${HOME}/.steam/root}"
