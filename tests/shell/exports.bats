@@ -262,3 +262,38 @@ else:
     raise AssertionError("expected JSONDecodeError when FORCE_COLOR=1 pollutes redirected json.tool")
 PY
 }
+
+# probe_exports <extra env...>: source platform.sh + exports.sh in bash with
+# HOME=$FAKE_HOME and print GOPATH and RIPGREP_CONFIG_PATH (YAN-2583).
+probe_exports() {
+	local probe="$BATS_TEST_TMPDIR/exports-paths.sh"
+	cat >"$probe" <<'PROBE'
+export DOTFILES_NO_AUTO_SETUP=1 DOTFILES_NO_AUTO_COMPLETIONS=1 DOTFILES_NO_AUTO_TOOL_SETUP=1
+export DOTFILES_OS=linux DOTFILES_PKG_MGR=apt DOTFILES_CONTAINER=none DOTFILES_ARCH=x86_64
+source "$REPO_ROOT/common/platform.sh"
+source "$REPO_ROOT/common/exports.sh"
+printf '@@GOPATH=%s\n' "${GOPATH:-}"
+printf '@@RG=%s\n' "${RIPGREP_CONFIG_PATH-unset}"
+PROBE
+	env -i HOME="$FAKE_HOME" PATH="$FAKEBIN" TERM=xterm \
+		REPO_ROOT="$REPO_ROOT" DOTFILES_ROOT="$REPO_ROOT" "$@" \
+		"$TEST_BASH" "$probe" 2>&1
+}
+
+@test "GOPATH defaults to ~/go and keeps an existing ~/dev/go only when ~/go is absent" {
+	expect_field GOPATH "$FAKE_HOME/go" "$(probe_exports)"
+	mkdir -p "$FAKE_HOME/dev/go"
+	expect_field GOPATH "$FAKE_HOME/dev/go" "$(probe_exports)"
+	mkdir -p "$FAKE_HOME/go"
+	expect_field GOPATH "$FAKE_HOME/go" "$(probe_exports)"
+	expect_field GOPATH /explicit "$(probe_exports GOPATH=/explicit)"
+}
+
+@test "RIPGREP_CONFIG_PATH is set only for an existing config, preferring \$XDG_CONFIG_HOME" {
+	expect_field RG unset "$(probe_exports XDG_CONFIG_HOME="$FAKE_HOME/xdg")"
+	mkdir -p "$FAKE_HOME/.config/ripgrep" "$FAKE_HOME/xdg/ripgrep"
+	: >"$FAKE_HOME/.config/ripgrep/config"
+	expect_field RG "$FAKE_HOME/.config/ripgrep/config" "$(probe_exports XDG_CONFIG_HOME="$FAKE_HOME/xdg")"
+	: >"$FAKE_HOME/xdg/ripgrep/config"
+	expect_field RG "$FAKE_HOME/xdg/ripgrep/config" "$(probe_exports XDG_CONFIG_HOME="$FAKE_HOME/xdg")"
+}

@@ -395,7 +395,11 @@ unset DOTFILES_LANG DOTFILES_LC_ALL DOTFILES_LC_CTYPE
 # Language-specific environment variables for Go, Rust, Python, Node.js, etc.
 # These set up GOPATH, CARGO_HOME, virtual environments, and package managers.
 
-# Go environment
+# Go environment. ~/go is the default; an existing ~/dev/go workspace is kept
+# when ~/go is absent.
+if [[ -z "${GOPATH:-}" && ! -d "$HOME/go" && -d "$HOME/dev/go" ]]; then
+    export GOPATH="$HOME/dev/go"
+fi
 export GOPATH="${GOPATH:-$HOME/go}"
 export GOBIN="$GOPATH/bin"
 export GO111MODULE="on"
@@ -529,8 +533,17 @@ export HOMEBREW_CASK_OPTS="--require-sha"
 # are set by dotfiles_resolve_tool_cmds (platform.sh), called in the pager
 # section above and again from aliases.sh after paths.sh.
 
-# Ripgrep configuration
-export RIPGREP_CONFIG_PATH="$XDG_CONFIG_HOME/ripgrep/config"
+# Ripgrep configuration. `dotf link` links ripgrep/config to
+# ~/.config/ripgrep/config; a config under a custom $XDG_CONFIG_HOME wins.
+# Export only an existing file: rg errors on every call when the variable
+# points at a missing one.
+for _rg_config in "$XDG_CONFIG_HOME/ripgrep/config" "$HOME/.config/ripgrep/config"; do
+    if [[ -f "$_rg_config" ]]; then
+        export RIPGREP_CONFIG_PATH="$_rg_config"
+        break
+    fi
+done
+unset _rg_config
 
 # Bat (better cat) configuration
 export BAT_THEME="${BAT_THEME:-Sublime Snazzy}"
@@ -541,34 +554,6 @@ export EZA_COLORS="da=1;34:gm=1;34"
 
 # Delta (better diff) configuration
 export DELTA_PAGER="less -RF"
-
-# ================================================================
-# WEZTERM WALLPAPER CONFIGURATION
-# ================================================================
-# WezTerm terminal wallpaper settings. These variables are read by
-# the wezterm.lua configuration for dynamic background images.
-
-# Enable WezTerm wallpapers
-export WEZTERM_WALLPAPER="${WEZTERM_WALLPAPER:-true}"
-export WEZTERM_WALLPAPER_CATEGORY="${WEZTERM_WALLPAPER_CATEGORY:-Fiction}"
-export WEZTERM_WALLPAPER_OPACITY="${WEZTERM_WALLPAPER_OPACITY:-0.8}"
-export WEZTERM_WALLPAPER_BRIGHTNESS="${WEZTERM_WALLPAPER_BRIGHTNESS:-0.1}"
-export WEZTERM_WALLPAPER_ROTATE="${WEZTERM_WALLPAPER_ROTATE:-false}"
-export WEZTERM_WALLPAPER_TIME_BASED="${WEZTERM_WALLPAPER_TIME_BASED:-true}"
-export WEZTERM_WALLPAPER_TIME_BRIGHTNESS="${WEZTERM_WALLPAPER_TIME_BRIGHTNESS:-true}"
-export WEZTERM_WALLPAPER_H_ALIGN="${WEZTERM_WALLPAPER_H_ALIGN:-Center}"
-export WEZTERM_WALLPAPER_V_ALIGN="${WEZTERM_WALLPAPER_V_ALIGN:-Middle}"
-export WEZTERM_WALLPAPER_REPEAT="${WEZTERM_WALLPAPER_REPEAT:-NoRepeat}"
-
-# ================================================================
-# ANSIBLE CONFIGURATION
-# ================================================================
-# Ansible configuration paths following XDG specification.
-
-export ANSIBLE_CONFIG="$XDG_CONFIG_HOME/ansible/ansible.cfg"
-export ANSIBLE_LOG_PATH="$HOME/.ansible/ansible.log"
-# export ANSIBLE_VAULT_PASSWORD_FILE="$HOME/.ansible/vault_pass"  # Commented out - not using vault in dotfiles
-export ANSIBLE_DEBUG="${ANSIBLE_DEBUG:-False}"
 
 # ================================================================
 # TERRAFORM CONFIGURATION
@@ -588,13 +573,6 @@ export ANSIBLE_DEBUG="${ANSIBLE_DEBUG:-False}"
 if [[ -d "$XDG_CACHE_HOME/terraform" ]] || mkdir -p "$XDG_CACHE_HOME/terraform" 2>/dev/null; then
     export TF_PLUGIN_CACHE_DIR="$XDG_CACHE_HOME/terraform"
 fi
-
-# ================================================================
-# DIRENV CONFIGURATION
-# ================================================================
-
-# Configure direnv for cleaner output
-# Keeping default direnv behavior for now
 
 # ================================================================
 # PLATFORM-SPECIFIC EXPORTS

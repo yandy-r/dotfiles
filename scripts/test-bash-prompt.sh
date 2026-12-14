@@ -2,6 +2,7 @@
 # Regression tests for the bash prompt and terminal title:
 #   - bash/prompt.sh must render untrusted values (git branch, venv name)
 #     literally and never execute them during PS1 expansion.
+#   - bash/prompt.sh must set every semantic color build_prompt reads.
 #   - bash/bashrc's terminal title must follow $PWD and survive a startup
 #     directory whose name contains a single quote.
 set -euo pipefail
@@ -74,6 +75,20 @@ test_title_tracks_pwd() {
 	[[ "$out" == *$'\e]0;tester@box: '"$start"$'\a'* ]] || fail "title missing for startup dir"
 }
 
+test_semantic_colors_are_set() {
+	local term missing
+	for term in xterm-256color xterm; do
+		missing="$(env -i HOME="$TMP_DIR" PATH="$PATH" TERM="$term" bash --norc --noprofile -c '
+			source "$1/bash/prompt.sh"
+			for k in user_color host_color path_color git_clean git_dirty git_staged; do
+				[[ -n "${colors[$k]}" ]] || printf "%s " "$k"
+			done
+		' _ "$REPO_ROOT")"
+		[[ -z "$missing" ]] || fail "TERM=$term: unset prompt colors: $missing"
+	done
+}
+
 test_prompt_values_are_literal
+test_semantic_colors_are_set
 test_title_tracks_pwd
 echo "PASS: bash prompt tests"

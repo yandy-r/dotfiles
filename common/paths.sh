@@ -543,30 +543,8 @@ setup_fpath() {
 # ================================================================
 # LANGUAGE-SPECIFIC SETUPS
 # ================================================================
-# Language runtime environment setup. These configure GOPATH, CARGO,
-# Python paths, and Node.js (NVM/mise) environments.
-
-# Go environment - sets GOPATH, GOBIN, module settings
-setup_go_env() {
-    # Set GOPATH if not set
-    if [[ -z "${GOPATH:-}" ]]; then
-        if [[ -d "$HOME/go" ]]; then
-            export GOPATH="$HOME/go"
-        else
-            export GOPATH="$HOME/dev/go"
-        fi
-    fi
-
-    # Set GOBIN
-    export GOBIN="$GOPATH/bin"
-
-    # Go modules
-    export GO111MODULE="on"
-
-    # Go proxy settings
-    export GOPROXY="${GOPROXY:-https://proxy.golang.org,direct}"
-    export GOSUMDB="${GOSUMDB:-sum.golang.org}"
-}
+# Language runtime PATH setup. Their environment variables (GOPATH,
+# CARGO_HOME, PYTHONUSERBASE, ...) are owned by common/exports.sh.
 
 # Rust environment - sources cargo env if available
 setup_rust_env() {
@@ -575,24 +553,14 @@ setup_rust_env() {
     fi
 }
 
-# Python environment - sets up pip user installs, virtualenv settings
-setup_python_env() {
-    # Python startup file
-    export PYTHONSTARTUP="$HOME/.pythonrc"
-
-    # Pip user installs
-    export PYTHONUSERBASE="$HOME/.local"
-
+# Python user scripts - adds the macOS per-version user bin directory
+setup_python_paths() {
     # Skip launching Python if there cannot be any macOS user scripts to add.
     if is_macos && [[ -d "$HOME/Library/Python" ]]; then
         local python_version
         python_version=$(python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>/dev/null || echo "3.11")
         append_path "$HOME/Library/Python/$python_version/bin"
     fi
-
-    # Virtual environment settings
-    export WORKON_HOME="${WORKON_HOME:-$HOME/.virtualenvs}"
-    export VIRTUALENVWRAPPER_PYTHON="${VIRTUALENVWRAPPER_PYTHON:-$(which python3)}"
 }
 
 # pnpm 11+ stores globally installed bins in $PNPM_HOME/bin (not $PNPM_HOME).
@@ -761,9 +729,8 @@ setup_all_paths() {
     setup_fpath
 
     # Language environments
-    setup_go_env
     setup_rust_env
-    setup_python_env
+    setup_python_paths
     setup_node_env
 
     # Cleanup

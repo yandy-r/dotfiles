@@ -43,20 +43,18 @@ This document provides a complete reference for all environment variables set by
        5. [Delta (Git Diff)](#delta-git-diff)
    16. [WezTerm Configuration](#wezterm-configuration)
        1. [Theme](#theme)
-       2. [Wallpaper Settings](#wallpaper-settings)
-   17. [Ansible Configuration](#ansible-configuration)
-   18. [Terraform Configuration](#terraform-configuration)
-   19. [Platform-Specific Variables](#platform-specific-variables)
+   17. [Terraform Configuration](#terraform-configuration)
+   18. [Platform-Specific Variables](#platform-specific-variables)
        1. [macOS-Specific](#macos-specific)
        2. [Debian/Ubuntu-Specific](#debianubuntu-specific)
        3. [RedHat/Fedora-Specific](#redhatfedora-specific)
        4. [Arch Linux-Specific](#arch-linux-specific)
        5. [WSL-Specific](#wsl-specific)
-   20. [Bash Completion](#bash-completion)
-   21. [How Variables Are Loaded](#how-variables-are-loaded)
+   19. [Bash Completion](#bash-completion)
+   20. [How Variables Are Loaded](#how-variables-are-loaded)
        1. [Loading Example](#loading-example)
-   22. [Customizing Variables](#customizing-variables)
-   23. [Source Files](#source-files)
+   21. [Customizing Variables](#customizing-variables)
+   22. [Source Files](#source-files)
 
 ---
 
@@ -255,13 +253,13 @@ Variables for programming language environments.
 
 ### Go
 
-| Variable      | Default                           | Description         |
-| ------------- | --------------------------------- | ------------------- |
-| `GOPATH`      | `$HOME/go`                        | Go workspace        |
-| `GOBIN`       | `$GOPATH/bin`                     | Go binary directory |
-| `GO111MODULE` | `on`                              | Enable Go modules   |
-| `GOPROXY`     | `https://proxy.golang.org,direct` | Module proxy        |
-| `GOSUMDB`     | `sum.golang.org`                  | Checksum database   |
+| Variable      | Default                           | Description                                                         |
+| ------------- | --------------------------------- | ------------------------------------------------------------------- |
+| `GOPATH`      | `$HOME/go`                        | Go workspace (an existing `~/dev/go` is kept when `~/go` is absent) |
+| `GOBIN`       | `$GOPATH/bin`                     | Go binary directory                                                 |
+| `GO111MODULE` | `on`                              | Enable Go modules                                                   |
+| `GOPROXY`     | `https://proxy.golang.org,direct` | Module proxy                                                        |
+| `GOSUMDB`     | `sum.golang.org`                  | Checksum database                                                   |
 
 ### Rust
 
@@ -415,9 +413,9 @@ Variables for specific CLI tools.
 
 ### Ripgrep
 
-| Variable              | Default                           | Description         |
-| --------------------- | --------------------------------- | ------------------- |
-| `RIPGREP_CONFIG_PATH` | `$XDG_CONFIG_HOME/ripgrep/config` | Ripgrep config file |
+| Variable              | Default                           | Description                                                                                      |
+| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `RIPGREP_CONFIG_PATH` | `$XDG_CONFIG_HOME/ripgrep/config` | Ripgrep config; falls back to the linked `~/.config/ripgrep/config`, set only when a file exists |
 
 ### Bat (Syntax Highlighting)
 
@@ -450,33 +448,6 @@ Variables for WezTerm terminal emulator.
 | -------------------- | ------------------ | -------------------- |
 | `WEZTERM_THEME`      | `Catppuccin Mocha` | WezTerm color theme  |
 | `WEZTERM_AUTO_THEME` | `false`            | Auto theme switching |
-
-### Wallpaper Settings
-
-| Variable                            | Default    | Description                    |
-| ----------------------------------- | ---------- | ------------------------------ |
-| `WEZTERM_WALLPAPER`                 | `true`     | Enable wallpapers              |
-| `WEZTERM_WALLPAPER_CATEGORY`        | `Fiction`  | Wallpaper category             |
-| `WEZTERM_WALLPAPER_OPACITY`         | `0.8`      | Wallpaper opacity              |
-| `WEZTERM_WALLPAPER_BRIGHTNESS`      | `0.1`      | Wallpaper brightness           |
-| `WEZTERM_WALLPAPER_ROTATE`          | `false`    | Rotate wallpapers              |
-| `WEZTERM_WALLPAPER_TIME_BASED`      | `true`     | Time-based wallpaper selection |
-| `WEZTERM_WALLPAPER_TIME_BRIGHTNESS` | `true`     | Time-based brightness          |
-| `WEZTERM_WALLPAPER_H_ALIGN`         | `Center`   | Horizontal alignment           |
-| `WEZTERM_WALLPAPER_V_ALIGN`         | `Middle`   | Vertical alignment             |
-| `WEZTERM_WALLPAPER_REPEAT`          | `NoRepeat` | Wallpaper repeat mode          |
-
----
-
-## Ansible Configuration
-
-Variables for Ansible automation.
-
-| Variable           | Default                                | Description         |
-| ------------------ | -------------------------------------- | ------------------- |
-| `ANSIBLE_CONFIG`   | `$XDG_CONFIG_HOME/ansible/ansible.cfg` | Ansible config file |
-| `ANSIBLE_LOG_PATH` | `$HOME/.ansible/ansible.log`           | Ansible log file    |
-| `ANSIBLE_DEBUG`    | `False`                                | Debug mode          |
 
 ---
 

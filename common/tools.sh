@@ -412,48 +412,18 @@ setup_yazi() {
     fi
 }
 
-# Set up modern CLI alternatives (eza, bat/batcat, rg, delta)
-# Configures environment variables and creates ripgrep config
+# Set up modern CLI alternatives (bat/batcat man pager, delta)
+# Their environment variables (BAT_THEME, EZA_COLORS, RIPGREP_CONFIG_PATH, ...)
+# are owned by common/exports.sh.
 setup_modern_alternatives() {
-    # Enhanced ls
-    if tool_exists eza; then
-        export EZA_COLORS="da=1;34:gm=1;34"
-        # Note: aliases are set in aliases.sh
-    fi
-
-    # Enhanced cat (bat, or batcat on Debian/Ubuntu)
+    # Enhanced cat (bat, or batcat on Debian/Ubuntu) as the man pager
     if [[ -n "${DOTFILES_BAT_CMD:-}" ]] || tool_exists bat || tool_exists batcat; then
         local _bat_cmd="${DOTFILES_BAT_CMD:-}"
         if [[ -z "$_bat_cmd" ]]; then
             if tool_exists bat; then _bat_cmd="bat"; else _bat_cmd="batcat"; fi
         fi
-        export BAT_THEME="${BAT_THEME:-Sublime Snazzy}"
-        export BAT_PAGER="less -RF"
         export MANPAGER="sh -c 'col -bx | $_bat_cmd -l man -p'"
         unset _bat_cmd
-    fi
-
-    # Enhanced grep
-    if tool_exists rg; then
-        export RIPGREP_CONFIG_PATH="$XDG_CONFIG_HOME/ripgrep/config"
-        mkdir -p "$(dirname "$RIPGREP_CONFIG_PATH")"
-
-        # Create ripgrep config if it doesn't exist
-        if [[ ! -f "$RIPGREP_CONFIG_PATH" ]]; then
-            cat > "$RIPGREP_CONFIG_PATH" << 'EOF'
---hidden
---follow
---smart-case
---glob=!.git/*
---glob=!node_modules/*
---glob=!.vscode/*
---glob=!*.lock
---colors=match:fg:yellow
---colors=match:style:bold
---colors=path:fg:green
---colors=line:fg:blue
-EOF
-        fi
     fi
 
     # Enhanced diff
@@ -477,12 +447,6 @@ EOF
 setup_mise() {
     # Skip if mise not installed
     if ! command -v mise &>/dev/null; then
-        # Show migration message if NVM was previously used
-        if [[ -d "$HOME/.nvm" ]]; then
-            if [[ "$DOTFILES_DEBUG" == "1" ]]; then
-                echo "[DOTFILES] NVM detected but mise is preferred. Install mise with: bin/install-mise.sh"
-            fi
-        fi
         return 0
     fi
 
@@ -492,27 +456,6 @@ setup_mise() {
     elif [[ -n "${BASH_VERSION:-}" ]]; then
         eval "$(mise activate bash)" 2>/dev/null
     fi
-}
-
-# Legacy NVM compatibility wrapper - shows migration guide to mise
-# This helps users transition from NVM to the preferred mise tool
-nvm() {
-    echo "WARNING: NVM has been replaced by mise in this dotfiles configuration."
-    echo ""
-    echo "mise is faster and manages multiple language runtimes (Node, Python, Go, Rust, etc.)"
-    echo ""
-    echo "Use 'mise' commands instead:"
-    echo "  mise install node@20      # Install Node.js 20"
-    echo "  mise use node@20          # Use Node.js 20 in current directory"
-    echo "  mise use -g node@20       # Set global default"
-    echo "  mise list                 # List installed versions"
-    echo "  mise current              # Show currently active versions"
-    echo ""
-    echo "To install mise: ~/.config/dotfiles/bin/install-mise.sh"
-    echo ""
-    echo "To migrate existing NVM setup:"
-    echo "  mise use --global node@\$(node --version 2>/dev/null | tr -d 'v' || echo 'lts')"
-    return 1
 }
 
 # Python virtual environment auto-activation (bash + zsh).
