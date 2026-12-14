@@ -1,15 +1,12 @@
 package main
 
 import (
-	"bufio"
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 
@@ -353,72 +350,7 @@ func debWarnDeps(stderr io.Writer, res debtap.Result) {
 // debConfirm gates the install. It returns ok=false with the exit code to use
 // for a refusal, a decline, or an abort.
 func debConfirm(stdout, stderr io.Writer, o *debOpts) (int, bool) {
-	if o.yes {
-		return 0, true
-	}
-	if !stdoutIsTTY(stdout) {
-		_, _ = fmt.Fprintf(stderr,
-			"%s: refusing to install without --yes (non-interactive)\n", progName)
-		return 1, false
-	}
-	switch confirmDebInstall(stdout, os.Stdin) {
-	case confirmAborted:
-		return reportAbort(stderr), false
-	case confirmNo:
-		_, _ = fmt.Fprintf(stderr, "%s: install not confirmed\n", progName)
-		return 1, false
-	default:
-		return 0, true
-	}
-}
-
-// confirmDebInstall prompts for the install and reads one line from stdin,
-// reusing sysconfig's confirmDecision enum and its SIGINT discipline:
-// signal.NotifyContext is installed before the prompt and stopped the moment
-// the read returns, so a Ctrl+C during the pacman run that follows keeps Go's
-// default terminate semantics.
-func confirmDebInstall(stdout io.Writer, stdin io.Reader) confirmDecision {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	return confirmPromptCtx(ctx, stdout, debConfirmPrompt, stdin)
-}
-
-// confirmPromptCtx is the pure, context-injected confirmation core shared by
-// `dotf deb` and `dotf backup prune`: it writes prompt to stdout and reads one
-// line from stdin. It returns confirmAborted as soon as ctx is done (Ctrl+C),
-// confirmYes for an explicit yes, and confirmNo for any other answer, EOF, or
-// read error — a decline, deliberately, so an unreadable stdin never mutates
-// anything.
-func confirmPromptCtx(ctx context.Context, stdout io.Writer, prompt string, stdin io.Reader) confirmDecision {
-	_, _ = fmt.Fprint(stdout, prompt)
-
-	type readResult struct {
-		line string
-		err  error
-	}
-	resultCh := make(chan readResult, 1)
-	go func() {
-		line, err := bufio.NewReader(stdin).ReadString('\n')
-		resultCh <- readResult{line: line, err: err}
-	}()
-
-	select {
-	case <-ctx.Done():
-		// Break the line so the caller's "dotf: aborted" starts fresh rather
-		// than appended to the dangling prompt.
-		_, _ = fmt.Fprintln(stdout)
-		return confirmAborted
-	case res := <-resultCh:
-		if res.err != nil && res.line == "" {
-			return confirmNo
-		}
-		switch strings.TrimSpace(strings.ToLower(res.line)) {
-		case "y", "yes":
-			return confirmYes
-		default:
-			return confirmNo
-		}
-	}
+	return confirmOrRefuse(stdout, stderr, os.Stdin, o.yes, "install", debConfirmPrompt, "install not confirmed")
 }
 
 // debFail reports err (when non-nil), emits whatever the run established, and
@@ -632,15 +564,7 @@ func debOfferRemedy(stdout, stderr io.Writer, pe *debtap.PreflightError) confirm
 			"%s: no terminal to confirm at; run the command above, then retry\n", progName)
 		return confirmNo
 	}
-	return confirmDebRemedy(stdout, os.Stdin)
-}
-
-// confirmDebRemedy prompts for a preflight fix, reusing sysconfig's
-// confirmDecision enum and its SIGINT discipline.
-func confirmDebRemedy(stdout io.Writer, stdin io.Reader) confirmDecision {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	return confirmPromptCtx(ctx, stdout, debRemedyPrompt, stdin)
+	return confirmPrompt(stdout, debRemedyPrompt, os.Stdin)
 }
 
 // shellQuoteArgv renders an argv as a copy-pasteable command line, quoting only

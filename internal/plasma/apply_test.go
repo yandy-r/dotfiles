@@ -160,7 +160,7 @@ func TestExecute_AtomicWriteLeavesNoTemp(t *testing.T) {
 		t.Fatalf("ReadDir error = %v", err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".dotf-plasma-") {
+		if strings.Contains(entry.Name(), ".dotf-") {
 			t.Errorf("temp file %q survived the write", entry.Name())
 		}
 		if strings.HasSuffix(entry.Name(), ".lock") {

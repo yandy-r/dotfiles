@@ -9,17 +9,17 @@ import (
 	"time"
 )
 
-// TestConfirmApply_RealSIGINT proves the end-to-end signal wiring, not just the
-// context-injection logic that TestConfirmApplyCtx covers: confirmApply installs
+// TestConfirmPrompt_RealSIGINT proves the end-to-end signal wiring, not just the
+// context-injection logic that TestConfirmPromptCtx covers: confirmPrompt installs
 // signal.NotifyContext(os.Interrupt) itself, so a real SIGINT delivered while it
 // blocks on the prompt must abort it (and be absorbed, not terminate the test
 // process). The read side is an io.Pipe that never yields, so the only way out is
 // the interrupt.
-func TestConfirmApply_RealSIGINT(t *testing.T) {
+func TestConfirmPrompt_RealSIGINT(t *testing.T) {
 	pr, pw := io.Pipe()
 	defer func() { _ = pw.Close() }()
 
-	// A synchronizing writer: closing promptReady the moment confirmApply emits
+	// A synchronizing writer: closing promptReady the moment confirmPrompt emits
 	// its prompt guarantees the SIGINT is sent only AFTER NotifyContext has
 	// registered (registration happens before the prompt is written), so the
 	// signal can never slip through to the default terminate handler.
@@ -27,12 +27,12 @@ func TestConfirmApply_RealSIGINT(t *testing.T) {
 	stdout := &notifyingWriter{ready: promptReady}
 
 	result := make(chan confirmDecision, 1)
-	go func() { result <- confirmApply(stdout, pr) }()
+	go func() { result <- confirmPrompt(stdout, sysconfigConfirmPrompt, pr) }()
 
 	select {
 	case <-promptReady:
 	case <-time.After(5 * time.Second):
-		t.Fatal("confirmApply never wrote its prompt")
+		t.Fatal("confirmPrompt never wrote its prompt")
 	}
 
 	if err := syscall.Kill(syscall.Getpid(), syscall.SIGINT); err != nil {
@@ -42,10 +42,10 @@ func TestConfirmApply_RealSIGINT(t *testing.T) {
 	select {
 	case got := <-result:
 		if got != confirmAborted {
-			t.Errorf("confirmApply after SIGINT = %v, want confirmAborted", got)
+			t.Errorf("confirmPrompt after SIGINT = %v, want confirmAborted", got)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("confirmApply did not abort within 5s of SIGINT")
+		t.Fatal("confirmPrompt did not abort within 5s of SIGINT")
 	}
 }
 

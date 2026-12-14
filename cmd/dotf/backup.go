@@ -1,14 +1,12 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"math"
 	"os"
-	"os/signal"
 	"regexp"
 	"slices"
 	"strconv"
@@ -434,17 +432,7 @@ func backupConfirmPrune(stdout, stderr io.Writer, stdin io.Reader, o *backupOpts
 	for _, s := range victims {
 		_, _ = fmt.Fprintf(promptOut, "  %s  %s  %s\n", s.ID, s.CreatedAt.Local().Format(time.RFC3339), humanBytes(s.Size))
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	switch confirmPromptCtx(ctx, promptOut, backupPrunePrompt, stdin) {
-	case confirmAborted:
-		return reportAbort(stderr), false
-	case confirmNo:
-		_, _ = fmt.Fprintf(stderr, "%s: prune not confirmed; nothing deleted\n", progName)
-		return 1, false
-	default:
-		return 0, true
-	}
+	return confirmGate(promptOut, stderr, stdin, backupPrunePrompt, "prune not confirmed; nothing deleted")
 }
 
 // backupPrintPrune writes the prune outcome (or dry-run preview) and maps a

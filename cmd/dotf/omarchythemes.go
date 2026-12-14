@@ -1,11 +1,9 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/signal"
 	"strconv"
 	"strings"
 
@@ -367,9 +365,7 @@ func omarchyThemesConfirm(env omarchyEnv) (code int, msg string, ok bool) {
 	if env.o.jsonOut {
 		prompt = env.stderr
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	switch confirmPromptCtx(ctx, prompt, omarchyThemesConfirmPrompt, env.stdin) {
+	switch confirmPrompt(prompt, omarchyThemesConfirmPrompt, env.stdin) {
 	case confirmAborted:
 		return reportAbort(env.stderr), "", false
 	case confirmNo:

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -256,7 +257,7 @@ func (b *appArtifactBackend) Install(pkg manifest.Package, info platform.Info) e
 		}
 		return err
 	}
-	if err := writeFileAtomic(desktop, entry, 0o644); err != nil {
+	if err := fsutil.WriteAtomic(desktop, entry, 0o644, 0o755); err != nil {
 		if backup == "" {
 			_ = os.RemoveAll(appDir)
 			return err
@@ -613,28 +614,6 @@ func joinIfSet(dir, rel string) string {
 		return ""
 	}
 	return filepath.Join(dir, rel)
-}
-
-func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".dotf-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 var (

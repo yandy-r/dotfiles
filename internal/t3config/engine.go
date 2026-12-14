@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/symlink"
 )
 
@@ -492,23 +493,12 @@ func (e *Engine) writeTarget(path string) (string, error) {
 	return target, nil
 }
 
-// writeAtomic replaces path via a synced temp file in the same directory.
-func writeAtomic(path string, content []byte, mode os.FileMode) (err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".dotf-t3-*")
-	if err != nil {
+// writeAtomic replaces path via fsutil.WriteAtomic; the parent must exist.
+func writeAtomic(path string, content []byte, mode os.FileMode) error {
+	if err := fsutil.WriteAtomic(path, content, mode, 0); err != nil {
 		return fmt.Errorf("t3: %w", err)
 	}
-	defer func() {
-		if err != nil {
-			_ = os.Remove(tmp.Name())
-			err = fmt.Errorf("t3: write %s: %w", path, err)
-		}
-	}()
-	_, werr := tmp.Write(content)
-	if err := errors.Join(werr, tmp.Chmod(mode), tmp.Sync(), tmp.Close()); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return nil
 }
 
 // Version is the installed T3 version, or "" when it cannot be determined.

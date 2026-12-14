@@ -1,13 +1,11 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"slices"
 	"strings"
 
@@ -68,24 +66,24 @@ func runT3(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec.Runn
 		verbs = append(verbs, fs.Arg(0))
 		rest = fs.Args()[1:]
 	}
-	if len(verbs) != 1 || !slices.Contains(t3Verbs, verbs[0]) {
-		_, _ = fmt.Fprintf(stderr, "%s: t3 takes exactly one verb: %s\n", progName, strings.Join(t3Verbs, ", "))
+	verb, ok := resolveVerb("t3", t3Verbs, verbs, stderr)
+	if !ok {
 		return 2
 	}
 	if o.backup && o.noBackup {
 		_, _ = fmt.Fprintf(stderr, "%s: t3: --backup cannot be combined with --no-backup\n", progName)
 		return 2
 	}
-	if verbs[0] != "apply" && (o.force || o.noBackup) {
+	if verb != "apply" && (o.force || o.noBackup) {
 		_, _ = fmt.Fprintf(stderr, "%s: --force and --no-backup apply only to \"dotf t3 apply\"\n", progName)
 		return 2
 	}
 
-	t := &t3Run{stdout: stdout, stderr: stderr, stdin: stdin, o: o, rep: t3Report{Command: "t3", Verb: verbs[0], DryRun: o.dryRun, Files: []t3FileReport{}}}
+	t := &t3Run{stdout: stdout, stderr: stderr, stdin: stdin, o: o, rep: t3Report{Command: "t3", Verb: verb, DryRun: o.dryRun, Files: []t3FileReport{}}}
 	if err := t.open(r); err != nil {
 		return t.fail(err)
 	}
-	switch verbs[0] {
+	switch verb {
 	case "export":
 		return t.export()
 	case "apply":
@@ -258,17 +256,7 @@ func (t *t3Run) confirm() (int, bool) {
 	if t.o.jsonOut || !stdoutIsTTY(t.stdout) {
 		return t.fail(errors.New("refusing to run t3 apply without --yes (non-interactive)")), false
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	switch confirmPromptCtx(ctx, t.stdout, t3ConfirmPrompt, t.stdin) {
-	case confirmYes:
-		return 0, true
-	case confirmAborted:
-		return reportAbort(t.stderr), false
-	default:
-		_, _ = fmt.Fprintf(t.stderr, "%s: t3 not confirmed\n", progName)
-		return 1, false
-	}
+	return confirmGate(t.stdout, t.stderr, t.stdin, t3ConfirmPrompt, "t3 not confirmed")
 }
 
 func (t *t3Run) diff() int {

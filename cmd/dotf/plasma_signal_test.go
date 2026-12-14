@@ -18,52 +18,6 @@ import (
 // concurrently with anything that would be surprised by one: no t.Parallel
 // anywhere in this file.
 
-// TestConfirmPlasmaApply_RealSIGINT is the plasma counterpart of
-// TestConfirmApply_RealSIGINT and proves the same end-to-end signal wiring for
-// this command's own prompt: confirmPlasmaApply installs
-// signal.NotifyContext(os.Interrupt) itself, so a real SIGINT delivered while it
-// blocks on the prompt must abort it (and be absorbed, not terminate the test
-// process). The read side is an io.Pipe that never yields, so the only way out
-// is the interrupt.
-//
-// It is a separate test from sysconfig's, not a shared helper, because
-// confirmPlasmaApply deliberately does NOT call confirmApplyCtx — it owns its
-// own prompt text and therefore its own NotifyContext call, which is exactly the
-// wiring under test.
-func TestConfirmPlasmaApply_RealSIGINT(t *testing.T) {
-	pr, pw := io.Pipe()
-	defer func() { _ = pw.Close() }()
-
-	// The same synchronizing writer sysconfig's test uses: closing promptReady
-	// on the first write guarantees the SIGINT is sent only AFTER NotifyContext
-	// has registered (registration happens before the prompt is written), so
-	// the signal can never slip through to the default terminate handler.
-	promptReady := make(chan struct{})
-	stdout := &notifyingWriter{ready: promptReady}
-
-	result := make(chan confirmDecision, 1)
-	go func() { result <- confirmPlasmaApply(stdout, pr) }()
-
-	select {
-	case <-promptReady:
-	case <-time.After(5 * time.Second):
-		t.Fatal("confirmPlasmaApply never wrote its prompt")
-	}
-
-	if err := syscall.Kill(syscall.Getpid(), syscall.SIGINT); err != nil {
-		t.Fatalf("send SIGINT: %v", err)
-	}
-
-	select {
-	case got := <-result:
-		if got != confirmAborted {
-			t.Errorf("confirmPlasmaApply after SIGINT = %v, want confirmAborted", got)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("confirmPlasmaApply did not abort within 5s of SIGINT")
-	}
-}
-
 // TestPlasmaConfirm_SIGINTExits130 carries the previous test's decision through
 // the CLI layer to the number a shell actually sees: a Ctrl+C at the plasma
 // apply prompt must produce the single line "dotf: aborted" on stderr and exit

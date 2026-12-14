@@ -1,11 +1,8 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/rc"
@@ -139,17 +136,8 @@ func rcConfirmDown(env rcEnv, targets []rcDownTarget) (int, bool) {
 		}
 		_, _ = fmt.Fprintf(promptOut, "  %s  %s  (%s)\n", t.plan.Repo.Name, t.plan.Repo.Path, what)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	switch confirmPromptCtx(ctx, promptOut, fmt.Sprintf("bring down %d repo(s)? [y/N] ", len(targets)), env.stdin) {
-	case confirmAborted:
-		return reportAbort(env.stderr), false
-	case confirmNo:
-		_, _ = fmt.Fprintf(env.stderr, "%s: down not confirmed; nothing stopped\n", progName)
-		return 1, false
-	default:
-		return 0, true
-	}
+	return confirmGate(promptOut, env.stderr, env.stdin,
+		fmt.Sprintf("bring down %d repo(s)? [y/N] ", len(targets)), "down not confirmed; nothing stopped")
 }
 
 // rcPrintDown renders down's results; any per-repo error exits 1.

@@ -1,11 +1,9 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"slices"
 	"strconv"
 	"strings"
@@ -244,9 +242,7 @@ func rcDecideRestart(env rcEnv, p rc.Plan, procOK, interactive bool, promptOut i
 	if !procOK {
 		what = "an rc tab already exists for " + p.Repo.Name + " and may be running a server"
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	return confirmPromptCtx(ctx, promptOut, what+"; stop it and start a new one? [y/N] ", env.stdin)
+	return confirmPrompt(promptOut, what+"; stop it and start a new one? [y/N] ", env.stdin)
 }
 
 // rcUpDryRun prints what up would do without touching Herdr or any process.

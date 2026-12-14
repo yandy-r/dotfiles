@@ -1,14 +1,12 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"maps"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -72,7 +70,7 @@ func runOrca(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec.Ru
 		positionals = append(positionals, fs.Arg(0))
 		rest = fs.Args()[1:]
 	}
-	verb, ok := orcaResolveVerb("orca", orcaVerbs, positionals, stderr)
+	verb, ok := resolveVerb("orca", orcaVerbs, positionals, stderr)
 	if !ok {
 		return 2
 	}
@@ -426,46 +424,7 @@ func (p *orcaRun) apply() int {
 }
 
 func (p *orcaRun) confirm() (int, bool) {
-	if p.o.yes {
-		return 0, true
-	}
-	if !stdoutIsTTY(p.stdout) {
-		_, _ = fmt.Fprintf(p.stderr, "%s: refusing to run orca apply without --yes (non-interactive)\n", progName)
-		return 1, false
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	decision := confirmPromptCtx(ctx, p.stdout, orcaConfirmPrompt, p.stdin)
-	stop()
-	switch decision {
-	case confirmAborted:
-		return reportAbort(p.stderr), false
-	case confirmNo:
-		_, _ = fmt.Fprintf(p.stderr, "%s: orca apply not confirmed\n", progName)
-		return 1, false
-	default:
-		return 0, true
-	}
+	return confirmOrRefuse(p.stdout, p.stderr, p.stdin, p.o.yes, "run orca apply", orcaConfirmPrompt, "orca apply not confirmed")
 }
 
 func orcaSortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
-
-// orcaResolveVerb extracts the single verb positional of a verb-dispatched command.
-func orcaResolveVerb(cmd string, verbs, positionals []string, stderr io.Writer) (string, bool) {
-	available := strings.Join(verbs, ", ")
-	switch len(positionals) {
-	case 0:
-		_, _ = fmt.Fprintf(stderr, "%s: %s requires a verb; available: %s\n", progName, cmd, available)
-		return "", false
-	case 1:
-	default:
-		_, _ = fmt.Fprintf(stderr, "%s: %s takes exactly one verb, got %d\n", progName, cmd, len(positionals))
-		return "", false
-	}
-	for _, v := range verbs {
-		if positionals[0] == v {
-			return v, true
-		}
-	}
-	_, _ = fmt.Fprintf(stderr, "%s: unknown verb %q; available: %s\n", progName, positionals[0], available)
-	return "", false
-}
