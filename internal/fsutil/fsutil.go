@@ -27,7 +27,9 @@ func WriteAtomic(path string, data []byte, perm, dirPerm os.FileMode) (err error
 			return fmt.Errorf("create %s: %w", dir, err)
 		}
 	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".dotf-*")
+	// A short fixed prefix, not one built from the basename: a valid basename
+	// near NAME_MAX plus any prefix and the random suffix would not fit.
+	tmp, err := os.CreateTemp(dir, ".dotf-*")
 	if err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}

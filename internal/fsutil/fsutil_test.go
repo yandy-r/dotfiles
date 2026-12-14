@@ -3,6 +3,7 @@ package fsutil
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -40,6 +41,13 @@ func TestWriteAtomic(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Errorf("leftover temp files: %v", entries)
+	}
+}
+
+func TestWriteAtomicLongBasename(t *testing.T) {
+	path := filepath.Join(t.TempDir(), strings.Repeat("a", 250))
+	if err := WriteAtomic(path, []byte("x"), 0o600, 0); err != nil {
+		t.Fatalf("write with a 250-byte basename: %v", err)
 	}
 }
 
