@@ -436,7 +436,7 @@ Set `DOTFILES_NO_BLESH=1` to skip it.
 - **Cloud Provider CLIs**: Full support for AWS, GCP, Azure with completions
 - **Kubernetes Ecosystem**: kubectl, helm, k9s, istioctl completions and aliases
 - **Infrastructure as Code**: Terraform, Ansible, Pulumi with proper integrations
-- **Language Support**: Node.js (NVM), Rust, Go, Python with version managers
+- **Language Support**: Node.js, Python, Go and other runtimes via mise, plus the Rust toolchain
 - **Git Workflow**: Enhanced git configuration with modern diff tools (delta)
 
 ### 🖥️ Linux Desktop Baseline
@@ -460,49 +460,24 @@ Set `DOTFILES_NO_BLESH=1` to skip it.
 
 ## 📁 Repository Structure
 
+The main directories are below. Each app or tool config lives in a directory named after it
+(`nvim/`, `ghostty/`, `zed/`, …) and is linked into place by `dotf link`, whose link table is
+`internal/symlink/table.go`. See [docs/architecture/overview.md](docs/architecture/overview.md)
+for how the pieces fit together.
+
 ```
 dotfiles/
-├── aerospace/              # AeroSpace window manager config (macOS)
-├── bash/                   # Bash shell configurations
-│   ├── bashrc             # Enhanced bash config (uses common system)
-│   ├── bash_profile       # Login shell configuration
-│   ├── profile            # Profile configuration
-│   ├── prompt.sh          # Modern bash prompt with git integration
-│   └── .fzf.bash         # fzf keybindings (sourced by common/tools.sh:setup_fzf)
-├── blesh/                 # ble.sh user config (linked to ~/.config/blesh)
-├── bin/                   # Custom scripts and executables
-├── common/                # Cross-platform configuration system ⭐
-│   ├── platform.sh        # OS/architecture detection
-│   ├── exports.sh         # Environment variables
-│   ├── paths.sh           # PATH management
-│   ├── aliases.sh         # Smart aliases with fallbacks
-│   ├── functions.sh       # Cross-platform utility functions
-│   ├── tools.sh           # Tool detection and setup
-│   ├── completions.sh     # Universal completion system
-│   ├── macos/             # macOS-specific configurations
-│   │   ├── aliases.sh     # Dock, Finder, System Preferences
-│   │   └── functions.sh   # Spotlight, Keychain, etc.
-│   └── linux/             # Linux-specific configurations
-│       └── aliases.sh     # systemd, package managers, containers
-├── ghostty/               # Ghostty terminal config
-├── herdr/                 # Herdr config (single file linked; runtime logs stay local)
-├── fuzzel/                # Fuzzel launcher config
-├── hypr/                  # Generic Hyprland desktop config
-├── iterm2/                # iTerm2 terminal profiles and themes
-├── monitor-auto-switch/   # ACPI lid/monitor automation for Hyprland
-├── nvim/                  # Neovim configuration (LazyVim-based)
-├── plasma/                # Curated KDE Plasma 6 config set (`dotf plasma`)
-│   ├── files/             # `dotf plasma export` snapshot — never hand-edited
-│   └── recommended/       # Hand-authored opt-in overlay (`--recommended`)
-├── rex/                   # Rex terminal keybindings (init.lua, macOS)
-├── scripts/               # Utility scripts
-├── ssh/                   # SSH client configuration
-├── waybar/                # Waybar status bar config
-├── wezterm/               # WezTerm terminal configuration
-├── zsh/                   # Zsh shell configurations
-│   ├── completions/       # Shell completions
-│   ├── fzf.zsh            # Fuzzy finder integration (sourced by common/tools.sh:setup_fzf)
-│   └── zshrc             # Enhanced zsh config (uses common system)
+├── bash/ zsh/             # Shell configs (both load the common system)
+├── common/                # Cross-platform shell system: platform, exports, paths,
+│                          #   aliases, functions, tools, completions
+│   ├── macos/             # macOS-specific aliases and functions
+│   └── linux/             # Linux-specific aliases and environment
+├── cmd/dotf/ internal/    # The `dotf` Go CLI (provisioning, link, apply, sync verbs)
+├── manifest/              # Package manifest `dotf install` / `dotf apply` read
+├── bin/ scripts/          # Installers, lint/format tooling, utility scripts
+├── docs/                  # Reference, feature, architecture and development docs
+├── tests/                 # Shell regression suites (bats)
+├── <app>/                 # One directory per app or tool config
 ├── starship.toml          # Unified prompt configuration (bash + zsh)
 └── bootstrap.sh           # POSIX shim — downloads `dotf` and execs `dotf apply`
 ```
@@ -525,9 +500,8 @@ packages, symlinks, firewall):
 ### 📦 Package Management
 
 - **Homebrew**: Cross-platform installation (macOS and Linux)
-- **Nix**: Declarative package management with nix-darwin on macOS
 - **System Packages**: Essential development tools per platform
-- **Language Runtimes**: Node.js (NVM), Rust toolchain, Go environment
+- **Language Runtimes**: mise-managed runtimes (Node.js, Python, Go), Rust toolchain
 - **Pinned Herdr Runtime**: Install Herdr 0.8.2 from checksum-verified Linux/macOS release assets
   with `dotf install --intent dev`, then preserve any existing Herdr config while managing the
   repository config with `dotf link` (real files are backed up first)
