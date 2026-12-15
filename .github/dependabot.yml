@@ -7,7 +7,7 @@
 #   commitlint's type-enum and stay out of release notes.
 # - PRs get the existing type:chore label (no ad-hoc labels).
 # - manifest/dotf.lock is not a Dependabot ecosystem: `dotf lock` owns it
-#   (`dotf lock --check` reports drift).
+#   (`dotf lock --check`, run by go.yml, reports drift).
 # - bin/templates/package.json is a scaffold copied into other projects by
 #   bin/init-formatters.sh, not a project of its own, so it is not listed.
 version: 2

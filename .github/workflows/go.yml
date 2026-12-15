@@ -55,6 +55,15 @@ jobs:
         with:
           version: v2.12.2
 
+      - name: Lock freshness
+        # `dotf lock --check` re-resolves every os/arch manifest/dotf.lock
+        # records and fails on drift (YAN-3415). It reads the GitHub release
+        # API once per package and target, so it sends the job's read-only
+        # token to stay clear of the unauthenticated rate limit.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/dotf lock --check --no-user-config
+
   fedora:
     # Distro axis (ADR-15). This is the only job that runs the Go suite and dotf
     # itself against a real Fedora userspace -- a real /etc/os-release, real dnf5
