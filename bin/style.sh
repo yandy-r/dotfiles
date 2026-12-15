@@ -945,9 +945,12 @@ _set_git_scope_or_die() {
 # worktree_matches_index <git_root>
 # Succeeds when the working tree holds exactly what the index holds: no tracked
 # file differs from its staged copy and no untracked, non-ignored file exists.
+# git diff ignores edits to assume-unchanged and skip-worktree files (a
+# lowercase or S tag in ls-files -v), so any such file counts as a difference.
 worktree_matches_index() {
   local git_root="$1"
 
+  [[ -z "$(git -C "$git_root" ls-files -v | LC_ALL=C grep '^[a-zS] ')" ]] || return 1
   git -C "$git_root" diff --quiet --no-ext-diff || return 1
   [[ -z "$(git -C "$git_root" ls-files --others --exclude-standard --directory --no-empty-directory)" ]]
 }
@@ -981,12 +984,22 @@ run_lint_in_index_snapshot() {
   local git_root
   git_root="$(git -C "$PROJECT_ROOT" rev-parse --show-toplevel)"
 
-  STYLE_SNAPSHOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/style-staged.XXXXXX")"
+  # Checked by hand: the caller's || turns set -e off in here, and an empty
+  # path would export the index to the filesystem root.
+  if ! STYLE_SNAPSHOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/style-staged.XXXXXX")"; then
+    echo "Could not create a temporary directory for lint --staged." >&2
+    return 1
+  fi
   trap 'rm -rf -- "${STYLE_SNAPSHOT_TMP}"' EXIT
   # Named after the repository, so reported paths still read <repo>/<path>.
   local snapshot_root="${STYLE_SNAPSHOT_TMP}/${git_root##*/}"
 
-  if ! git -C "$git_root" checkout-index --all --force --prefix="${snapshot_root}/"; then
+  # mkdir: checkout-index creates nothing when the index is empty. git 2.36+
+  # leaves skip-worktree files out unless told otherwise; older versions
+  # export them and reject the option, hence the second try.
+  if ! mkdir "$snapshot_root" ||
+    ! { git -C "$git_root" checkout-index --all --force --ignore-skip-worktree-bits --prefix="${snapshot_root}/" 2>/dev/null ||
+      git -C "$git_root" checkout-index --all --force --prefix="${snapshot_root}/"; }; then
     echo "Could not check out the index to ${snapshot_root} for lint --staged." >&2
     return 1
   fi

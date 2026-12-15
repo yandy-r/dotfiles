@@ -132,3 +132,56 @@ assert_snapshot_removed() {
 	[ "$status" -ne 0 ] || fail "--fix did not read the working tree: $output"
 	grep -qx "shellcheck $PROJ/a.sh" "$CALLS" || fail "shellcheck calls: $(cat "$CALLS")"
 }
+
+@test "index flags that hide a working-tree edit do not skip the snapshot" {
+	local flag
+	for flag in assume-unchanged skip-worktree; do
+		printf 'echo BAD\n' >"$PROJ/a.sh"
+		git -C "$PROJ" add a.sh
+		git -C "$PROJ" update-index "--$flag" a.sh
+		printf 'echo fixed\n' >"$PROJ/a.sh"
+
+		run_lint --staged --shell
+		[ "$status" -ne 0 ] || fail "$flag hid the staged BAD content: $output"
+		grep -q "^shellcheck $SNAP_TMP/style-staged\..*/proj/a.sh\$" "$CALLS" ||
+			fail "$flag: shellcheck did not read the snapshot: $(cat "$CALLS")"
+		assert_snapshot_removed
+		: >"$CALLS"
+		git -C "$PROJ" update-index "--no-$flag" a.sh
+	done
+}
+
+@test "a skip-worktree file is exported to the snapshot" {
+	printf 'echo staged\n' >"$PROJ/a.sh"
+	git -C "$PROJ" add a.sh
+	git -C "$PROJ" update-index --skip-worktree a.sh
+	printf 'loose\n' >"$PROJ/loose.txt"
+
+	run_lint --staged --shell
+	[ "$status" -eq 0 ] || fail "lint failed: $output"
+	# The shim's grep reports a path that does not exist.
+	[[ "$output" != *"No such file"* ]] || fail "a.sh is missing from the snapshot: $output"
+	assert_snapshot_removed
+}
+
+@test "the lint stops when the temporary directory cannot be created" {
+	printf 'echo staged\n' >"$PROJ/a.sh"
+	git -C "$PROJ" add a.sh
+	printf 'echo edited\n' >"$PROJ/a.sh"
+	SNAP_TMP="$BATS_TEST_TMPDIR/missing"
+
+	run_lint --staged --shell
+	[ "$status" -ne 0 ] || fail "lint passed without a snapshot: $output"
+	[[ "$output" == *"Could not create a temporary directory"* ]] || fail "no error message: $output"
+	[[ "$output" != *"check out the index to /proj"* ]] || fail "tried to export to the root: $output"
+	[ ! -s "$CALLS" ] || fail "a linter ran: $(cat "$CALLS")"
+}
+
+@test "an empty index has nothing to lint" {
+	git -C "$PROJ" rm -rq --cached .
+
+	run_lint --staged --shell
+	[ "$status" -eq 0 ] || fail "lint failed on an empty index: $output"
+	[ ! -s "$CALLS" ] || fail "a linter ran: $(cat "$CALLS")"
+	assert_snapshot_removed
+}
