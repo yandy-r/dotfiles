@@ -689,7 +689,7 @@ Init bundle modes:
 
 Git scope flags (mutually exclusive; accepted by lint and format):
   --modified   All modified files: staged + unstaged + untracked
-  --staged     Only files staged in the git index
+  --staged     Only files staged in the git index (lint checks their staged content)
   --unstaged   Only unstaged working-tree changes + untracked files
 
 Run `style.sh init --help` for full init options and target details.
@@ -718,7 +718,10 @@ Environment overrides:
 Options:
   --fix       Apply auto-fixes where supported
   --modified  Limit file-based linting to all modified files (staged + unstaged + untracked)
-  --staged    Limit file-based linting to files staged in the git index
+  --staged    Limit file-based linting to files staged in the git index, and
+              check their staged content (what `git commit` records): when the
+              working tree differs, the index is checked out to a temp dir and
+              linted there. With --fix the working-tree copies are fixed.
   --unstaged  Limit file-based linting to unstaged working-tree changes + untracked files
   --rust      Rust only (clippy + rustfmt check)
   --ts        TypeScript only (biome + tsc when tsconfig exists)
@@ -937,7 +940,84 @@ _set_git_scope_or_die() {
   _scope_ref="$new_scope"
 }
 
+# worktree_matches_index <git_root>
+# Succeeds when the working tree holds exactly what the index holds: no tracked
+# file differs from its staged copy and no untracked, non-ignored file exists.
+worktree_matches_index() {
+  local git_root="$1"
+
+  git -C "$git_root" diff --quiet --no-ext-diff || return 1
+  [[ -z "$(git -C "$git_root" ls-files --others --exclude-standard --directory --no-empty-directory)" ]]
+}
+
+# map_into_snapshot <dir> <git_root> <snapshot_root>
+# Prints where dir lands in the index snapshot; a dir outside the repository
+# is printed unchanged.
+map_into_snapshot() {
+  local dir_path="$1"
+  local git_root="$2"
+  local snapshot_root="$3"
+  local relative
+
+  if relative="$(path_relative_to_root "$git_root" "$dir_path")"; then
+    printf '%s\n' "${snapshot_root}${relative:+/$relative}"
+  else
+    printf '%s\n' "$dir_path"
+  fi
+}
+
+STYLE_SNAPSHOT_TMP=""
+
+# run_lint_in_index_snapshot <lint args...>
+# lint --staged must check what `git commit` records, which is the index, not
+# the working tree. This exports the whole index into a temporary directory
+# (git checkout-index) and runs the same lint there, so per-file linters read
+# the staged copies and package-wide ones (golangci-lint) see the staged tree
+# without unstaged edits or untracked files. The real repository still says
+# which files are staged (STYLE_GIT_ROOT). Returns the lint's exit status.
+run_lint_in_index_snapshot() {
+  local git_root
+  git_root="$(git -C "$PROJECT_ROOT" rev-parse --show-toplevel)"
+
+  STYLE_SNAPSHOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/style-staged.XXXXXX")"
+  trap 'rm -rf -- "${STYLE_SNAPSHOT_TMP}"' EXIT
+  # Named after the repository, so reported paths still read <repo>/<path>.
+  local snapshot_root="${STYLE_SNAPSHOT_TMP}/${git_root##*/}"
+
+  if ! git -C "$git_root" checkout-index --all --force --prefix="${snapshot_root}/"; then
+    echo "Could not check out the index to ${snapshot_root} for lint --staged." >&2
+    return 1
+  fi
+
+  # Tool installs are not in the index; reuse the repository's own.
+  local dir_path snapshot_dir
+  for dir_path in "$PROJECT_ROOT" "$TS_PROJECT_DIR" "$DOCS_PROJECT_DIR"; do
+    snapshot_dir="$(map_into_snapshot "$dir_path" "$git_root" "$snapshot_root")"
+    if [[ -d "${dir_path}/node_modules" && -d "$snapshot_dir" && ! -e "${snapshot_dir}/node_modules" ]]; then
+      ln -s "${dir_path}/node_modules" "${snapshot_dir}/node_modules"
+    fi
+  done
+
+  local run_dir
+  run_dir="$(map_into_snapshot "$(pwd -P)" "$git_root" "$snapshot_root")"
+  [[ -d "$run_dir" ]] || run_dir="$snapshot_root"
+
+  print_info "The working tree differs from the index; linting the staged content (checked out to ${snapshot_root})."
+  (
+    cd "$run_dir" &&
+      env STYLE_INDEX_SNAPSHOT=1 \
+        STYLE_GIT_ROOT="$PROJECT_ROOT" \
+        PROJECT_ROOT="$(map_into_snapshot "$PROJECT_ROOT" "$git_root" "$snapshot_root")" \
+        RUST_PROJECT_DIR="$(map_into_snapshot "$RUST_PROJECT_DIR" "$git_root" "$snapshot_root")" \
+        TS_PROJECT_DIR="$(map_into_snapshot "$TS_PROJECT_DIR" "$git_root" "$snapshot_root")" \
+        DOCS_PROJECT_DIR="$(map_into_snapshot "$DOCS_PROJECT_DIR" "$git_root" "$snapshot_root")" \
+        GO_PROJECT_DIR="$(map_into_snapshot "$GO_PROJECT_DIR" "$git_root" "$snapshot_root")" \
+        "$BASH" "${SCRIPT_DIR}/${SCRIPT_PATH##*/}" lint "$@"
+  )
+}
+
 run_lint_command() {
+  local -a lint_args=("$@")
   local fix=0
   local git_scope=""
   local run_rust=0
@@ -971,6 +1051,14 @@ run_lint_command() {
     run_ts=1
     run_go=1
     run_shell=1
+  fi
+
+  # --staged checks the index. --fix stays on the working tree, which is where
+  # fixes belong; the snapshot run itself never snapshots again.
+  if [[ "$git_scope" == staged ]] && (( !fix )) && [[ -z "${STYLE_INDEX_SNAPSHOT:-}" ]] &&
+    is_git_repo "$PROJECT_ROOT" && ! worktree_matches_index "$PROJECT_ROOT"; then
+    run_lint_in_index_snapshot "${lint_args[@]}" || exit_code=$?
+    exit "$exit_code"
   fi
 
   if (( run_rust )); then

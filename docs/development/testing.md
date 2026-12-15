@@ -52,6 +52,11 @@ Three mutually exclusive git-scope flags narrow the file set: `--modified` (stag
 `--staged` (exactly what `git commit` will record), and `--unstaged` (dirty but not yet staged). Omitting all three
 runs against the full repo tree. `npm run lint` is what `pre-push` runs.
 
+`lint --staged` checks the staged content, not the working-tree copy. When the working tree differs from the index
+(unstaged edits or untracked files), it checks the index out to a temporary directory with `git checkout-index` and
+lints there, so a fix you have not staged cannot hide a bad staged file, and a dirty unstaged edit cannot fail a clean
+one. `lint --fix --staged` still fixes the working-tree copies.
+
 The lefthook `pre-commit` hook runs `bin/lint.sh --staged --shell --go --docs`. Note the trailing `--docs`:
 `bin/lint.sh --staged --shell --go` is otherwise identical but **omits** it, so it never invokes markdownlint. To
 reproduce the hook exactly before committing, run both:
