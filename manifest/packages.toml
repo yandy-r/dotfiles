@@ -881,8 +881,9 @@ dnf_repo = { id = "docker-ce", repofile = "https://download.docker.com/linux/fed
 # host (starship.rs/install.sh is a rolling installer whose hash rotates, so it
 # cannot be pinned). Upstream publishes one Rust-triple tarball per target and
 # a per-asset .sha256 file holding a bare hash with no filename column, which
-# checksums_asset cannot read, so the shas are pinned inline per "<ReleaseOS>/<canonical-arch>" target. Each one was computed from
-# the downloaded v1.27.0 asset and matched against upstream's .sha256 file.
+# checksums_asset cannot read, so the shas are pinned inline per
+# "<ReleaseOS>/<canonical-arch>" target. Each one was computed from the
+# downloaded v1.27.0 asset and matched against upstream's .sha256 file.
 # match.libc = "musl" picks the statically linked musl builds on Linux, as
 # install.sh does, so the binary also runs on hosts without glibc (Alpine).
 # linux/arm is 32-bit ARM (arm-unknown-linux-musleabihf).
@@ -1209,8 +1210,8 @@ names = { homebrew = "visual-studio-code@insiders" }
 # Grok Build (Anysphere) IDE from the official vendor repositories. The apt/dnf
 # repos publish the IDE as package `cursor` from downloads.cursor.com, install
 # /usr/bin/cursor, and use the `cursor` repo id, keyring and sources paths below
-# (renaming them would leave a duplicate repo on hosts that already have them). Key
-# fingerprint verified against https://downloads.cursor.com/keys/anysphere.asc.
+# (renaming them would leave a duplicate repo on hosts that already have them).
+# Key fingerprint verified against https://downloads.cursor.com/keys/anysphere.asc.
 # The Grok Build terminal agent is the separate `grok-build` package (ai intent).
 name = "grok-build-app"
 backend = "repo"
