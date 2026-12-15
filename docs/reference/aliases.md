@@ -76,16 +76,15 @@ When `eza` is installed, these aliases provide enhanced file listing with icons 
 
 ### File Operations
 
-| Alias   | Command                                                                | Description                  |
-| ------- | ---------------------------------------------------------------------- | ---------------------------- |
-| `mv`    | `mv -v`                                                                | Move with verbose output     |
-| `cp`    | `cp -v`                                                                | Copy with verbose output     |
-| `rm`    | `rm -v`                                                                | Remove with verbose output   |
-| `rmd`   | `rm -rf`                                                               | Remove directory recursively |
-| `rmdir` | `rm -rf`                                                               | Remove directory recursively |
-| `fs`    | `stat -f '%z bytes'` (macOS), `stat --printf='%s bytes\n'` (elsewhere) | Get file size in bytes       |
-| `du1`   | `du -h -d 1`                                                           | Disk usage one level deep    |
-| `dus`   | `du -sh`                                                               | Summarized disk usage        |
+| Alias | Command                                                                | Description                  |
+| ----- | ---------------------------------------------------------------------- | ---------------------------- |
+| `mv`  | `mv -v`                                                                | Move with verbose output     |
+| `cp`  | `cp -v`                                                                | Copy with verbose output     |
+| `rm`  | `rm -v`                                                                | Remove with verbose output   |
+| `rmd` | `rm -rf`                                                               | Remove directory recursively |
+| `fs`  | `stat -f '%z bytes'` (macOS), `stat --printf='%s bytes\n'` (elsewhere) | Get file size in bytes       |
+| `du1` | `du -h -d 1`                                                           | Disk usage one level deep    |
+| `dus` | `du -sh`                                                               | Summarized disk usage        |
 
 ---
 
@@ -104,15 +103,15 @@ Text search and manipulation aliases.
 
 ### Cat Aliases (with bat)
 
-| Alias  | Command                          | Description               | Fallback                                      |
-| ------ | -------------------------------- | ------------------------- | --------------------------------------------- |
+| Alias  | Command                             | Description               | Fallback                                       |
+| ------ | ----------------------------------- | ------------------------- | ---------------------------------------------- |
 | `bat`  | `bat` or `batcat` `--paging=never`  | Syntax highlighted cat    | When `bat` or `batcat` is on PATH (`bat` wins) |
 | `less` | `bat` or `batcat` `--paging=always` | Paged syntax highlighting | When `bat` or `batcat` is on PATH (`bat` wins) |
 
 ### fd
 
-| Alias | Command  | Description                         | Condition                                        |
-| ----- | -------- | ----------------------------------- | ------------------------------------------------ |
+| Alias | Command  | Description                          | Condition                                        |
+| ----- | -------- | ------------------------------------ | ------------------------------------------------ |
 | `fd`  | `fdfind` | `fd` name for Debian/Ubuntu's binary | Only when `fd` is absent and `fdfind` is on PATH |
 
 ### Text Utilities
@@ -148,17 +147,17 @@ Git workflow shortcuts for common operations.
 
 ### Advanced Git Operations
 
-| Alias      | Command                                 | Description                |
-| ---------- | --------------------------------------- | -------------------------- |
-| `gst`      | `git stash`                             | Stash changes              |
-| `gsp`      | `git stash pop`                         | Apply and remove stash     |
-| `gr`       | `git remote -v`                         | List remotes               |
-| `gf`       | `git fetch`                             | Fetch from remote          |
-| `gt`       | `git tag`                               | List tags                  |
-| `grs`      | `git reset`                             | Reset HEAD                 |
-| `grh`      | `git reset --hard`                      | Hard reset HEAD            |
-| `gcp`      | `git cherry-pick`                       | Cherry-pick commit         |
-| `groot`    | `cd "$(git rev-parse --show-toplevel)"` | Go to repository root      |
+| Alias   | Command                                 | Description            |
+| ------- | --------------------------------------- | ---------------------- |
+| `gst`   | `git stash`                             | Stash changes          |
+| `gsp`   | `git stash pop`                         | Apply and remove stash |
+| `gr`    | `git remote -v`                         | List remotes           |
+| `gf`    | `git fetch`                             | Fetch from remote      |
+| `gt`    | `git tag`                               | List tags              |
+| `grs`   | `git reset`                             | Reset HEAD             |
+| `grh`   | `git reset --hard`                      | Hard reset HEAD        |
+| `gcp`   | `git cherry-pick`                       | Cherry-pick commit     |
+| `groot` | `cd "$(git rev-parse --show-toplevel)"` | Go to repository root  |
 
 ---
 
@@ -402,21 +401,21 @@ System monitoring and management.
 
 ### Process Management
 
-| Alias  | Command                             | Description         |
-| ------ | ----------------------------------- | ------------------- |
-| `psg`  | `ps aux \| grep -v grep \| grep -i` | Search processes    |
-| `psa`  | `ps aux`                            | List all processes  |
-| `topc` | `top -o cpu`                        | Top by CPU usage    |
-| `topm` | `top -o mem`                        | Top by memory usage |
+| Alias  | Command                              | Description         |
+| ------ | ------------------------------------ | ------------------- |
+| `psg`  | `ps aux \| grep -v grep \| grep -i`  | Search processes    |
+| `psa`  | `ps aux`                             | List all processes  |
+| `topc` | `top -o cpu` (macOS) / `top -o %CPU` | Top by CPU usage    |
+| `topm` | `top -o mem` (macOS) / `top -o %MEM` | Top by memory usage |
 
 ### System Monitoring
 
-| Alias     | Command                      | Description                 | Condition         |
-| --------- | ---------------------------- | --------------------------- | ----------------- |
-| `top`     | `htop`                       | Enhanced top                | Requires htop     |
-| `monitor` | `glances` or `htop` or `top` | System monitor              | Fallback chain    |
-| `df`      | `df -h`                      | Disk usage (human-readable) | All               |
-| `free`    | `free -h` or `vm_stat`       | Memory usage                | Platform-specific |
+| Alias     | Command                       | Description                 | Condition         |
+| --------- | ----------------------------- | --------------------------- | ----------------- |
+| `top`     | `htop`                        | Enhanced top                | Requires htop     |
+| `monitor` | `glances` or `htop` or `top`  | System monitor              | Fallback chain    |
+| `df`      | `df -h`                       | Disk usage (human-readable) | All               |
+| `free`    | `free -h` / `vm_stat` (macOS) | Memory usage                | Platform-specific |
 
 ---
 
@@ -426,14 +425,14 @@ Development environment shortcuts.
 
 ### Editors
 
-| Alias  | Command   | Description         |
+| Alias | Command | Description |
 | ------ | --------- | ------------------- | ------------- |
-| `v`    | `$EDITOR` | Open default editor |
-| `vi`   | `$EDITOR` | Open default editor |
-| `vim`  | `$EDITOR` | Open default editor |
+| `v` | `$EDITOR` | Open default editor |
+| `vi` | `$EDITOR` | Open default editor |
+| `vim` | `$EDITOR` | Open default editor |
 | `nano` | `$EDITOR` | Open default editor |
-| `c`    | `code`    | Open VS Code        | Requires code |
-| `s`    | `subl`    | Open Sublime Text   | Requires subl |
+| `c` | `code` | Open VS Code | Requires code |
+| `s` | `subl` | Open Sublime Text | Requires subl |
 
 ### Node.js
 
@@ -546,7 +545,7 @@ Directory-based environment management.
 | `da`    | `direnv allow`  | Allow .envrc in current directory  |
 | `dr`    | `direnv reload` | Reload direnv                      |
 | `ds`    | `direnv status` | Show direnv status                 |
-| `dd`    | `direnv deny`   | Deny .envrc in current directory   |
+| `dny`   | `direnv deny`   | Deny .envrc in current directory   |
 | `de`    | `direnv edit`   | Edit .envrc in current directory   |
 | `envrc` | `init-envrc`    | Create .envrc in current directory |
 
@@ -856,32 +855,32 @@ builtin. The yum arm defines the same name as `yum history`.
 
 ### SystemD Service Management
 
-| Alias      | Command                               | Description      |
-| ---------- | ------------------------------------- | ---------------- |
-| `services` | `systemctl list-units --type=service` | List services    |
-| `start`    | `sudo systemctl start`                | Start service    |
-| `stop`     | `sudo systemctl stop`                 | Stop service     |
-| `restart`  | `sudo systemctl restart`              | Restart service  |
-| `reload`   | `sudo systemctl reload`               | Reload service   |
-| `sysenable`  | `sudo systemctl enable`             | Enable service   |
-| `sysdisable` | `sudo systemctl disable`            | Disable service  |
-| `status`   | `systemctl status`                    | Service status   |
-| `mask`     | `sudo systemctl mask`                 | Mask service     |
-| `unmask`   | `sudo systemctl unmask`               | Unmask service   |
-| `sc`       | `systemctl`                           | SystemD shortcut |
-| `scs`      | `systemctl status`                    | Quick status     |
-| `scr`      | `sudo systemctl restart`              | Quick restart    |
-| `sce`      | `sudo systemctl enable`               | Quick enable     |
-| `scd`      | `sudo systemctl disable`              | Quick disable    |
+| Alias        | Command                               | Description      |
+| ------------ | ------------------------------------- | ---------------- |
+| `services`   | `systemctl list-units --type=service` | List services    |
+| `start`      | `sudo systemctl start`                | Start service    |
+| `stop`       | `sudo systemctl stop`                 | Stop service     |
+| `restart`    | `sudo systemctl restart`              | Restart service  |
+| `reload`     | `sudo systemctl reload`               | Reload service   |
+| `sysenable`  | `sudo systemctl enable`               | Enable service   |
+| `sysdisable` | `sudo systemctl disable`              | Disable service  |
+| `status`     | `systemctl status`                    | Service status   |
+| `mask`       | `sudo systemctl mask`                 | Mask service     |
+| `unmask`     | `sudo systemctl unmask`               | Unmask service   |
+| `sc`         | `systemctl`                           | SystemD shortcut |
+| `scs`        | `systemctl status`                    | Quick status     |
+| `scr`        | `sudo systemctl restart`              | Quick restart    |
+| `sce`        | `sudo systemctl enable`               | Quick enable     |
+| `scd`        | `sudo systemctl disable`              | Quick disable    |
 
 ### System Control
 
-| Alias       | Command                    | Description      |
-| ----------- | -------------------------- | ---------------- |
-| `reboot`    | `sudo systemctl reboot`    | Reboot system    |
-| `poweroff`  | `sudo systemctl poweroff`  | Power off system |
-| `syssuspend` | `sudo systemctl suspend`  | Suspend system   |
-| `hibernate` | `sudo systemctl hibernate` | Hibernate system |
+| Alias        | Command                    | Description      |
+| ------------ | -------------------------- | ---------------- |
+| `reboot`     | `sudo systemctl reboot`    | Reboot system    |
+| `poweroff`   | `sudo systemctl poweroff`  | Power off system |
+| `syssuspend` | `sudo systemctl suspend`   | Suspend system   |
+| `hibernate`  | `sudo systemctl hibernate` | Hibernate system |
 
 ### Journal Logs
 
@@ -1074,21 +1073,21 @@ is the deny, and reloading discards unsaved runtime changes.
 
 ### Maintenance
 
-| Alias              | Command                                     | Description       |
-| ------------------ | ------------------------------------------- | ----------------- |
-| `cleanup-logs`     | `sudo journalctl --vacuum-time=30d`         | Clean old logs    |
-| `cleanup-temp`     | `sudo rm -rf /tmp/* /var/tmp/*`             | Clean temp files  |
+| Alias          | Command                             | Description      |
+| -------------- | ----------------------------------- | ---------------- |
+| `cleanup-logs` | `sudo journalctl --vacuum-time=30d` | Clean old logs   |
+| `cleanup-temp` | `sudo rm -rf /tmp/* /var/tmp/*`     | Clean temp files |
 
 `cleanup-packages` and `updateall` are dispatched per package manager rather than
 hardcoded to apt, so they are correct on Fedora, openSUSE and Arch as well:
 
-| Package manager | `cleanup-packages`                                     | `updateall` (base)     |
-| --------------- | ------------------------------------------------------ | ---------------------- |
-| apt             | `sudo apt autoremove && sudo apt autoclean`            | `sudo apt update && sudo apt upgrade` |
-| dnf             | `sudo dnf autoremove && sudo dnf clean all`            | `sudo dnf upgrade`     |
-| yum             | `sudo yum autoremove && sudo yum clean all`            | `sudo yum update`      |
-| pacman          | `sudo pacman -Sc` plus orphan removal when any exist   | `sudo pacman -Syu` (or `yay -Syu` / `paru -Syu` when an AUR helper is present) |
-| zypper          | `sudo zypper clean`                                    | `sudo zypper dup`      |
+| Package manager | `cleanup-packages`                                   | `updateall` (base)                                                             |
+| --------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| apt             | `sudo apt autoremove && sudo apt autoclean`          | `sudo apt update && sudo apt upgrade`                                          |
+| dnf             | `sudo dnf autoremove && sudo dnf clean all`          | `sudo dnf upgrade`                                                             |
+| yum             | `sudo yum autoremove && sudo yum clean all`          | `sudo yum update`                                                              |
+| pacman          | `sudo pacman -Sc` plus orphan removal when any exist | `sudo pacman -Syu` (or `yay -Syu` / `paru -Syu` when an AUR helper is present) |
+| zypper          | `sudo zypper clean`                                  | `sudo zypper dup`                                                              |
 
 `updateall` appends `sudo snap refresh` and `flatpak update` only when those
 tools are actually installed. On an unrecognised package manager it is left

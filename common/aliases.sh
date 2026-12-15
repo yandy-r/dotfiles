@@ -114,7 +114,8 @@ alias cp="cp -v"
 # Safe remove (prompt for multiple files)
 alias rm="rm -v"
 alias rmd="rm -rf"
-alias rmdir="rm -rf"
+# rmdir is deliberately NOT aliased: it must keep refusing non-empty
+# directories. Use 'rmd' for a recursive delete.
 
 # File size (BSD stat on macOS, GNU stat elsewhere)
 if is_macos; then
@@ -422,9 +423,16 @@ done
 # ================================================================
 # Process monitoring and system information. htop replaces top when available.
 
-# Process management
-alias topc="top -o cpu"
-alias topm="top -o mem"
+# Process management. 'command top' bypasses the htop alias below, which
+# does not accept -o. BSD top (macOS) sorts by cpu/mem; procps top (Linux)
+# takes the %CPU/%MEM field names.
+if is_macos; then
+	alias topc="command top -o cpu"
+	alias topm="command top -o mem"
+else
+	alias topc="command top -o %CPU"
+	alias topm="command top -o %MEM"
+fi
 
 # System monitoring
 if has_command htop; then
@@ -441,7 +449,12 @@ fi
 
 # Disk space
 alias df="df -h"
-alias free="free -h" 2>/dev/null || alias free="vm_stat"
+# macOS has no free(1); vm_stat is the closest built-in equivalent.
+if is_macos; then
+	alias free="vm_stat"
+else
+	alias free="free -h"
+fi
 
 # ================================================================
 # PLATFORM-SPECIFIC ALIASES
@@ -591,8 +604,20 @@ if has_command firefox; then
     alias ff="firefox"
 fi
 
+# A function, not an alias: alias arguments attach only to the last command
+# of a list, so 'chrome URL' would drop the URL. The 'function' keyword keeps
+# zsh from expanding a leftover 'chrome' alias at definition time; the
+# unalias clears one left by an earlier load so it cannot shadow this.
+# macOS overrides this with its own 'open -a' alias in common/macos/aliases.sh.
 if has_command chrome || has_command google-chrome; then
-    alias chrome="google-chrome 2>/dev/null || chrome"
+	unalias chrome 2>/dev/null
+	function chrome {
+		if has_command google-chrome; then
+			command google-chrome "$@"
+		else
+			command chrome "$@"
+		fi
+	}
 fi
 
 # ================================================================
@@ -605,7 +630,7 @@ fi
 alias da="direnv allow"              # Allow .envrc in current directory
 alias dr="direnv reload"             # Reload direnv
 alias ds="direnv status"             # Show direnv status
-alias dd="direnv deny"               # Deny .envrc in current directory
+alias dny="direnv deny"              # Deny .envrc (not 'dd': that shadows dd(1))
 alias de="direnv edit"               # Edit .envrc in current directory
 
 # Initialize new .envrc
