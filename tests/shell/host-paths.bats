@@ -58,6 +58,15 @@ track() {
 	[[ $status -eq 1 ]] || fail "status $status: $output"
 }
 
+@test "a home directory that only starts with an allowed name fails" {
+	printf 'PATH=/home/linuxbrew-alice/bin\n' >>"$FIXTURE/bash/bashrc"
+	printf 'ls /Users/SharedAlice/data\n' >>"$FIXTURE/common/paths.sh"
+	track
+	run "$CHECK" "$FIXTURE"
+	[[ $status -eq 1 ]] || fail "status $status: $output"
+	[[ $output == *"bash/bashrc:2:"* && $output == *"common/paths.sh:2:"* ]] || fail "$output"
+}
+
 @test "a home path outside bash/, zsh/ and common/ is not checked" {
 	printf 'Example: /home/alice/.config\n' >"$FIXTURE/docs/notes.md"
 	track

@@ -32,10 +32,10 @@ hits=$(git grep -n -I -E '(^|[^A-Za-z0-9_.$}-])/(home|Users)/[A-Za-z0-9._-]+' --
 failures=0
 while IFS= read -r line; do
     [[ -n $line ]] || continue
-    # Strip the allowed shared paths, then re-test what is left of the line.
-    rest=${line#*:*:}
-    rest=${rest//\/home\/linuxbrew/}
-    rest=${rest//\/Users\/Shared/}
+    # Strip the allowed shared paths (whole directory names only, so
+    # /home/linuxbrew-alice is still caught), then re-test what is left.
+    rest=$(printf '%s\n' "${line#*:*:}" |
+        sed -E 's#/(home/linuxbrew|Users/Shared)([^A-Za-z0-9._-]|$)#\2#g')
     if [[ $rest =~ (^|[^A-Za-z0-9_.\$\}-])/(home|Users)/[A-Za-z0-9._-]+ ]]; then
         echo "FAIL hard-coded home path: $line"
         failures=$((failures + 1))
