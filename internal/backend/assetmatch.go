@@ -287,9 +287,12 @@ func nameCloseness(tokens []string, name string) int {
 }
 
 // nonInstallableExts are asset suffixes that are never an installable binary:
-// OS package formats, disk images, and signature/checksum/SBOM sidecars.
+// OS package formats, disk images, archive formats fetchVerifyExtract cannot
+// extract (xz, zstd, 7z — it fails closed on them), and signature/checksum/SBOM
+// sidecars.
 var nonInstallableExts = []string{
 	".deb", ".rpm", ".apk", ".msi", ".dmg", ".pkg",
+	".xz", ".txz", ".zst", ".tzst", ".7z",
 	".sig", ".asc", ".sha256", ".sha512", ".pem", ".pub", ".sbom",
 }
 
