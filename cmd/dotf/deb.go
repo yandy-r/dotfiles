@@ -53,8 +53,6 @@ type debOpts struct {
 	force   bool
 	outDir  string
 	sha256  string
-	pkgName string
-	pkgVer  string
 	keep    bool
 	dryRun  bool
 	jsonOut bool
@@ -74,8 +72,6 @@ func setDebFlags(fs *flag.FlagSet) *debOpts {
 		"convert even when a native Arch package of the same name already exists")
 	fs.StringVar(&o.outDir, "out-dir", ".", "path to the directory the converted package is written to")
 	fs.StringVar(&o.sha256, "sha256", "", "expected SHA-256 digest of the input .deb")
-	fs.StringVar(&o.pkgName, "pkgname", "", "override the converted package's name")
-	fs.StringVar(&o.pkgVer, "pkgver", "", "override the converted package's version")
 	fs.BoolVar(&o.keep, "keep", false, "keep the staged input and the debtap work directory")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the plan without executing")
 	fs.BoolVar(&o.jsonOut, "json", false, jsonFlagUsage)
@@ -137,12 +133,10 @@ func runDeb(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	}
 
 	opts := debtap.Options{
-		Input:   positionals[0],
-		OutDir:  outDir,
-		SHA256:  o.sha256,
-		PkgName: o.pkgName,
-		PkgVer:  o.pkgVer,
-		Keep:    o.keep,
+		Input:  positionals[0],
+		OutDir: outDir,
+		SHA256: o.sha256,
+		Keep:   o.keep,
 	}
 
 	// `sudo dotf deb …` is a natural reflex, since the command openly needs
@@ -247,7 +241,7 @@ func debPipeline(stdout, stderr io.Writer, o *debOpts, opts debtap.Options,
 
 	// Re-run the gate against the name that will ACTUALLY be installed. The
 	// pre-conversion check used the .deb's self-declared Package field, but
-	// debtap (or --pkgname) can emit a package under a different name — so a
+	// debtap can emit a package under a different name — so a
 	// .deb declaring an obscure name would otherwise slip past the gate and
 	// install something that shadows a real repo package.
 	if info.Name != "" && info.Name != ctl.Package {
