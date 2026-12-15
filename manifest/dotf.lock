@@ -1,30 +1,89 @@
 version = 1
 
 [[package]]
-  name = 'lazygit-bin'
+  name = 'github-mcp-server'
   backend = 'github-release'
-  tag = 'v0.64.1'
+  tag = 'v2.0.2'
 
   [[package.artifact]]
     os = 'arch'
     arch = 'amd64'
-    asset = 'lazygit_0.64.1_linux_x86_64.tar.gz'
-    binary = 'lazygit'
-    sha256 = 'f8ea237c41f194cd799b48505518bfdaae4edf5a2ad6bd3d898e939785ee4532'
+    asset = 'github-mcp-server_Linux_x86_64.tar.gz'
+    binary = 'github-mcp-server'
+    sha256 = '815e27d931c796af0c97f24fd211e14f8a4607d4528377719a5ad2352086b0b0'
 
   [[package.artifact]]
     os = 'debian'
     arch = 'amd64'
-    asset = 'lazygit_0.64.1_linux_x86_64.tar.gz'
-    binary = 'lazygit'
-    sha256 = 'f8ea237c41f194cd799b48505518bfdaae4edf5a2ad6bd3d898e939785ee4532'
+    asset = 'github-mcp-server_Linux_x86_64.tar.gz'
+    binary = 'github-mcp-server'
+    sha256 = '815e27d931c796af0c97f24fd211e14f8a4607d4528377719a5ad2352086b0b0'
 
   [[package.artifact]]
     os = 'debian'
     arch = 'arm64'
-    asset = 'lazygit_0.64.1_linux_arm64.tar.gz'
-    binary = 'lazygit'
-    sha256 = '8b7ca3b344e60340ad1f89f29b9868ee39bcaba5bb92ee818bbe65476bb8b6e7'
+    asset = 'github-mcp-server_Linux_arm64.tar.gz'
+    binary = 'github-mcp-server'
+    sha256 = '73f5e76c6a3b5e0d731e1134a7c38575df6ec96c646192095a3be2d4d0d6c1fc'
+
+  [[package.artifact]]
+    os = 'redhat'
+    arch = 'amd64'
+    asset = 'github-mcp-server_Linux_x86_64.tar.gz'
+    binary = 'github-mcp-server'
+    sha256 = '815e27d931c796af0c97f24fd211e14f8a4607d4528377719a5ad2352086b0b0'
+
+  [[package.artifact]]
+    os = 'redhat'
+    arch = 'arm64'
+    asset = 'github-mcp-server_Linux_arm64.tar.gz'
+    binary = 'github-mcp-server'
+    sha256 = '73f5e76c6a3b5e0d731e1134a7c38575df6ec96c646192095a3be2d4d0d6c1fc'
+
+[[package]]
+  name = 'herdr'
+  backend = 'github-release'
+  tag = 'v0.8.2'
+
+  [[package.artifact]]
+    os = 'arch'
+    arch = 'amd64'
+    asset = 'herdr-linux-x86_64'
+    binary = 'herdr'
+    sha256 = '976150a14d490c94b243ea2e1a7eb2dfb67f12e36b182db90936f6728e6aecf4'
+
+  [[package.artifact]]
+    os = 'debian'
+    arch = 'amd64'
+    asset = 'herdr-linux-x86_64'
+    binary = 'herdr'
+    sha256 = '976150a14d490c94b243ea2e1a7eb2dfb67f12e36b182db90936f6728e6aecf4'
+
+  [[package.artifact]]
+    os = 'debian'
+    arch = 'arm64'
+    asset = 'herdr-linux-aarch64'
+    binary = 'herdr'
+    sha256 = 'f55610658e1c2e0d2aaef730b4b2ab885f7f8ba00285ab372bfb14f2e3d5b40d'
+
+  [[package.artifact]]
+    os = 'redhat'
+    arch = 'amd64'
+    asset = 'herdr-linux-x86_64'
+    binary = 'herdr'
+    sha256 = '976150a14d490c94b243ea2e1a7eb2dfb67f12e36b182db90936f6728e6aecf4'
+
+  [[package.artifact]]
+    os = 'redhat'
+    arch = 'arm64'
+    asset = 'herdr-linux-aarch64'
+    binary = 'herdr'
+    sha256 = 'f55610658e1c2e0d2aaef730b4b2ab885f7f8ba00285ab372bfb14f2e3d5b40d'
+
+[[package]]
+  name = 'lazygit-bin'
+  backend = 'github-release'
+  tag = 'v0.64.1'
 
   [[package.artifact]]
     os = 'redhat'
@@ -79,6 +138,46 @@ version = 1
     asset = 'ruff-aarch64-unknown-linux-gnu.tar.gz'
     binary = 'ruff'
     sha256 = 'd4eea36ee6228f6c6bbcf0aea4ebf66fe0e595eedc6cffe628d7b8ba3623390f'
+
+[[package]]
+  name = 'starship'
+  backend = 'github-release'
+  tag = 'v1.27.0'
+
+  [[package.artifact]]
+    os = 'arch'
+    arch = 'amd64'
+    asset = 'starship-x86_64-unknown-linux-musl.tar.gz'
+    binary = 'starship'
+    sha256 = '10c8eb4cb3b761d9bf59ea828444c2dab36c900b7d69a69e08814b286969df89'
+
+  [[package.artifact]]
+    os = 'debian'
+    arch = 'amd64'
+    asset = 'starship-x86_64-unknown-linux-musl.tar.gz'
+    binary = 'starship'
+    sha256 = '10c8eb4cb3b761d9bf59ea828444c2dab36c900b7d69a69e08814b286969df89'
+
+  [[package.artifact]]
+    os = 'debian'
+    arch = 'arm64'
+    asset = 'starship-aarch64-unknown-linux-musl.tar.gz'
+    binary = 'starship'
+    sha256 = '341f5cbf24699fa0b27ec88965ad25f862ea09e15d35a543fd6ffdff1d2aa00d'
+
+  [[package.artifact]]
+    os = 'redhat'
+    arch = 'amd64'
+    asset = 'starship-x86_64-unknown-linux-musl.tar.gz'
+    binary = 'starship'
+    sha256 = '10c8eb4cb3b761d9bf59ea828444c2dab36c900b7d69a69e08814b286969df89'
+
+  [[package.artifact]]
+    os = 'redhat'
+    arch = 'arm64'
+    asset = 'starship-aarch64-unknown-linux-musl.tar.gz'
+    binary = 'starship'
+    sha256 = '341f5cbf24699fa0b27ec88965ad25f862ea09e15d35a543fd6ffdff1d2aa00d'
 
 [[package]]
   name = 'turso'
@@ -166,27 +265,6 @@ version = 1
   tag = 'v26.8.15'
 
   [[package.artifact]]
-    os = 'arch'
-    arch = 'amd64'
-    asset = 'yazi-x86_64-unknown-linux-gnu.zip'
-    binary = 'yazi'
-    sha256 = 'cc67eb7991550c2f9407cda52d3f5af0937627aa6884e7de99a04fcf059807e0'
-
-  [[package.artifact]]
-    os = 'debian'
-    arch = 'amd64'
-    asset = 'yazi-x86_64-unknown-linux-gnu.zip'
-    binary = 'yazi'
-    sha256 = 'cc67eb7991550c2f9407cda52d3f5af0937627aa6884e7de99a04fcf059807e0'
-
-  [[package.artifact]]
-    os = 'debian'
-    arch = 'arm64'
-    asset = 'yazi-aarch64-unknown-linux-gnu.zip'
-    binary = 'yazi'
-    sha256 = 'f5a85771f06bb0e8c488136ae0aedaec8d341a7cee995549df391d7d852fe8d1'
-
-  [[package.artifact]]
     os = 'redhat'
     arch = 'amd64'
     asset = 'yazi-x86_64-unknown-linux-gnu.zip'
@@ -206,13 +284,6 @@ version = 1
   tag = 'v26.8.15'
 
   [[package.artifact]]
-    os = 'arch'
-    arch = 'amd64'
-    asset = 'yazi-x86_64-unknown-linux-gnu.zip'
-    binary = 'yazi'
-    sha256 = 'cc67eb7991550c2f9407cda52d3f5af0937627aa6884e7de99a04fcf059807e0'
-
-  [[package.artifact]]
     os = 'debian'
     arch = 'amd64'
     asset = 'yazi-x86_64-unknown-linux-gnu.zip'
@@ -221,20 +292,6 @@ version = 1
 
   [[package.artifact]]
     os = 'debian'
-    arch = 'arm64'
-    asset = 'yazi-aarch64-unknown-linux-gnu.zip'
-    binary = 'yazi'
-    sha256 = 'f5a85771f06bb0e8c488136ae0aedaec8d341a7cee995549df391d7d852fe8d1'
-
-  [[package.artifact]]
-    os = 'redhat'
-    arch = 'amd64'
-    asset = 'yazi-x86_64-unknown-linux-gnu.zip'
-    binary = 'yazi'
-    sha256 = 'cc67eb7991550c2f9407cda52d3f5af0937627aa6884e7de99a04fcf059807e0'
-
-  [[package.artifact]]
-    os = 'redhat'
     arch = 'arm64'
     asset = 'yazi-aarch64-unknown-linux-gnu.zip'
     binary = 'yazi'

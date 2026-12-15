@@ -408,9 +408,15 @@ var helpRegistry = []commandHelp{
 			"tag/asset/binary/sha256/os/arch to manifest/dotf.lock as deterministic TOML.\n" +
 			"Rolling managers and setup-step scripts are intentionally floating and are\n" +
 			"never locked. The host is the only target by default (you can only checksum\n" +
-			"what you can download); --platform adds more. --check re-resolves and diffs\n" +
-			"against the committed lock without writing, exiting 1 on drift (the CI\n" +
-			"freshness gate); --dry-run prints the resolved artifacts without writing.\n" +
+			"what you can download); --platform adds more (os is one of arch, debian,\n" +
+			"linux, macos, redhat, suse, windows, wsl; arch is amd64, arm64 or arm). Each\n" +
+			"target is its os/arch with the OS's native package manager, whatever host\n" +
+			"runs the command, so the lock never depends on the writer's host.\n" +
+			"--check re-resolves every os/arch\n" +
+			"the committed lock records (plus any --platform) and diffs against it\n" +
+			"without writing, exiting 1 on drift and naming the dotf lock --platform ...\n" +
+			"command that refreshes it; go.yml runs it as the CI freshness gate. --dry-run\n" +
+			"prints the resolved artifacts without writing.\n" +
 			"Per-package resolution failures are non-fatal; the run exits 1 if any failed.\n" +
 			"The host's own target is always the one consulted at install time; a\n" +
 			"--platform record for a different OS family is recorded but not yet honored\n" +

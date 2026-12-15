@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -90,7 +91,22 @@ func runLock(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 		return reportErr(stderr, err)
 	}
 
-	targets, err := lockTargets(r, o.platforms)
+	// --check verifies the committed lock as a whole, so it resolves every
+	// target the lock already records (plus any --platform) instead of only the
+	// host: a host-only resolution diffed against a multi-OS lock always reports
+	// the other targets as removed, i.e. false drift on every machine.
+	var committed *lockfile.Lock
+	if o.check {
+		outPath, err := lockOutputPath(o, resolveRepoRoot())
+		if err != nil {
+			return reportErr(stderr, err)
+		}
+		if committed, err = readCommittedLock(outPath); err != nil {
+			return reportErr(stderr, err)
+		}
+	}
+
+	targets, err := lockTargets(r, o.platforms, committed)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, err)
 		return 2
@@ -105,13 +121,13 @@ func runLock(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	// A nil lock: resolution downloads and hashes fresh, so no lock is consulted.
 	engine := backend.Default(r, nil, resolveRepoRoot(), nil)
 
-	lock, failures := resolveLock(engine, pkgs, targets)
+	lock, fallbacks, failures := resolveLock(engine, pkgs, targets, agnosticPins(committed))
 	printLockSummary(stderr, lock, failures)
 	failed := len(failures) > 0
 
 	switch {
 	case o.check:
-		return runLockCheck(stdout, stderr, o, lock, failed)
+		return runLockCheck(stdout, stderr, o, committed, lock, refreshCommand(targets, fallbacks), failed)
 	case o.jsonOut:
 		// --json wins the output format even when --dry-run is also set (both are
 		// no-write): the documented `dotf lock --dry-run --json` must emit JSON.
@@ -145,8 +161,17 @@ func runLock(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 // (every target failed) carries no lock entry. Artifacts are deduplicated by
 // (os, arch) so a platform-agnostic script-url pin records a single entry even
 // across multiple targets.
-func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []platform.Info) (*lockfile.Lock, []lockFailure) {
+//
+// agnostic names the packages the committed lock holds as platform-agnostic
+// pins (--check only). Such a pin records no os/arch, so the target matrix
+// derived from the lock may miss the OS its gates allow (a macOS-only checksummed
+// script-url in a lock whose only per-platform targets are Debian). When none of
+// targets applies, it is resolved under the first canonical lock target that
+// does: its checksum is the same on every platform. Those fallback targets are
+// returned so a drift hint can name them.
+func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []platform.Info, agnostic map[string]bool) (*lockfile.Lock, []platform.Info, []lockFailure) {
 	lock := &lockfile.Lock{Version: lockfile.Version}
+	var fallbacks []platform.Info
 	var failures []lockFailure
 
 	for _, pkg := range pkgs {
@@ -159,14 +184,14 @@ func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []plat
 			Tag:     pkg.Tag,
 			URL:     pkg.URL,
 		}
-		for _, target := range targets {
-			// Lock resolution is not a running desktop session. Honor explicit
-			// OS/architecture restrictions without the graphical-session gate.
-			candidate := pkg
-			candidate.RequiresDesktop = false
-			if ok, err := engine.Applicable(candidate, target); err == nil && !ok {
-				continue
+		pkgTargets := applicableTargets(engine, pkg, targets)
+		if len(pkgTargets) == 0 && agnostic[pkg.Name] {
+			if t, ok := firstApplicableLockTarget(engine, pkg); ok {
+				pkgTargets = []platform.Info{t}
+				fallbacks = appendTarget(fallbacks, t)
 			}
+		}
+		for _, target := range pkgTargets {
 			art, err := engine.Resolve(pkg, target)
 			if err != nil {
 				failures = append(failures, lockFailure{name: pkg.Name, target: platformToken(target), err: err})
@@ -180,7 +205,65 @@ func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []plat
 		lock.Packages = append(lock.Packages, lp)
 	}
 
-	return lock, failures
+	return lock, fallbacks, failures
+}
+
+// applicableTargets returns the targets pkg may resolve for. Lock resolution
+// is not a running desktop session, so it honors explicit OS/architecture
+// restrictions without the graphical-session gate. A target whose
+// applicability check errors is kept, so Resolve reports the failure.
+func applicableTargets(engine *backend.Engine, pkg manifest.Package, targets []platform.Info) []platform.Info {
+	candidate := pkg
+	candidate.RequiresDesktop = false
+	var out []platform.Info
+	for _, target := range targets {
+		if ok, err := engine.Applicable(candidate, target); err == nil && !ok {
+			continue
+		}
+		out = append(out, target)
+	}
+	return out
+}
+
+// firstApplicableLockTarget returns the first canonical lock target (every
+// lockable OS on amd64, then arm64) that pkg's gates allow.
+func firstApplicableLockTarget(engine *backend.Engine, pkg manifest.Package) (platform.Info, bool) {
+	var all []platform.Info
+	for _, arch := range []platform.Arch{platform.ArchX86_64, platform.ArchARM64} {
+		for _, os := range lockOSes {
+			all = append(all, lockTarget(os, arch))
+		}
+	}
+	candidate := pkg
+	candidate.RequiresDesktop = false
+	for _, t := range all {
+		if ok, err := engine.Applicable(candidate, t); err == nil && ok {
+			return t, true
+		}
+	}
+	return platform.Info{}, false
+}
+
+// agnosticPins returns the names of the packages lock records only as
+// platform-agnostic artifacts (no os/arch). Nil for a nil lock.
+func agnosticPins(lock *lockfile.Lock) map[string]bool {
+	if lock == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, p := range lock.Packages {
+		agnostic := len(p.Artifacts) > 0
+		for _, a := range p.Artifacts {
+			if a.OS != "" || a.Arch != "" {
+				agnostic = false
+				break
+			}
+		}
+		if agnostic {
+			out[p.Name] = true
+		}
+	}
+	return out
 }
 
 // appendArtifact appends a to arts, replacing any existing artifact with the
@@ -196,19 +279,93 @@ func appendArtifact(arts []lockfile.Artifact, a lockfile.Artifact) []lockfile.Ar
 	return append(arts, a)
 }
 
-// lockTargets returns the resolution target matrix: the detected host first,
-// then each explicit --platform os/arch (host-only is the default because you
-// can only checksum an asset you can download).
-func lockTargets(r exec.Runner, platforms []string) ([]platform.Info, error) {
-	targets := []platform.Info{platform.Detect(r)}
+// lockTargets returns the resolution target matrix. When committed is nil (a
+// write, --dry-run or --json run) it is the host first, then each explicit
+// --platform os/arch (host-only is the default because you can only checksum
+// an asset you can download). When committed is non-nil (--check) it is every
+// os/arch the committed lock records, then each --platform, so the check
+// re-resolves exactly what the lock claims; it falls back to the host only
+// when the lock records no per-platform artifact (missing, empty, or only
+// platform-agnostic pins). Duplicate targets are dropped.
+//
+// Every target, the host included, is the canonical lockTarget for its
+// os/arch, so the same targets resolve to the same lock on any machine and a
+// check never drifts just because it runs on a different host than the write.
+func lockTargets(r exec.Runner, platforms []string, committed *lockfile.Lock) ([]platform.Info, error) {
+	var tokens []string
+	if committed != nil {
+		tokens = committedTargets(committed)
+	}
+	var targets []platform.Info
+	if len(tokens) == 0 {
+		host := platform.Detect(r)
+		targets = append(targets, lockTarget(host.OS, host.Arch))
+	}
+	for _, tok := range tokens {
+		info, err := parsePlatform(tok)
+		if err != nil {
+			return nil, fmt.Errorf("committed lock target: %w", err)
+		}
+		targets = appendTarget(targets, info)
+	}
 	for _, p := range platforms {
 		info, err := parsePlatform(p)
 		if err != nil {
 			return nil, err
 		}
-		targets = append(targets, info)
+		targets = appendTarget(targets, info)
 	}
 	return targets, nil
+}
+
+// lockTarget is the canonical resolution target for os/arch: the OS's native
+// package manager (so a .deb or .rpm pkg-url pin applies to its debian or
+// redhat target) and no host-only facet. The lock records only os/arch, so a
+// facet the token cannot carry (Omarchy, Linuxbrew as the primary manager)
+// must not shape what gets locked, or the lock would depend on the writing
+// host. Omarchy hosts lock as plain arch: a pinned package gated on
+// os = "omarchy" is not lockable.
+func lockTarget(os platform.OS, arch platform.Arch) platform.Info {
+	return platform.Info{OS: os, Arch: arch, PkgMgr: platform.NativePkgMgr(os)}
+}
+
+// committedTargets returns the sorted, unique "os/arch" tokens of every
+// per-platform artifact in lock. Platform-agnostic artifacts (no os/arch)
+// contribute no target: they resolve identically under any target.
+func committedTargets(lock *lockfile.Lock) []string {
+	seen := map[string]bool{}
+	var tokens []string
+	for _, p := range lock.Packages {
+		for _, a := range p.Artifacts {
+			if a.OS == "" && a.Arch == "" {
+				continue
+			}
+			tok := a.OS + "/" + a.Arch
+			if !seen[tok] {
+				seen[tok] = true
+				tokens = append(tokens, tok)
+			}
+		}
+	}
+	sort.Strings(tokens)
+	return tokens
+}
+
+// appendTarget appends info to targets unless an equal (os, arch) is present.
+func appendTarget(targets []platform.Info, info platform.Info) []platform.Info {
+	for _, t := range targets {
+		if t.OS == info.OS && t.Arch == info.Arch {
+			return targets
+		}
+	}
+	return append(targets, info)
+}
+
+// lockOSes is the set of OS values a --platform (or a committed lock target)
+// may name: every detected platform OS except unknown.
+var lockOSes = []platform.OS{
+	platform.OSArch, platform.OSDebian, platform.OSLinux, platform.OSMacOS,
+	platform.OSRedHat, platform.OSSUSE, platform.OSWindows, platform.OSWSL,
 }
 
 // parsePlatform parses an "os/arch" --platform value into a platform.Info.
@@ -224,10 +381,18 @@ func parsePlatform(s string) (platform.Info, error) {
 	case "aarch64":
 		arch = platform.ArchARM64
 	}
-	if arch != platform.ArchX86_64 && arch != platform.ArchARM64 {
-		return platform.Info{}, fmt.Errorf("invalid --platform arch %q, want x86_64/amd64 or arm64/aarch64", parts[1])
+	if arch != platform.ArchX86_64 && arch != platform.ArchARM64 && arch != platform.ArchARM {
+		return platform.Info{}, fmt.Errorf("invalid --platform arch %q, want x86_64/amd64, arm64/aarch64 or arm", parts[1])
 	}
-	return platform.Info{OS: platform.OS(parts[0]), Arch: arch}, nil
+	osName := platform.OS(parts[0])
+	if !slices.Contains(lockOSes, osName) {
+		names := make([]string, len(lockOSes))
+		for i, v := range lockOSes {
+			names[i] = string(v)
+		}
+		return platform.Info{}, fmt.Errorf("invalid --platform os %q, want one of %s", parts[0], strings.Join(names, ", "))
+	}
+	return lockTarget(osName, arch), nil
 }
 
 // platformToken renders a target as the "os/arch" token used in failure
@@ -265,11 +430,12 @@ func writeLockFile(path string, lock *lockfile.Lock) error {
 	return nil
 }
 
-// runLockCheck re-resolves and diffs against the committed lock without
-// writing, exiting 1 on drift. It is the freshness gate for manifest/dotf.lock,
-// which no dependency bot manages. Both sides are normalized through canonicalLock so cosmetic
-// formatting never triggers false drift.
-func runLockCheck(stdout, stderr io.Writer, o *lockOpts, resolved *lockfile.Lock, failed bool) int {
+// runLockCheck diffs the re-resolved lock against the committed one (already
+// read by runLock) without writing, exiting 1 on drift. It is the freshness gate
+// for manifest/dotf.lock, which no dependency bot manages; CI runs it in go.yml.
+// Both sides are normalized through canonicalLock so cosmetic formatting never
+// triggers false drift.
+func runLockCheck(stdout, stderr io.Writer, o *lockOpts, committed, resolved *lockfile.Lock, refresh string, failed bool) int {
 	// A resolution failure means we could not compute the fresh lock, so we
 	// cannot honestly claim the committed lock is stale. Report a distinct error
 	// verdict (the per-failure diagnostics were already printed to stderr) rather
@@ -277,15 +443,6 @@ func runLockCheck(stdout, stderr io.Writer, o *lockOpts, resolved *lockfile.Lock
 	if failed {
 		_, _ = io.WriteString(stdout, "check=error\n")
 		return lockExit(failed)
-	}
-
-	outPath, err := lockOutputPath(o, resolveRepoRoot())
-	if err != nil {
-		return reportErr(stderr, err)
-	}
-	committed, err := readCommittedLock(outPath)
-	if err != nil {
-		return reportErr(stderr, err)
 	}
 
 	want, err := canonicalLock(resolved)
@@ -299,12 +456,39 @@ func runLockCheck(stdout, stderr io.Writer, o *lockOpts, resolved *lockfile.Lock
 
 	if want != got {
 		_, _ = io.WriteString(stdout, "check=drift\n")
-		_, _ = fmt.Fprintf(stderr, "%s: dotf.lock is stale; run `dotf lock` to refresh %s\n", progName, outPath)
+		_, _ = fmt.Fprintf(stderr, "%s: dotf.lock is stale; run `%s` to refresh %s\n",
+			progName, refresh, lockPathForMessage(o))
 		return 1
 	}
 
 	_, _ = io.WriteString(stdout, "check=current\n")
 	return lockExit(failed)
+}
+
+// refreshCommand renders the `dotf lock` invocation that rewrites the lock for
+// every target --check resolved: the committed targets, any --platform, and the
+// fallback targets that kept gated platform-agnostic pins, so following the
+// hint preserves the coverage that was checked.
+func refreshCommand(targets, fallbacks []platform.Info) string {
+	all := append(append([]platform.Info(nil), targets...), fallbacks...)
+	var uniq []platform.Info
+	for _, t := range all {
+		uniq = appendTarget(uniq, t)
+	}
+	cmd := "dotf lock"
+	for _, t := range uniq {
+		cmd += " --platform " + platformToken(t)
+	}
+	return cmd
+}
+
+// lockPathForMessage names the checked lock path for diagnostics, falling back
+// to the repo-relative default when it cannot be resolved.
+func lockPathForMessage(o *lockOpts) string {
+	if p, err := lockOutputPath(o, resolveRepoRoot()); err == nil {
+		return p
+	}
+	return "manifest/dotf.lock"
 }
 
 // readCommittedLock parses the committed lock at path. A missing file yields an

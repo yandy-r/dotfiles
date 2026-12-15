@@ -16,6 +16,7 @@ import (
 
 	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
+	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
 func lockSHA(data []byte) string {
@@ -379,7 +380,7 @@ func TestRunLock_MultiPlatformDedup(t *testing.T) {
 
 	var out, errb bytes.Buffer
 	code := runLock([]string{"--manifest", manifestPath, "--only", "pinnedtool",
-		"--platform", "linux/amd64", "--platform", "darwin/arm64", "--dry-run"}, &out, &errb, exectest.NewFake())
+		"--platform", "linux/amd64", "--platform", "macos/arm64", "--dry-run"}, &out, &errb, exectest.NewFake())
 	if code != 0 {
 		t.Fatalf("runLock(multi --platform) code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
@@ -604,5 +605,191 @@ checksums = { "linux/x86_64" = "%s" }
 	}
 	if strings.Contains(string(data), `sha256 = ""`) {
 		t.Errorf("written lock carries an empty sha256:\n%s", data)
+	}
+}
+
+// multiTargetGHManifest is a github-release pin whose checksums cover linux on
+// both architectures, so it resolves offline for either target.
+func multiTargetGHManifest(t *testing.T, amd, arm string) string {
+	t.Helper()
+	return writeLockManifest(t, fmt.Sprintf(`[[package]]
+name = "ghtool"
+backend = "github-release"
+repo = "owner/ghtool"
+tag = "v1.0.0"
+asset = "ghtool-{{.Arch}}.tar.gz"
+checksums = { "linux/x86_64" = "%s", "linux/arm64" = "%s" }
+`, amd, arm))
+}
+
+// TestRunLock_CheckResolvesCommittedTargets asserts --check re-resolves every
+// target the committed lock records rather than only the host: a lock written
+// for linux/amd64 + linux/arm64 checks current from any host (YAN-3415).
+func TestRunLock_CheckResolvesCommittedTargets(t *testing.T) {
+	repoRoot := t.TempDir()
+	t.Setenv("DOTFILES_ROOT", repoRoot)
+	amd, arm := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	manifestPath := multiTargetGHManifest(t, amd, arm)
+
+	// Pin the seed host to Linux x86_64 (uname) so it is a Linux-family amd64
+	// target the checksums cover on any runner; a macOS host would otherwise
+	// fail to resolve and stop the seed.
+	seedRunner := newApplyFake(t)
+	seed := []string{"--manifest", manifestPath, "--platform", "linux/amd64", "--platform", "linux/arm64"}
+	if code := runLock(seed, &bytes.Buffer{}, &bytes.Buffer{}, seedRunner); code != 0 {
+		t.Fatalf("seeding runLock() code = %d, want 0", code)
+	}
+
+	var out, errb bytes.Buffer
+	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake()); code != 0 {
+		t.Fatalf("check code = %d, want 0 (stdout=%q stderr=%q)", code, out.String(), errb.String())
+	}
+	if !strings.Contains(out.String(), "check=current") {
+		t.Errorf("check stdout = %q, want check=current", out.String())
+	}
+
+	// A changed pin for one committed target is real drift, and the hint names
+	// the full target set to refresh with.
+	drifted := multiTargetGHManifest(t, amd, strings.Repeat("c", 64))
+	out.Reset()
+	errb.Reset()
+	if code := runLock([]string{"--manifest", drifted, "--check"}, &out, &errb, exectest.NewFake()); code != 1 {
+		t.Fatalf("check (drift) code = %d, want 1 (stderr=%q)", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "check=drift") {
+		t.Errorf("drift stdout = %q, want check=drift", out.String())
+	}
+	// The distro half of the seed host still comes from the runner's
+	// /etc/os-release, so assert each committed target, not one exact line.
+	for _, want := range []string{"run `dotf lock --platform ", "--platform linux/amd64", "--platform linux/arm64"} {
+		if !strings.Contains(errb.String(), want) {
+			t.Errorf("drift stderr = %q, want the refresh hint to contain %q", errb.String(), want)
+		}
+	}
+}
+
+// TestRunLock_InvalidPlatformOS asserts an unknown --platform OS is a usage
+// error instead of a target that silently resolves nothing.
+func TestRunLock_InvalidPlatformOS(t *testing.T) {
+	manifestPath := writeLockManifest(t, `[[package]]
+name = "git"
+backend = "pkg"
+names = { pacman = "git", apt = "git", dnf = "git", zypper = "git", homebrew = "git" }
+`)
+	var out, errb bytes.Buffer
+	code := runLock([]string{"--manifest", manifestPath, "--platform", "debain/amd64"}, &out, &errb, exectest.NewFake())
+	if code != 2 {
+		t.Fatalf("runLock(--platform debain/amd64) code = %d, want 2", code)
+	}
+	if !strings.Contains(errb.String(), `invalid --platform os "debain"`) {
+		t.Errorf("stderr = %q, want the invalid-os error", errb.String())
+	}
+}
+
+func TestCommittedTargets(t *testing.T) {
+	l := &lockfile.Lock{Version: lockfile.Version, Packages: []lockfile.LockedPackage{
+		{Name: "a", Artifacts: []lockfile.Artifact{{OS: "redhat", Arch: "arm64"}, {OS: "debian", Arch: "amd64"}}},
+		{Name: "b", Artifacts: []lockfile.Artifact{{OS: "debian", Arch: "amd64"}, {}}},
+	}}
+	got := strings.Join(committedTargets(l), ",")
+	if want := "debian/amd64,redhat/arm64"; got != want {
+		t.Errorf("committedTargets() = %q, want %q", got, want)
+	}
+}
+
+// TestLockTargets_Canonical asserts every lock target, the host included, is
+// the canonical os/arch target with the OS's native package manager and no
+// host-only facet, so the lock does not depend on the host that resolves it.
+func TestLockTargets_Canonical(t *testing.T) {
+	committed := &lockfile.Lock{Version: lockfile.Version, Packages: []lockfile.LockedPackage{
+		{Name: "a", Artifacts: []lockfile.Artifact{{OS: "debian", Arch: "arm"}, {OS: "redhat", Arch: "amd64"}}},
+	}}
+	got, err := lockTargets(newApplyFake(t), []string{"arch/amd64"}, committed)
+	if err != nil {
+		t.Fatalf("lockTargets() error = %v", err)
+	}
+	want := []platform.Info{
+		{OS: platform.OSDebian, Arch: platform.ArchARM, PkgMgr: platform.PkgMgrAPT},
+		{OS: platform.OSRedHat, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrDNF},
+		{OS: platform.OSArch, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrPacman},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("lockTargets() = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("lockTargets()[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+
+	// No committed per-platform target: the host alone, canonicalized.
+	host, err := lockTargets(newApplyFake(t), nil, nil)
+	if err != nil {
+		t.Fatalf("lockTargets(host) error = %v", err)
+	}
+	if len(host) != 1 || host[0].Omarchy || host[0].PkgMgr != platform.NativePkgMgr(host[0].OS) {
+		t.Errorf("lockTargets(host) = %+v, want one canonical host target", host)
+	}
+}
+
+// TestRunLock_CheckKeepsGatedAgnosticPin asserts --check still resolves a
+// committed platform-agnostic pin whose OS gate matches none of the lock's
+// per-platform targets: a macOS-only checksummed script-url beside a
+// Debian-only github-release, locked for macos/amd64 + debian/amd64, checks
+// current even though only debian/amd64 is recorded as a target.
+func TestRunLock_CheckKeepsGatedAgnosticPin(t *testing.T) {
+	body := []byte("#!/bin/sh\necho mac\n")
+	srv := lockTestServer(t, &body)
+	defer srv.Close()
+
+	t.Setenv("DOTFILES_ROOT", t.TempDir())
+	manifestPath := writeLockManifest(t, fmt.Sprintf(`[[package]]
+name = "macscript"
+backend = "script-url"
+os = "macos"
+url = "%s/pinned.sh"
+sha256 = "%s"
+
+[[package]]
+name = "ghtool"
+backend = "github-release"
+os = "debian"
+repo = "owner/ghtool"
+tag = "v1.0.0"
+asset = "ghtool-{{.Arch}}.tar.gz"
+checksums = { "linux/x86_64" = "%s" }
+`, srv.URL, lockSHA(body), strings.Repeat("d", 64)))
+
+	seed := []string{"--manifest", manifestPath, "--platform", "macos/amd64", "--platform", "debian/amd64"}
+	var seedErr bytes.Buffer
+	if code := runLock(seed, &bytes.Buffer{}, &seedErr, newApplyFake(t)); code != 0 {
+		t.Fatalf("seeding runLock() code = %d, want 0 (stderr=%q)", code, seedErr.String())
+	}
+
+	var out, errb bytes.Buffer
+	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake()); code != 0 {
+		t.Fatalf("check code = %d, want 0 (stdout=%q stderr=%q)", code, out.String(), errb.String())
+	}
+	if !strings.Contains(out.String(), "check=current") {
+		t.Errorf("check stdout = %q, want check=current", out.String())
+	}
+
+	// On drift, the refresh hint names the fallback target that kept the
+	// macOS-only pin, so following it does not drop that pin.
+	drifted, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	drifted = bytes.Replace(drifted, []byte(strings.Repeat("d", 64)), []byte(strings.Repeat("e", 64)), 1)
+	if err := os.WriteFile(manifestPath, drifted, 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	out.Reset()
+	errb.Reset()
+	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake()); code != 1 {
+		t.Fatalf("check (drift) code = %d, want 1 (stderr=%q)", code, errb.String())
+	}
+	if want := "run `dotf lock --platform debian/amd64 --platform macos/amd64` to refresh"; !strings.Contains(errb.String(), want) {
+		t.Errorf("drift stderr = %q, want the refresh hint %q", errb.String(), want)
 	}
 }

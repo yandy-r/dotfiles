@@ -209,3 +209,24 @@ type Info struct {
 	// See detectOmarchy. Not exported to the platform env cache.
 	Omarchy bool
 }
+
+// NativePkgMgr is the primary package manager of an OS family, independent of
+// what a host has installed: the manager a target of that OS is assumed to use
+// when no host was probed (a TUI OS override, a dotf lock target). Unknown for
+// an OS with no single native manager (linux, wsl, windows).
+func NativePkgMgr(os OS) PkgMgr {
+	switch os {
+	case OSMacOS:
+		return PkgMgrHomebrew
+	case OSDebian:
+		return PkgMgrAPT
+	case OSRedHat:
+		return PkgMgrDNF
+	case OSArch:
+		return PkgMgrPacman
+	case OSSUSE:
+		return PkgMgrZypper
+	default:
+		return PkgMgrUnknown
+	}
+}
