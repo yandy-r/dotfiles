@@ -19,7 +19,7 @@ die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 # Versions come from the files CI reads, so there is no second pin to drift:
 #  - Go: go.mod, as actions/setup-go's go-version-file does (a `toolchain`
 #    directive wins over the `go` directive).
-#  - golangci-lint: the `version:` input of golangci-lint-action in go.yml.
+#  - golangci-lint: the mise/config.toml pin, as go.yml reads it.
 go_version_from_mod() {
   local mod="$1" v
   v="$(awk '$1 == "toolchain" { sub(/^go/, "", $2); print $2; exit }' "$mod")"
@@ -27,21 +27,11 @@ go_version_from_mod() {
   printf '%s' "$v"
 }
 
-golangci_version_from_workflow() {
-  awk '
-    /uses:[[:space:]]*golangci\/golangci-lint-action@/ { in_step = 1; next }
-    in_step && /^[[:space:]]*-[[:space:]]/ { in_step = 0 }
-    in_step && $1 == "version:" { gsub(/["\047]/, "", $2); print $2; exit }
-  ' "$1"
-}
-
 GO_VERSION="$(go_version_from_mod "${REPO_ROOT}/go.mod")"
-GOLANGCI_VERSION="$(golangci_version_from_workflow "${REPO_ROOT}/.github/workflows/go.yml")"
+GOLANGCI_VERSION="v$("${REPO_ROOT}/scripts/golangci-lint-version.sh")"
 # dl.google.com tarballs need a full release version (go1.26.0, not go1.26).
 [[ "$GO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
   die "cannot read a full Go version (X.Y.Z) from go.mod: '${GO_VERSION}'"
-[[ "$GOLANGCI_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
-  die "cannot read the golangci-lint version from .github/workflows/go.yml: '${GOLANGCI_VERSION}'"
 
 # Elevate only when not already root; the default Cloud Agent user has
 # passwordless sudo. Fall back to running the command directly if sudo is absent.

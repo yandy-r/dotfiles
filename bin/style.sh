@@ -395,6 +395,8 @@ run_go_lint() {
   fi
 
   if ! require_command golangci-lint; then
+    echo "=== Go: golangci-lint ==="
+    echo "FAILED: Go was not linted. Install golangci-lint (in the dotfiles repo: mise install golangci-lint)." >&2
     return 1
   fi
 

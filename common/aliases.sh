@@ -116,8 +116,12 @@ alias rm="rm -v"
 alias rmd="rm -rf"
 alias rmdir="rm -rf"
 
-# File size
-alias fs="stat -f '%z bytes'" 2>/dev/null || alias fs="stat --printf='%s bytes'"
+# File size (BSD stat on macOS, GNU stat elsewhere)
+if is_macos; then
+	alias fs="stat -f '%z bytes'"
+else
+	alias fs="stat --printf='%s bytes\n'"
+fi
 
 # Disk usage
 alias du1="du -h -d 1"

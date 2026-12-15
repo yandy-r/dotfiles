@@ -349,6 +349,7 @@ setup_user_paths() {
     append_path "$HOME/.antigravity/antigravity/bin" # Antigravity CLI
     append_path "$HOME/.atuin/bin"              # Atuin shell history
     append_path "$HOME/.turso"                  # Turso database CLI
+    append_path "$HOME/.lmstudio/bin"           # LM Studio CLI (lms)
 
     # Development language paths
     append_path "$HOME/.cargo/bin"              # Rust
@@ -645,8 +646,6 @@ cleanup_unwanted_paths() {
         # Remove macOS-specific Homebrew paths when on Linux
         unwanted_paths+=("/opt/homebrew/bin")
         unwanted_paths+=("/opt/homebrew/sbin")
-        # Remove any macOS user paths that may have leaked in
-        unwanted_paths+=("/Users/yandy/.turso")
     elif is_macos; then
         # Remove Linux-specific Homebrew paths when on macOS
         unwanted_paths+=("/home/linuxbrew/.linuxbrew/bin")

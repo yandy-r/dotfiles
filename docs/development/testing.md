@@ -21,8 +21,10 @@ go test -race ./...
 golangci-lint run ./...
 ```
 
-`golangci-lint` is pinned to **v2.12.2** in both Go workflows — install that exact version locally, because a newer
-release will surface findings CI does not have and an older one will miss findings CI does.
+`golangci-lint` is pinned once, in `mise/config.toml`. CI reads that pin through `scripts/golangci-lint-version.sh`, so
+local and CI runs report the same findings. Run `mise install golangci-lint` before the first Go lint and after each
+bump: without the binary, `bin/lint.sh --go` (and so `npm run lint` and the lefthook hooks) fails. A bump also needs the
+new tarball checksum in `GOLANGCI_LINT_SHA256` in `.github/workflows/shell.yml`.
 
 `internal/backend/route_matrix_test.go` checks the real manifest offline. Each package family with two or more
 entries that `--only <name>` expands (`<name>` plus any `manifest.PlatformSiblingSuffixes` sibling) must
@@ -44,7 +46,7 @@ aliases that do exist are thin wrappers and are not identical to what CI runs:
 `bin/style.sh` is the single style dispatcher; `bin/lint.sh` and `bin/format.sh` are wrappers over it.
 
 ```bash
-npm run lint          # bin/lint.sh --shell --go
+npm run lint          # secrets + host-path policy, then bin/lint.sh --shell --go
 bin/lint.sh --fix --shell --go
 ```
 
@@ -126,10 +128,10 @@ read the host's `/etc/os-release`.
 
 ### CI jobs
 
-| Workflow                      | Jobs                       | Path filters                                                                                                                        |
-| ----------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/go.yml`    | `test`, `fedora`           | `**.go`, `go.mod`, `go.sum`, `manifest/**`, `bin/**`, `plasma/**`, `bootstrap.sh`, `.goreleaser.yml`, its own path, `.golangci.yml` |
-| `.github/workflows/shell.yml` | `shellcheck`, `regression` | `**.sh`, `common/**`, `bin/**`, `bash/**`, `zsh/**`, `shellcheck/**`, `tests/**`, its own path                                      |
+| Workflow                      | Jobs                       | Path filters                                                                                                                                                                                |
+| ----------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/go.yml`    | `test`, `fedora`           | `**.go`, `go.mod`, `go.sum`, `manifest/**`, `bin/**`, `plasma/**`, `bootstrap.sh`, `.goreleaser.yml`, its own path, `.golangci.yml`, `mise/config.toml`, `scripts/golangci-lint-version.sh` |
+| `.github/workflows/shell.yml` | `shellcheck`, `regression` | `**.sh`, `common/**`, `bin/**`, `bash/**`, `zsh/**`, `shellcheck/**`, `tests/**`, `espanso/**`, `mise/config.toml`, its own path                                                            |
 
 #### The Fedora container job
 
@@ -171,6 +173,13 @@ smoke and bats steps against the system `/bin/bash` 3.2.
 shellcheck cannot parse zsh, so `zsh/zshrc`, `zsh/zprofile`, `*.zsh` files and zsh-shebang scripts get a
 `zsh -n` syntax check instead. The `shellcheck` job installs zsh for this. Where zsh is missing, the lint skips
 those files and says so. `tests/shell/style-shell-lint.bats` covers the file discovery.
+
+The same job then runs `scripts/host-paths-check.sh` (also part of `npm run lint`, and alone as
+`npm run lint:host-paths`). It fails when a tracked file under `bash/`, `zsh/` or `common/` holds a literal home
+directory such as `/home/<user>/…` or `/Users/<user>/…`. Tool installers append such PATH lines to `~/.bashrc`,
+`~/.zshrc` and `~/.profile`, which are symlinks into this repository. Use `$HOME` instead (see `setup_user_paths` in
+`common/paths.sh`), or put the line in a `dotfiles.local/` override. `/home/linuxbrew` and `/Users/Shared` are
+allowed. `tests/shell/host-paths.bats` covers the check.
 
 ## Tier 2 — Local container rehearsal (pre-PR)
 
