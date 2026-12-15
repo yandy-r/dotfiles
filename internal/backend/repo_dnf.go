@@ -398,13 +398,14 @@ func leadingInt(s string) (int, bool) {
 }
 
 // renderRepoTemplate substitutes the {{.ReleaseVer}} and {{.Arch}} placeholders
-// in a dnf_repo URL with the host's os-release VERSION_ID and release arch, the
-// dnf analogue of renderRepoLine. It errors when the URL needs a releasever the
-// host does not report, since an empty $releasever would 404 on the first
-// metadata fetch.
+// in a dnf_repo URL with the host's os-release VERSION_ID and RPM arch (x86_64,
+// aarch64, as dnf's $basearch names it, not the Debian/Go amd64/arm64), the dnf
+// analogue of renderRepoLine. It errors when the URL needs a releasever the host
+// does not report, since an empty $releasever would 404 on the first metadata
+// fetch.
 func renderRepoTemplate(s string, info platform.Info) (string, error) {
 	if strings.Contains(s, "{{.ReleaseVer}}") && info.VersionID == "" {
 		return "", fmt.Errorf("repo: host releasever unknown (os-release VERSION_ID absent); cannot render %q", s)
 	}
-	return strings.NewReplacer("{{.ReleaseVer}}", info.VersionID, "{{.Arch}}", info.Arch.ReleaseArch()).Replace(s), nil
+	return strings.NewReplacer("{{.ReleaseVer}}", info.VersionID, "{{.Arch}}", hostPkgArch("rpm", info.Arch)).Replace(s), nil
 }

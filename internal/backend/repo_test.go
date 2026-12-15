@@ -80,8 +80,12 @@ func TestRepoBackend_Install_ExactArgv(t *testing.T) {
 				if err != nil {
 					t.Fatalf("renderRepoTemplate() error = %v, want nil", err)
 				}
-				if want := "https://example.com/fedora/42/amd64"; got != want {
+				if want := "https://example.com/fedora/42/x86_64"; got != want {
 					t.Errorf("renderRepoTemplate() = %q, want %q", got, want)
+				}
+				arm := platform.Info{Arch: platform.ArchARM64, VersionID: "42"}
+				if got, err := renderRepoTemplate(exampleBaseURL, arm); err != nil || got != "https://example.com/fedora/42/aarch64" {
+					t.Errorf("renderRepoTemplate(arm64) = %q, %v, want %q", got, err, "https://example.com/fedora/42/aarch64")
 				}
 				if _, err := renderRepoTemplate(exampleBaseURL, platform.Info{Arch: platform.ArchX86_64}); err == nil {
 					t.Error("renderRepoTemplate() with unknown VERSION_ID error = nil, want releasever error")
