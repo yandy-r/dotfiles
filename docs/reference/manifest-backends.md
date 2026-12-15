@@ -39,7 +39,9 @@ Try these in order; the first that fits is the right one:
        dotf's ownership marker line.
      - `baseurl = "…"` (+ `id`, optional `gpgkey`) — no vendor `.repo` exists; dotf renders
        the repo body. `baseurl`/`gpgkey` template `{{.ReleaseVer}}` (os-release `VERSION_ID`)
-       and `{{.Arch}}`. Optional `repo_gpgcheck = true` (requires `gpgkey`) adds
+       and `{{.Arch}}`, which renders the RPM arch (`x86_64`/`aarch64`, matching dnf's
+       `$basearch`), not the Debian `amd64`/`arm64` that `apt_repo` uses. Optional
+       `repo_gpgcheck = true` (requires `gpgkey`) adds
        `repo_gpgcheck=1`, so dnf also verifies the signed repository metadata
        (`repodata/repomd.xml.asc`); set it only when the vendor publishes that signature,
        or dnf refuses the repo.

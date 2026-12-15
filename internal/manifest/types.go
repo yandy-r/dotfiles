@@ -540,7 +540,8 @@ type DNFRepo struct {
 
 	// BaseURL is the repository base URL for the explicit mode. It may use the
 	// {{.ReleaseVer}} (os-release VERSION_ID) and {{.Arch}} placeholders, the dnf
-	// analogue of AptRepo.RepoLine's {{.Codename}}/{{.Arch}}. Requires ID.
+	// analogue of AptRepo.RepoLine's {{.Codename}}/{{.Arch}}; here {{.Arch}} is the
+	// RPM arch (x86_64/aarch64), not the dpkg one. Requires ID.
 	BaseURL string `toml:"baseurl"`
 
 	// GPGKey is the HTTPS URL of the repo's signing key, for the explicit mode.
