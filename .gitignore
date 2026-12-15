@@ -36,10 +36,6 @@ $RECYCLE.BIN/
 .*.swo
 /temp/**
 
-# Neovim plugin lock file (user-specific, auto-generated)
-lazy-lock.json
-nvim/lazy-lock.json
-
 # Desktop wallpapers live outside the repo at ~/.config/wallpapers/desktop
 wallpapers/
 
