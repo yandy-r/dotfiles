@@ -297,3 +297,64 @@ PROBE
 	: >"$FAKE_HOME/xdg/ripgrep/config"
 	expect_field RG "$FAKE_HOME/xdg/ripgrep/config" "$(probe_exports XDG_CONFIG_HOME="$FAKE_HOME/xdg")"
 }
+
+# probe_wsl: source platform.sh + exports.sh with DOTFILES_OS/DOTFILES_CONTAINER
+# taken from the caller (YAN-1432). A WSL distro keeps its family as
+# DOTFILES_OS (debian, ...) and is recognized via DOTFILES_CONTAINER=wsl.
+probe_wsl() {
+	local probe="$BATS_TEST_TMPDIR/exports-wsl.sh"
+	cat >"$probe" <<'PROBE'
+export DOTFILES_NO_AUTO_SETUP=1 DOTFILES_NO_AUTO_COMPLETIONS=1 DOTFILES_NO_AUTO_TOOL_SETUP=1
+export DOTFILES_PKG_MGR=apt DOTFILES_ARCH=x86_64
+source "$REPO_ROOT/common/platform.sh"
+source "$REPO_ROOT/common/exports.sh"
+printf '@@WSLENV=%s\n' "${WSLENV-unset}"
+printf '@@TZ=%s\n' "${TZ-unset}"
+printf '@@COPY=%s\n' "$(get_copy_command)"
+printf '@@PASTE=%s\n' "$(get_paste_command)"
+printf '@@OPEN=%s\n' "$(get_open_command)"
+PROBE
+	env -i HOME="$FAKE_HOME" PATH="$FAKEBIN" TERM=xterm \
+		REPO_ROOT="$REPO_ROOT" DOTFILES_ROOT="$REPO_ROOT" "$@" \
+		"$TEST_BASH" "$probe" 2>&1
+}
+
+@test "WSL distro (DOTFILES_OS=debian, container wsl) gets WSL exports and Windows clipboard/open" {
+	local out
+	out="$(probe_wsl DOTFILES_OS=debian DOTFILES_CONTAINER=wsl)"
+	expect_field WSLENV "USERPROFILE/up:USERNAME/u" "$out"
+	# TZ comes only from /etc/timezone; without it TZ stays unset (no forced UTC).
+	if [[ -r /etc/timezone ]]; then
+		local want_tz=""
+		IFS= read -r want_tz </etc/timezone || true
+		if [[ -n "$want_tz" ]]; then
+			expect_field TZ "$want_tz" "$out"
+		else
+			expect_field TZ unset "$out"
+		fi
+	else
+		expect_field TZ unset "$out"
+	fi
+	expect_field COPY clip.exe "$out"
+	expect_field PASTE "powershell.exe Get-Clipboard" "$out"
+	expect_field OPEN explorer.exe "$out"
+	# DOTFILES_OS=wsl (legacy token) is recognized the same way.
+	expect_field WSLENV "USERPROFILE/up:USERNAME/u" "$(probe_wsl DOTFILES_OS=wsl DOTFILES_CONTAINER=none)"
+}
+
+@test "WSL exports keep an existing WSLENV and TZ instead of overwriting them" {
+	local out
+	out="$(probe_wsl DOTFILES_OS=debian DOTFILES_CONTAINER=wsl WSLENV="FOO/p:USERNAME/u" TZ=America/New_York)"
+	expect_field WSLENV "FOO/p:USERNAME/u:USERPROFILE/up" "$out"
+	expect_field TZ America/New_York "$out"
+	# An explicitly empty TZ is a setting (UTC), not "unset": it is kept.
+	expect_field TZ "" "$(probe_wsl DOTFILES_OS=debian DOTFILES_CONTAINER=wsl TZ=)"
+}
+
+@test "non-WSL Linux gets no WSL exports and the X11/xdg helpers" {
+	local out
+	out="$(probe_wsl DOTFILES_OS=debian DOTFILES_CONTAINER=none)"
+	expect_field WSLENV unset "$out"
+	expect_field TZ unset "$out"
+	expect_field OPEN xdg-open "$out"
+}

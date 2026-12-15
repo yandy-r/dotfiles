@@ -627,19 +627,39 @@ case "$DOTFILES_OS" in
             export JAVA_HOME="/usr/lib/jvm/default"
         fi
         ;;
-
-    wsl)
-        # WSL specific exports
-        export WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-$(cat /proc/version | grep -oP 'Microsoft.*' | head -1)}"
-
-        # Windows interop
-        export WSLENV="USERPROFILE/up:USERNAME/u"
-
-        # Fix for WSL clock drift
-        export TZ
-        TZ="$(cat /etc/timezone 2>/dev/null || echo 'UTC')"
-        ;;
 esac
+
+# WSL exports. A WSL distro keeps its family as DOTFILES_OS (debian, arch,
+# ...), matching the Go internal/platform mapping, so WSL is not a case arm
+# above: is_wsl (platform.sh) also recognizes it from DOTFILES_CONTAINER=wsl,
+# and these exports layer on top of the family ones.
+if type is_wsl >/dev/null 2>&1 && is_wsl; then
+    # Windows interop: share USERPROFILE (as a path) and USERNAME with
+    # Windows processes, keeping any entries WSL or the user already set.
+    case ":${WSLENV:-}:" in
+        *:USERPROFILE/up:*) ;;
+        *) WSLENV="${WSLENV:+$WSLENV:}USERPROFILE/up" ;;
+    esac
+    case ":${WSLENV}:" in
+        *:USERNAME/u:*) ;;
+        *) WSLENV="$WSLENV:USERNAME/u" ;;
+    esac
+    export WSLENV
+
+    # Fix for WSL clock drift: pin TZ to the distro's zone from /etc/timezone
+    # unless TZ is already set (even to empty, which libc reads as UTC).
+    # Without that file (Fedora, Arch, ...) TZ stays unset so libc keeps using
+    # /etc/localtime instead of forcing UTC.
+    if [[ -z "${TZ+x}" && -r /etc/timezone ]]; then
+        _dotfiles_wsl_tz=""
+        IFS= read -r _dotfiles_wsl_tz </etc/timezone 2>/dev/null || true
+        if [[ -n "$_dotfiles_wsl_tz" ]]; then
+            TZ="$_dotfiles_wsl_tz"
+            export TZ
+        fi
+        unset _dotfiles_wsl_tz
+    fi
+fi
 
 # ================================================================
 # PERFORMANCE OPTIMIZATIONS
