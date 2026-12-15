@@ -98,6 +98,7 @@ end
 M.floats = {
 	{ "dolphin", ".*dolphin.*", 0.492, 0.492 },
 	{ "nautilus", "org.gnome.Nautilus", 0.492, 0.492 },
+	{ "folio", "^folio$", 0.492, 0.492 },
 	{ "gedit", "org.gnome.gedit", 0.4, 0.65 },
 	{ "qalculate", "^qalculate-gtk$", 0.3, 0.5 },
 	{ "satty", "com.gabm.satty", 0.75, 0.75 },
