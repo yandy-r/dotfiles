@@ -27,8 +27,8 @@ import (
 // platform env cache (see refreshPlatformCache).
 //
 // There is deliberately no --manifest flag: the engine is driven by the static
-// DefaultTable. A --manifest flag would be dead here and mislead — see
-// docs/prps/plans/completed/phase-4-symlink-engine.plan.md Data Model.
+// DefaultTable (internal/symlink/table.go); manifest/packages.toml has no
+// [[symlink]] table, so a --manifest flag would be dead here and mislead.
 func runLink(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	fs := flag.NewFlagSet("link", flag.ContinueOnError)
 	fs.SetOutput(stderr)
