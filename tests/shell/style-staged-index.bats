@@ -18,6 +18,10 @@ setup() {
 	CALLS="$BATS_TEST_TMPDIR/calls"
 	SNAP_TMP="$BATS_TEST_TMPDIR/tmp"
 	mkdir -p "$PROJ/internal/foo" "$SHIMS" "$SNAP_TMP"
+	# Physical paths: on macOS the bats tmpdir sits under the /var symlink,
+	# while git and pwd -P report /private/var.
+	PROJ="$(cd -P "$PROJ" && pwd)"
+	SNAP_TMP="$(cd -P "$SNAP_TMP" && pwd)"
 	: >"$CALLS"
 	git -C "$PROJ" init -q
 	git -C "$PROJ" config user.email test@example.invalid
