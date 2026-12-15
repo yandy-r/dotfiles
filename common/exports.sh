@@ -627,19 +627,31 @@ case "$DOTFILES_OS" in
             export JAVA_HOME="/usr/lib/jvm/default"
         fi
         ;;
-
-    wsl)
-        # WSL specific exports
-        export WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-$(cat /proc/version | grep -oP 'Microsoft.*' | head -1)}"
-
-        # Windows interop
-        export WSLENV="USERPROFILE/up:USERNAME/u"
-
-        # Fix for WSL clock drift
-        export TZ
-        TZ="$(cat /etc/timezone 2>/dev/null || echo 'UTC')"
-        ;;
 esac
+
+# WSL exports. A WSL distro keeps its family as DOTFILES_OS (debian, arch,
+# ...), matching the Go internal/platform mapping, so WSL is not a case arm
+# above: is_wsl (platform.sh) also recognizes it from DOTFILES_CONTAINER=wsl,
+# and these exports layer on top of the family ones.
+if type is_wsl >/dev/null 2>&1 && is_wsl; then
+    # Windows interop: share USERPROFILE (as a path) and USERNAME with
+    # Windows processes, keeping any entries WSL or the user already set.
+    case ":${WSLENV:-}:" in
+        *:USERPROFILE/up:*) ;;
+        *) WSLENV="${WSLENV:+$WSLENV:}USERPROFILE/up" ;;
+    esac
+    case ":${WSLENV}:" in
+        *:USERNAME/u:*) ;;
+        *) WSLENV="$WSLENV:USERNAME/u" ;;
+    esac
+    export WSLENV
+
+    # Fix for WSL clock drift: pin TZ to the distro's zone unless already set.
+    if [[ -z "${TZ:-}" ]]; then
+        TZ="$(cat /etc/timezone 2>/dev/null || echo 'UTC')"
+        export TZ
+    fi
+fi
 
 # ================================================================
 # PERFORMANCE OPTIMIZATIONS
