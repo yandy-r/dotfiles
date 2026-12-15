@@ -21,6 +21,11 @@ func TestHostsNeedsUpdate(t *testing.T) {
 		{name: "wrong hostname", content: "127.0.0.1 localhost\n127.0.1.1 old\n", host: "web01", want: true},
 		{name: "already correct", content: "127.0.0.1 localhost\n127.0.1.1 web01\n", host: "web01", want: false},
 		{name: "tab separated correct", content: "127.0.1.1\tweb01\n", host: "web01", want: false},
+		// YAN-1332: the Debian installer writes the FQDN first and the short
+		// name as an alias; that line already carries the hostname.
+		{name: "fqdn first short alias", content: "127.0.1.1\tweb01.example.lan web01\n", host: "web01", want: false},
+		{name: "name only in comment", content: "127.0.1.1\told # web01\n", host: "web01", want: true},
+		{name: "fqdn only no short alias", content: "127.0.1.1\tweb01.example.lan\n", host: "web01", want: true},
 	}
 
 	for _, tt := range tests {
@@ -53,6 +58,66 @@ func TestRenderHosts_ReplacesNotDuplicates(t *testing.T) {
 	}
 	if !strings.Contains(got, "::1\tlocalhost") {
 		t.Errorf("renderHosts dropped ::1 localhost:\n%s", got)
+	}
+}
+
+// TestRenderHosts_PreservesFQDNAlias pins YAN-1332: a rewrite of the
+// 127.0.1.1 line keeps the host's domain instead of collapsing the line to the
+// bare short name, so `hostname -f` keeps resolving.
+func TestRenderHosts_PreservesFQDNAlias(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		content string
+		host    string
+		want    string
+	}{
+		{
+			name:    "renamed host keeps domain",
+			content: "127.0.0.1\tlocalhost\n127.0.1.1\told.example.lan old\n",
+			host:    "web01",
+			want:    "127.0.0.1\tlocalhost\n127.0.1.1\tweb01.example.lan web01\n",
+		},
+		{
+			name:    "fqdn without short alias gains it",
+			content: "127.0.1.1\tweb01.example.lan\n",
+			host:    "web01",
+			want:    "127.0.1.1\tweb01.example.lan web01\n",
+		},
+		{
+			name:    "short alias listed first",
+			content: "127.0.1.1 old old.corp.example.com\n",
+			host:    "web01",
+			want:    "127.0.1.1\tweb01.corp.example.com web01\n",
+		},
+		{
+			name:    "unrelated dotted alias is not a domain",
+			content: "127.0.1.1\told other.example.lan\n",
+			host:    "web01",
+			want:    "127.0.1.1\tweb01\n",
+		},
+		{
+			name:    "dotted name is written as given",
+			content: "127.0.1.1\told.example.lan old\n",
+			host:    "web01.other.lan",
+			want:    "127.0.1.1\tweb01.other.lan\n",
+		},
+		{
+			name:    "comment is not an alias",
+			content: "127.0.1.1\told # old.example.lan\n",
+			host:    "web01",
+			want:    "127.0.1.1\tweb01\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := string(renderHosts([]byte(tt.content), tt.host)); got != tt.want {
+				t.Errorf("renderHosts(%q, %q) =\n%q\nwant\n%q", tt.content, tt.host, got, tt.want)
+			}
+		})
 	}
 }
 
