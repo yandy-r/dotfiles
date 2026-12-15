@@ -409,7 +409,10 @@ var helpRegistry = []commandHelp{
 			"Rolling managers and setup-step scripts are intentionally floating and are\n" +
 			"never locked. The host is the only target by default (you can only checksum\n" +
 			"what you can download); --platform adds more (os is one of arch, debian,\n" +
-			"linux, macos, redhat, suse, windows, wsl). --check re-resolves every os/arch\n" +
+			"linux, macos, redhat, suse, windows, wsl; arch is amd64, arm64 or arm). Each\n" +
+			"target is its os/arch with the OS's native package manager, whatever host\n" +
+			"runs the command, so the lock never depends on the writer's host.\n" +
+			"--check re-resolves every os/arch\n" +
 			"the committed lock records (plus any --platform) and diffs against it\n" +
 			"without writing, exiting 1 on drift and naming the dotf lock --platform ...\n" +
 			"command that refreshes it; go.yml runs it as the CI freshness gate. --dry-run\n" +

@@ -213,13 +213,17 @@ func appendArtifact(arts []lockfile.Artifact, a lockfile.Artifact) []lockfile.Ar
 }
 
 // lockTargets returns the resolution target matrix. When committed is nil (a
-// write, --dry-run or --json run) it is the detected host first, then each
-// explicit --platform os/arch (host-only is the default because you can only
-// checksum an asset you can download). When committed is non-nil (--check) it
-// is every os/arch the committed lock records, then each --platform, so the
-// check re-resolves exactly what the lock claims; it falls back to the host only
+// write, --dry-run or --json run) it is the host first, then each explicit
+// --platform os/arch (host-only is the default because you can only checksum
+// an asset you can download). When committed is non-nil (--check) it is every
+// os/arch the committed lock records, then each --platform, so the check
+// re-resolves exactly what the lock claims; it falls back to the host only
 // when the lock records no per-platform artifact (missing, empty, or only
 // platform-agnostic pins). Duplicate targets are dropped.
+//
+// Every target, the host included, is the canonical lockTarget for its
+// os/arch, so the same targets resolve to the same lock on any machine and a
+// check never drifts just because it runs on a different host than the write.
 func lockTargets(r exec.Runner, platforms []string, committed *lockfile.Lock) ([]platform.Info, error) {
 	var tokens []string
 	if committed != nil {
@@ -227,7 +231,8 @@ func lockTargets(r exec.Runner, platforms []string, committed *lockfile.Lock) ([
 	}
 	var targets []platform.Info
 	if len(tokens) == 0 {
-		targets = append(targets, platform.Detect(r))
+		host := platform.Detect(r)
+		targets = append(targets, lockTarget(host.OS, host.Arch))
 	}
 	for _, tok := range tokens {
 		info, err := parsePlatform(tok)
@@ -244,6 +249,17 @@ func lockTargets(r exec.Runner, platforms []string, committed *lockfile.Lock) ([
 		targets = appendTarget(targets, info)
 	}
 	return targets, nil
+}
+
+// lockTarget is the canonical resolution target for os/arch: the OS's native
+// package manager (so a .deb or .rpm pkg-url pin applies to its debian or
+// redhat target) and no host-only facet. The lock records only os/arch, so a
+// facet the token cannot carry (Omarchy, Linuxbrew as the primary manager)
+// must not shape what gets locked, or the lock would depend on the writing
+// host. Omarchy hosts lock as plain arch: a pinned package gated on
+// os = "omarchy" is not lockable.
+func lockTarget(os platform.OS, arch platform.Arch) platform.Info {
+	return platform.Info{OS: os, Arch: arch, PkgMgr: platform.NativePkgMgr(os)}
 }
 
 // committedTargets returns the sorted, unique "os/arch" tokens of every
@@ -298,8 +314,8 @@ func parsePlatform(s string) (platform.Info, error) {
 	case "aarch64":
 		arch = platform.ArchARM64
 	}
-	if arch != platform.ArchX86_64 && arch != platform.ArchARM64 {
-		return platform.Info{}, fmt.Errorf("invalid --platform arch %q, want x86_64/amd64 or arm64/aarch64", parts[1])
+	if arch != platform.ArchX86_64 && arch != platform.ArchARM64 && arch != platform.ArchARM {
+		return platform.Info{}, fmt.Errorf("invalid --platform arch %q, want x86_64/amd64, arm64/aarch64 or arm", parts[1])
 	}
 	osName := platform.OS(parts[0])
 	if !slices.Contains(lockOSes, osName) {
@@ -309,7 +325,7 @@ func parsePlatform(s string) (platform.Info, error) {
 		}
 		return platform.Info{}, fmt.Errorf("invalid --platform os %q, want one of %s", parts[0], strings.Join(names, ", "))
 	}
-	return platform.Info{OS: osName, Arch: arch}, nil
+	return lockTarget(osName, arch), nil
 }
 
 // platformToken renders a target as the "os/arch" token used in failure

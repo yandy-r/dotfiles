@@ -16,6 +16,7 @@ import (
 
 	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
+	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
 func lockSHA(data []byte) string {
@@ -630,8 +631,12 @@ func TestRunLock_CheckResolvesCommittedTargets(t *testing.T) {
 	amd, arm := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	manifestPath := multiTargetGHManifest(t, amd, arm)
 
+	// Pin the seed host to Linux x86_64 (uname) so it is a Linux-family amd64
+	// target the checksums cover on any runner; a macOS host would otherwise
+	// fail to resolve and stop the seed.
+	seedRunner := newApplyFake(t)
 	seed := []string{"--manifest", manifestPath, "--platform", "linux/amd64", "--platform", "linux/arm64"}
-	if code := runLock(seed, &bytes.Buffer{}, &bytes.Buffer{}, exectest.NewFake()); code != 0 {
+	if code := runLock(seed, &bytes.Buffer{}, &bytes.Buffer{}, seedRunner); code != 0 {
 		t.Fatalf("seeding runLock() code = %d, want 0", code)
 	}
 
@@ -654,8 +659,8 @@ func TestRunLock_CheckResolvesCommittedTargets(t *testing.T) {
 	if !strings.Contains(out.String(), "check=drift") {
 		t.Errorf("drift stdout = %q, want check=drift", out.String())
 	}
-	// The seed also locked the detected host, which varies by CI runner, so
-	// assert each committed target instead of one exact command line.
+	// The distro half of the seed host still comes from the runner's
+	// /etc/os-release, so assert each committed target, not one exact line.
 	for _, want := range []string{"run `dotf lock --platform ", "--platform linux/amd64", "--platform linux/arm64"} {
 		if !strings.Contains(errb.String(), want) {
 			t.Errorf("drift stderr = %q, want the refresh hint to contain %q", errb.String(), want)
@@ -689,5 +694,40 @@ func TestCommittedTargets(t *testing.T) {
 	got := strings.Join(committedTargets(l), ",")
 	if want := "debian/amd64,redhat/arm64"; got != want {
 		t.Errorf("committedTargets() = %q, want %q", got, want)
+	}
+}
+
+// TestLockTargets_Canonical asserts every lock target, the host included, is
+// the canonical os/arch target with the OS's native package manager and no
+// host-only facet, so the lock does not depend on the host that resolves it.
+func TestLockTargets_Canonical(t *testing.T) {
+	committed := &lockfile.Lock{Version: lockfile.Version, Packages: []lockfile.LockedPackage{
+		{Name: "a", Artifacts: []lockfile.Artifact{{OS: "debian", Arch: "arm"}, {OS: "redhat", Arch: "amd64"}}},
+	}}
+	got, err := lockTargets(newApplyFake(t), []string{"arch/amd64"}, committed)
+	if err != nil {
+		t.Fatalf("lockTargets() error = %v", err)
+	}
+	want := []platform.Info{
+		{OS: platform.OSDebian, Arch: platform.ArchARM, PkgMgr: platform.PkgMgrAPT},
+		{OS: platform.OSRedHat, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrDNF},
+		{OS: platform.OSArch, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrPacman},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("lockTargets() = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("lockTargets()[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+
+	// No committed per-platform target: the host alone, canonicalized.
+	host, err := lockTargets(newApplyFake(t), nil, nil)
+	if err != nil {
+		t.Fatalf("lockTargets(host) error = %v", err)
+	}
+	if len(host) != 1 || host[0].Omarchy || host[0].PkgMgr != platform.NativePkgMgr(host[0].OS) {
+		t.Errorf("lockTargets(host) = %+v, want one canonical host target", host)
 	}
 }

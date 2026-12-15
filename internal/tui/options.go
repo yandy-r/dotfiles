@@ -140,31 +140,12 @@ func WizardHost(detected platform.Info, os platform.OS) platform.Info {
 	host := detected
 	if os != detected.OS {
 		host.OS = os
-		host.PkgMgr = nativePkgMgr(os)
+		host.PkgMgr = platform.NativePkgMgr(os)
 	}
 	if host.OS == platform.OSMacOS {
 		host.PkgMgr = platform.PkgMgrHomebrew
 	}
 	return host
-}
-
-// nativePkgMgr is the primary package manager of an OS family, used when the
-// user overrides the detected OS and the probed manager no longer describes it.
-func nativePkgMgr(os platform.OS) platform.PkgMgr {
-	switch os {
-	case platform.OSMacOS:
-		return platform.PkgMgrHomebrew
-	case platform.OSDebian:
-		return platform.PkgMgrAPT
-	case platform.OSRedHat:
-		return platform.PkgMgrDNF
-	case platform.OSArch:
-		return platform.PkgMgrPacman
-	case platform.OSSUSE:
-		return platform.PkgMgrZypper
-	default:
-		return platform.PkgMgrUnknown
-	}
 }
 
 // PackageOptions builds the Packages multiselect's options for the given
