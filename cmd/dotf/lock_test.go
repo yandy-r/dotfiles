@@ -99,9 +99,14 @@ func TestRunLock_WritesPinnableOnly(t *testing.T) {
 		t.Fatalf("runLock() code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
 
-	data, err := os.ReadFile(filepath.Join(repoRoot, "manifest", "dotf.lock"))
+	// The lock lands next to the --manifest, where install/apply read it, and
+	// the repo's committed manifest/dotf.lock is untouched (YAN-1298).
+	data, err := os.ReadFile(lockfile.SiblingPath(manifestPath))
 	if err != nil {
 		t.Fatalf("reading written lock: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(repoRoot, "manifest", "dotf.lock")); !os.IsNotExist(err) {
+		t.Errorf("repo manifest/dotf.lock stat err = %v, want not-exist (lock --manifest must not write it)", err)
 	}
 	l, err := lockfile.Parse(bytes.NewReader(data))
 	if err != nil {
@@ -167,7 +172,7 @@ func TestRunLock_CheckDrift(t *testing.T) {
 		t.Errorf("check stdout = %q, want check=current", out.String())
 	}
 	// Nothing was written differently.
-	before, _ := os.ReadFile(filepath.Join(repoRoot, "manifest", "dotf.lock"))
+	before, _ := os.ReadFile(lockfile.SiblingPath(manifestPath))
 
 	// Mutate the served payload: the resolved sha now drifts from the committed one.
 	body = []byte("#!/bin/sh\necho v2-changed\n")
@@ -180,7 +185,7 @@ func TestRunLock_CheckDrift(t *testing.T) {
 	if !strings.Contains(out.String(), "check=drift") {
 		t.Errorf("drift stdout = %q, want check=drift", out.String())
 	}
-	after, _ := os.ReadFile(filepath.Join(repoRoot, "manifest", "dotf.lock"))
+	after, _ := os.ReadFile(lockfile.SiblingPath(manifestPath))
 	if string(before) != string(after) {
 		t.Error("--check wrote to the lock file, want no write")
 	}
@@ -238,7 +243,7 @@ func TestRunLock_OnlyDryRunWritesNothing(t *testing.T) {
 	if !strings.Contains(out.String(), "dry-run=true") || !strings.Contains(out.String(), "locked=pinnedtool") {
 		t.Errorf("dry-run stdout = %q, want dry-run=true and locked=pinnedtool", out.String())
 	}
-	if _, err := os.Stat(filepath.Join(repoRoot, "manifest", "dotf.lock")); !os.IsNotExist(err) {
+	if _, err := os.Stat(lockfile.SiblingPath(manifestPath)); !os.IsNotExist(err) {
 		t.Errorf("--dry-run wrote a lock file, want none")
 	}
 }
@@ -283,7 +288,7 @@ func TestRunLock_DryRunJSON(t *testing.T) {
 	if rep.Command != "lock" {
 		t.Errorf("report command = %q, want lock", rep.Command)
 	}
-	if _, err := os.Stat(filepath.Join(repoRoot, "manifest", "dotf.lock")); !os.IsNotExist(err) {
+	if _, err := os.Stat(lockfile.SiblingPath(manifestPath)); !os.IsNotExist(err) {
 		t.Errorf("--dry-run --json wrote a lock file, want none")
 	}
 }
@@ -352,7 +357,7 @@ func TestRunLock_PartialFailureExits1(t *testing.T) {
 		t.Errorf("stderr = %q, want failed=1 naming deadtool", errb.String())
 	}
 
-	data, err := os.ReadFile(filepath.Join(repoRoot, "manifest", "dotf.lock"))
+	data, err := os.ReadFile(lockfile.SiblingPath(manifestPath))
 	if err != nil {
 		t.Fatalf("reading written lock: %v", err)
 	}
@@ -461,7 +466,7 @@ func TestRunLock_CheckMissingLockIsDrift(t *testing.T) {
 	if !strings.Contains(out.String(), "check=drift") {
 		t.Errorf("stdout = %q, want check=drift", out.String())
 	}
-	if _, err := os.Stat(filepath.Join(repoRoot, "manifest", "dotf.lock")); !os.IsNotExist(err) {
+	if _, err := os.Stat(lockfile.SiblingPath(manifestPath)); !os.IsNotExist(err) {
 		t.Errorf("--check wrote a lock file, want none")
 	}
 }
@@ -539,25 +544,79 @@ sha256 = "%s"
 	}
 }
 
-func TestRunLock_RepoRootEmptyErrors(t *testing.T) {
-	t.Setenv("DOTFILES_ROOT", "")
-	t.Chdir(t.TempDir()) // no manifest/packages.toml above this cwd
+// TestLockOutputPath pins the YAN-1298 precedence: the writer resolves the
+// same path lockfile.Resolve reads (--lock, then the --manifest sibling, then
+// the $DOTF_MANIFEST sibling), and only the embedded default manifest falls
+// back to manifest/dotf.lock under the repo root.
+func TestLockOutputPath(t *testing.T) {
+	envManifest := filepath.Join("env", "dir", "packages.toml")
+	tests := []struct {
+		name     string
+		opts     lockOpts
+		env      string
+		repoRoot string
+		want     string
+		wantErr  string
+	}{
+		{name: "lock flag wins", opts: lockOpts{lock: "out.lock", manifest: "m/packages.toml"}, env: envManifest, repoRoot: "repo", want: "out.lock"},
+		{name: "manifest sibling", opts: lockOpts{manifest: filepath.Join("m", "packages.toml")}, env: envManifest, repoRoot: "repo", want: filepath.Join("m", "dotf.lock")},
+		{name: "env manifest sibling", env: envManifest, repoRoot: "repo", want: filepath.Join("env", "dir", "dotf.lock")},
+		{name: "embedded default", repoRoot: "repo", want: filepath.Join("repo", "manifest", "dotf.lock")},
+		{name: "embedded default without repo root", wantErr: "repo root"},
+		{name: "manifest needs no repo root", opts: lockOpts{manifest: filepath.Join("m", "packages.toml")}, want: filepath.Join("m", "dotf.lock")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("DOTF_MANIFEST", tt.env)
+			got, err := lockOutputPath(&tt.opts, tt.repoRoot)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("lockOutputPath() err = %v, want it to mention %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("lockOutputPath() err = %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("lockOutputPath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
 
-	// A manifest with no pinnable packages: resolution is a no-op, so the run
-	// reaches the write path and fails resolving the output path.
-	manifestPath := writeLockManifest(t, `[[package]]
-name = "git"
-backend = "pkg"
-names = { pacman = "git", apt = "git", dnf = "git", zypper = "git", homebrew = "git" }
-`)
+// TestRunLock_EnvManifestWritesSiblingThatInstallReads is the YAN-1298 round
+// trip: `dotf lock` under $DOTF_MANIFEST writes the manifest's sibling lock, not
+// the repo's, and install under the same $DOTF_MANIFEST enforces it.
+func TestRunLock_EnvManifestWritesSiblingThatInstallReads(t *testing.T) {
+	body := []byte("#!/bin/sh\necho payload\n")
+	srv := lockTestServer(t, &body)
+	defer srv.Close()
+
+	repoRoot := t.TempDir()
+	t.Setenv("DOTFILES_ROOT", repoRoot)
+	manifestPath := writeLockManifest(t, lockTestManifest(srv.URL))
+	t.Setenv("DOTF_MANIFEST", manifestPath)
 
 	var out, errb bytes.Buffer
-	code := runLock([]string{"--manifest", manifestPath}, &out, &errb, exectest.NewFake())
-	if code == 0 {
-		t.Fatalf("runLock() code = 0, want non-zero when repo root is unresolved")
+	if code := runLock([]string{"--only", "pinnedtool"}, &out, &errb, exectest.NewFake()); code != 0 {
+		t.Fatalf("runLock() code = %d, want 0 (stderr=%q)", code, errb.String())
 	}
-	if !strings.Contains(errb.String(), "repo root") {
-		t.Errorf("stderr = %q, want it to mention the missing repo root", errb.String())
+	if _, err := os.Stat(lockfile.SiblingPath(manifestPath)); err != nil {
+		t.Fatalf("sibling lock stat err = %v, want it written", err)
+	}
+	if _, err := os.Stat(filepath.Join(repoRoot, "manifest", "dotf.lock")); !os.IsNotExist(err) {
+		t.Errorf("repo manifest/dotf.lock stat err = %v, want not-exist", err)
+	}
+
+	// The manifest's inline sha is deliberately WRONG ("a"*64), so install
+	// succeeds only when it reads the lock `dotf lock` just wrote, whose sha
+	// matches the served payload. Before YAN-1298 the lock went to the repo
+	// root, install saw an empty sibling lock and failed on the inline sha.
+	out.Reset()
+	errb.Reset()
+	if code := runInstall([]string{"--only", "pinnedtool"}, &out, &errb, exectest.NewFake()); code != 0 {
+		t.Fatalf("runInstall() code = %d, want 0 (locked sha honored); stderr=%q", code, errb.String())
 	}
 }
 
@@ -588,7 +647,7 @@ checksums = { "linux/x86_64" = "%s" }
 		t.Errorf("stderr = %q, want a failure naming ghtool on linux/arm64", errb.String())
 	}
 
-	data, err := os.ReadFile(filepath.Join(repoRoot, "manifest", "dotf.lock"))
+	data, err := os.ReadFile(lockfile.SiblingPath(manifestPath))
 	if err != nil {
 		t.Fatalf("reading written lock: %v", err)
 	}
@@ -650,10 +709,18 @@ func TestRunLock_CheckResolvesCommittedTargets(t *testing.T) {
 
 	// A changed pin for one committed target is real drift, and the hint names
 	// the full target set to refresh with.
-	drifted := multiTargetGHManifest(t, amd, strings.Repeat("c", 64))
+	// The drifted manifest replaces the original in place, so --check reads the
+	// same sibling lock the seed wrote.
+	drifted, err := os.ReadFile(multiTargetGHManifest(t, amd, strings.Repeat("c", 64)))
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if err := os.WriteFile(manifestPath, drifted, 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
 	out.Reset()
 	errb.Reset()
-	if code := runLock([]string{"--manifest", drifted, "--check"}, &out, &errb, exectest.NewFake()); code != 1 {
+	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake()); code != 1 {
 		t.Fatalf("check (drift) code = %d, want 1 (stderr=%q)", code, errb.String())
 	}
 	if !strings.Contains(out.String(), "check=drift") {

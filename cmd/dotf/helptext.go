@@ -418,6 +418,9 @@ var helpRegistry = []commandHelp{
 			"without writing, exiting 1 on drift and naming the dotf lock --platform ...\n" +
 			"command that refreshes it; go.yml runs it as the CI freshness gate. --dry-run\n" +
 			"prints the resolved artifacts without writing.\n" +
+			"With --manifest or $DOTF_MANIFEST the lock is the dotf.lock next to that\n" +
+			"manifest, the same file install, apply, setup and status read; --lock\n" +
+			"overrides it.\n" +
 			"Per-package resolution failures are non-fatal; the run exits 1 if any failed.\n" +
 			"The host's own target is always the one consulted at install time; a\n" +
 			"--platform record for a different OS family is recorded but not yet honored\n" +

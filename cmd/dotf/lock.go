@@ -39,7 +39,7 @@ type lockOpts struct {
 func setLockFlags(fs *flag.FlagSet) *lockOpts {
 	o := &lockOpts{}
 	fs.StringVar(&o.manifest, "manifest", "", manifestFlagUsage)
-	fs.StringVar(&o.lock, "lock", "", "path to the output lock file, overriding the manifest sibling default")
+	fs.StringVar(&o.lock, "lock", "", "path to the output lock file, overriding the manifest's sibling dotf.lock")
 	fs.Var(&o.only, "only", "lock only these named packages, independent of class (repeatable)")
 	fs.Var(&o.skip, "skip", "exclude these named packages after selection (repeatable)")
 	fs.Var(&o.platforms, "platform", "additional os/arch target to lock beyond the host (repeatable)")
@@ -401,12 +401,15 @@ func platformToken(info platform.Info) string {
 	return string(info.OS) + "/" + info.Arch.ReleaseArch()
 }
 
-// lockOutputPath resolves where the lock is written or checked: the --lock
-// override wins, otherwise the manifest/dotf.lock under the repo root. Erroring
-// when repoRoot is empty is correct — you cannot write into the embed.
+// lockOutputPath resolves where the lock is written or checked, with the same
+// precedence install/apply/setup/status read it (lockfile.ResolvePath): the
+// --lock override, then the dotf.lock sibling of --manifest, then of
+// $DOTF_MANIFEST, and only for the embedded default manifest the
+// manifest/dotf.lock under the repo root. Erroring when repoRoot is empty there
+// is correct — you cannot write into the embed.
 func lockOutputPath(o *lockOpts, repoRoot string) (string, error) {
-	if o.lock != "" {
-		return o.lock, nil
+	if p := lockfile.ResolvePath(o.lock, o.manifest, os.Getenv("DOTF_MANIFEST")); p != "" {
+		return p, nil
 	}
 	if repoRoot == "" {
 		return "", errors.New("could not locate the dotfiles repo root (set DOTFILES_ROOT) to write manifest/dotf.lock")
