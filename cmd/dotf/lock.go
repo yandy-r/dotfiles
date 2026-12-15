@@ -121,13 +121,13 @@ func runLock(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	// A nil lock: resolution downloads and hashes fresh, so no lock is consulted.
 	engine := backend.Default(r, nil, resolveRepoRoot(), nil)
 
-	lock, failures := resolveLock(engine, pkgs, targets, agnosticPins(committed))
+	lock, fallbacks, failures := resolveLock(engine, pkgs, targets, agnosticPins(committed))
 	printLockSummary(stderr, lock, failures)
 	failed := len(failures) > 0
 
 	switch {
 	case o.check:
-		return runLockCheck(stdout, stderr, o, committed, lock, failed)
+		return runLockCheck(stdout, stderr, o, committed, lock, refreshCommand(targets, fallbacks), failed)
 	case o.jsonOut:
 		// --json wins the output format even when --dry-run is also set (both are
 		// no-write): the documented `dotf lock --dry-run --json` must emit JSON.
@@ -167,9 +167,11 @@ func runLock(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 // derived from the lock may miss the OS its gates allow (a macOS-only checksummed
 // script-url in a lock whose only per-platform targets are Debian). When none of
 // targets applies, it is resolved under the first canonical lock target that
-// does: its checksum is the same on every platform.
-func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []platform.Info, agnostic map[string]bool) (*lockfile.Lock, []lockFailure) {
+// does: its checksum is the same on every platform. Those fallback targets are
+// returned so a drift hint can name them.
+func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []platform.Info, agnostic map[string]bool) (*lockfile.Lock, []platform.Info, []lockFailure) {
 	lock := &lockfile.Lock{Version: lockfile.Version}
+	var fallbacks []platform.Info
 	var failures []lockFailure
 
 	for _, pkg := range pkgs {
@@ -186,6 +188,7 @@ func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []plat
 		if len(pkgTargets) == 0 && agnostic[pkg.Name] {
 			if t, ok := firstApplicableLockTarget(engine, pkg); ok {
 				pkgTargets = []platform.Info{t}
+				fallbacks = appendTarget(fallbacks, t)
 			}
 		}
 		for _, target := range pkgTargets {
@@ -202,7 +205,7 @@ func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []plat
 		lock.Packages = append(lock.Packages, lp)
 	}
 
-	return lock, failures
+	return lock, fallbacks, failures
 }
 
 // applicableTargets returns the targets pkg may resolve for. Lock resolution
@@ -432,7 +435,7 @@ func writeLockFile(path string, lock *lockfile.Lock) error {
 // for manifest/dotf.lock, which no dependency bot manages; CI runs it in go.yml.
 // Both sides are normalized through canonicalLock so cosmetic formatting never
 // triggers false drift.
-func runLockCheck(stdout, stderr io.Writer, o *lockOpts, committed, resolved *lockfile.Lock, failed bool) int {
+func runLockCheck(stdout, stderr io.Writer, o *lockOpts, committed, resolved *lockfile.Lock, refresh string, failed bool) int {
 	// A resolution failure means we could not compute the fresh lock, so we
 	// cannot honestly claim the committed lock is stale. Report a distinct error
 	// verdict (the per-failure diagnostics were already printed to stderr) rather
@@ -454,7 +457,7 @@ func runLockCheck(stdout, stderr io.Writer, o *lockOpts, committed, resolved *lo
 	if want != got {
 		_, _ = io.WriteString(stdout, "check=drift\n")
 		_, _ = fmt.Fprintf(stderr, "%s: dotf.lock is stale; run `%s` to refresh %s\n",
-			progName, refreshCommand(committed, o.platforms), lockPathForMessage(o))
+			progName, refresh, lockPathForMessage(o))
 		return 1
 	}
 
@@ -463,21 +466,18 @@ func runLockCheck(stdout, stderr io.Writer, o *lockOpts, committed, resolved *lo
 }
 
 // refreshCommand renders the `dotf lock` invocation that rewrites the lock for
-// the same targets --check resolved: one --platform per committed target plus
-// any extra --platform. It is plain `dotf lock` when there are none.
-func refreshCommand(committed *lockfile.Lock, extra []string) string {
-	var tokens []string
-	if committed != nil {
-		tokens = committedTargets(committed)
-	}
-	for _, p := range extra {
-		if !slices.Contains(tokens, p) {
-			tokens = append(tokens, p)
-		}
+// every target --check resolved: the committed targets, any --platform, and the
+// fallback targets that kept gated platform-agnostic pins, so following the
+// hint preserves the coverage that was checked.
+func refreshCommand(targets, fallbacks []platform.Info) string {
+	all := append(append([]platform.Info(nil), targets...), fallbacks...)
+	var uniq []platform.Info
+	for _, t := range all {
+		uniq = appendTarget(uniq, t)
 	}
 	cmd := "dotf lock"
-	for _, t := range tokens {
-		cmd += " --platform " + t
+	for _, t := range uniq {
+		cmd += " --platform " + platformToken(t)
 	}
 	return cmd
 }

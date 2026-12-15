@@ -773,4 +773,23 @@ checksums = { "linux/x86_64" = "%s" }
 	if !strings.Contains(out.String(), "check=current") {
 		t.Errorf("check stdout = %q, want check=current", out.String())
 	}
+
+	// On drift, the refresh hint names the fallback target that kept the
+	// macOS-only pin, so following it does not drop that pin.
+	drifted, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	drifted = bytes.Replace(drifted, []byte(strings.Repeat("d", 64)), []byte(strings.Repeat("e", 64)), 1)
+	if err := os.WriteFile(manifestPath, drifted, 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	out.Reset()
+	errb.Reset()
+	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake()); code != 1 {
+		t.Fatalf("check (drift) code = %d, want 1 (stderr=%q)", code, errb.String())
+	}
+	if want := "run `dotf lock --platform debian/amd64 --platform macos/amd64` to refresh"; !strings.Contains(errb.String(), want) {
+		t.Errorf("drift stderr = %q, want the refresh hint %q", errb.String(), want)
+	}
 }
