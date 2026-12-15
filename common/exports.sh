@@ -647,9 +647,10 @@ if type is_wsl >/dev/null 2>&1 && is_wsl; then
     export WSLENV
 
     # Fix for WSL clock drift: pin TZ to the distro's zone from /etc/timezone
-    # unless TZ is already set. Without that file (Fedora, Arch, ...) TZ stays
-    # unset so libc keeps using /etc/localtime instead of forcing UTC.
-    if [[ -z "${TZ:-}" && -r /etc/timezone ]]; then
+    # unless TZ is already set (even to empty, which libc reads as UTC).
+    # Without that file (Fedora, Arch, ...) TZ stays unset so libc keeps using
+    # /etc/localtime instead of forcing UTC.
+    if [[ -z "${TZ+x}" && -r /etc/timezone ]]; then
         _dotfiles_wsl_tz=""
         IFS= read -r _dotfiles_wsl_tz </etc/timezone 2>/dev/null || true
         if [[ -n "$_dotfiles_wsl_tz" ]]; then

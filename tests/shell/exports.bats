@@ -347,6 +347,8 @@ PROBE
 	out="$(probe_wsl DOTFILES_OS=debian DOTFILES_CONTAINER=wsl WSLENV="FOO/p:USERNAME/u" TZ=America/New_York)"
 	expect_field WSLENV "FOO/p:USERNAME/u:USERPROFILE/up" "$out"
 	expect_field TZ America/New_York "$out"
+	# An explicitly empty TZ is a setting (UTC), not "unset": it is kept.
+	expect_field TZ "" "$(probe_wsl DOTFILES_OS=debian DOTFILES_CONTAINER=wsl TZ=)"
 }
 
 @test "non-WSL Linux gets no WSL exports and the X11/xdg helpers" {
