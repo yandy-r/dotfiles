@@ -1,6 +1,7 @@
 package sysconfig
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,10 @@ type FileSystem interface {
 	// for a subsequent privileged copy. The temp file is NOT rooted — it is a
 	// staging file destined for a "sudo cp" to its final path.
 	WriteTemp(prefix string, content []byte) (string, error)
+
+	// RemoveTemp deletes a staging file WriteTemp returned. Like WriteTemp it
+	// is NOT rooted: name is the path WriteTemp gave back.
+	RemoveTemp(name string) error
 
 	// Exists reports whether name (resolved against the root) exists.
 	Exists(name string) bool
@@ -62,6 +67,15 @@ func (fs osFileSystem) WriteTemp(prefix string, content []byte) (string, error) 
 		return "", fmt.Errorf("sysconfig: close temp %q: %w", name, err)
 	}
 	return name, nil
+}
+
+// RemoveTemp deletes the staging file at name. A file that is already gone is
+// not an error.
+func (fs osFileSystem) RemoveTemp(name string) error {
+	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("sysconfig: remove temp %q: %w", name, err)
+	}
+	return nil
 }
 
 // Exists stats filepath.Join(root, name).
