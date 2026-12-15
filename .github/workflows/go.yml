@@ -13,6 +13,8 @@ on:
       - '.goreleaser.yml'
       - '.github/workflows/go.yml'
       - '.golangci.yml'
+      - 'mise/config.toml'
+      - 'scripts/golangci-lint-version.sh'
   push:
     branches:
       - main
@@ -27,6 +29,8 @@ on:
       - '.goreleaser.yml'
       - '.github/workflows/go.yml'
       - '.golangci.yml'
+      - 'mise/config.toml'
+      - 'scripts/golangci-lint-version.sh'
 
 permissions:
   contents: read
@@ -50,10 +54,19 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      - name: Read the golangci-lint pin
+        # mise/config.toml is the single source, so local and CI lint run the
+        # same version.
+        id: golangci
+        run: |
+          set -euo pipefail
+          version="$(scripts/golangci-lint-version.sh)"
+          echo "version=v${version}" >> "$GITHUB_OUTPUT"
+
       - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.12.2
+          version: ${{ steps.golangci.outputs.version }}
 
       - name: Lock freshness
         # `dotf lock --check` re-resolves every os/arch manifest/dotf.lock
