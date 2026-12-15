@@ -323,8 +323,18 @@ PROBE
 	local out
 	out="$(probe_wsl DOTFILES_OS=debian DOTFILES_CONTAINER=wsl)"
 	expect_field WSLENV "USERPROFILE/up:USERNAME/u" "$out"
-	[ -n "$(field TZ "$out")" ] && [ "$(field TZ "$out")" != unset ] || fail "TZ not set on WSL:
-$out"
+	# TZ comes only from /etc/timezone; without it TZ stays unset (no forced UTC).
+	if [[ -r /etc/timezone ]]; then
+		local want_tz=""
+		IFS= read -r want_tz </etc/timezone || true
+		if [[ -n "$want_tz" ]]; then
+			expect_field TZ "$want_tz" "$out"
+		else
+			expect_field TZ unset "$out"
+		fi
+	else
+		expect_field TZ unset "$out"
+	fi
 	expect_field COPY clip.exe "$out"
 	expect_field PASTE "powershell.exe Get-Clipboard" "$out"
 	expect_field OPEN explorer.exe "$out"
