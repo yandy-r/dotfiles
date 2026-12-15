@@ -101,7 +101,7 @@ For security, direnv requires explicit approval before executing `.envrc` files:
 direnv allow          # or alias: da
 
 # Deny current directory's .envrc
-direnv deny           # or alias: dd
+direnv deny           # or alias: dny
 
 # Edit .envrc file
 direnv edit           # or alias: de
@@ -114,7 +114,7 @@ direnv edit           # or alias: de
 | `da`    | `direnv allow`  | Allow .envrc in current directory   |
 | `dr`    | `direnv reload` | Reload direnv                       |
 | `ds`    | `direnv status` | Show direnv status                  |
-| `dd`    | `direnv deny`   | Deny .envrc in current directory    |
+| `dny`   | `direnv deny`   | Deny .envrc in current directory    |
 | `de`    | `direnv edit`   | Edit .envrc in current directory    |
 | `envrc` | `init-envrc`    | Initialize new .envrc with template |
 
