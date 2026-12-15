@@ -76,16 +76,16 @@ When `eza` is installed, these aliases provide enhanced file listing with icons 
 
 ### File Operations
 
-| Alias   | Command                      | Description                  |
-| ------- | ---------------------------- | ---------------------------- |
-| `mv`    | `mv -v`                      | Move with verbose output     |
-| `cp`    | `cp -v`                      | Copy with verbose output     |
-| `rm`    | `rm -v`                      | Remove with verbose output   |
-| `rmd`   | `rm -rf`                     | Remove directory recursively |
-| `rmdir` | `rm -rf`                     | Remove directory recursively |
-| `fs`    | `stat -f '%z bytes'` (macOS) | Get file size in bytes       |
-| `du1`   | `du -h -d 1`                 | Disk usage one level deep    |
-| `dus`   | `du -sh`                     | Summarized disk usage        |
+| Alias   | Command                                                                | Description                  |
+| ------- | ---------------------------------------------------------------------- | ---------------------------- |
+| `mv`    | `mv -v`                                                                | Move with verbose output     |
+| `cp`    | `cp -v`                                                                | Copy with verbose output     |
+| `rm`    | `rm -v`                                                                | Remove with verbose output   |
+| `rmd`   | `rm -rf`                                                               | Remove directory recursively |
+| `rmdir` | `rm -rf`                                                               | Remove directory recursively |
+| `fs`    | `stat -f '%z bytes'` (macOS), `stat --printf='%s bytes\n'` (elsewhere) | Get file size in bytes       |
+| `du1`   | `du -h -d 1`                                                           | Disk usage one level deep    |
+| `dus`   | `du -sh`                                                               | Summarized disk usage        |
 
 ---
 
