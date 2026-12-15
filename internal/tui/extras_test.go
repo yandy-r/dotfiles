@@ -102,18 +102,6 @@ func TestPackageOptions_Extras(t *testing.T) {
 	}
 }
 
-// TestPackageOptions_ZeroExtrasMatchesPackageOptions pins the exported
-// PackageOptions to the zero Extras.
-func TestPackageOptions_ZeroExtrasMatchesPackageOptions(t *testing.T) {
-	m := extrasManifest()
-	intents := []string{"base", "dev", "desktop"}
-	got := PackageOptions(m, intents, platform.Info{}, nil, make(map[string]struct{}), nil)
-	want := packageOptions(m, intents, Extras{}, platform.Info{}, nil, make(map[string]struct{}), nil)
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("PackageOptions = %v, want %v", got, want)
-	}
-}
-
 // TestRunAccessible_Extras asserts --with/--all packages are shown in the
 // Packages step and kept when the user confirms, and can be unticked there.
 func TestRunAccessible_Extras(t *testing.T) {

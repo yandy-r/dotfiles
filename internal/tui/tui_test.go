@@ -311,14 +311,14 @@ func TestPackageOptions(t *testing.T) {
 				offered[name] = struct{}{}
 			}
 
-			options := PackageOptions(m, tt.intents, platform.Info{}, nil, offered, tt.selected)
+			options := packageOptions(m, tt.intents, Extras{}, platform.Info{}, nil, offered, tt.selected)
 
 			gotValues := make([]string, 0, len(options))
 			for _, opt := range options {
 				gotValues = append(gotValues, opt.Value)
 			}
 			if !reflect.DeepEqual(gotValues, tt.wantValues) {
-				t.Fatalf("PackageOptions() values = %v, want %v", gotValues, tt.wantValues)
+				t.Fatalf("packageOptions() values = %v, want %v", gotValues, tt.wantValues)
 			}
 
 			for _, opt := range options {
@@ -332,7 +332,7 @@ func TestPackageOptions(t *testing.T) {
 			// next evaluation preserves the user's state for it.
 			for _, opt := range options {
 				if _, ok := offered[opt.Value]; !ok {
-					t.Errorf("offered missing %q after PackageOptions()", opt.Value)
+					t.Errorf("offered missing %q after packageOptions()", opt.Value)
 				}
 			}
 		})
@@ -418,7 +418,7 @@ func siblingManifest() *manifest.Manifest {
 	}
 }
 
-func TestPackagesForHost(t *testing.T) {
+func TestForHost(t *testing.T) {
 	m := siblingManifest()
 
 	tests := []struct {
@@ -455,24 +455,24 @@ func TestPackagesForHost(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := PackagesForHost(m, []string{"desktop"}, tt.info, engineApplies())
+			got := forHost(m, PackagesForIntents(m, []string{"desktop"}), tt.info, engineApplies())
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("PackagesForHost() = %v, want %v", got, tt.want)
+				t.Errorf("forHost() = %v, want %v", got, tt.want)
 			}
 
-			options := PackageOptions(m, []string{"desktop"}, tt.info, engineApplies(), map[string]struct{}{}, nil)
+			options := packageOptions(m, []string{"desktop"}, Extras{}, tt.info, engineApplies(), map[string]struct{}{}, nil)
 			values := make([]string, 0, len(options))
 			for _, opt := range options {
 				values = append(values, opt.Value)
 			}
 			if !reflect.DeepEqual(values, tt.want) {
-				t.Errorf("PackageOptions() values = %v, want %v", values, tt.want)
+				t.Errorf("packageOptions() values = %v, want %v", values, tt.want)
 			}
 		})
 	}
 }
 
-// TestPackagesForHost_EmbeddedManifestShowsOneVariantPerApp is the regression
+// TestForHost_EmbeddedManifestShowsOneVariantPerApp is the regression
 // for the guided apply wizard listing an app once per install base (e.g.
 // teams-for-linux, -arm64, -macos, -arch): on every representative desktop host
 // the offered list across all intents holds at most one entry per
@@ -512,7 +512,7 @@ func TestWizardHost(t *testing.T) {
 	}
 }
 
-func TestPackagesForHost_EmbeddedManifestShowsOneVariantPerApp(t *testing.T) {
+func TestForHost_EmbeddedManifestShowsOneVariantPerApp(t *testing.T) {
 	sub, err := fs.Sub(dotfiles.ManifestFS, "manifest")
 	if err != nil {
 		t.Fatalf("fs.Sub() error = %v", err)
@@ -556,7 +556,7 @@ func TestPackagesForHost_EmbeddedManifestShowsOneVariantPerApp(t *testing.T) {
 	for _, host := range hosts {
 		t.Run(string(host.OS)+"/"+string(host.Arch), func(t *testing.T) {
 			seen := make(map[string]string)
-			for _, name := range PackagesForHost(m, intents, WizardHost(host, host.OS), applies) {
+			for _, name := range forHost(m, PackagesForIntents(m, intents), WizardHost(host, host.OS), applies) {
 				base := baseOf(name)
 				if prev, dup := seen[base]; dup {
 					t.Errorf("app %q offered twice: %q and %q", base, prev, name)
@@ -665,12 +665,12 @@ func TestWizardDefaultSet_EmbeddedPinned(t *testing.T) {
 		"zsh-autosuggestions",
 		"zsh-syntax-highlighting",
 	}
-	if got, want := PackagesForHost(m, intents, headless, engineApplies()), wantHost; !slices.Equal(got, want) {
+	if got, want := forHost(m, PackagesForIntents(m, intents), headless, engineApplies()), wantHost; !slices.Equal(got, want) {
 		t.Errorf("wizard pre-ticked packages on headless Arch = %q, want %q", got, want)
 	}
 }
 
-func TestPackagesForHost_EmbeddedDesktopGates(t *testing.T) {
+func TestForHost_EmbeddedDesktopGates(t *testing.T) {
 	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
 	if err != nil {
 		t.Fatalf("load embedded manifest: %v", err)
@@ -693,7 +693,7 @@ func TestPackagesForHost_EmbeddedDesktopGates(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			host := platform.Info{OS: tt.os, PkgMgr: tt.pkgMgr, Arch: platform.ArchX86_64, Desktop: tt.desktop}
-			pkgs := PackagesForHost(m, intents, host, applies)
+			pkgs := forHost(m, PackagesForIntents(m, intents), host, applies)
 			for _, pkg := range gated {
 				if got, want := slices.Contains(pkgs, pkg), slices.Contains(tt.want, pkg); got != want {
 					t.Errorf("%s applicable = %t, want %t", pkg, got, want)
