@@ -133,7 +133,10 @@ nul_paths_to_lines() {
 }
 
 # list_scoped_repo_files [root_dir] [scope] [diff_filter]
-# Prints repo-relative paths changed in the given git scope. diff_filter is the
+# Prints repo-relative paths changed in the given git scope. When
+# STYLE_GIT_ROOT is set, git is asked there instead of in root_dir: lint
+# --staged runs in an index snapshot that is not a repository itself, while
+# the scope still comes from the real one. diff_filter is the
 # git --diff-filter set for tracked changes (default ACMR: deleted files are
 # left out, since there is nothing to format or lint in them). Untracked files
 # are listed for the all and unstaged scopes whatever the filter. A filter
@@ -143,10 +146,11 @@ list_scoped_repo_files() {
   local root_dir="${1:-$(detect_project_root)}"
   local scope="${2:-all}"
   local diff_filter="${3:-ACMR}"
+  local git_root="${STYLE_GIT_ROOT:-$root_dir}"
   local -a diff_args=(-z --name-only "--diff-filter=${diff_filter}")
   [[ "$diff_filter" == *D* ]] && diff_args+=(--no-renames)
 
-  if ! is_git_repo "$root_dir"; then
+  if ! is_git_repo "$git_root"; then
     return 0
   fi
 
@@ -159,7 +163,7 @@ list_scoped_repo_files() {
   esac
 
   (
-    cd "$root_dir" || return
+    cd "$git_root" || return
     case "$scope" in
       all)
         {

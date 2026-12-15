@@ -233,7 +233,7 @@ exec $SHELL -l
 `bin/style.sh` (and its wrappers `bin/lint.sh` / `bin/format.sh`) accept three mutually exclusive git-scope flags:
 
 - `--modified` — all modified files: staged + unstaged + untracked (broadest scope)
-- `--staged` — only files in the git index (what `git commit` will record)
+- `--staged` — only files in the git index (what `git commit` will record); `lint --staged` reads their staged content, from a temporary `git checkout-index` copy when the working tree differs
 - `--unstaged` — only unstaged working-tree changes + untracked files (what's dirty but not yet staged)
 
 Use `--staged` for pre-commit gating of exactly what will be committed (this is what the lefthook pre-commit hook runs). Use `--unstaged` for cleanup of in-progress work before staging. Use `--modified` when you want everything. Omitting the flag runs against the full repo tree.
