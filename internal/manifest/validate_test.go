@@ -885,6 +885,35 @@ name = "tool"
 backend = "pkg"
 names = { pacman = "tool" }
 os = "omarchy"`, wantErr: ""},
+		// The lock records only os/arch and an Omarchy host locks as plain
+		// arch, so a pinned package gated on os = "omarchy" could never get a
+		// lock entry and would fail closed at install (YAN-3528).
+		{name: "omarchy rejected on a pinned package", pkg: `
+name = "tool"
+backend = "github-release"
+repo = "owner/tool"
+tag = "v1.2.3"
+sha256 = "` + validSHA + `"
+os = "omarchy"`, wantErr: `os "omarchy" cannot gate a pinned package`},
+		{name: "omarchy rejected on an explicitly pinned custom-script", pkg: `
+name = "tool"
+backend = "custom-script"
+script = "bin/install-tool.sh"
+class = "pinned"
+justification = "test"
+os = "omarchy"`, wantErr: `os "omarchy" cannot gate a pinned package`},
+		{name: "omarchy accepted on a rolling script-url", pkg: `
+name = "tool"
+backend = "script-url"
+url = "https://example.com/install.sh"
+os = "omarchy"`, wantErr: ""},
+		{name: "exclude_os omarchy accepted on a pinned package", pkg: `
+name = "tool"
+backend = "github-release"
+repo = "owner/tool"
+tag = "v1.2.3"
+sha256 = "` + validSHA + `"
+exclude_os = ["omarchy"]`, wantErr: ""},
 		{name: "windows accepted", pkg: `
 name = "tool"
 backend = "pkg"

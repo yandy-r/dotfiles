@@ -323,8 +323,8 @@ func lockTargets(r exec.Runner, platforms []string, committed *lockfile.Lock) ([
 // redhat target) and no host-only facet. The lock records only os/arch, so a
 // facet the token cannot carry (Omarchy, Linuxbrew as the primary manager)
 // must not shape what gets locked, or the lock would depend on the writing
-// host. Omarchy hosts lock as plain arch: a pinned package gated on
-// os = "omarchy" is not lockable.
+// host. Omarchy hosts lock as plain arch, so manifest validation rejects a
+// pinned package gated on os = "omarchy" (it could never be locked).
 func lockTarget(os platform.OS, arch platform.Arch) platform.Info {
 	return platform.Info{OS: os, Arch: arch, PkgMgr: platform.NativePkgMgr(os)}
 }
