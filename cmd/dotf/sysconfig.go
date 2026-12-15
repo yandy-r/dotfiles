@@ -28,8 +28,10 @@ import (
 // host turns out converged) so a converged host still reports converged rather
 // than re-enabling ufw every run. It returns exit code 1 when any step fails (or
 // the confirmation is declined), and 130 when the user aborts the confirmation
-// prompt with Ctrl+C.
-func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) int {
+// prompt with Ctrl+C or interrupts the execute step (SIGINT/SIGTERM/SIGHUP),
+// which runs under the same signal context as install/apply: the in-flight
+// child is killed and no further step is dispatched.
+func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) (code int) {
 	fs := flag.NewFlagSet("sysconfig", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -113,7 +115,19 @@ func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 		cancel = sudo.KeepAlive(context.Background(), r)
 	}
 
-	res := engine.Execute(plan)
+	// Execute step: scoped to the signal context only after the confirmation,
+	// so the prompt keeps its own Ctrl+C handling. The plan is runner-free
+	// data, so a fresh engine over the signal-aware runner executes it.
+	ctx, execR, stop := withExecutionSignals(r)
+	defer stop()
+	defer func() {
+		if ctxAbortExitCode(ctx) && code != 2 {
+			_, _ = fmt.Fprintf(stderr, "%s: aborted\n", progName)
+			code = abortExitCode
+		}
+	}()
+
+	res := sysconfig.Default(execR, "").ExecuteContext(ctx, plan)
 	if err := printSysconfigResults(stdout, res); err != nil {
 		return reportErr(stderr, err)
 	}

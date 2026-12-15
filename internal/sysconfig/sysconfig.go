@@ -20,6 +20,7 @@
 package sysconfig
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -254,9 +255,20 @@ func (e *Engine) Plan(cfg Config, info platform.Info) (Plan, error) {
 // installed with a privileged copy. Inspect Result.Applied for per-step
 // outcomes.
 func (e *Engine) Execute(p Plan) Result {
+	return e.ExecuteContext(context.Background(), p)
+}
+
+// ExecuteContext is Execute that stops dispatching further Steps once ctx is
+// canceled (a user signal): the Steps not yet started are left out of
+// Result.Applied rather than recorded as failures, so an interrupted run
+// reports only what it attempted.
+func (e *Engine) ExecuteContext(ctx context.Context, p Plan) Result {
 	res := Result{Skipped: p.Skipped}
 
 	for _, step := range p.Steps {
+		if ctx.Err() != nil {
+			break
+		}
 		sr := StepResult{Step: step}
 		switch {
 		case step.File != nil:
