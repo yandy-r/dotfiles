@@ -107,6 +107,11 @@ jobs:
           shellcheck --version
           bin/lint.sh --shell
 
+      - name: No hard-coded home paths
+        # Installers append PATH lines with the installing user's home into the
+        # symlinked rc files; bash/, zsh/ and common/ must use $HOME instead.
+        run: scripts/host-paths-check.sh
+
   espanso:
     # Agent prompts must render for every profile and fit the 4000-character
     # /goal paste limit; also shellchecks the extensionless render script,

@@ -44,7 +44,7 @@ aliases that do exist are thin wrappers and are not identical to what CI runs:
 `bin/style.sh` is the single style dispatcher; `bin/lint.sh` and `bin/format.sh` are wrappers over it.
 
 ```bash
-npm run lint          # bin/lint.sh --shell --go
+npm run lint          # secrets + host-path policy, then bin/lint.sh --shell --go
 bin/lint.sh --fix --shell --go
 ```
 
@@ -166,6 +166,13 @@ smoke and bats steps against the system `/bin/bash` 3.2.
 shellcheck cannot parse zsh, so `zsh/zshrc`, `zsh/zprofile`, `*.zsh` files and zsh-shebang scripts get a
 `zsh -n` syntax check instead. The `shellcheck` job installs zsh for this. Where zsh is missing, the lint skips
 those files and says so. `tests/shell/style-shell-lint.bats` covers the file discovery.
+
+The same job then runs `scripts/host-paths-check.sh` (also part of `npm run lint`, and alone as
+`npm run lint:host-paths`). It fails when a tracked file under `bash/`, `zsh/` or `common/` holds a literal home
+directory such as `/home/<user>/…` or `/Users/<user>/…`. Tool installers append such PATH lines to `~/.bashrc`,
+`~/.zshrc` and `~/.profile`, which are symlinks into this repository. Use `$HOME` instead (see `setup_user_paths` in
+`common/paths.sh`), or put the line in a `dotfiles.local/` override. `/home/linuxbrew` and `/Users/Shared` are
+allowed. `tests/shell/host-paths.bats` covers the check.
 
 ## Tier 2 — Local container rehearsal (pre-PR)
 
