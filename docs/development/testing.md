@@ -21,8 +21,10 @@ go test -race ./...
 golangci-lint run ./...
 ```
 
-`golangci-lint` is pinned to **v2.12.2** in both Go workflows — install that exact version locally, because a newer
-release will surface findings CI does not have and an older one will miss findings CI does.
+`golangci-lint` is pinned once, in `mise/config.toml`. CI reads that pin through `scripts/golangci-lint-version.sh`, so
+local and CI runs report the same findings. Run `mise install golangci-lint` before the first Go lint and after each
+bump: without the binary, `bin/lint.sh --go` (and so `npm run lint` and the lefthook hooks) fails. A bump also needs the
+new tarball checksum in `GOLANGCI_LINT_SHA256` in `.github/workflows/shell.yml`.
 
 `internal/backend/route_matrix_test.go` checks the real manifest offline. Each package family with two or more
 entries that `--only <name>` expands (`<name>` plus any `manifest.PlatformSiblingSuffixes` sibling) must
@@ -121,10 +123,10 @@ read the host's `/etc/os-release`.
 
 ### CI jobs
 
-| Workflow                      | Jobs                       | Path filters                                                                                                                        |
-| ----------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/go.yml`    | `test`, `fedora`           | `**.go`, `go.mod`, `go.sum`, `manifest/**`, `bin/**`, `plasma/**`, `bootstrap.sh`, `.goreleaser.yml`, its own path, `.golangci.yml` |
-| `.github/workflows/shell.yml` | `shellcheck`, `regression` | `**.sh`, `common/**`, `bin/**`, `bash/**`, `zsh/**`, `shellcheck/**`, `tests/**`, its own path                                      |
+| Workflow                      | Jobs                       | Path filters                                                                                                                                                                                |
+| ----------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/go.yml`    | `test`, `fedora`           | `**.go`, `go.mod`, `go.sum`, `manifest/**`, `bin/**`, `plasma/**`, `bootstrap.sh`, `.goreleaser.yml`, its own path, `.golangci.yml`, `mise/config.toml`, `scripts/golangci-lint-version.sh` |
+| `.github/workflows/shell.yml` | `shellcheck`, `regression` | `**.sh`, `common/**`, `bin/**`, `bash/**`, `zsh/**`, `shellcheck/**`, `tests/**`, `espanso/**`, `mise/config.toml`, its own path                                                            |
 
 #### The Fedora container job
 
