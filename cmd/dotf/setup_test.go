@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -164,7 +165,7 @@ func TestRunModuleSteps_ExecutesInOrder(t *testing.T) {
 	}}
 	fake := &fakeStepEngines{}
 
-	results := runModuleSteps(mod, fake, platform.Info{})
+	results := runModuleSteps(context.Background(), mod, fake, platform.Info{})
 
 	wantCalls := []string{"custom-script:bin/a.sh", "pkg:git", "symlink:bash/bashrc", "sysconfig:firewall"}
 	if !equalStringSlices(fake.calls, wantCalls) {
@@ -194,7 +195,7 @@ func TestRunModuleSteps_FailureIsNonFatal(t *testing.T) {
 	}}
 	fake := &fakeStepEngines{fail: map[string]error{"pkg:git": errors.New("boom")}}
 
-	results := runModuleSteps(mod, fake, platform.Info{})
+	results := runModuleSteps(context.Background(), mod, fake, platform.Info{})
 
 	// The failing step does not abort the loop: the third step still ran.
 	wantCalls := []string{"custom-script:bin/a.sh", "pkg:git", "symlink:bash/bashrc"}
@@ -273,7 +274,7 @@ func TestRealStepEngines_SymlinkStepsShareOneBackupDir(t *testing.T) {
 	mod := manifest.Module{Name: "two", Steps: []manifest.ModuleStep{
 		{Symlink: "bash/bashrc"}, {Symlink: "zsh/zshrc"},
 	}}
-	for _, res := range runModuleSteps(mod, eng, platform.Info{OS: platform.OSDebian}) {
+	for _, res := range runModuleSteps(context.Background(), mod, eng, platform.Info{OS: platform.OSDebian}) {
 		if res.status != "ok" {
 			t.Fatalf("step %d (%s) = %s: %v", res.index, res.target, res.status, res.err)
 		}
@@ -389,7 +390,7 @@ steps = [
 			engine:   backend.Default(fake, nil, repoRoot, nil),
 			repoRoot: repoRoot,
 		}
-		return runModuleSteps(mod, eng, platform.Info{}), ranScripts(t, fake)
+		return runModuleSteps(context.Background(), mod, eng, platform.Info{}), ranScripts(t, fake)
 	}
 
 	// Overlay module: both steps run from the overlay root.
@@ -515,5 +516,55 @@ func TestEmbeddedOnedriveModule_InstallsClientOncePerHost(t *testing.T) {
 		if len(applicable) != 1 {
 			t.Errorf("os=%s: applicable client packages = %v, want exactly one", info.OS, applicable)
 		}
+	}
+}
+
+// TestRunSetup_SudoPrimeFailureFatal is the YAN-1368 exit-code pin: a failed
+// sudo prime is the documented hard abort (exit 3), not a step failure (1), and
+// no step runs after it.
+func TestRunSetup_SudoPrimeFailureFatal(t *testing.T) {
+	repoRoot := t.TempDir()
+	t.Setenv("DOTFILES_ROOT", repoRoot)
+	writeScript(t, repoRoot, "bin/onedrive-main-setup.sh")
+	path := writeTestManifest(t, testModuleManifest)
+
+	f := exectest.NewFake()
+	f.RunErrors[exectest.CommandKey("sudo", "-v")] = os.ErrPermission
+
+	var stdout, stderr bytes.Buffer
+	code := runSetup([]string{"--manifest", path, "--no-user-config", "--yes", "onedrive"}, &stdout, &stderr, f)
+
+	if code != 3 {
+		t.Fatalf("runSetup() code = %d, want 3 (sudo prime hard abort); stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "sudo prime") {
+		t.Errorf("stderr = %q, want a sudo prime diagnostic", stderr.String())
+	}
+	if strings.Contains(stderr.String(), "setup summary:") {
+		t.Errorf("stderr = %q, must not print a summary on a hard abort", stderr.String())
+	}
+	if scripts := ranScripts(t, f); len(scripts) != 0 {
+		t.Errorf("ran %v after a failed sudo prime, want nothing", scripts)
+	}
+}
+
+// TestRunModuleSteps_CanceledContextDispatchesNothing pins the abort gate: once
+// the run's context is canceled (a user signal), no further step is dispatched.
+func TestRunModuleSteps_CanceledContextDispatchesNothing(t *testing.T) {
+	mod := manifest.Module{Name: "m", Steps: []manifest.ModuleStep{
+		{CustomScript: "bin/a.sh"},
+		{Pkg: "git"},
+	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	fake := &fakeStepEngines{}
+	results := runModuleSteps(ctx, mod, fake, platform.Info{})
+
+	if len(fake.calls) != 0 {
+		t.Errorf("dispatched %v after cancel, want nothing", fake.calls)
+	}
+	if len(results) != 0 {
+		t.Errorf("results = %+v after cancel, want none", results)
 	}
 }

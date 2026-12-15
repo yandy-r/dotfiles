@@ -1,6 +1,7 @@
 package sysconfig
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -103,6 +104,29 @@ func TestEngine_Execute_RunsArgvStepsInOrder(t *testing.T) {
 	}
 	assertCall(t, calls[0], "sudo", []string{"hostnamectl", "set-hostname", "web01"})
 	assertCall(t, calls[1], "sudo", []string{"timedatectl", "set-timezone", "America/New_York"})
+}
+
+// TestEngine_ExecuteContext_CanceledRunsNothing pins the abort gate: a
+// canceled context dispatches no step and records none as a failure.
+func TestEngine_ExecuteContext_CanceledRunsNothing(t *testing.T) {
+	fake := exectest.NewFake()
+	eng := NewEngine(nil, fake, NewOSFileSystem(t.TempDir()))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	res := eng.ExecuteContext(ctx, Plan{
+		Steps:   []Step{{Domain: "hostname", Argv: []string{"sudo", "hostnamectl", "set-hostname", "web01"}}},
+		Skipped: []string{"locale"},
+	})
+	if len(res.Applied) != 0 {
+		t.Errorf("Result.Applied = %+v, want none after cancel", res.Applied)
+	}
+	if fmt.Sprint(res.Skipped) != fmt.Sprint([]string{"locale"}) {
+		t.Errorf("Result.Skipped = %v, want [locale]", res.Skipped)
+	}
+	if calls := fake.CallsSnapshot(); len(calls) != 0 {
+		t.Errorf("ran %+v after cancel, want nothing", calls)
+	}
 }
 
 func TestEngine_Execute_CollectsStepFailuresNonFatally(t *testing.T) {

@@ -467,7 +467,8 @@ var helpRegistry = []commandHelp{
 			"step plan and never primes sudo; executing non-interactively requires --yes.\n" +
 			"All symlink steps of one run share a single backup dir, named once on stderr\n" +
 			"(recover with dotf backup restore <id>).\n" +
-			"Exit codes: 0 converged, 1 step failures, 2 usage, 3 hard abort.",
+			"Exit codes: 0 converged, 1 step failures, 2 usage, 3 hard abort (sudo prime\n" +
+			"failure), 130 interrupted (Ctrl+C, SIGTERM or SIGHUP while steps run).",
 		examples: []string{
 			"dotf setup fingerprint",
 			"dotf setup onedrive --dry-run",

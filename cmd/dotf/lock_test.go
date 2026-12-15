@@ -793,3 +793,65 @@ checksums = { "linux/x86_64" = "%s" }
 		t.Errorf("drift stderr = %q, want the refresh hint %q", errb.String(), want)
 	}
 }
+
+// TestRunSetup_VerifiesLockedChecksum is the YAN-1368 lock pin: a setup pkg
+// step consults the committed lock exactly as install does. The manifest's
+// inline sha is CORRECT, so only the lock's wrong sha can fail the step: the
+// control run without a lock installs fine, the run with it fails on the
+// checksum mismatch.
+func TestRunSetup_VerifiesLockedChecksum(t *testing.T) {
+	body := []byte("#!/bin/sh\necho payload\n")
+	srv := lockTestServer(t, &body)
+	defer srv.Close()
+
+	manifestBody := fmt.Sprintf(`[[package]]
+name = "pinnedtool"
+backend = "script-url"
+url = "%s/pinned.sh"
+sha256 = "%s"
+
+[[module]]
+name = "pinned"
+steps = [{ pkg = "pinnedtool" }]
+`, srv.URL, lockSHA(body))
+
+	run := func(t *testing.T, withLock bool) (int, string) {
+		t.Helper()
+		dir := t.TempDir()
+		t.Setenv("DOTFILES_ROOT", dir)
+		manifestPath := filepath.Join(dir, "packages.toml")
+		if err := os.WriteFile(manifestPath, []byte(manifestBody), 0o644); err != nil {
+			t.Fatalf("write manifest: %v", err)
+		}
+		if withLock {
+			seed := fmt.Sprintf(`version = 1
+
+[[package]]
+name = "pinnedtool"
+backend = "script-url"
+url = "%s/pinned.sh"
+
+[[package.artifact]]
+sha256 = "%s"
+`, srv.URL, strings.Repeat("e", 64))
+			if err := os.WriteFile(filepath.Join(dir, "dotf.lock"), []byte(seed), 0o644); err != nil {
+				t.Fatalf("write seed lock: %v", err)
+			}
+		}
+		var out, errb bytes.Buffer
+		code := runSetup([]string{"--manifest", manifestPath, "--no-user-config", "--yes", "pinned"}, &out, &errb, exectest.NewFake())
+		return code, errb.String()
+	}
+
+	if code, stderr := run(t, false); code != 0 {
+		t.Fatalf("control (no lock): runSetup() code = %d, want 0; stderr=%q", code, stderr)
+	}
+
+	code, stderr := run(t, true)
+	if code != 1 {
+		t.Fatalf("runSetup() code = %d, want 1 (locked-sha mismatch); stderr=%q", code, stderr)
+	}
+	if !strings.Contains(stderr, "SHA256 mismatch") {
+		t.Errorf("stderr = %q, want the SHA256 mismatch diagnostic", stderr)
+	}
+}

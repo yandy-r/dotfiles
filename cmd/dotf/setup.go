@@ -12,6 +12,7 @@ import (
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 	"github.com/yandy-r/dotfiles/internal/privilege"
@@ -39,11 +40,15 @@ func setSetupFlags(fs *flag.FlagSet) *setupOpts {
 // runSetup resolves a named [[module]] and runs its ordered, typed steps through
 // the shipped engines (custom-script/symlink/pkg via their engines; sysconfig is
 // not yet wired and fails fast per step). Step failures are collected
-// non-fatally into a run-wide summary, mirroring dotf apply. Exit codes: 0
+// non-fatally into a run-wide summary, mirroring dotf apply. Pinned-artifact
+// checksums come from the dotf.lock beside the resolved manifest, exactly as
+// install/apply load it. From the sudo prime onward the steps run under the
+// same signal context as install/apply: a SIGINT/SIGTERM/SIGHUP kills the
+// in-flight child, skips the remaining steps and exits 130. Exit codes: 0
 // converged, 1 step failures (or a non-interactive run without --yes), 2 usage
 // (missing/unknown/too-many module names or a bad flag), 3 hard abort (sudo
-// prime failure).
-func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) int {
+// prime failure), 130 interrupted.
+func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) (code int) {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -69,6 +74,14 @@ func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 
 	m, err := manifest.Resolve(o.manifest, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS,
 		manifestOverlayOptions(noUserConfigEnabled(*noUserConfig), stderr))
+	if err != nil {
+		return reportErr(stderr, err)
+	}
+
+	// Load the lock beside the resolved manifest (embedded seed as fallback), as
+	// install/apply do, so a pkg step verifies pinned-artifact checksums. A
+	// missing sibling lock is tolerated.
+	lock, err := lockfile.Resolve("", o.manifest, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS)
 	if err != nil {
 		return reportErr(stderr, err)
 	}
@@ -113,18 +126,32 @@ func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	}
 
 	// Prime sudo once for the whole run (setup scripts and pkg installs may need
-	// it) and keep it warm across every step. A prime failure is a hard abort.
+	// it) and keep it warm across every step. A prime failure is a hard abort
+	// (exit 3), as in apply.
 	sudo := privilege.NewSudo()
 	if err := sudo.Prime(r); err != nil {
-		return reportErr(stderr, fmt.Errorf("sudo prime: %w", err))
+		return reportFatal(stderr, fmt.Errorf("sudo prime: %w", err))
 	}
-	cancel := sudo.KeepAlive(context.Background(), r)
+
+	// Execution phase: the same signal scope install/apply use. A signal
+	// cancels the in-flight child and HTTP download; the step loop stops, the
+	// results and summary still print, and the deferred mapping exits 130.
+	ctx, r, stop := withExecutionSignals(r)
+	defer stop()
+	defer func() {
+		if ctxAbortExitCode(ctx) && code != 2 {
+			_, _ = fmt.Fprintf(stderr, "%s: aborted\n", progName)
+			code = abortExitCode
+		}
+	}()
+
+	cancel := sudo.KeepAlive(ctx, r)
 	defer cancel()
 
-	engine := backend.Default(r, privilege.NewDropper(), resolveRepoRoot(), nil)
+	engine := backend.Default(r, privilege.NewDropper(), resolveRepoRoot(), lock)
 	eng := &realStepEngines{m: m, engine: engine, repoRoot: resolveRepoRoot(), home: setupHome(stderr), r: r}
 
-	results := runModuleSteps(mod, eng, info)
+	results := runModuleSteps(ctx, mod, eng, info)
 	// Named once per run, before anything that can fail: every symlink step
 	// shares one backup dir.
 	printSetupBackupDir(stderr, eng.backupDir)
@@ -160,9 +187,13 @@ type stepEngines interface {
 // runModuleSteps executes a module's steps in declaration order via eng,
 // collecting each outcome. A step failure never aborts the loop — later steps
 // still run — so the caller can report every failure in one run-wide summary.
-func runModuleSteps(mod manifest.Module, eng stepEngines, info platform.Info) []setupStepResult {
+// Once ctx is canceled (a user signal) no further step is dispatched.
+func runModuleSteps(ctx context.Context, mod manifest.Module, eng stepEngines, info platform.Info) []setupStepResult {
 	results := make([]setupStepResult, 0, len(mod.Steps))
 	for i, step := range mod.Steps {
+		if ctx.Err() != nil {
+			break
+		}
 		kind, target, ok := step.Resolve()
 		res := setupStepResult{index: i + 1, kind: kind, target: target}
 		if !ok {
