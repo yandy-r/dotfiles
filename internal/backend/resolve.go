@@ -92,8 +92,10 @@ func releaseAPIURL(apiURL, field string) (string, error) {
 // locked tag + asset, for a direct URL the locked URL. A release-API URL
 // (URLJSONField) records the API endpoint, not an artifact, so its artifact URL
 // is read from the API again and only the checksum comes from the lock. A nil lock or a miss
-// falls through to resolveArtifact. Used by Install; lock recording uses
-// lockArtifact.
+// falls through to resolveArtifact. A row recorded for another backend, tag or
+// URL is stale (the manifest moved without `dotf lock`, or an overlay replaced
+// the package): a pinned package fails closed, an unpinned one resolves from
+// the manifest. Used by Install; lock recording uses lockArtifact.
 func resolveArtifactLocked(pkg manifest.Package, info platform.Info, allowExts []string, lock *lockfile.Lock) (artifact, error) {
 	osTok, archTok := releaseTokens(info)
 	art, ok := lock.Artifact(pkg.Name, osTok, archTok)
@@ -101,6 +103,12 @@ func resolveArtifactLocked(pkg manifest.Package, info platform.Info, allowExts [
 		return resolveArtifact(pkg, info, allowExts)
 	}
 	lp, _ := lock.Package(pkg.Name)
+	if why := staleLockReason(pkg, lp); why != "" {
+		if lockfile.Pinnable(pkg) {
+			return artifact{}, fmt.Errorf("pinned artifact %q is %s; run `dotf lock`", pkg.Name, why)
+		}
+		return resolveArtifact(pkg, info, allowExts)
+	}
 	switch {
 	case pkg.Repo != "" && art.Asset != "":
 		if err := validateGitHubRepo(pkg.Repo); err != nil {
@@ -125,6 +133,22 @@ func resolveArtifactLocked(pkg manifest.Package, info platform.Info, allowExts [
 		return artifact{URL: u, Asset: urlAssetName(u), SHA256: art.SHA256}, nil
 	}
 	return resolveArtifact(pkg, info, allowExts)
+}
+
+// staleLockReason says why lp no longer describes pkg, or "" when it does. A
+// lock row is keyed by name only, so a row is current only while its recorded
+// backend, tag and URL (each compared when both sides set it) match the
+// manifest.
+func staleLockReason(pkg manifest.Package, lp lockfile.LockedPackage) string {
+	switch {
+	case lp.Backend != "" && lp.Backend != string(pkg.Backend):
+		return fmt.Sprintf("locked for backend %s but the manifest uses %s", lp.Backend, pkg.Backend)
+	case lp.Tag != "" && pkg.Tag != "" && lp.Tag != pkg.Tag:
+		return fmt.Sprintf("locked at %s but the manifest pins %s", lp.Tag, pkg.Tag)
+	case lp.URL != "" && pkg.URL != "" && lp.URL != pkg.URL:
+		return fmt.Sprintf("locked for %s but the manifest uses %s", lp.URL, pkg.URL)
+	}
+	return ""
 }
 
 // lockArtifact freezes pkg for info into a lockfile.Artifact. A repo package
