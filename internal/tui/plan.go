@@ -156,7 +156,7 @@ func confirmField(value *bool) *huh.Confirm {
 // selected intents), and a final confirmation. accessible runs the form in
 // huh's screen-reader-friendly mode (no redrawing); see runAccessible for
 // how that mode resolves the Packages step. applies narrows the Packages
-// step to what can install on the host (see PackagesForHost). Requested
+// step to what can install on the host (see forHost). Requested
 // intents are preselected alongside manifest defaults.
 //
 // The TUI path requires a TTY and is covered only via cmd/dotf dispatch and

@@ -76,18 +76,6 @@ func PackagesForIntents(m *manifest.Manifest, selected []string) []string {
 // so this package stays free of backend wiring and tests can stub it.
 type Applies func(pkg manifest.Package, info platform.Info) bool
 
-// PackagesForHost returns PackagesForIntents narrowed to the packages applies
-// admits on info. An app with one manifest entry per install base (e.g.
-// teams-for-linux, -arm64, -macos, -arch) lists every sibling in its intent,
-// but only one of them can install on a given host; without this filter the
-// wizard offered all of them, so the app appeared once per base even though
-// the rest would only report as not applicable. A name with no manifest
-// package entry has nothing to evaluate and is kept, as is everything when
-// applies is nil.
-func PackagesForHost(m *manifest.Manifest, selected []string, info platform.Info, applies Applies) []string {
-	return forHost(m, PackagesForIntents(m, selected), info, applies)
-}
-
 // Extras are packages the wizard adds, ticked, to the set the selected intents
 // resolve to: the `--with` and `--all` additions of `dotf apply`. The zero
 // value adds nothing.
@@ -110,8 +98,13 @@ func (e Extras) names(m *manifest.Manifest, selected []string) []string {
 	return append(out, e.With...)
 }
 
-// forHost narrows names to the packages applies admits on info (see
-// PackagesForHost).
+// forHost narrows names to the packages applies admits on info. An app with
+// one manifest entry per install base (e.g. teams-for-linux, -arm64, -macos,
+// -arch) lists every sibling in its intent, but only one of them can install
+// on a given host; without this filter the wizard offered all of them, so the
+// app appeared once per base even though the rest would only report as not
+// applicable. A name with no manifest package entry has nothing to evaluate
+// and is kept, as is everything when applies is nil.
 func forHost(m *manifest.Manifest, names []string, info platform.Info, applies Applies) []string {
 	if applies == nil {
 		return names
@@ -147,8 +140,8 @@ func WizardHost(detected platform.Info, os platform.OS) platform.Info {
 	return host
 }
 
-// PackageOptions builds the Packages multiselect's options for the given
-// selected intents that applies admits on info (see PackagesForHost),
+// packageOptions builds the Packages multiselect's options for the given
+// selected intents, plus extras, that applies admits on info (see forHost),
 // preserving the user's per-package check state across
 // re-evaluations. huh v2 re-runs the field's OptionsFunc whenever the bound
 // intent selection changes and then overwrites the bound value with every
@@ -157,17 +150,11 @@ func WizardHost(detected platform.Info, os platform.OS) platform.Info {
 // is that the exact confirmed set — including deselections — is honored).
 //
 // offered is the caller-owned memory of package names shown on previous
-// evaluations; PackageOptions adds every name it returns. A package never
+// evaluations; packageOptions adds every name it returns. A package never
 // offered before arrives checked (the first visit checks everything, and a
 // newly added intent's packages default to checked); a previously offered
-// package keeps the user's state from selected.
-func PackageOptions(m *manifest.Manifest, intents []string, info platform.Info, applies Applies, offered map[string]struct{}, selected []string) []huh.Option[string] {
-	return packageOptions(m, intents, Extras{}, info, applies, offered, selected)
-}
-
-// packageOptions is PackageOptions with extras added to the intents' packages.
-// An extra is new on its first evaluation, so it arrives checked like any
-// newly offered package.
+// package keeps the user's state from selected. An extra is new on its first
+// evaluation, so it arrives checked like any newly offered package.
 func packageOptions(m *manifest.Manifest, intents []string, extras Extras, info platform.Info, applies Applies, offered map[string]struct{}, selected []string) []huh.Option[string] {
 	all := append(PackagesForIntents(m, intents), extras.names(m, intents)...)
 	names := forHost(m, dedupeSorted(all), info, applies)
