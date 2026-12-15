@@ -110,6 +110,7 @@ func generateFishCompletion(m completionModel) string {
 	line("# Disable the default file fallback; path flags re-enable it with -F.")
 	line("complete -c " + p + " -f")
 	line("complete -c " + p + " -s h -l help -d 'Show help'")
+	line("complete -c " + p + " -n '__fish_use_subcommand' -s v -l version -d 'Print the dotf version'")
 	line("")
 	line("# subcommands")
 	for _, c := range m.Commands {

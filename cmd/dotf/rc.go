@@ -28,7 +28,7 @@ type rcOpts struct {
 	profile        string
 	permissionMode string
 	spawn          string
-	only           string
+	only           multiFlag
 	yes            bool
 	dryRun         bool
 	now            bool
@@ -48,7 +48,7 @@ func setRcFlags(fs *flag.FlagSet) *rcOpts {
 	fs.StringVar(&o.permissionMode, "permission-mode", "",
 		"per-repo permission mode override: "+strings.Join(rc.PermissionModes, ", ")+" (add)")
 	fs.StringVar(&o.spawn, "spawn", "", "per-repo spawn mode override: "+strings.Join(rc.SpawnModes, ", ")+" (add)")
-	fs.StringVar(&o.only, "only", "", "comma-separated repo names to act on (up, down, status; default: all)")
+	fs.Var(&o.only, "only", "repo names to act on, comma-separated or repeated (up, down, status; default: all)")
 	fs.BoolVar(&o.yes, "yes", false,
 		"restart already-running servers (up) or stop servers (down) without a confirmation prompt")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the plan without executing")

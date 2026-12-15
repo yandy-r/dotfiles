@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/plasma"
@@ -34,7 +33,7 @@ const plasmaConfirmPrompt = "apply KDE Plasma configuration? [y/N] "
 
 // plasmaOpts holds the parsed flag values for `dotf plasma`.
 type plasmaOpts struct {
-	only         string
+	only         multiFlag
 	dryRun       bool
 	backup       bool
 	link         bool
@@ -62,7 +61,7 @@ type plasmaOpts struct {
 // which is exactly the class of flag the shared flagset exists to absorb.
 func setPlasmaFlags(fs *flag.FlagSet) *plasmaOpts {
 	o := &plasmaOpts{}
-	fs.StringVar(&o.only, "only", "", "comma-separated managed file paths to act on (default: all)")
+	fs.Var(&o.only, "only", "managed file paths to act on, comma-separated or repeated (default: all)")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the plan without executing")
 	fs.BoolVar(&o.backup, "backup", false, "back up every live file the run modifies before writing")
 	fs.BoolVar(&o.link, "link", false, "symlink each managed file into the repo instead of merging")
@@ -246,11 +245,12 @@ func plasmaCheckExclusiveFlags(o *plasmaOpts, stderr io.Writer) (int, bool) {
 	return 0, true
 }
 
-// plasmaSelectFiles narrows the managed table to the comma-separated --only
-// set, preserving DefaultFiles order so the plan's phase ordering is unaffected.
-// An unknown path fails fast rather than silently acting on nothing.
-func plasmaSelectFiles(all []plasma.FileSpec, only string) ([]plasma.FileSpec, error) {
-	if strings.TrimSpace(only) == "" {
+// plasmaSelectFiles narrows the managed table to the --only set, preserving
+// DefaultFiles order so the plan's phase ordering is unaffected. An empty set
+// selects everything; an unknown path fails fast rather than silently acting on
+// nothing.
+func plasmaSelectFiles(all []plasma.FileSpec, only []string) ([]plasma.FileSpec, error) {
+	if len(only) == 0 {
 		return all, nil
 	}
 
@@ -260,11 +260,7 @@ func plasmaSelectFiles(all []plasma.FileSpec, only string) ([]plasma.FileSpec, e
 	}
 
 	want := make(map[string]bool)
-	for _, raw := range strings.Split(only, ",") {
-		name := strings.TrimSpace(raw)
-		if name == "" {
-			continue
-		}
+	for _, name := range only {
 		if !known[name] {
 			return nil, fmt.Errorf("unknown --only path %q", name)
 		}

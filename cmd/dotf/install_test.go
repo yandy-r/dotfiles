@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"errors"
+	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1450,5 +1452,29 @@ func TestFilterPackages_PrerequisiteOrderAndSkip(t *testing.T) {
 	}
 	if _, err := filterPackages(m, nil, []string{"obsidian"}, []string{"appimage-runtime"}); err == nil {
 		t.Fatal("--skip accepted removing obsidian prerequisite")
+	}
+}
+
+func TestMultiFlag_RepeatableAndCommaSeparated(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	var m multiFlag
+	fs.Var(&m, "only", "")
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse([]string{"--only", "a,b", "--only", " c ", "--only", "d, ,e"}); err != nil {
+		t.Fatalf("Parse error = %v", err)
+	}
+	if want := []string{"a", "b", "c", "d", "e"}; !slices.Equal(m, want) {
+		t.Errorf("multiFlag = %q, want %q", m, want)
+	}
+
+	// A value with no items must not parse as "no selection".
+	for _, empty := range []string{"", " ", ",,"} {
+		var e multiFlag
+		efs := flag.NewFlagSet("t", flag.ContinueOnError)
+		efs.SetOutput(io.Discard)
+		efs.Var(&e, "only", "")
+		if err := efs.Parse([]string{"--only", empty}); err == nil {
+			t.Errorf("--only %q parsed as %q, want an error", empty, e)
+		}
 	}
 }

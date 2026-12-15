@@ -150,6 +150,7 @@ _%[1]s() {
 
     _arguments -C \
         '(-h --help)'{-h,--help}'[show help]' \
+        '(- 1 *)'{-v,--version}'[print the dotf version]' \
         '1: :->command' \
         '*:: :->args' && return 0
 

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -39,6 +40,23 @@ func TestIsHelpToken(t *testing.T) {
 	for in, want := range cases {
 		if got := isHelpToken(in); got != want {
 			t.Errorf("isHelpToken(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestIsVersionToken(t *testing.T) {
+	cases := map[string]bool{
+		"--version": true,
+		"-version":  true,
+		"-v":        true,
+		"version":   false, // the subcommand itself, dispatched by the switch
+		"--verbose": false,
+		"-vv":       false,
+		"":          false,
+	}
+	for in, want := range cases {
+		if got := isVersionToken(in); got != want {
+			t.Errorf("isVersionToken(%q) = %v, want %v", in, got, want)
 		}
 	}
 }
@@ -672,14 +690,14 @@ func TestSetPlasmaFlags_Parses(t *testing.T) {
 	fs := flag.NewFlagSet("plasma", flag.ContinueOnError)
 	o := setPlasmaFlags(fs)
 	args := []string{
-		"--only", "kwinrc,kdeglobals", "--dry-run", "--backup", "--link",
+		"--only", "kwinrc,kdeglobals", "--only", "kiorc", "--dry-run", "--backup", "--link",
 		"--recommended", "--reload", "--show-volatile", "--yes", "--json",
 	}
 	if err := fs.Parse(args); err != nil {
 		t.Fatalf("Parse error = %v", err)
 	}
-	if o.only != "kwinrc,kdeglobals" {
-		t.Errorf("only = %q, want %q", o.only, "kwinrc,kdeglobals")
+	if want := []string{"kwinrc", "kdeglobals", "kiorc"}; !slices.Equal(o.only, want) {
+		t.Errorf("only = %q, want %q", o.only, want)
 	}
 	if !o.dryRun || !o.backup || !o.link || !o.recommended || !o.reload ||
 		!o.showVolatile || !o.yes || !o.jsonOut {

@@ -144,6 +144,10 @@ func TestRc_UpStartsEachRepo(t *testing.T) {
 	if _, out, _ := rcRun(t, h3, cfg, nil, "up", "--only", "beta,beta"); strings.Count(out, "rc.up=beta") != 1 || len(h3.Typed) != 1 {
 		t.Errorf("--only beta,beta acted more than once: %s typed=%v", out, h3.Typed)
 	}
+	h4 := rctest.NewFakeHerdr()
+	if code, out, _ := rcRun(t, h4, cfg, nil, "up", "--only", "beta", "--only", "alpha"); code > 1 || len(h4.Workspaces) != 2 {
+		t.Errorf("repeated --only: code=%d workspaces=%v\n%s", code, h4.Workspaces, out)
+	}
 	if code, _, _ := rcRun(t, h2, cfg, nil, "up", "--only", "nope"); code != 2 {
 		t.Errorf("--only unknown exit = %d, want 2", code)
 	}

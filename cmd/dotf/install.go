@@ -467,7 +467,12 @@ func setInstallFlags(fs *flag.FlagSet) *installOpts {
 	return o
 }
 
-// multiFlag collects repeated --intent flag values.
+// multiFlag collects a repeatable list flag (--intent, --only, --with, --skip,
+// --platform). Each occurrence may also carry a comma-separated list, so
+// "--only a --only b" and "--only a,b" are equivalent; values are trimmed and
+// empty items dropped. A value with no items at all (--only "") is a usage
+// error, so an empty shell variable cannot silently widen a selection to the
+// default set.
 type multiFlag []string
 
 func (m *multiFlag) String() string {
@@ -475,7 +480,15 @@ func (m *multiFlag) String() string {
 }
 
 func (m *multiFlag) Set(value string) error {
-	*m = append(*m, value)
+	n := len(*m)
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			*m = append(*m, item)
+		}
+	}
+	if len(*m) == n {
+		return errors.New("empty value")
+	}
 	return nil
 }
 

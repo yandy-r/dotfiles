@@ -91,18 +91,19 @@ func TestRun_UnknownSubcommand(t *testing.T) {
 }
 
 func TestRun_Version(t *testing.T) {
-	stdout, stderr, code := captureOutput(t, func() int { return run([]string{"version"}) })
-
-	if code != 0 {
-		t.Errorf("run([version]) code = %d, want 0", code)
-	}
-	if stderr != "" {
-		t.Errorf("run([version]) stderr = %q, want empty", stderr)
-	}
-
 	want := regexp.MustCompile(`^dotf .+\n$`)
-	if !want.MatchString(stdout) {
-		t.Errorf("run([version]) stdout = %q, want match of %q", stdout, want.String())
+	for _, arg := range []string{"version", "--version", "-version", "-v"} {
+		stdout, stderr, code := captureOutput(t, func() int { return run([]string{arg}) })
+
+		if code != 0 {
+			t.Errorf("run([%s]) code = %d, want 0", arg, code)
+		}
+		if stderr != "" {
+			t.Errorf("run([%s]) stderr = %q, want empty", arg, stderr)
+		}
+		if !want.MatchString(stdout) {
+			t.Errorf("run([%s]) stdout = %q, want match of %q", arg, stdout, want.String())
+		}
 	}
 }
 

@@ -49,8 +49,10 @@ spawn = 'same-dir'               # per-repo override
 ```
 
 Names must be unique, because they label the session and the Herdr workspace and select repos with
-`--only`. `add` stores paths under your home directory as `~/...`. `add` and `remove` rewrite the
-file, so hand edits to values are kept but comments are not. Unknown keys are rejected.
+`--only`, which you can repeat or give a comma-separated list (`--only alpha,beta` is the same as
+`--only alpha --only beta`). `add` stores paths under your home directory as `~/...`. `add` and
+`remove` rewrite the file, so hand edits to values are kept but comments are not. Unknown keys are
+rejected.
 
 ## Profiles: several Claude subscriptions
 
