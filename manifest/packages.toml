@@ -879,9 +879,9 @@ dnf_repo = { id = "docker-ce", repofile = "https://download.docker.com/linux/fed
 
 # starship: a pinned, checksum-verified github-release for every Linux and macOS
 # host (starship.rs/install.sh is a rolling installer whose hash rotates, so it
-# cannot be pinned). Upstream publishes one Rust-triple tarball per target and a per-asset .sha256 file holding a bare hash with no
-# filename column, which checksums_asset cannot read, so the shas are pinned
-# inline per "<ReleaseOS>/<canonical-arch>" target. Each one was computed from
+# cannot be pinned). Upstream publishes one Rust-triple tarball per target and
+# a per-asset .sha256 file holding a bare hash with no filename column, which
+# checksums_asset cannot read, so the shas are pinned inline per "<ReleaseOS>/<canonical-arch>" target. Each one was computed from
 # the downloaded v1.27.0 asset and matched against upstream's .sha256 file.
 # match.libc = "musl" picks the statically linked musl builds on Linux, as
 # install.sh does, so the binary also runs on hosts without glibc (Alpine).
