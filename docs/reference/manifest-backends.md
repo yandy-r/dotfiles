@@ -150,6 +150,11 @@ Try these in order; the first that fits is the right one:
 
 5. **`github-release`** — a GitHub release ships a checksummed binary/asset. Supports
    asset auto-detection and a shared `checksums.txt` sidecar (`checksums_asset`).
+   The downloaded asset's format is read from its magic bytes: `tar.gz`, `tar.bz2`,
+   `zip`, single-file `.gz`/`.bz2`, or a bare ELF, Mach-O or `#!` script. `.tar.xz`,
+   `.tar.zst` and `.7z` assets are not supported: auto-detection skips them, and a
+   pinned `asset` in those formats fails with an unsupported-format error instead of
+   being installed still compressed.
    `dotf install --update` re-installs that pinned or locked asset into
    `~/.local/bin` (replacing the file atomically, so a running binary can be
    updated). Changing the version means changing the manifest tag (and re-running

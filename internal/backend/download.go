@@ -3,6 +3,8 @@ package backend
 import (
 	"archive/tar"
 	"archive/zip"
+	"bytes"
+	"compress/bzip2"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -142,10 +144,13 @@ func fetchVerifyFile(url, wantSHA256, dir, name string) (string, error) {
 //
 // Verification runs before any byte is written to destDir
 // (verify-before-execute). The artifact FORMAT is decided by magic bytes
-// (detectFormat), not the URL suffix: gzip → tar.gz or single-file .gz, zip →
-// .zip, otherwise a bare binary. assetName names the output for the .gz and
-// bare-binary cases (a trailing ".gz" is stripped for .gz); it is unused for
-// tar.gz/zip, whose entry names come from the archive.
+// (detectFormat), not the URL suffix: gzip → tar.gz or single-file .gz, bzip2
+// → tar.bz2 or single-file .bz2, zip → .zip, and an ELF/Mach-O/shebang file is
+// a bare binary. xz, zstd and 7z, and any other unrecognized content, fail
+// closed with an *UnsupportedFormatError rather than being installed verbatim.
+// assetName names the output for the single-file and bare-binary cases (a
+// trailing ".gz"/".bz2" is stripped); it is unused for tar/zip archives, whose
+// entry names come from the archive.
 func fetchVerifyExtract(url, wantSHA256, destDir, assetName string) error {
 	tmpPath, err := fetchVerifyFile(url, wantSHA256, "", "dotf-dl-*")
 	if err != nil {
@@ -165,9 +170,33 @@ func fetchVerifyExtract(url, wantSHA256, destDir, assetName string) error {
 		return extractZip(tmpPath, destDir)
 	case "gz":
 		return extractGz(tmpPath, destDir, gzOutputName(assetName))
-	default:
+	case "tar.bz2":
+		return extractTarBz2(tmpPath, destDir)
+	case "bz2":
+		return extractBz2(tmpPath, destDir, bz2OutputName(assetName))
+	case "binary":
 		return placeBinary(tmpPath, destDir, outputName(assetName))
+	default:
+		return &UnsupportedFormatError{Asset: outputName(assetName), Format: format}
 	}
+}
+
+// UnsupportedFormatError reports a verified download whose content is neither
+// an archive dotf can extract nor a recognizable executable. Format names the
+// detected container ("xz", "zstd", "7z") or "unknown". The artifact is never
+// placed on disk, so a still-compressed file cannot be installed as a binary.
+type UnsupportedFormatError struct {
+	// Asset is the asset's file name.
+	Asset string
+	// Format is the detected (unsupported) format.
+	Format string
+}
+
+func (e *UnsupportedFormatError) Error() string {
+	if e.Format == "unknown" {
+		return fmt.Sprintf("unsupported artifact %q: not a tar.gz, tar.bz2, zip, gz or bz2 archive, nor an ELF, Mach-O or script executable", e.Asset)
+	}
+	return fmt.Sprintf("unsupported archive format %q for %q: dotf extracts tar.gz, tar.bz2, zip, gz and bz2 (pin a different asset)", e.Format, e.Asset)
 }
 
 // fetchSHA256 downloads url and returns the hex-encoded sha256 of its body,
@@ -221,9 +250,11 @@ func VerifySHA256(hasher hash.Hash, wantSHA256 string) error {
 
 // detectFormat classifies the downloaded artifact at path by magic bytes:
 // gzip (1f 8b) resolves to "tar.gz" when the decompressed stream carries the
-// tar "ustar" magic, else single-file "gz"; zip (50 4b 03 04) is "zip"; anything
-// else is a bare "binary". The extension is deliberately ignored — a mislabeled
-// or extension-less asset is classified by its contents.
+// tar "ustar" magic, else single-file "gz"; bzip2 ("BZh") likewise to "tar.bz2"
+// or "bz2"; zip (50 4b 03 04) is "zip"; xz, zstd and 7z are reported by name so
+// the caller fails closed; an ELF, Mach-O or "#!" script is a bare "binary";
+// anything else is "unknown". The extension is deliberately ignored — a
+// mislabeled or extension-less asset is classified by its contents.
 func detectFormat(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -231,23 +262,56 @@ func detectFormat(path string) (string, error) {
 	}
 	defer func() { _ = f.Close() }()
 
-	magic := make([]byte, 4)
-	n, err := io.ReadFull(f, magic)
+	buf := make([]byte, 6)
+	n, err := io.ReadFull(f, buf)
 	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
 		return "", fmt.Errorf("read download magic bytes: %w", err)
 	}
+	magic := buf[:n]
 
 	switch {
-	case n >= 2 && magic[0] == 0x1f && magic[1] == 0x8b:
+	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
 		if gzIsTar(path) {
 			return "tar.gz", nil
 		}
 		return "gz", nil
-	case n >= 4 && magic[0] == 0x50 && magic[1] == 0x4b && magic[2] == 0x03 && magic[3] == 0x04:
+	case bytes.HasPrefix(magic, []byte("BZh")):
+		if bz2IsTar(path) {
+			return "tar.bz2", nil
+		}
+		return "bz2", nil
+	case bytes.HasPrefix(magic, []byte{0x50, 0x4b, 0x03, 0x04}):
 		return "zip", nil
-	default:
+	case bytes.HasPrefix(magic, []byte{0xfd, '7', 'z', 'X', 'Z', 0x00}):
+		return "xz", nil
+	case bytes.HasPrefix(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
+		return "zstd", nil
+	case bytes.HasPrefix(magic, []byte{'7', 'z', 0xbc, 0xaf, 0x27, 0x1c}):
+		return "7z", nil
+	case isExecutableMagic(magic):
 		return "binary", nil
+	default:
+		return "unknown", nil
 	}
+}
+
+// isExecutableMagic reports whether magic opens an ELF object, a Mach-O image
+// (32/64-bit, either byte order, or a universal "fat" binary), or a "#!"
+// script — the only contents placed verbatim as a bare binary.
+func isExecutableMagic(magic []byte) bool {
+	if bytes.HasPrefix(magic, []byte{0x7f, 'E', 'L', 'F'}) || bytes.HasPrefix(magic, []byte("#!")) {
+		return true
+	}
+	for _, m := range [][]byte{
+		{0xfe, 0xed, 0xfa, 0xce}, {0xce, 0xfa, 0xed, 0xfe}, // Mach-O 32-bit
+		{0xfe, 0xed, 0xfa, 0xcf}, {0xcf, 0xfa, 0xed, 0xfe}, // Mach-O 64-bit
+		{0xca, 0xfe, 0xba, 0xbe}, // universal (fat)
+	} {
+		if bytes.HasPrefix(magic, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // gzIsTar reports whether the gzip stream at path decompresses to a tar archive,
@@ -274,6 +338,45 @@ func gzIsTar(path string) bool {
 	return string(buf[257:262]) == "ustar"
 }
 
+// bz2IsTar is gzIsTar for a bzip2 stream.
+func bz2IsTar(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+
+	buf := make([]byte, 262)
+	if _, err := io.ReadFull(bzip2.NewReader(f), buf); err != nil {
+		return false
+	}
+	return string(buf[257:262]) == "ustar"
+}
+
+// extractTarBz2 extracts the bzip2-compressed tar archive at archivePath into
+// destDir through the shared extractTar traversal guard.
+func extractTarBz2(archivePath, destDir string) error {
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return fmt.Errorf("open tar.bz2 archive: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	return extractTar(tar.NewReader(bzip2.NewReader(f)), destDir)
+}
+
+// extractBz2 decompresses a single-file bzip2 artifact into destDir under
+// outName, executable, exactly as extractGz does for gzip.
+func extractBz2(archivePath, destDir, outName string) error {
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return fmt.Errorf("open bz2 artifact: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	return writeExecutable(bzip2.NewReader(f), destDir, outName)
+}
+
 // extractGz gunzips a single-file gzip artifact at archivePath into destDir
 // under outName, marking it executable (0o755). The output path is guarded by
 // safeExtractPath just like archive entries.
@@ -290,6 +393,12 @@ func extractGz(archivePath, destDir, outName string) error {
 	}
 	defer func() { _ = gz.Close() }()
 
+	return writeExecutable(gz, destDir, outName)
+}
+
+// writeExecutable streams r into destDir/outName with mode 0o755, guarding the
+// output path with safeExtractPath like every archive entry.
+func writeExecutable(r io.Reader, destDir, outName string) error {
 	target, err := safeExtractPath(filepath.Clean(destDir), outName)
 	if err != nil {
 		return err
@@ -302,7 +411,7 @@ func extractGz(archivePath, destDir, outName string) error {
 	if err != nil {
 		return fmt.Errorf("create file %q: %w", target, err)
 	}
-	if _, err := io.Copy(out, gz); err != nil {
+	if _, err := io.Copy(out, r); err != nil {
 		_ = out.Close()
 		return fmt.Errorf("write file %q: %w", target, err)
 	}
@@ -339,6 +448,11 @@ func outputName(assetName string) string {
 // "lefthook_..._Linux_x86_64.gz" artifact lands as "lefthook_..._Linux_x86_64".
 func gzOutputName(assetName string) string {
 	return strings.TrimSuffix(outputName(assetName), ".gz")
+}
+
+// bz2OutputName is gzOutputName for a single-file ".bz2" artifact.
+func bz2OutputName(assetName string) string {
+	return strings.TrimSuffix(outputName(assetName), ".bz2")
 }
 
 // ExtractTarGz extracts the gzip-compressed tar archive at archivePath into
