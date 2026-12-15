@@ -58,27 +58,53 @@ func resolveLocale(requested string, avail []byte) string {
 // line in an /etc/locale.gen body uncommented, plus whether a change was made.
 // Arch's /etc/locale.gen ships locale lines commented out; locale-gen only
 // generates uncommented entries. Matching is normalized on the locale name.
+//
+// Only real entries are candidates: a single "#", then at most one space, then
+// exactly "<locale> <charset>". Arch writes entries as "#en_US.UTF-8 UTF-8"
+// and Debian as "# en_US.UTF-8 UTF-8"; Arch's header examples
+// ("#  en_US.UTF-8 UTF-8", two spaces) never match (YAN-1333). The unspaced
+// form wins over the spaced one, and only the first entry of that form is
+// uncommented, so the file never gains a duplicate active line. When target
+// is already active the file is left alone.
 func uncommentLocaleGen(content []byte, target string) ([]byte, bool) {
 	want := normalizeLocale(target)
-	lines := strings.Split(string(content), "\n")
-	changed := false
-
-	for i, line := range lines {
-		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
-			continue
-		}
-		uncommented := strings.TrimSpace(strings.TrimLeft(line, "#"))
-		fields := strings.Fields(uncommented)
-		if len(fields) >= 1 && normalizeLocale(fields[0]) == want {
-			lines[i] = uncommented
-			changed = true
-		}
-	}
-
-	if !changed {
+	if want == "" {
 		return content, false
 	}
-	return []byte(strings.Join(lines, "\n")), true
+	lines := strings.Split(string(content), "\n")
+
+	// best[n] is the first line commented as "#" + n spaces + entry.
+	best := [2]int{-1, -1}
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "#") {
+			if fields := strings.Fields(trimmed); len(fields) >= 1 && normalizeLocale(fields[0]) == want {
+				return content, false // already active
+			}
+			continue
+		}
+		rest := trimmed[1:]
+		spaces := 0
+		if strings.HasPrefix(rest, " ") {
+			spaces = 1
+			rest = rest[1:]
+		}
+		if rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '#' {
+			continue
+		}
+		fields := strings.Fields(rest)
+		if len(fields) == 2 && normalizeLocale(fields[0]) == want && best[spaces] < 0 {
+			best[spaces] = i
+		}
+	}
+
+	for _, i := range best {
+		if i >= 0 {
+			lines[i] = strings.TrimSpace(strings.TrimSpace(lines[i])[1:])
+			return []byte(strings.Join(lines, "\n")), true
+		}
+	}
+	return content, false
 }
 
 // langpackFor returns the Fedora/RHEL glibc langpack package name for locale
