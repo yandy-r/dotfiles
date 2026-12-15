@@ -118,6 +118,20 @@ path_relative_to_root() {
   return 1
 }
 
+# nul_paths_to_lines
+# Reads NUL-separated paths (git -z output) on stdin and prints one per line,
+# each once. Git C-quotes non-ASCII and other unusual names in its line output
+# ("caf\303\251.sh"), which no suffix filter matches, so the git calls here ask
+# for -z instead. A name holding a newline cannot be passed on one line, so it
+# is left out.
+nul_paths_to_lines() {
+  local path_value
+  while IFS= read -r -d '' path_value; do
+    [[ -z "$path_value" || "$path_value" == *$'\n'* ]] && continue
+    printf '%s\n' "$path_value"
+  done | awk '!seen[$0]++'
+}
+
 # list_scoped_repo_files [root_dir] [scope] [diff_filter]
 # Prints repo-relative paths changed in the given git scope. diff_filter is the
 # git --diff-filter set for tracked changes (default ACMR: deleted files are
@@ -129,7 +143,7 @@ list_scoped_repo_files() {
   local root_dir="${1:-$(detect_project_root)}"
   local scope="${2:-all}"
   local diff_filter="${3:-ACMR}"
-  local -a diff_args=(--name-only "--diff-filter=${diff_filter}")
+  local -a diff_args=(-z --name-only "--diff-filter=${diff_filter}")
   [[ "$diff_filter" == *D* ]] && diff_args+=(--no-renames)
 
   if ! is_git_repo "$root_dir"; then
@@ -151,17 +165,17 @@ list_scoped_repo_files() {
         {
           git diff "${diff_args[@]}"
           git diff --cached "${diff_args[@]}"
-          git ls-files --others --exclude-standard
-        } | awk 'NF && !seen[$0]++'
+          git ls-files -z --others --exclude-standard
+        } | nul_paths_to_lines
         ;;
       staged)
-        git diff --cached "${diff_args[@]}" | awk 'NF && !seen[$0]++'
+        git diff --cached "${diff_args[@]}" | nul_paths_to_lines
         ;;
       unstaged)
         {
           git diff "${diff_args[@]}"
-          git ls-files --others --exclude-standard
-        } | awk 'NF && !seen[$0]++'
+          git ls-files -z --others --exclude-standard
+        } | nul_paths_to_lines
         ;;
     esac
   )
@@ -173,7 +187,7 @@ list_repo_files() {
   if is_git_repo "$root_dir"; then
     (
       cd "$root_dir" || return
-      git ls-files --cached --others --exclude-standard | awk 'NF && !seen[$0]++'
+      git ls-files -z --cached --others --exclude-standard | nul_paths_to_lines
     )
     return
   fi

@@ -81,3 +81,43 @@ run_lint() {
 	run cat "$ARGS"
 	[ "$output" = "bin/staged" ] || fail "shellcheck got: $output"
 }
+
+# Git C-quotes non-ASCII and other unusual paths ("caf\303\251.sh") unless it
+# is asked for NUL-separated output, and a quoted path never matches the .sh
+# suffix, so these files used to be skipped in every scope (YAN-1382).
+@test "files with non-ASCII, quote or tab characters in their names are linted" {
+	printf 'echo a\n' >"$PROJ/café.sh"
+	printf 'echo b\n' >"$PROJ/my \"q\".sh"
+	printf 'echo c\n' >"$PROJ/tab	name.sh"
+	git -C "$PROJ" add -A
+
+	for scope in "" --staged --modified; do
+		rm -f "$ARGS"
+		run_lint $scope
+		[ "$status" -eq 0 ] || fail "lint ${scope:-(full tree)} failed: $output"
+		run sort "$ARGS"
+		[ "$output" = "$(printf '%s\n' 'café.sh' 'my "q".sh' 'tab	name.sh' | sort)" ] ||
+			fail "shellcheck ${scope:-(full tree)} got: $output"
+	done
+}
+
+@test "--unstaged lints an untracked file with a non-ASCII name" {
+	printf 'echo a\n' >"$PROJ/naïve.sh"
+
+	run_lint --unstaged
+	[ "$status" -eq 0 ] || fail "lint failed: $output"
+	run cat "$ARGS"
+	[ "$output" = "naïve.sh" ] || fail "shellcheck got: $output"
+}
+
+@test "a file with a newline in its name is skipped, not mangled" {
+	printf 'echo a\n' >"$PROJ/a.sh"
+	printf 'echo b\n' >"$PROJ/two
+lines.sh"
+	git -C "$PROJ" add -A
+
+	run_lint --staged
+	[ "$status" -eq 0 ] || fail "lint failed: $output"
+	run cat "$ARGS"
+	[ "$output" = "a.sh" ] || fail "shellcheck got: $output"
+}
