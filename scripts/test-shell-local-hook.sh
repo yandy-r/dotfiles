@@ -286,15 +286,17 @@ test_group_write() {
 	fi
 }
 
-# Non-interactive login bash: bashrc returns early, so bash_profile's own
-# installer PATH lines (hard-coded CodeRabbit ~/.local/bin) must still apply.
+# Non-interactive login bash: bashrc returns early, so bash_profile must source
+# common/paths.sh itself and put the user's own ~/.local/bin (where installers
+# such as CodeRabbit's put their CLIs) on PATH, $HOME-relative.
 test_login_noninteractive() {
 	local home="$TMP_DIR/login-c/home" out="$TMP_DIR/login-c/run"
 	mkdir -p "$TMP_DIR/login-c"
 	make_home "$home"
+	mkdir -p "$home/.local/bin"
 	run_shell "$home" "$out" "" bash -l -c
-	[[ ":$(field "$out" PATHALL):" == *":/home/yandy/.local/bin:"* ]] ||
-		fail "bash -l -c: bash_profile CodeRabbit PATH line not effective (PATH=$(field "$out" PATHALL))"
+	[[ ":$(field "$out" PATHALL):" == *":$home/.local/bin:"* ]] ||
+		fail "bash -l -c: \$HOME/.local/bin not on PATH (PATH=$(field "$out" PATHALL))"
 }
 
 [[ -n "$IS_UPG" ]] || echo "NOTE: primary group is not user-private; testing group-write rejection instead"
