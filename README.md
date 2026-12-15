@@ -436,7 +436,7 @@ Set `DOTFILES_NO_BLESH=1` to skip it.
 - **Cloud Provider CLIs**: Full support for AWS, GCP, Azure with completions
 - **Kubernetes Ecosystem**: kubectl, helm, k9s, istioctl completions and aliases
 - **Infrastructure as Code**: Terraform, Ansible, Pulumi with proper integrations
-- **Language Support**: Node.js, Python, Go and other runtimes via mise, plus the Rust toolchain
+- **Language Support**: Node.js, Go and other runtimes via mise, the Rust toolchain, and Python
 - **Git Workflow**: Enhanced git configuration with modern diff tools (delta)
 
 ### 🖥️ Linux Desktop Baseline
@@ -461,8 +461,8 @@ Set `DOTFILES_NO_BLESH=1` to skip it.
 ## 📁 Repository Structure
 
 The main directories are below. Each app or tool config lives in a directory named after it
-(`nvim/`, `ghostty/`, `zed/`, …) and is linked into place by `dotf link`, whose link table is
-`internal/symlink/table.go`. See [docs/architecture/overview.md](docs/architecture/overview.md)
+(`nvim/`, `ghostty/`, `zed/`, …) and is linked into place by `dotf link` (`zed/settings.json` is
+copied instead). The link table is `internal/symlink/table.go`. See [docs/architecture/overview.md](docs/architecture/overview.md)
 for how the pieces fit together.
 
 ```
@@ -501,7 +501,7 @@ packages, symlinks, firewall):
 
 - **Homebrew**: Cross-platform installation (macOS and Linux)
 - **System Packages**: Essential development tools per platform
-- **Language Runtimes**: mise-managed runtimes (Node.js, Python, Go), Rust toolchain
+- **Language Runtimes**: mise-managed runtimes (Node.js, Go, Bun, Deno), Rust toolchain
 - **Pinned Herdr Runtime**: Install Herdr 0.8.2 from checksum-verified Linux/macOS release assets
   with `dotf install --intent dev`, then preserve any existing Herdr config while managing the
   repository config with `dotf link` (real files are backed up first)
