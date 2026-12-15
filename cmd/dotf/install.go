@@ -522,7 +522,7 @@ func packagesForIntents(m *manifest.Manifest, intents []string) []manifest.Packa
 			continue
 		}
 		// Automatic members only: an intent's optional members are offered,
-		// not installed, unless asked for by name (selection: YAN-2756).
+		// not installed, unless asked for by name.
 		for _, name := range intent.Packages {
 			names[name] = struct{}{}
 		}

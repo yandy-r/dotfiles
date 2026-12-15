@@ -60,7 +60,7 @@ type FileSpec struct {
 // listed: the table stays stable as the user's config grows.
 func DefaultFiles() []FileSpec {
 	return []FileSpec{
-		// Phase 0 — the look-and-feel overlay. It regenerates the [Colors:*] and
+		// Applied first: the look-and-feel overlay. It regenerates the [Colors:*] and
 		// [WM] blocks that export strips from kdeglobals, so it must land first.
 		{Path: "kdedefaults/kdeglobals", Format: FormatINI, ApplyOrder: 0},
 		{Path: "kdedefaults/kwinrc", Format: FormatINI, ApplyOrder: 0},
@@ -69,7 +69,7 @@ func DefaultFiles() []FileSpec {
 		{Path: "kdedefaults/plasmarc", Format: FormatINI, ApplyOrder: 0},
 		{Path: "kdedefaults/package", Format: FormatRaw, ApplyOrder: 0},
 
-		// Phase 1 — kdeglobals depends on the scheme named by
+		// Applied next: kdeglobals depends on the scheme named by
 		// kdedefaults/kdeglobals.
 		{
 			Path:   "kdeglobals",
@@ -120,7 +120,7 @@ func DefaultFiles() []FileSpec {
 			ApplyOrder: 1,
 		},
 
-		// Phase 2 — order-independent.
+		// Applied last, in any order.
 		{
 			Path:   "kwinrc",
 			Format: FormatINI,

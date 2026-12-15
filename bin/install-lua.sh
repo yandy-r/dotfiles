@@ -14,12 +14,12 @@ readonly LOG_PREFIX="[LUA-INSTALL]"
 # shellcheck source=bin/lib/installer.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 # Not readonly yet: --lua-version / --rocks-version override these in
-# parse_args, and main locks them once parsing is done (YAN-1395).
+# parse_args, and main locks them once parsing is done.
 LUA_VERSION="${LUA_VERSION:-5.1}"
 LUAROCKS_VERSION="${LUAROCKS_VERSION:-3.11.1}"
 
 # Homebrew formulae on macOS, shared by install and uninstall so --uninstall
-# removes what --install added (YAN-1397). The interpreters are tried in order
+# removes what --install added. The interpreters are tried in order
 # (luajit, then lua as the fallback); luarocks comes last on install and is
 # removed first on uninstall, since it depends on an interpreter.
 MACOS_LUA_FORMULAE=(luajit lua)

@@ -153,7 +153,7 @@ sha256_of() {
 # Print the published SHA-256 of an asset: from its .sha256sum sidecar, else
 # from the release's shasum.txt. Prints nothing when neither lists it. The
 # hash is compared directly; `sha256sum -c` would look for the asset's own
-# filename, which the downloaded temp file does not have (YAN-1400).
+# filename, which the downloaded temp file does not have.
 expected_sha256() {
 	local download_url="$1"
 	local asset="$2"
@@ -236,7 +236,7 @@ install_dir_cmd() {
 
 # Move a staged release into place. The current install is renamed aside
 # first and restored if the move fails, so there is always a working copy;
-# it is deleted only once the new one is in place (YAN-1399).
+# it is deleted only once the new one is in place.
 swap_in_neovim() {
 	local staged="$1"
 	local dest="$2"
@@ -332,7 +332,7 @@ install_neovim() {
 
 	# Extract into a staging directory beside the live install (same
 	# filesystem, so the swap is a rename) and keep the current install until
-	# the new one is in place (YAN-1399).
+	# the new one is in place.
 	local staging="${INSTALL_DIR}/.nvim-staging-$$"
 	if ! install_dir_cmd rm -rf "$staging" || ! install_dir_cmd mkdir -p "$staging"; then
 		rm -f "$temp_file"
@@ -409,7 +409,7 @@ update_neovim() {
 	log "Current version: $current_version"
 	
 	# Install new version; the current install is replaced only once the new
-	# release has downloaded, verified and extracted (YAN-1399).
+	# release has downloaded, verified and extracted.
 	install_neovim "$NVIM_VERSION" "$platform"
 	
 	# Verify new version after update
