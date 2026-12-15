@@ -98,7 +98,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// the hosts where that set applies (LinuxDesktopGuardError); catch the
 	// contradictory flags there as a usage error, before sudo is primed or any
 	// phase has mutated the host.
-	if opts.Hyprland && opts.NoBackup && !opts.DryRun && symlink.DesktopGuardApplies(info.OS) {
+	if hyprlandNoBackupConflict(opts, info.OS) {
 		_, _ = fmt.Fprintf(stderr, "%s: apply: --hyprland cannot be combined with --no-backup (use --dry-run to preview)\n", progName)
 		return 2
 	}
@@ -130,6 +130,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// (sel.Packages) is honored verbatim. A non-TTY without --headless refuses
 	// (hard abort).
 	var pkgs []manifest.Package
+	var osOverride platform.OS // set when the guided wizard overrides the detected OS
 	switch {
 	case opts.DryRun:
 		return applyDryRun(stdout, stderr, r, m, opts, info, home, repoRoot, fwMode, sshMode)
@@ -157,6 +158,16 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 		// Honor the user's exact confirmed package set, including individual
 		// package deselections within an intent and an empty package set.
 		pkgs = packagesByName(m, sel.Packages)
+		// Honor the OS the user confirmed in step 1: every later phase (host
+		// filtering, backends, sysconfig, symlinks) runs against it, the same
+		// host the Packages step filtered for.
+		info, osOverride = wizardOS(stderr, info, sel.OS)
+		// The desktop guard above checked the detected OS; recheck it against
+		// the confirmed one before sudo or any phase mutates the host.
+		if hyprlandNoBackupConflict(opts, info.OS) {
+			_, _ = fmt.Fprintf(stderr, "%s: apply: --hyprland cannot be combined with --no-backup on %s (use --dry-run to preview)\n", progName, info.OS)
+			return 2
+		}
 	default:
 		return reportFatal(stderr, errors.New("refusing to apply without --headless/--force (non-interactive)"))
 	}
@@ -235,6 +246,11 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// selected for the packages phase; a bootstrap failure is non-fatal.
 	if !interrupted() {
 		info = applyBrew(r, stderr, info, opts, &coll)
+		// A fresh Homebrew install re-detects the platform; keep the user's
+		// wizard OS override (and the re-detected brew manager) across it.
+		if osOverride != "" {
+			info.OS = osOverride
+		}
 	}
 
 	specs := symlink.DefaultTable()
@@ -280,8 +296,14 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	code = applySummary(stdout, stderr, mergeSysconfigResults(idRes, fwRes, sshRes), results, report, plasmaReport, t3Result, &coll, sudo)
 	// P7: a clean run refreshes the shell's platform env cache from the final
 	// (post-brew-bootstrap) detection; a write failure is only a warning.
+	// The cache records detection, never the wizard's OS override, which is
+	// scoped to this run.
 	if code == 0 && ctx.Err() == nil {
-		refreshPlatformCache(stderr, r, info)
+		cacheInfo := info
+		if osOverride != "" {
+			cacheInfo = platform.Detect(r)
+		}
+		refreshPlatformCache(stderr, r, cacheInfo)
 	}
 	return code
 }

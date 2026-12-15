@@ -199,3 +199,59 @@ func isDesktopFamily(os platform.OS) bool {
 		return false
 	}
 }
+
+// TestWizardOS pins YAN-1302: the OS confirmed in the guided wizard's first
+// step rebases the host every apply phase runs against, instead of being
+// silently discarded.
+func TestWizardOS(t *testing.T) {
+	detected := platform.Info{OS: platform.OSDebian, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrAPT}
+
+	tests := []struct {
+		name         string
+		confirmed    platform.OS
+		wantOS       platform.OS
+		wantMgr      platform.PkgMgr
+		wantOverride platform.OS
+		wantNote     bool
+	}{
+		{"kept detected", platform.OSDebian, platform.OSDebian, platform.PkgMgrAPT, "", false},
+		{"empty", "", platform.OSDebian, platform.PkgMgrAPT, "", false},
+		{"overridden linux", platform.OSArch, platform.OSArch, platform.PkgMgrPacman, platform.OSArch, true},
+		{"overridden macos", platform.OSMacOS, platform.OSMacOS, platform.PkgMgrHomebrew, platform.OSMacOS, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr strings.Builder
+			got, override := wizardOS(&stderr, detected, tt.confirmed)
+			if got.OS != tt.wantOS || got.PkgMgr != tt.wantMgr || got.Arch != detected.Arch {
+				t.Errorf("wizardOS() info = %s/%s/%s, want %s/%s/%s", got.OS, got.PkgMgr, got.Arch, tt.wantOS, tt.wantMgr, detected.Arch)
+			}
+			if override != tt.wantOverride {
+				t.Errorf("wizardOS() override = %q, want %q", override, tt.wantOverride)
+			}
+			if note := strings.Contains(stderr.String(), "using OS "+string(tt.confirmed)); note != tt.wantNote {
+				t.Errorf("stderr = %q, want note %v", stderr.String(), tt.wantNote)
+			}
+		})
+	}
+}
+
+// TestHyprlandNoBackupConflict pins that the desktop guard is evaluated per
+// OS, so apply can recheck it after a wizard OS override (YAN-1302).
+func TestHyprlandNoBackupConflict(t *testing.T) {
+	both := applyOptions{Hyprland: true, NoBackup: true}
+	if !hyprlandNoBackupConflict(both, platform.OSArch) {
+		t.Error("arch: want conflict")
+	}
+	if hyprlandNoBackupConflict(both, platform.OSMacOS) {
+		t.Error("macos: want no conflict")
+	}
+	dry := both
+	dry.DryRun = true
+	if hyprlandNoBackupConflict(dry, platform.OSArch) {
+		t.Error("dry-run: want no conflict")
+	}
+	if hyprlandNoBackupConflict(applyOptions{Hyprland: true}, platform.OSArch) {
+		t.Error("backups on: want no conflict")
+	}
+}

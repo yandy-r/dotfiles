@@ -21,6 +21,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/symlink"
 	"github.com/yandy-r/dotfiles/internal/sysconfig"
 	"github.com/yandy-r/dotfiles/internal/t3config"
+	"github.com/yandy-r/dotfiles/internal/tui"
 )
 
 // applySnapshot takes a best-effort pre-apply snapper snapshot. It writes a
@@ -63,6 +64,26 @@ func applyBrew(r exec.Runner, stderr io.Writer, info platform.Info, opts applyOp
 		return platform.Detect(r)
 	}
 	return info
+}
+
+// wizardOS rebases info on the OS the user confirmed in the guided wizard's
+// first step, so every apply phase runs against the same host the Packages
+// step filtered for (tui.WizardHost). It returns the override, or "" when the
+// user kept the detected OS, and notes a changed OS on stderr.
+func wizardOS(stderr io.Writer, info platform.Info, confirmed platform.OS) (platform.Info, platform.OS) {
+	if confirmed == "" || confirmed == info.OS {
+		return info, ""
+	}
+	_, _ = fmt.Fprintf(stderr, "%s: apply: using OS %s (detected %s)\n", progName, confirmed, info.OS)
+	return tui.WizardHost(info, confirmed), confirmed
+}
+
+// hyprlandNoBackupConflict reports whether --hyprland with --no-backup is a
+// usage error on a host of the given OS: the symlink engine refuses that
+// combination there (LinuxDesktopGuardError), so apply rejects it before sudo
+// is primed or any phase has mutated the host. --dry-run previews it.
+func hyprlandNoBackupConflict(opts applyOptions, os platform.OS) bool {
+	return opts.Hyprland && opts.NoBackup && !opts.DryRun && symlink.DesktopGuardApplies(os)
 }
 
 // prependPath prepends dir to the process PATH (idempotently — a no-op when dir
