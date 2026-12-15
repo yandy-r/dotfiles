@@ -130,6 +130,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// (sel.Packages) is honored verbatim. A non-TTY without --headless refuses
 	// (hard abort).
 	var pkgs []manifest.Package
+	var osOverride platform.OS // set when the guided wizard overrides the detected OS
 	switch {
 	case opts.DryRun:
 		return applyDryRun(stdout, stderr, r, m, opts, info, home, repoRoot, fwMode, sshMode)
@@ -157,6 +158,10 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 		// Honor the user's exact confirmed package set, including individual
 		// package deselections within an intent and an empty package set.
 		pkgs = packagesByName(m, sel.Packages)
+		// Honor the OS the user confirmed in step 1: every later phase (host
+		// filtering, backends, sysconfig, symlinks) runs against it, the same
+		// host the Packages step filtered for.
+		info, osOverride = wizardOS(stderr, info, sel.OS)
 	default:
 		return reportFatal(stderr, errors.New("refusing to apply without --headless/--force (non-interactive)"))
 	}
@@ -235,6 +240,11 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// selected for the packages phase; a bootstrap failure is non-fatal.
 	if !interrupted() {
 		info = applyBrew(r, stderr, info, opts, &coll)
+		// A fresh Homebrew install re-detects the platform; keep the user's
+		// wizard OS override (and the re-detected brew manager) across it.
+		if osOverride != "" {
+			info.OS = osOverride
+		}
 	}
 
 	specs := symlink.DefaultTable()
