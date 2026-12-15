@@ -337,6 +337,7 @@ func validatePackage(p Package) []error {
 	}
 
 	errs = append(errs, validateArtifactOnlyFields(p)...)
+	errs = append(errs, validateURLJSONField(p)...)
 
 	// Names keys are backend-dependent: toolchain packages key the install
 	// identifier by tool (names = { cargo = "ripgrep" }); every other
@@ -824,6 +825,23 @@ func validateArtifactOnlyFields(p Package) []error {
 	}
 
 	return errs
+}
+
+// validateURLJSONField rejects url_json_field anywhere the resolver does not
+// read it: only the url route of app-artifact and pkg-url treats url as a JSON
+// release API (backend.resolveArtifact), so on any other backend, or with a
+// repo, the field would be silently ignored.
+func validateURLJSONField(p Package) []error {
+	if p.URLJSONField == "" {
+		return nil
+	}
+	if p.Backend != BackendAppArtifact && p.Backend != BackendPkgURL {
+		return []error{&ValidationError{Package: p.Name, Msg: "url_json_field is only valid for the app-artifact and pkg-url backends"}}
+	}
+	if p.Repo != "" || p.URL == "" {
+		return []error{&ValidationError{Package: p.Name, Msg: fmt.Sprintf("%s url_json_field requires the url route (url set, no repo)", p.Backend)}}
+	}
+	return nil
 }
 
 // flatpakIDPattern matches a Flatpak application ID: at least three
