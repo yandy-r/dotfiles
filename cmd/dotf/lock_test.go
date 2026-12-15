@@ -654,8 +654,12 @@ func TestRunLock_CheckResolvesCommittedTargets(t *testing.T) {
 	if !strings.Contains(out.String(), "check=drift") {
 		t.Errorf("drift stdout = %q, want check=drift", out.String())
 	}
-	if want := "--platform linux/amd64 --platform linux/arm64` to refresh"; !strings.Contains(errb.String(), want) {
-		t.Errorf("drift stderr = %q, want the refresh hint %q", errb.String(), want)
+	// The seed also locked the detected host, which varies by CI runner, so
+	// assert each committed target instead of one exact command line.
+	for _, want := range []string{"run `dotf lock --platform ", "--platform linux/amd64", "--platform linux/arm64"} {
+		if !strings.Contains(errb.String(), want) {
+			t.Errorf("drift stderr = %q, want the refresh hint to contain %q", errb.String(), want)
+		}
 	}
 }
 
