@@ -121,7 +121,7 @@ func runLock(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	// A nil lock: resolution downloads and hashes fresh, so no lock is consulted.
 	engine := backend.Default(r, nil, resolveRepoRoot(), nil)
 
-	lock, failures := resolveLock(engine, pkgs, targets)
+	lock, failures := resolveLock(engine, pkgs, targets, agnosticPins(committed))
 	printLockSummary(stderr, lock, failures)
 	failed := len(failures) > 0
 
@@ -161,7 +161,14 @@ func runLock(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 // (every target failed) carries no lock entry. Artifacts are deduplicated by
 // (os, arch) so a platform-agnostic script-url pin records a single entry even
 // across multiple targets.
-func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []platform.Info) (*lockfile.Lock, []lockFailure) {
+//
+// agnostic names the packages the committed lock holds as platform-agnostic
+// pins (--check only). Such a pin records no os/arch, so the target matrix
+// derived from the lock may miss the OS its gates allow (a macOS-only checksummed
+// script-url in a lock whose only per-platform targets are Debian). When none of
+// targets applies, it is resolved under the first canonical lock target that
+// does: its checksum is the same on every platform.
+func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []platform.Info, agnostic map[string]bool) (*lockfile.Lock, []lockFailure) {
 	lock := &lockfile.Lock{Version: lockfile.Version}
 	var failures []lockFailure
 
@@ -175,14 +182,13 @@ func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []plat
 			Tag:     pkg.Tag,
 			URL:     pkg.URL,
 		}
-		for _, target := range targets {
-			// Lock resolution is not a running desktop session. Honor explicit
-			// OS/architecture restrictions without the graphical-session gate.
-			candidate := pkg
-			candidate.RequiresDesktop = false
-			if ok, err := engine.Applicable(candidate, target); err == nil && !ok {
-				continue
+		pkgTargets := applicableTargets(engine, pkg, targets)
+		if len(pkgTargets) == 0 && agnostic[pkg.Name] {
+			if t, ok := firstApplicableLockTarget(engine, pkg); ok {
+				pkgTargets = []platform.Info{t}
 			}
+		}
+		for _, target := range pkgTargets {
 			art, err := engine.Resolve(pkg, target)
 			if err != nil {
 				failures = append(failures, lockFailure{name: pkg.Name, target: platformToken(target), err: err})
@@ -197,6 +203,64 @@ func resolveLock(engine *backend.Engine, pkgs []manifest.Package, targets []plat
 	}
 
 	return lock, failures
+}
+
+// applicableTargets returns the targets pkg may resolve for. Lock resolution
+// is not a running desktop session, so it honors explicit OS/architecture
+// restrictions without the graphical-session gate. A target whose
+// applicability check errors is kept, so Resolve reports the failure.
+func applicableTargets(engine *backend.Engine, pkg manifest.Package, targets []platform.Info) []platform.Info {
+	candidate := pkg
+	candidate.RequiresDesktop = false
+	var out []platform.Info
+	for _, target := range targets {
+		if ok, err := engine.Applicable(candidate, target); err == nil && !ok {
+			continue
+		}
+		out = append(out, target)
+	}
+	return out
+}
+
+// firstApplicableLockTarget returns the first canonical lock target (every
+// lockable OS on amd64, then arm64) that pkg's gates allow.
+func firstApplicableLockTarget(engine *backend.Engine, pkg manifest.Package) (platform.Info, bool) {
+	var all []platform.Info
+	for _, arch := range []platform.Arch{platform.ArchX86_64, platform.ArchARM64} {
+		for _, os := range lockOSes {
+			all = append(all, lockTarget(os, arch))
+		}
+	}
+	candidate := pkg
+	candidate.RequiresDesktop = false
+	for _, t := range all {
+		if ok, err := engine.Applicable(candidate, t); err == nil && ok {
+			return t, true
+		}
+	}
+	return platform.Info{}, false
+}
+
+// agnosticPins returns the names of the packages lock records only as
+// platform-agnostic artifacts (no os/arch). Nil for a nil lock.
+func agnosticPins(lock *lockfile.Lock) map[string]bool {
+	if lock == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, p := range lock.Packages {
+		agnostic := len(p.Artifacts) > 0
+		for _, a := range p.Artifacts {
+			if a.OS != "" || a.Arch != "" {
+				agnostic = false
+				break
+			}
+		}
+		if agnostic {
+			out[p.Name] = true
+		}
+	}
+	return out
 }
 
 // appendArtifact appends a to arts, replacing any existing artifact with the

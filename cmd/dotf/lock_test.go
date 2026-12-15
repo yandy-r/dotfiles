@@ -731,3 +731,46 @@ func TestLockTargets_Canonical(t *testing.T) {
 		t.Errorf("lockTargets(host) = %+v, want one canonical host target", host)
 	}
 }
+
+// TestRunLock_CheckKeepsGatedAgnosticPin asserts --check still resolves a
+// committed platform-agnostic pin whose OS gate matches none of the lock's
+// per-platform targets: a macOS-only checksummed script-url beside a
+// Debian-only github-release, locked for macos/amd64 + debian/amd64, checks
+// current even though only debian/amd64 is recorded as a target.
+func TestRunLock_CheckKeepsGatedAgnosticPin(t *testing.T) {
+	body := []byte("#!/bin/sh\necho mac\n")
+	srv := lockTestServer(t, &body)
+	defer srv.Close()
+
+	t.Setenv("DOTFILES_ROOT", t.TempDir())
+	manifestPath := writeLockManifest(t, fmt.Sprintf(`[[package]]
+name = "macscript"
+backend = "script-url"
+os = "macos"
+url = "%s/pinned.sh"
+sha256 = "%s"
+
+[[package]]
+name = "ghtool"
+backend = "github-release"
+os = "debian"
+repo = "owner/ghtool"
+tag = "v1.0.0"
+asset = "ghtool-{{.Arch}}.tar.gz"
+checksums = { "linux/x86_64" = "%s" }
+`, srv.URL, lockSHA(body), strings.Repeat("d", 64)))
+
+	seed := []string{"--manifest", manifestPath, "--platform", "macos/amd64", "--platform", "debian/amd64"}
+	var seedErr bytes.Buffer
+	if code := runLock(seed, &bytes.Buffer{}, &seedErr, newApplyFake(t)); code != 0 {
+		t.Fatalf("seeding runLock() code = %d, want 0 (stderr=%q)", code, seedErr.String())
+	}
+
+	var out, errb bytes.Buffer
+	if code := runLock([]string{"--manifest", manifestPath, "--check"}, &out, &errb, exectest.NewFake()); code != 0 {
+		t.Fatalf("check code = %d, want 0 (stdout=%q stderr=%q)", code, out.String(), errb.String())
+	}
+	if !strings.Contains(out.String(), "check=current") {
+		t.Errorf("check stdout = %q, want check=current", out.String())
+	}
+}
