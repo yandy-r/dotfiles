@@ -235,3 +235,23 @@ func TestWizardOS(t *testing.T) {
 		})
 	}
 }
+
+// TestHyprlandNoBackupConflict pins that the desktop guard is evaluated per
+// OS, so apply can recheck it after a wizard OS override (YAN-1302).
+func TestHyprlandNoBackupConflict(t *testing.T) {
+	both := applyOptions{Hyprland: true, NoBackup: true}
+	if !hyprlandNoBackupConflict(both, platform.OSArch) {
+		t.Error("arch: want conflict")
+	}
+	if hyprlandNoBackupConflict(both, platform.OSMacOS) {
+		t.Error("macos: want no conflict")
+	}
+	dry := both
+	dry.DryRun = true
+	if hyprlandNoBackupConflict(dry, platform.OSArch) {
+		t.Error("dry-run: want no conflict")
+	}
+	if hyprlandNoBackupConflict(applyOptions{Hyprland: true}, platform.OSArch) {
+		t.Error("backups on: want no conflict")
+	}
+}

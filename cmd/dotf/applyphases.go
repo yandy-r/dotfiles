@@ -78,6 +78,14 @@ func wizardOS(stderr io.Writer, info platform.Info, confirmed platform.OS) (plat
 	return tui.WizardHost(info, confirmed), confirmed
 }
 
+// hyprlandNoBackupConflict reports whether --hyprland with --no-backup is a
+// usage error on a host of the given OS: the symlink engine refuses that
+// combination there (LinuxDesktopGuardError), so apply rejects it before sudo
+// is primed or any phase has mutated the host. --dry-run previews it.
+func hyprlandNoBackupConflict(opts applyOptions, os platform.OS) bool {
+	return opts.Hyprland && opts.NoBackup && !opts.DryRun && symlink.DesktopGuardApplies(os)
+}
+
 // prependPath prepends dir to the process PATH (idempotently — a no-op when dir
 // is empty or already present), so freshly-installed tooling under dir resolves
 // for the rest of the run without duplicating an existing entry.
