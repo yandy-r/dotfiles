@@ -452,15 +452,15 @@ func TestPlasmaSelectFiles(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		only    string
+		only    []string
 		want    []string
 		wantErr bool
 	}{
-		{name: "empty selects everything", only: "", want: nil},
-		{name: "whitespace only selects everything", only: "   ", want: nil},
-		{name: "single", only: "kiorc", want: []string{"kiorc"}},
-		{name: "trims and drops empties", only: " kiorc , ,kwinrc ", want: []string{"kwinrc", "kiorc"}},
-		{name: "unknown fails fast", only: "kwinrcx", wantErr: true},
+		{name: "empty selects everything", only: nil, want: nil},
+		{name: "single", only: []string{"kiorc"}, want: []string{"kiorc"}},
+		{name: "keeps table order", only: []string{"kiorc", "kwinrc"}, want: []string{"kwinrc", "kiorc"}},
+		{name: "repeat acts once", only: []string{"kiorc", "kiorc"}, want: []string{"kiorc"}},
+		{name: "unknown fails fast", only: []string{"kwinrcx"}, wantErr: true},
 	}
 
 	for _, tt := range tests {

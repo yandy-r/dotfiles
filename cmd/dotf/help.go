@@ -33,6 +33,18 @@ func isHelpToken(s string) bool {
 	}
 }
 
+// isVersionToken reports whether s is a version request as the FIRST argument:
+// --version, -version or -v. run() maps it to the version subcommand before the
+// top-level parse, which would otherwise reject it as an undefined flag.
+func isVersionToken(s string) bool {
+	switch s {
+	case "--version", "-version", "-v":
+		return true
+	default:
+		return false
+	}
+}
+
 // wantsHelp reports whether a command's remaining args request help via a bare
 // -h/-help/--help flag before an optional "--" terminator. The bare word "help"
 // is deliberately NOT a help request here — inside a command it would just be a
@@ -80,7 +92,7 @@ func runHelp(args []string, stdout, stderr io.Writer) int {
 // per-command hint.
 func printGlobalHelp(w io.Writer) {
 	_, _ = fmt.Fprintf(w, "%s - %s\n\n", progName, tagline)
-	_, _ = io.WriteString(w, "Usage:\n  dotf <command> [flags]\n  dotf help [command]\n\n")
+	_, _ = io.WriteString(w, "Usage:\n  dotf <command> [flags]\n  dotf help [command]\n  dotf --version\n\n")
 	_, _ = io.WriteString(w, "Commands:\n")
 	writeCommands(w)
 	_, _ = fmt.Fprintf(w, "\n%s\n", conventions)

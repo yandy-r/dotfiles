@@ -26,10 +26,14 @@ func main() {
 // exit 2); (2) once a KNOWN command's remaining args request help, its help is
 // printed and run returns 0 BEFORE the switch, so version/platform and the
 // side-effecting apply/sysconfig get --help/-h for free and never enter their
-// runX body.
+// runX body. A leading --version/-v likewise maps to the version subcommand.
 func run(args []string) int {
 	if len(args) > 0 && isHelpToken(args[0]) {
 		return runHelp(args[1:], os.Stdout, os.Stderr)
+	}
+	if len(args) > 0 && isVersionToken(args[0]) {
+		runVersion()
+		return 0
 	}
 
 	fs := flag.NewFlagSet(progName, flag.ContinueOnError)

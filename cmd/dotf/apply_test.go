@@ -1243,7 +1243,7 @@ func newPlasmaPhaseEngine(t *testing.T) (*plasma.Engine, string, string) {
 // strip table.
 func plasmaOnlyKiorc(t *testing.T) []plasma.FileSpec {
 	t.Helper()
-	specs, err := plasmaSelectFiles(plasma.DefaultFiles(), "kiorc")
+	specs, err := plasmaSelectFiles(plasma.DefaultFiles(), []string{"kiorc"})
 	if err != nil {
 		t.Fatalf("plasmaSelectFiles error = %v", err)
 	}

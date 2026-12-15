@@ -52,8 +52,9 @@ var helpRegistry = []commandHelp{
 		summary: "Print the dotf version and build commit",
 		usage:   "dotf version",
 		long: "Print the dotf CLI version and the git commit it was built from, as a single\n" +
-			"line to stdout. Reads nothing about the host.",
-		examples: []string{"dotf version"},
+			"line to stdout. Reads nothing about the host. The global --version and -v\n" +
+			"flags are equivalent.",
+		examples: []string{"dotf version", "dotf --version"},
 	},
 	{
 		name:    "platform",

@@ -37,12 +37,11 @@ func rcSelect(env rcEnv) ([]rc.Resolved, int) {
 	if err != nil {
 		return nil, reportErr(env.stderr, err)
 	}
-	if env.o.only == "" {
+	if len(env.o.only) == 0 {
 		return repos, 0
 	}
 	var out []rc.Resolved
-	for _, want := range strings.Split(env.o.only, ",") {
-		want = strings.TrimSpace(want)
+	for _, want := range env.o.only {
 		if slices.ContainsFunc(out, func(r rc.Resolved) bool { return r.Name == want }) {
 			continue // a repeated name acts once
 		}

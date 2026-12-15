@@ -167,10 +167,10 @@ _%[1]s() {
         esac
     done
 
-    # No subcommand yet: complete command names (or the global help flags).
+    # No subcommand yet: complete command names (or the global help/version flags).
     if [[ -z "$cmd" ]]; then
         if [[ "$cur" == -* ]]; then
-            COMPREPLY=( $(compgen -W "-h --help" -- "$cur") )
+            COMPREPLY=( $(compgen -W "-h --help -v --version" -- "$cur") )
         else
             COMPREPLY=( $(compgen -W "$commands" -- "$cur") )
         fi
