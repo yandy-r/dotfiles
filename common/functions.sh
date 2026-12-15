@@ -317,7 +317,7 @@ cleanup_files() {
 
 # Read a single key into REPLY after printing a prompt, in bash or zsh.
 # zsh's `read -p` reads from a coprocess, and its `read -k` reads the terminal
-# unless told to use stdin (-u0), so each shell gets its own form (YAN-1424).
+# unless told to use stdin (-u0), so each shell gets its own form.
 # Usage: _read_key "Continue? (y/n) "; [[ $REPLY =~ ^[Yy]$ ]]
 _read_key() {
     REPLY=
@@ -382,7 +382,7 @@ extract() {
         *.rar) unrar x "$fullpath" ;;
         *.7z) 7z x "$fullpath" ;;
         # Single-file formats: decompress to stdout so the output lands in
-        # the new folder and the original archive is kept (YAN-2490).
+        # the new folder and the original archive is kept.
         *.gz) _extract_to_file "${filename%.*}" gunzip -c "$fullpath" ;;
         *.bz2) _extract_to_file "${filename%.*}" bunzip2 -c "$fullpath" ;;
         *.xz) _extract_to_file "${filename%.*}" unxz -c "$fullpath" ;;
@@ -671,7 +671,7 @@ killall_name() {
     local pid
     local -a pids=()
     # One array element per PID. zsh does not word-split an unquoted string,
-    # so a newline-joined PID list would reach ps and kill as one word (YAN-1424).
+    # so a newline-joined PID list would reach ps and kill as one word.
     while IFS= read -r pid; do
         [[ -n "$pid" ]] && pids+=("$pid")
     done < <(pgrep -f -- "$name")
@@ -696,7 +696,7 @@ killport() {
     local port="$1"
     local pids pid rc=0
     # One PID per line, deduplicated: a process listening on both IPv4 and
-    # IPv6 reports one line per socket (YAN-1434).
+    # IPv6 reports one line per socket.
     if is_macos; then
         pids=$(lsof -ti "tcp:$port" | sort -u)
     else
@@ -1105,9 +1105,8 @@ herdr-run-all() {
 # ================================================================
 # CLOUD, TERRAFORM, RSYNC AND DOCKER COMPOSE SHORTCUTS
 # ================================================================
-# Moved from zsh/functions.zsh (YAN-3321) so bash gets them too. An optional
-# argument is passed as ${1:+"$1"}: quoted when given, dropped when empty, which
-# matches how zsh expanded the old unquoted $1.
+# Shared by bash and zsh. An optional argument is passed as ${1:+"$1"}: quoted
+# when given, dropped when empty, as zsh treats an unquoted empty $1.
 
 # Update a Lambda function's code from S3: <function> <bucket> <key> <profile>
 aws-lambda-update() {

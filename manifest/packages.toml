@@ -33,12 +33,11 @@
 description = "Minimal baseline tools for any machine"
 default = true
 # delta, neovim and gh back the linked gitconfig (pager, editor, GitHub
-# credential helpers), so base carries them too. dev still lists them until
-# the dev package move removes the duplicates (YAN-2744).
+# credential helpers), so base carries them too. dev still lists them as well.
 packages = ["ripgrep", "starship", "delta", "neovim", "gh"]
 
-# dev is default for now so the headless set (every `default = true` intent)
-# keeps it; this also pre-ticks dev in the wizard (YAN-2743).
+# dev is default so the headless set (every `default = true` intent) keeps it;
+# this also pre-ticks dev in the wizard.
 [intents.dev]
 description = "Development toolchain, editors, and shell tooling"
 default = true
@@ -432,7 +431,7 @@ name = "ruby"
 backend = "pkg"
 names = { pacman = "ruby", apt = "ruby", dnf = "ruby", homebrew = "ruby", zypper = "ruby" }
 
-# The headers are useless without the interpreter (YAN-2737).
+# The headers are useless without the interpreter.
 [[package]]
 name = "ruby-devel"
 backend = "pkg"
@@ -879,9 +878,8 @@ apt_repo = { key_url = "https://download.docker.com/linux/ubuntu/gpg", key_finge
 dnf_repo = { id = "docker-ce", repofile = "https://download.docker.com/linux/fedora/docker-ce.repo" }
 
 # starship: a pinned, checksum-verified github-release for every Linux and macOS
-# host (YAN-3061). It used to run starship.rs/install.sh, a rolling installer
-# whose hash rotates, so it ran unpinned. Upstream publishes one Rust-triple
-# tarball per target and a per-asset .sha256 file holding a bare hash with no
+# host (starship.rs/install.sh is a rolling installer whose hash rotates, so it
+# cannot be pinned). Upstream publishes one Rust-triple tarball per target and a per-asset .sha256 file holding a bare hash with no
 # filename column, which checksums_asset cannot read, so the shas are pinned
 # inline per "<ReleaseOS>/<canonical-arch>" target. Each one was computed from
 # the downloaded v1.27.0 asset and matched against upstream's .sha256 file.
@@ -1208,11 +1206,10 @@ requires_desktop = true
 names = { homebrew = "visual-studio-code@insiders" }
 
 [[package]]
-# Grok Build (formerly Cursor; Anysphere) IDE from the official vendor
-# repositories. The rename stopped at the brand: the apt/dnf repos still publish
-# the IDE as package `cursor` from downloads.cursor.com, install /usr/bin/cursor,
-# and keep the `cursor` repo id, keyring and sources paths below (renaming them
-# would leave a duplicate repo on hosts provisioned before the rename). Key
+# Grok Build (Anysphere) IDE from the official vendor repositories. The apt/dnf
+# repos publish the IDE as package `cursor` from downloads.cursor.com, install
+# /usr/bin/cursor, and use the `cursor` repo id, keyring and sources paths below
+# (renaming them would leave a duplicate repo on hosts that already have them). Key
 # fingerprint verified against https://downloads.cursor.com/keys/anysphere.asc.
 # The Grok Build terminal agent is the separate `grok-build` package (ai intent).
 name = "grok-build-app"
@@ -1625,7 +1622,7 @@ justification = "vendor curl installer tracks latest"
 # install --skills` only writes .claude or .agents, so a toolchain/npm entry
 # would install the binary and leave every other agent without the skill — the
 # skill fan-out is what keeps this a custom-script package.
-# Needs Node, which mise provides (YAN-2737). Before `dotf link` has linked
+# Needs Node, which mise provides. Before `dotf link` has linked
 # ~/.config/mise, the installer reads the repo's mise/config.toml for the pin.
 [[package]]
 name = "playwright-cli"
@@ -1637,8 +1634,8 @@ actions = ["update", "remove"]
 class = "rolling"
 justification = "npm global install of the latest package version (PLAYWRIGHT_CLI_VERSION defaults to latest)"
 
-# Grok Build (formerly the Cursor CLI) — xAI's terminal coding agent, binaries
-# `grok` and `agent`. The IDE half of the rename is `grok-build-app` (desktop).
+# Grok Build — xAI's terminal coding agent, binaries `grok` and `agent`. The IDE
+# is the separate `grok-build-app` package (desktop).
 # Installed through mise's registry name `grok` (http backend over the official
 # x.ai artifacts, version list https://x.ai/cli/stable) rather than the vendor
 # curl installer: that installer resolves ~/.bashrc / ~/.zshrc symlinks and
@@ -1692,7 +1689,7 @@ provides = ["az"]
 class = "managed"
 justification = "installed via the host package manager (pacman/apt), which owns versioning"
 
-# IaC and container CLIs through the native toolchain/mise backend (YAN-2533).
+# IaC and container CLIs through the native toolchain/mise backend.
 # Each id names mise's aqua backend explicitly, so the install is the upstream
 # release artifact, verified by mise against whatever checksums (and cosign/SLSA
 # attestations) the aqua registry declares for it; dotf pins no hash itself. `tag` is an
@@ -1793,7 +1790,7 @@ justification = "official 1Password CDN release (GPG-verified) tracks latest; br
 # git-tools intent
 # tea stays custom-script: it is published on gitea.com, which mise's registry,
 # aqua and ubi backends do not cover, so there is no `tool = "mise"` route.
-# bin/tea-tools parses tea's output with jq (YAN-2737).
+# bin/tea-tools parses tea's output with jq.
 [[package]]
 name = "tea"
 backend = "custom-script"
@@ -1804,7 +1801,7 @@ class = "rolling"
 justification = "installs the latest published tea release resolved via the Gitea API"
 
 # k8s intent — Kubernetes CLIs through the native toolchain/mise backend, same
-# aqua-backed exact-version pattern as terraform/tflint above (YAN-2533).
+# aqua-backed exact-version pattern as terraform/tflint above.
 [[package]]
 name = "kubectl"
 backend = "toolchain"
@@ -1847,7 +1844,7 @@ dest = ".tmux/plugins/tpm"
 
 # The installed binary is `tms`, not the package name `tmux-sessionizer`, so the
 # default LookPath("tmux-sessionizer") probe would never resolve.
-# Installed with cargo, which rust provides (YAN-2737).
+# Installed with cargo, which rust provides.
 [[package]]
 name = "tmux-sessionizer"
 backend = "custom-script"
@@ -2322,8 +2319,7 @@ names = { pacman = "visual-studio-code-insiders-bin" }
 
 [[package]]
 # AUR chatgpt-desktop repacks OpenAI's official .deb from the same
-# persistent.oaistatic.com repo the apt route uses (sha256-pinned); it replaced
-# the removed chatgpt-desktop-bin.
+# persistent.oaistatic.com repo the apt route uses (sha256-pinned).
 name = "chatgpt-arch"
 backend = "aur"
 os = "arch"
@@ -2555,7 +2551,7 @@ names = { dnf = "fuse-libs", apt = "libfuse2", pacman = "fuse2" }
 
 # Obsidian's arm64 AppImage runtime links the unversioned libz.so (its x86_64
 # runtime links libz.so.1), which distros ship only in the zlib dev package.
-# Without it the AppImage exits before Electron starts (YAN-1072).
+# Without it the AppImage exits before Electron starts.
 [[package]]
 name = "appimage-libz"
 arch = ["arm64"]
