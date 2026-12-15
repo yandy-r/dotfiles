@@ -67,3 +67,22 @@ func TestOSFileSystem_WriteTemp_Perm0600(t *testing.T) {
 		t.Errorf("temp base = %q, want dotf-sysconfig prefix", base)
 	}
 }
+
+func TestOSFileSystem_RemoveTemp(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	fs := NewOSFileSystem("")
+
+	path, err := fs.WriteTemp("dotf-sysconfig", []byte("x"))
+	if err != nil {
+		t.Fatalf("WriteTemp() error = %v, want nil", err)
+	}
+	if err := fs.RemoveTemp(path); err != nil {
+		t.Fatalf("RemoveTemp() error = %v, want nil", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("Stat(%q) error = %v, want not-exist", path, err)
+	}
+	if err := fs.RemoveTemp(path); err != nil {
+		t.Errorf("RemoveTemp() on a missing file error = %v, want nil", err)
+	}
+}

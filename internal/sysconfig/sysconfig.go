@@ -151,7 +151,8 @@ type Step struct {
 
 // FileInstall installs Content at Dest via a privileged copy. Execute writes
 // Content to a 0600 temp file (FileSystem.WriteTemp), backs up Dest when
-// Backup is set ("sudo cp Dest Dest.dotf.bak"), then "sudo cp <tmp> Dest".
+// Backup is set ("sudo cp Dest Dest.dotf.bak"), then "sudo cp <tmp> Dest",
+// and removes the temp file afterwards.
 // The write is deferred to Execute so Plan stays read-only and --dry-run
 // touches nothing.
 type FileInstall struct {
@@ -161,7 +162,8 @@ type FileInstall struct {
 	// Content is the fully rendered file body to install at Dest.
 	Content []byte
 
-	// Backup, when true, copies Dest to Dest.dotf.bak before installing.
+	// Backup, when true, copies Dest to Dest.dotf.bak before installing. An
+	// existing Dest.dotf.bak is kept, so it stays the pre-dotf original.
 	Backup bool
 }
 
@@ -285,10 +287,13 @@ func (e *Engine) ExecuteContext(ctx context.Context, p Plan) Result {
 }
 
 // installFile stages fi.Content to a 0600 temp file, optionally backs up the
-// destination, then installs the staged file with a privileged copy.
+// destination, then installs the staged file with a privileged copy. The
+// backup is taken only once: an existing Dest.dotf.bak holds the original
+// file and is never overwritten. The staged temp file is removed afterwards.
 func (e *Engine) installFile(fi *FileInstall) error {
-	if fi.Backup && e.fs.Exists(fi.Dest) {
-		if err := e.r.Run("sudo", "cp", fi.Dest, fi.Dest+".dotf.bak"); err != nil {
+	bak := fi.Dest + ".dotf.bak"
+	if fi.Backup && e.fs.Exists(fi.Dest) && !e.fs.Exists(bak) {
+		if err := e.r.Run("sudo", "cp", fi.Dest, bak); err != nil {
 			return fmt.Errorf("sysconfig: back up %q: %w", fi.Dest, err)
 		}
 	}
@@ -297,6 +302,9 @@ func (e *Engine) installFile(fi *FileInstall) error {
 	if err != nil {
 		return fmt.Errorf("sysconfig: stage %q: %w", fi.Dest, err)
 	}
+	// Best-effort: a leftover 0600 staging file must not turn an applied
+	// install into a reported failure.
+	defer func() { _ = e.fs.RemoveTemp(tmp) }()
 
 	if err := e.r.Run("sudo", "cp", tmp, fi.Dest); err != nil {
 		return fmt.Errorf("sysconfig: install %q: %w", fi.Dest, err)
