@@ -685,6 +685,11 @@ Scope flag meanings:
 - `--staged` — `git diff --cached --name-only --diff-filter=ACMR`
 - `--unstaged` — `git diff --name-only --diff-filter=ACMR` + untracked files
 
+Deleted files are left out of these lists, since there is nothing to format or lint in
+them. The one exception is the Go lint: `golangci-lint` runs package-wide (`./...`), so a
+scoped `--go` lint also runs when the only Go change in scope is a deletion, or a rename
+away from a `.go` name. Removing a file can break the packages that still use it.
+
 Full-repo scans also skip common generated/dependency directories such as `node_modules/`,
 `vendor/`, `dist/`, `build/`, `coverage/`, `.venv/`, and `target/`.
 

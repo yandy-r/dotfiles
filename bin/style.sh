@@ -401,8 +401,11 @@ run_go_lint() {
   if [[ -n "$git_scope" ]]; then
     local go_prefix
     go_prefix="$(path_prefix_for "$GO_PROJECT_DIR")"
+    # golangci-lint runs package-wide (./...), so any Go change in scope is a
+    # reason to run it, a deletion included: removing a file can break the
+    # packages that still use its symbols (YAN-1386).
     local -a go_files=()
-    mapfile -t go_files < <(list_modified_repo_paths "$git_scope" "$go_prefix" ".go")
+    mapfile -t go_files < <(list_changed_repo_paths "$git_scope" "$go_prefix" ".go")
 
     if (( ${#go_files[@]} == 0 )); then
       echo "=== Go ==="

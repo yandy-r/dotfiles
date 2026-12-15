@@ -118,9 +118,19 @@ path_relative_to_root() {
   return 1
 }
 
+# list_scoped_repo_files [root_dir] [scope] [diff_filter]
+# Prints repo-relative paths changed in the given git scope. diff_filter is the
+# git --diff-filter set for tracked changes (default ACMR: deleted files are
+# left out, since there is nothing to format or lint in them). Untracked files
+# are listed for the all and unstaged scopes whatever the filter. A filter
+# with D also turns off rename detection, so a renamed file lists its old path
+# as a deletion next to its new one.
 list_scoped_repo_files() {
   local root_dir="${1:-$(detect_project_root)}"
   local scope="${2:-all}"
+  local diff_filter="${3:-ACMR}"
+  local -a diff_args=(--name-only "--diff-filter=${diff_filter}")
+  [[ "$diff_filter" == *D* ]] && diff_args+=(--no-renames)
 
   if ! is_git_repo "$root_dir"; then
     return 0
@@ -139,17 +149,17 @@ list_scoped_repo_files() {
     case "$scope" in
       all)
         {
-          git diff --name-only --diff-filter=ACMR
-          git diff --cached --name-only --diff-filter=ACMR
+          git diff "${diff_args[@]}"
+          git diff --cached "${diff_args[@]}"
           git ls-files --others --exclude-standard
         } | awk 'NF && !seen[$0]++'
         ;;
       staged)
-        git diff --cached --name-only --diff-filter=ACMR | awk 'NF && !seen[$0]++'
+        git diff --cached "${diff_args[@]}" | awk 'NF && !seen[$0]++'
         ;;
       unstaged)
         {
-          git diff --name-only --diff-filter=ACMR
+          git diff "${diff_args[@]}"
           git ls-files --others --exclude-standard
         } | awk 'NF && !seen[$0]++'
         ;;
@@ -214,6 +224,28 @@ list_modified_repo_paths() {
 
   local root_dir="${PROJECT_ROOT:-$(detect_project_root)}"
   list_scoped_repo_files "$root_dir" "$scope" | filter_repo_paths "$root_dir" "$prefix" "$@"
+}
+
+# list_changed_repo_paths <scope> <prefix> [suffix...]
+# Like list_modified_repo_paths, but deleted files count too (diff filter
+# ACMRD). Use it to decide whether a package-wide check must run: deleting a
+# file can break the code that still uses it (YAN-1386). Never hand its output
+# to a per-file tool, since deleted paths no longer exist.
+list_changed_repo_paths() {
+  local scope="$1"
+  local prefix="$2"
+  shift 2
+
+  case "$scope" in
+    all|staged|unstaged) ;;
+    *)
+      echo "list_changed_repo_paths: unknown scope '${scope}' (expected: all|staged|unstaged)" >&2
+      return 1
+      ;;
+  esac
+
+  local root_dir="${PROJECT_ROOT:-$(detect_project_root)}"
+  list_scoped_repo_files "$root_dir" "$scope" ACMRD | filter_repo_paths "$root_dir" "$prefix" "$@"
 }
 
 list_repo_paths() {
