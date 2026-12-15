@@ -64,13 +64,11 @@ func LoadFS(fsys fs.FS, name string) (*Lock, error) {
 // manifest --manifest override it is user-supplied configuration, and silently
 // falling back would mask a real misconfiguration.
 func Resolve(lockOverride, manifestPath, envManifest string, embedded fs.FS) (*Lock, error) {
-	switch {
-	case lockOverride != "":
+	if lockOverride != "" {
 		return loadPath(lockOverride)
-	case manifestPath != "":
-		return loadSibling(manifestPath)
-	case envManifest != "":
-		return loadSibling(envManifest)
+	}
+	if p := ResolvePath("", manifestPath, envManifest); p != "" {
+		return loadSibling(p)
 	}
 
 	sub, err := fs.Sub(embedded, "manifest")
@@ -81,11 +79,32 @@ func Resolve(lockOverride, manifestPath, envManifest string, embedded fs.FS) (*L
 	return LoadFS(sub, "dotf.lock")
 }
 
-// loadSibling loads the dotf.lock sibling of manifestPath. A missing sibling is
+// ResolvePath returns the on-disk lock path Resolve reads, with the same
+// precedence: lockOverride, then the dotf.lock sibling of manifestPath, then of
+// envManifest. It returns "" when none is set, meaning the embedded default
+// manifest is in use. `dotf lock` writes and checks this same path, so the
+// writer and every reader (install, apply, setup, status) always agree.
+func ResolvePath(lockOverride, manifestPath, envManifest string) string {
+	switch {
+	case lockOverride != "":
+		return lockOverride
+	case manifestPath != "":
+		return SiblingPath(manifestPath)
+	case envManifest != "":
+		return SiblingPath(envManifest)
+	}
+	return ""
+}
+
+// SiblingPath is the dotf.lock next to manifestPath.
+func SiblingPath(manifestPath string) string {
+	return filepath.Join(filepath.Dir(manifestPath), "dotf.lock")
+}
+
+// loadSibling loads the sibling lock at lockPath. A missing sibling is
 // tolerated (returns an empty &Lock{Version: Version}); a present-but-malformed
 // sibling is a hard error, so a corrupt committed lock never silently passes.
-func loadSibling(manifestPath string) (*Lock, error) {
-	lockPath := filepath.Join(filepath.Dir(manifestPath), "dotf.lock")
+func loadSibling(lockPath string) (*Lock, error) {
 	l, err := loadPath(lockPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return &Lock{Version: Version}, nil

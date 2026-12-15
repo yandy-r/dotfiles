@@ -381,3 +381,24 @@ func TestWrite_EmptySHARejected(t *testing.T) {
 		t.Errorf("Write() emitted %q despite the validation error", buf.String())
 	}
 }
+
+// TestResolvePath pins the precedence `dotf lock` shares with Resolve
+// (YAN-1298): override, then the manifest sibling, then the env manifest
+// sibling, and "" for the embedded default.
+func TestResolvePath(t *testing.T) {
+	m := filepath.Join("a", "packages.toml")
+	e := filepath.Join("b", "packages.toml")
+	cases := []struct {
+		override, manifest, env, want string
+	}{
+		{"x.lock", m, e, "x.lock"},
+		{"", m, e, filepath.Join("a", "dotf.lock")},
+		{"", "", e, filepath.Join("b", "dotf.lock")},
+		{"", "", "", ""},
+	}
+	for _, c := range cases {
+		if got := lockfile.ResolvePath(c.override, c.manifest, c.env); got != c.want {
+			t.Errorf("ResolvePath(%q, %q, %q) = %q, want %q", c.override, c.manifest, c.env, got, c.want)
+		}
+	}
+}
