@@ -4,6 +4,8 @@ set -euo pipefail
 
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_NAME
+SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$SCRIPT_NAME"
+readonly SCRIPT_PATH
 readonly LOG_PREFIX="[FINGERPRINT]"
 # Shared logging and platform detection.
 # shellcheck source=bin/lib/installer.sh
@@ -67,10 +69,25 @@ validate_arch() {
     fi
 }
 
+# require_root [args...]: return when already root; otherwise re-run this
+# script as root through sudo with the same args. `dotf setup fingerprint` runs
+# its steps as the user with sudo already primed, so this does not prompt there;
+# a bare run asks for the password as sudo always does (YAN-1401). The prompt
+# switches travel through env(1) rather than sudo's env policy, which may strip
+# them.
 require_root() {
-    if [[ $EUID -ne 0 ]]; then
-        error_exit "PAM configuration requires root privileges. Run with: sudo $SCRIPT_NAME"
+    if [[ $EUID -eq 0 ]]; then
+        return 0
     fi
+    if ! command -v sudo >/dev/null 2>&1; then
+        error_exit "PAM configuration requires root privileges and sudo is not installed. Run as root: $SCRIPT_NAME"
+    fi
+    log "PAM configuration requires root privileges; re-running with sudo"
+    exec sudo -- env \
+        NON_INTERACTIVE="${NON_INTERACTIVE:-false}" \
+        FORCE_INSTALL="${FORCE_INSTALL:-false}" \
+        NONINTERACTIVE="${NONINTERACTIVE:-0}" \
+        "${BASH:-bash}" "$SCRIPT_PATH" "$@"
 }
 
 # ================================================================
@@ -476,6 +493,7 @@ EOF
 
 main() {
     local mode="enable"
+    local -a args=("$@")
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -511,11 +529,11 @@ main() {
             clear_fingerprints
             ;;
         remove)
-            require_root
+            require_root ${args[@]+"${args[@]}"}
             remove_fingerprint_auth
             ;;
         enable)
-            require_root
+            require_root ${args[@]+"${args[@]}"}
             enable_fingerprint_auth
             ;;
     esac
