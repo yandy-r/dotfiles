@@ -52,9 +52,6 @@ type Options struct {
 	// SHA256 is the expected hex digest of the input .deb. Empty skips the
 	// comparison (the digest is still computed and reported).
 	SHA256 string
-	// PkgName and PkgVer override the converted package's metadata.
-	PkgName string
-	PkgVer  string
 	// Keep retains the downloaded .deb and the debtap work directory.
 	Keep bool
 }
@@ -153,14 +150,9 @@ func (c *Converter) Convert(debPath string, opts Options) (artifact, workDir str
 
 	// -Q is debtap's fully non-interactive mode. Without it debtap stops to ask
 	// about metadata, which would strand a user who piped or scripted the run.
-	argv := []string{"-Q"}
-	if opts.PkgName != "" {
-		argv = append(argv, "-P", opts.PkgName)
-	}
-	if opts.PkgVer != "" {
-		argv = append(argv, "-p", opts.PkgVer)
-	}
-	argv = append(argv, staged)
+	// debtap has no name or version override: its -p/-P flags generate a
+	// PKGBUILD (and -P skips building the package), so nothing else is passed.
+	argv := []string{"-Q", staged}
 
 	if err := c.r.RunDir(work, "debtap", argv...); err != nil {
 		return "", workDir, fmt.Errorf("debtap: %w", err)

@@ -434,6 +434,10 @@ func TestRunDeb_UsageErrors(t *testing.T) {
 		{"two positionals", []string{"a.deb", "b.deb"}, "want exactly one"},
 		{"--yes without --install", []string{"a.deb", "--yes"}, "--yes requires --install"},
 		{"unknown flag", []string{"a.deb", "--nope"}, ""},
+		// debtap has no name/version override (its -P/-p generate a PKGBUILD),
+		// so these flags were removed rather than silently mis-mapped (YAN-1354).
+		{"--pkgname removed", []string{"--pkgname", "foo", "a.deb"}, "flag provided but not defined: -pkgname"},
+		{"--pkgver removed", []string{"--pkgver", "1.2", "a.deb"}, "flag provided but not defined: -pkgver"},
 	}
 
 	for _, tt := range tests {

@@ -224,17 +224,16 @@ Conversion changes nothing on the host — `--install` is opt-in and is the only
 | Dependencies | `pacman -T` reports which translated dependencies are unsatisfied — debtap's Debian→Arch mapping is approximate. Advisory only; pacman is the authority                                                                                                                   |
 | Installed    | `pacman -Qq`/`-Qql` confirm what was actually registered and how many files it owns                                                                                                                                                                                       |
 
-| Flag                     | Effect                                                                    |
-| ------------------------ | ------------------------------------------------------------------------- |
-| `--install`              | Install after converting (prompts unless `--yes`)                         |
-| `--yes`                  | Skip the confirmation prompt (requires `--install`)                       |
-| `--force`                | Convert despite an existing native package                                |
-| `--out-dir <path>`       | Where the converted package is written (default: CWD)                     |
-| `--sha256 <digest>`      | Expected digest of the input `.deb`                                       |
-| `--pkgname` / `--pkgver` | Override the converted package's metadata                                 |
-| `--keep`                 | Keep the staged input and the debtap work directory (both paths reported) |
-| `--dry-run`              | Print the plan without executing                                          |
-| `--json`                 | Emit machine-readable JSON to stdout                                      |
+| Flag                | Effect                                                                    |
+| ------------------- | ------------------------------------------------------------------------- |
+| `--install`         | Install after converting (prompts unless `--yes`)                         |
+| `--yes`             | Skip the confirmation prompt (requires `--install`)                       |
+| `--force`           | Convert despite an existing native package                                |
+| `--out-dir <path>`  | Where the converted package is written (default: CWD)                     |
+| `--sha256 <digest>` | Expected digest of the input `.deb`                                       |
+| `--keep`            | Keep the staged input and the debtap work directory (both paths reported) |
+| `--dry-run`         | Print the plan without executing                                          |
+| `--json`            | Emit machine-readable JSON to stdout                                      |
 
 ```bash
 dotf deb ./slack-desktop.deb                        # convert only; prints the artifact path
