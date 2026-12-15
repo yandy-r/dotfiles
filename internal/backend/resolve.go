@@ -33,7 +33,9 @@ type artifact struct {
 
 // resolveArtifact routes pkg to its download coordinates: a set Repo takes the
 // github-release route (asset resolution + checksum precedence), else a set URL
-// is used verbatim with pkg.SHA256. allowExts exempts listed extensions (e.g.
+// is used verbatim with pkg.SHA256. A URL with URLJSONField is a release API:
+// the artifact URL is read from that JSON field and still pairs with
+// pkg.SHA256. allowExts exempts listed extensions (e.g.
 // ".rpm") from the matcher's non-installable reject list; nil keeps the default
 // behavior.
 func resolveArtifact(pkg manifest.Package, info platform.Info, allowExts []string) (artifact, error) {
@@ -48,23 +50,11 @@ func resolveArtifact(pkg manifest.Package, info platform.Info, allowExts []strin
 	}
 	if pkg.URL != "" {
 		if pkg.URLJSONField != "" {
-			resp, err := httpGet(pkg.URL)
+			u, err := releaseAPIURL(pkg.URL, pkg.URLJSONField)
 			if err != nil {
 				return artifact{}, err
 			}
-			defer func() { _ = resp.Body.Close() }()
-			if resp.StatusCode != 200 {
-				return artifact{}, fmt.Errorf("release API status %s", resp.Status)
-			}
-			var result map[string]json.RawMessage
-			if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-				return artifact{}, err
-			}
-			var u string
-			if err := json.Unmarshal(result[pkg.URLJSONField], &u); err != nil || !strings.HasPrefix(u, "https://") {
-				return artifact{}, fmt.Errorf("release API missing HTTPS field %q", pkg.URLJSONField)
-			}
-			return artifact{URL: u, Asset: urlAssetName(u)}, nil
+			return artifact{URL: u, Asset: urlAssetName(u), SHA256: pkg.SHA256}, nil
 		}
 		return artifact{
 			URL:    pkg.URL,
@@ -75,9 +65,33 @@ func resolveArtifact(pkg manifest.Package, info platform.Info, allowExts []strin
 	return artifact{}, fmt.Errorf("resolve %q: package has neither repo nor url", pkg.Name)
 }
 
+// releaseAPIURL fetches the JSON release API at apiURL and returns the HTTPS
+// artifact URL held in its top-level string field.
+func releaseAPIURL(apiURL, field string) (string, error) {
+	resp, err := httpGet(apiURL)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != 200 {
+		return "", fmt.Errorf("release API status %s", resp.Status)
+	}
+	var result map[string]json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return "", err
+	}
+	var u string
+	if err := json.Unmarshal(result[field], &u); err != nil || !strings.HasPrefix(u, "https://") {
+		return "", fmt.Errorf("release API missing HTTPS field %q", field)
+	}
+	return u, nil
+}
+
 // resolveArtifactLocked is resolveArtifact with a lock override: a lock artifact
 // for (pkg.Name, host tokens) replaces the checksum, and for a repo package the
-// locked tag + asset, for a direct URL the locked URL. A nil lock or a miss
+// locked tag + asset, for a direct URL the locked URL. A release-API URL
+// (URLJSONField) records the API endpoint, not an artifact, so its artifact URL
+// is read from the API again and only the checksum comes from the lock. A nil lock or a miss
 // falls through to resolveArtifact. Used by Install; lock recording uses
 // lockArtifact.
 func resolveArtifactLocked(pkg manifest.Package, info platform.Info, allowExts []string, lock *lockfile.Lock) (artifact, error) {
@@ -100,6 +114,12 @@ func resolveArtifactLocked(pkg manifest.Package, info platform.Info, allowExts [
 			SHA256: art.SHA256,
 			GitHub: true,
 		}, nil
+	case pkg.Repo == "" && pkg.URL != "" && pkg.URLJSONField != "":
+		u, err := releaseAPIURL(cmp.Or(lp.URL, pkg.URL), pkg.URLJSONField)
+		if err != nil {
+			return artifact{}, err
+		}
+		return artifact{URL: u, Asset: urlAssetName(u), SHA256: art.SHA256}, nil
 	case pkg.Repo == "" && pkg.URL != "":
 		u := cmp.Or(lp.URL, pkg.URL)
 		return artifact{URL: u, Asset: urlAssetName(u), SHA256: art.SHA256}, nil

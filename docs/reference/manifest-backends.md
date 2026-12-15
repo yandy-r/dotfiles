@@ -460,6 +460,13 @@ GitHub-reported `sha256:` digest, which is the checksum the download is
 verified against; anything else fails closed. No manifest checksum or
 `dotf lock` entry is involved.
 
+On the `url` route of both backends, `url_json_field` marks `url` as a JSON
+release API: dotf fetches it and downloads the HTTPS URL held in that top-level
+field. A `sha256` pin or a `dotf lock` checksum applies to that downloaded
+artifact, and a lock hit reads the artifact URL from the API again (the lock
+records the API URL). Validation rejects `url_json_field` on any other backend
+or with `repo`.
+
 `pkg-url` installs an official downloaded RPM/DEB through dnf/apt. Declare
 `url` or GitHub coordinates (pinned `repo`/`tag`/`asset`, or the rolling route
 above), `format` and `pkg_name`. RPM signatures use
