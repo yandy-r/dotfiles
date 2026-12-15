@@ -1043,6 +1043,15 @@ func validateExcludeOS(p Package) []error {
 }
 
 func validatePackageOS(p Package) []error {
+	if p.OS == OSOmarchy && p.EffectiveClass() == ClassPinned {
+		// dotf lock records only os/arch and locks an Omarchy host as plain
+		// arch, so a pinned package gated on omarchy would never get a lock
+		// entry and its install would fail closed. Reject it here instead.
+		return []error{&ValidationError{
+			Package: p.Name,
+			Msg:     fmt.Sprintf("os %q cannot gate a pinned package: dotf lock records only os/arch, so it can never be locked (gate on arch, or use a managed or rolling class)", p.OS),
+		}}
+	}
 	if p.OS == "" || knownPackageGate(p.OS) {
 		return nil
 	}

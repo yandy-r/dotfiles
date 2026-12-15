@@ -341,6 +341,7 @@ type Package struct {
 	// token, which is intentionally not accepted) for Linux-only tools.
 	// "omarchy" (packages only, OSOmarchy) matches an Omarchy host — pair it
 	// with exclude_os = ["omarchy"] on the plain-Arch sibling.
+	// A pinned package may not gate on it: the lock records only os/arch.
 	OS string `toml:"os"`
 
 	// Arch restricts applicability to these canonical host arches

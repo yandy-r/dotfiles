@@ -484,7 +484,11 @@ matches an Omarchy host (the same detection as `dotf omarchy`, overridable with
 `DOTF_OMARCHY=1|0`), so an Omarchy-repo sibling (`os = "omarchy"`) can replace an
 AUR route (`exclude_os = ["omarchy"]`). Give such a sibling the `aur` backend:
 `yay` installs sync-repo packages (the Omarchy repo) before AUR ones, and the
-backend stays applicable when Homebrew is the primary package manager. Setup modules do not accept it.
+backend stays applicable when Homebrew is the primary package manager. A
+pinned package cannot use `os = "omarchy"`: `dotf lock` records only os/arch
+and locks an Omarchy host as plain `arch`, so the package could never be
+locked, and load rejects it (`exclude_os = ["omarchy"]` is fine). Setup
+modules do not accept it.
 
 `system_mise = "<mise tool key>"` defers a package to a system-wide mise config.
 Omarchy ships `/etc/mise/conf.d/omarchy-tools.toml`, which installs and
