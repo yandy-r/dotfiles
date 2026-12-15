@@ -331,4 +331,76 @@ func TestUncommentLocaleGen(t *testing.T) {
 			t.Error("uncommentLocaleGen changed = true, want false (already uncommented)")
 		}
 	})
+
+	// YAN-1333: Arch's stock header lists examples as "#  en_US.UTF-8 UTF-8"
+	// (hash, two spaces); only the real "#en_US.UTF-8 UTF-8" entry may change.
+	t.Run("arch header examples stay commented", func(t *testing.T) {
+		t.Parallel()
+		content := []byte("# Configuration file for locale-gen\n" +
+			"#\n" +
+			"#  Examples:\n" +
+			"#  en_US ISO-8859-1\n" +
+			"#  en_US.UTF-8 UTF-8\n" +
+			"#  de_DE ISO-8859-1\n" +
+			"#\n" +
+			"#de_DE.UTF-8 UTF-8\n" +
+			"#en_US ISO-8859-1\n" +
+			"#en_US.UTF-8 UTF-8\n")
+		want := strings.Replace(string(content), "\n#en_US.UTF-8 UTF-8\n", "\nen_US.UTF-8 UTF-8\n", 1)
+		got, changed := uncommentLocaleGen(content, "en_US.UTF-8")
+		if !changed {
+			t.Fatal("uncommentLocaleGen changed = false, want true")
+		}
+		if string(got) != want {
+			t.Errorf("uncommentLocaleGen =\n%s\nwant\n%s", got, want)
+		}
+	})
+
+	t.Run("debian single-space entry is uncommented", func(t *testing.T) {
+		t.Parallel()
+		content := []byte("# This file lists locales that you wish to have built.\n" +
+			"# de_DE.UTF-8 UTF-8\n" +
+			"# en_US.UTF-8 UTF-8\n")
+		want := "# This file lists locales that you wish to have built.\n" +
+			"# de_DE.UTF-8 UTF-8\n" +
+			"en_US.UTF-8 UTF-8\n"
+		got, changed := uncommentLocaleGen(content, "en_US.UTF-8")
+		if !changed {
+			t.Fatal("uncommentLocaleGen changed = false, want true")
+		}
+		if string(got) != want {
+			t.Errorf("uncommentLocaleGen =\n%s\nwant\n%s", got, want)
+		}
+	})
+
+	t.Run("prefers the unspaced entry and uncomments only one", func(t *testing.T) {
+		t.Parallel()
+		content := []byte("# en_US.UTF-8 UTF-8\n#en_US.UTF-8 UTF-8\n#en_US.UTF-8 UTF-8\n")
+		want := "# en_US.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n#en_US.UTF-8 UTF-8\n"
+		got, changed := uncommentLocaleGen(content, "en_US.UTF-8")
+		if !changed {
+			t.Fatal("uncommentLocaleGen changed = false, want true")
+		}
+		if string(got) != want {
+			t.Errorf("uncommentLocaleGen =\n%s\nwant\n%s", got, want)
+		}
+	})
+
+	t.Run("no change when an active entry already exists", func(t *testing.T) {
+		t.Parallel()
+		content := []byte("#en_US.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n")
+		got, changed := uncommentLocaleGen(content, "en_US.UTF-8")
+		if changed || string(got) != string(content) {
+			t.Errorf("uncommentLocaleGen changed = %v, want false and unchanged content", changed)
+		}
+	})
+
+	t.Run("no change when only header examples match", func(t *testing.T) {
+		t.Parallel()
+		content := []byte("#  Examples:\n#  en_US.UTF-8 UTF-8\n##en_US.UTF-8 UTF-8\n#\ten_US.UTF-8 UTF-8\n")
+		got, changed := uncommentLocaleGen(content, "en_US.UTF-8")
+		if changed || string(got) != string(content) {
+			t.Errorf("uncommentLocaleGen changed = %v, want false and unchanged content:\n%s", changed, got)
+		}
+	})
 }
