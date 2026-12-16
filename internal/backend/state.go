@@ -60,10 +60,19 @@ type stateProber interface {
 	state(pkg manifest.Package, info platform.Info) (PackageState, error)
 }
 
+// sidecarProber is implemented by stateProbers whose only checksum source can
+// be a sidecar (checksums_asset). recheckSidecar is called for a package state
+// reported as current; it fetches the sidecar when nothing local decides the
+// checksum, and returns the state after comparing it with the receipt.
+type sidecarProber interface {
+	recheckSidecar(pkg manifest.Package, info platform.Info, current PackageState) (PackageState, error)
+}
+
 // State reports pkg's version-aware installed state, dispatching to the
 // backend registered for pkg.Backend. It honors the same OS gate as Installed
 // (off-platform reads as missing). A backend without stateProber yields
-// StateInstalled or StateMissing from its Installed probe.
+// StateInstalled or StateMissing from its Installed probe. It is network-free
+// unless CheckSidecars was called.
 func (e *Engine) State(pkg manifest.Package, info platform.Info) (PackageState, error) {
 	b, ok := e.backends[pkg.Backend]
 	if !ok {
@@ -73,7 +82,11 @@ func (e *Engine) State(pkg manifest.Package, info platform.Info) (PackageState, 
 		return PackageState{State: StateMissing}, nil
 	}
 	if sp, ok := b.(stateProber); ok {
-		return sp.state(pkg, info)
+		ps, err := sp.state(pkg, info)
+		if sc, ok := b.(sidecarProber); ok && e.checkSidecars && err == nil && ps.State == StateCurrent {
+			return sc.recheckSidecar(pkg, info, ps)
+		}
+		return ps, err
 	}
 	installed, err := b.Installed(pkg, info)
 	if err != nil {

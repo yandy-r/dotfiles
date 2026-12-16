@@ -70,6 +70,7 @@ func TestReceiptStore_State(t *testing.T) {
 		{name: "matching receipt", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: sha, loc: locOwned, state: StateCurrent},
 		{name: "tag bumped", receipt: &Receipt{Version: "v1", SHA256: sha}, want: "v2", loc: locOwned, state: StateOutdated},
 		{name: "checksum moved", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: strings.Repeat("b", 64), loc: locOwned, state: StateOutdated},
+		{name: "checksum differs only in hex case", receipt: &Receipt{Version: "v2", SHA256: sha}, want: "v2", wantSHA: strings.ToUpper(sha), loc: locOwned, state: StateCurrent},
 		{name: "pin added after an unverified install", receipt: &Receipt{Version: "v2"}, want: "v2", wantSHA: sha, loc: locUnknown, state: StateOutdated},
 		{name: "receipt, unknowable location", receipt: &Receipt{Version: "v2"}, want: "v2", loc: locUnknown, state: StateCurrent},
 		{name: "receipt, but now elsewhere", receipt: &Receipt{Version: "v2"}, want: "v2", loc: locElsewhere, state: StateForeign},
@@ -100,7 +101,7 @@ func TestReceiptStore_State(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := s.state(pkg, tt.want, "", tt.wantSHA, tt.loc); got.State != tt.state {
+			if got := s.state(pkg, receiptPin{Version: tt.want, SHA256: tt.wantSHA}, tt.loc); got.State != tt.state {
 				t.Errorf("state() = %+v, want %s", got, tt.state)
 			}
 		})

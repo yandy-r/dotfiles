@@ -210,7 +210,8 @@ receipt after every successful install or update, at
 `$XDG_STATE_HOME/dotf/receipts/<package>.json` (default
 `~/.local/state/dotf/receipts/`). It records the backend, the version (release tag,
 installer URL, git ref, or the toolchain `tag` — empty for an unpinned install), the
-clone URL for `git-clone`, and the verified sha256 where one exists. A toolchain
+clone URL for `git-clone`, the verified sha256 where one exists, and the installed
+release asset (`asset`) for `github-release` and `font`. A toolchain
 package only gets a `state=` when its `tag` is one exact version: a full
 `vX.Y.Z` for go, a three-part version for mise, any uv tag (it becomes `==tag`).
 A moving selector — `latest`, a go query such as `v1` or a branch, a mise prefix
@@ -234,6 +235,25 @@ unchanged), and `--json` rows carry `state`, `version` and `want_version`:
 A package of any backend whose probe fails gets `state=error` in `dotf status`
 (`drift=probe-error` in `dotf diff`) and an `error` field in `--json` rows. The other
 packages are still reported, and both commands exit 1.
+
+The comparison covers the release asset and checksum as well as the version, so the
+`have=` and `want=` versions of an `outdated` package can be equal:
+
+- **Asset**: the locked asset, else the manifest's explicit `asset` template, or
+  `font.archive`. Changing one at the same tag makes the package `outdated`. An
+  auto-detected asset is not compared, and neither is a receipt written before dotf
+  recorded asset names (the next install or update adds it). Updating a font to another
+  archive extracts it into its own directory and leaves the old archive's directory in
+  place.
+- **Checksum**: the locked sha256, else the inline one. A `checksums_asset` sidecar needs
+  a download, so it is only compared with `--online`.
+
+`dotf status --online` and `dotf diff --online` fetch that sidecar for each package that
+is otherwise `current` and has no local checksum, and report it `outdated` when the
+release was re-published at the same tag. A sidecar that cannot be fetched is a probe
+error, and one run spends at most 30 seconds on these downloads. `dotf install --update` stays offline when it decides what to skip, so it still
+treats such a package as `up-to-date`: check why the release changed, then reinstall it
+with `dotf install --update --force <package>`.
 
 `dotf install --update` acts on the state: `outdated` and `unknown` packages are
 reinstalled (which records a receipt), a pinned package, downloaded font or tagged

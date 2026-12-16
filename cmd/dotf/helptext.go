@@ -159,7 +159,9 @@ var helpRegistry = []commandHelp{
 			"install receipt (github-release, script-url, git-clone, font, and\n" +
 			"go/uv/mise toolchain packages with a tag) also print\n" +
 			"\"state=current|outdated|unknown|foreign\" from comparing the receipt with the\n" +
-			"manifest/lock pin. A package whose probe fails prints \"state=error\" instead of\n" +
+			"manifest/lock pin. The comparison is offline; --online also downloads the\n" +
+			"checksums_asset sidecar of packages whose checksum is not known locally.\n" +
+			"A package whose probe fails prints \"state=error\" instead of\n" +
 			"installed state, with the reason on stderr; the others are still reported and\n" +
 			"the exit code is 1. --counts appends\n" +
 			"an aggregate backend/class histogram (count.* lines, or a summary object with\n" +
@@ -178,9 +180,13 @@ var helpRegistry = []commandHelp{
 		usage:   "dotf diff [flags]",
 		long: "Resolve the manifest and probe installed state (read-only), printing only\n" +
 			"declared-but-not-installed drift as \"drift=declared-not-installed\" lines and\n" +
-			"receipt-backed packages whose installed version differs from the pin as\n" +
+			"receipt-backed packages whose installed version, release asset or checksum\n" +
+			"differs from the pin as\n" +
 			"\"drift=declared-outdated ... have=VERSION want=VERSION\" lines to stdout\n" +
-			"(fix with dotf install --update). Packages whose backend cannot run on\n" +
+			"(fix with dotf install --update). --online also downloads the checksums_asset\n" +
+			"sidecar of packages whose checksum is not known locally, which catches a\n" +
+			"release re-published at the same tag; --update treats such a package as up to\n" +
+			"date, so check the release, then add --force. Packages whose backend cannot run on\n" +
 			"this host are not applicable and never count as drift. A package whose probe\n" +
 			"fails prints a \"drift=probe-error\" line, with the reason on stderr. Exits 1\n" +
 			"when any drift is present or any probe failed, so it doubles\n" +
@@ -191,6 +197,7 @@ var helpRegistry = []commandHelp{
 			"dotf diff --manifest ./manifest/packages.toml",
 			"dotf diff --json",
 			"dotf diff --counts",
+			"dotf diff --online",
 		},
 		setFlags: func(fs *flag.FlagSet) { setDriftFlags(fs); setNoUserConfigFlag(fs) },
 	},

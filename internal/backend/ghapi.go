@@ -21,7 +21,7 @@ var httpDo = http.DefaultClient.Do
 // bearer token to lift the unauthenticated rate limit.
 var listReleaseAssets = func(repo, tag string) ([]string, error) {
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/tags/%s", repo, tag)
-	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
+	req, err := http.NewRequestWithContext(downloadCtx(), http.MethodGet, apiURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("github-release: build asset-list request for %s@%s: %w", repo, tag, err)
 	}

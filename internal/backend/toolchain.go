@@ -545,7 +545,7 @@ func (b *toolchainBackend) state(pkg manifest.Package, info platform.Info) (Pack
 		// like "20"): the receipt cannot say whether a newer match exists.
 		return PackageState{State: StateInstalled}, nil
 	}
-	return b.receipts.state(pkg, pkg.Tag, "", "", locUnknown), nil
+	return b.receipts.state(pkg, receiptPin{Version: pkg.Tag}, locUnknown), nil
 }
 
 // Install runs the toolchain manager install command for pkg.

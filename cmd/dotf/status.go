@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
@@ -17,6 +19,10 @@ import (
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
+
+// onlineTimeout bounds all the sidecar downloads of one --online run, so a
+// stalled server becomes a probe error instead of hanging the report.
+var onlineTimeout = 30 * time.Second
 
 // runStatus resolves the manifest, probes installed state for every declared
 // package (read-only), and prints sorted greppable key=value lines to stdout.
@@ -48,7 +54,7 @@ func runDriftWithCount(args []string, stdout, stderr io.Writer, r exec.Runner, o
 	fs := flag.NewFlagSet("drift", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
-	manifestPath, jsonOut, counts := setDriftFlags(fs)
+	manifestPath, jsonOut, counts, online := setDriftFlags(fs)
 	noUserConfig := setNoUserConfigFlag(fs)
 
 	if err := fs.Parse(args); err != nil {
@@ -78,6 +84,12 @@ func runDriftWithCount(args []string, stdout, stderr io.Writer, r exec.Runner, o
 
 	info := platform.Detect(r)
 	engine := backend.Default(r, nil, os.Getenv("DOTFILES_ROOT"), lock)
+	if *online {
+		engine.CheckSidecars()
+		ctx, cancel := context.WithTimeout(context.Background(), onlineTimeout)
+		defer cancel()
+		defer backend.WithDownloadContext(ctx)()
+	}
 
 	driftCount, err := driftReport(stdout, m, engine, info, onlyMissing, *jsonOut, *counts)
 	// driftReport joins every probe failure: print one prefixed line each.

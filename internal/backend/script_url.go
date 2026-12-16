@@ -97,7 +97,7 @@ func (b *scriptURLBackend) state(pkg manifest.Package, _ platform.Info) (Package
 	if err != nil || !installed {
 		return PackageState{State: StateMissing}, err
 	}
-	return b.receipts.state(pkg, pkg.URL, "", b.wantSHA(pkg), locUnknown), nil
+	return b.receipts.state(pkg, receiptPin{Version: pkg.URL, SHA256: b.wantSHA(pkg)}, locUnknown), nil
 }
 
 // Update re-runs the installer. A script-url package is a vendor installer that

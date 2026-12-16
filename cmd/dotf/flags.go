@@ -69,15 +69,20 @@ func setDoctorFlags(fs *flag.FlagSet) (manifestPath *string, jsonOut, verbose *b
 // the runners, the help renderer, and the completion model so they cannot drift.
 const countsFlagUsage = "append an aggregate backend/class package-count summary (governance histogram)"
 
+// onlineFlagUsage is the single copy of the --online flag description, shared
+// the same way.
+const onlineFlagUsage = "also download checksums_asset sidecars, to catch a release re-published at the same tag"
+
 // setDriftFlags registers status/diff's flag surface — setReadFlags plus the
-// governance --counts flag — on fs and returns pointers to all three parsed
-// values. status and diff share this setter (plan keeps plain setReadFlags: it
+// governance --counts flag and --online — on fs and returns pointers to all
+// four parsed values. status and diff share this setter (plan keeps plain setReadFlags: it
 // has no host-probe rows to summarize), so their runners, help entries, and
 // generated completions stay in lockstep on the exact flag set.
-func setDriftFlags(fs *flag.FlagSet) (manifestPath *string, jsonOut, counts *bool) {
+func setDriftFlags(fs *flag.FlagSet) (manifestPath *string, jsonOut, counts, online *bool) {
 	manifestPath, jsonOut = setReadFlags(fs)
 	counts = fs.Bool("counts", false, countsFlagUsage)
-	return manifestPath, jsonOut, counts
+	online = fs.Bool("online", false, onlineFlagUsage)
+	return manifestPath, jsonOut, counts, online
 }
 
 // noUserConfigFlagUsage is the single copy of the --no-user-config flag

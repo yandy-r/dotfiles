@@ -734,9 +734,9 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		{"doctor", func(fs *flag.FlagSet) { setDoctorFlags(fs); setNoUserConfigFlag(fs) },
 			[]string{"json", "manifest", "no-user-config", "verbose"}},
 		{"status", func(fs *flag.FlagSet) { setDriftFlags(fs); setNoUserConfigFlag(fs) },
-			[]string{"counts", "json", "manifest", "no-user-config"}},
+			[]string{"counts", "json", "manifest", "no-user-config", "online"}},
 		{"diff", func(fs *flag.FlagSet) { setDriftFlags(fs); setNoUserConfigFlag(fs) },
-			[]string{"counts", "json", "manifest", "no-user-config"}},
+			[]string{"counts", "json", "manifest", "no-user-config", "online"}},
 		{"sysconfig", func(fs *flag.FlagSet) { setSysconfigFlags(fs); setNoUserConfigFlag(fs) },
 			[]string{"dry-run", "firewall", "hostname", "locale", "manifest", "no-user-config", "shell", "ssh-server", "timezone", "yes"}},
 		// apply registers --no-user-config inside setApplyFlags (its own env-twin
