@@ -225,10 +225,10 @@ var helpRegistry = []commandHelp{
 			"health (broken, not-yet-created, and stale links into the repo — the latter\n" +
 			"warn with a dotf link --prune remedy), the symlink backup dirs (count and\n" +
 			"size; warns above 10 with a dotf backup prune remedy), sysconfig support for\n" +
-			"this OS, whether pacman's [multilib] repo is enabled (Arch only; warns on a\n" +
-			"desktop host, since steam and the lib32-* gaming packages need it), and KDE\n" +
+			"this OS, whether pacman's [multilib] repo is enabled (Arch x86_64 only; warns\n" +
+			"on a desktop host, since steam and the lib32-* gaming packages need it), and KDE\n" +
 			"Plasma drift plus whether plasma/files/ has been exported\n" +
-			"(both omitted entirely on an OS plasma does not target), and on an Omarchy\n" +
+			"(both omitted on an OS plasma does not target or without plasmashell), and on an Omarchy\n" +
 			"host omarchy.capture: drift from the `dotf omarchy screenshot` state (warn only),\n" +
 			"and, with a plugin list, omarchy.plugins: installed plugins that differ from\n" +
 			"omarchy/plugins.json (warn only; read-only and offline, it never fetches),\n" +

@@ -530,6 +530,13 @@ const (
 	plasmaManagedFileRel = "kiorc"
 )
 
+// plasmaHostFake is a runner for a host with KDE Plasma installed.
+func plasmaHostFake() *exectest.Fake {
+	fake := exectest.NewFake()
+	fake.AddPath("plasmashell", "/usr/bin/plasmashell")
+	return fake
+}
+
 func TestCheckPlasma(t *testing.T) {
 	t.Run("unsupported-os-skips", func(t *testing.T) {
 		checks := checkPlasma(t.TempDir(), t.TempDir(), t.TempDir(), macInfo(), exectest.NewFake())
@@ -538,15 +545,26 @@ func TestCheckPlasma(t *testing.T) {
 		}
 	})
 
+	t.Run("plasma-not-installed-skips", func(t *testing.T) {
+		// A Linux host on another desktop (Hyprland, GNOME, headless) has no
+		// plasmashell; the exported KDE files are not drift there.
+		repoRoot := t.TempDir()
+		seedPlasmaFile(t, plasmaRepoDir(repoRoot), plasmaManagedFileRel, plasmaRepoKiorc)
+		checks := checkPlasma(repoRoot, t.TempDir(), t.TempDir(), archInfo(), exectest.NewFake())
+		if len(checks) != 0 {
+			t.Errorf("checkPlasma(no plasmashell) = %+v, want no checks", checks)
+		}
+	})
+
 	t.Run("relative-config-dir-skips", func(t *testing.T) {
-		checks := checkPlasma(t.TempDir(), ".config", t.TempDir(), archInfo(), exectest.NewFake())
+		checks := checkPlasma(t.TempDir(), ".config", t.TempDir(), archInfo(), plasmaHostFake())
 		if len(checks) != 0 {
 			t.Errorf("checkPlasma(relative config dir) = %+v, want no checks", checks)
 		}
 	})
 
 	t.Run("repo-absent-warns", func(t *testing.T) {
-		checks := checkPlasma(t.TempDir(), t.TempDir(), t.TempDir(), archInfo(), exectest.NewFake())
+		checks := checkPlasma(t.TempDir(), t.TempDir(), t.TempDir(), archInfo(), plasmaHostFake())
 
 		repo, ok := findCheck(checks, "plasma", "repo")
 		if !ok {
@@ -571,7 +589,7 @@ func TestCheckPlasma(t *testing.T) {
 		seedPlasmaFile(t, plasmaRepoDir(repoRoot), plasmaManagedFileRel, plasmaRepoKiorc)
 		seedPlasmaFile(t, configDir, plasmaManagedFileRel, plasmaLiveConverged)
 
-		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), exectest.NewFake())
+		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), plasmaHostFake())
 
 		drift, ok := findCheck(checks, "plasma", "drift")
 		if !ok {
@@ -594,7 +612,7 @@ func TestCheckPlasma(t *testing.T) {
 		seedPlasmaFile(t, plasmaRepoDir(repoRoot), plasmaManagedFileRel, plasmaRepoKiorc)
 		seedPlasmaFile(t, configDir, plasmaManagedFileRel, plasmaLiveDriftedRc)
 
-		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), exectest.NewFake())
+		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), plasmaHostFake())
 
 		drift, ok := findCheck(checks, "plasma", "drift")
 		if !ok {
@@ -622,7 +640,7 @@ func TestCheckPlasma(t *testing.T) {
 		seedPlasmaFile(t, plasmaRepoDir(repoRoot), plasmaManagedFileRel, "not a group header\n")
 		seedPlasmaFile(t, configDir, plasmaManagedFileRel, plasmaLiveConverged)
 
-		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), exectest.NewFake())
+		checks := checkPlasma(repoRoot, configDir, t.TempDir(), archInfo(), plasmaHostFake())
 
 		for _, c := range checks {
 			if c.Status == checkFail {
@@ -753,6 +771,7 @@ func TestRunDoctor_PlasmaChecks(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	fake := healthyDoctorFake()
+	fake.AddPath("plasmashell", "/usr/bin/plasmashell")
 	var stdout, stderr bytes.Buffer
 	code := runDoctor([]string{"--manifest", writeDoctorManifest(t), "--no-user-config"},
 		&stdout, &stderr, fake)

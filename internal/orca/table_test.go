@@ -71,6 +71,21 @@ func TestDefaultDomains_Golden(t *testing.T) {
 		{settings, "skipDeleteWorktreeConfirm", ClassSync},
 		{settings, "floatingTerminalEnabled", ClassSync},
 		{settings, "neverSeenBefore", ClassUnmanaged},
+		// Orca 1.4.311: account lists, host state and rollout flags stay local.
+		{settings, "pausedAccounts", ClassSecret},
+		{settings, "providerAccountOrder", ClassSecret},
+		{settings, "defaultWorktreeHostId", ClassLocal},
+		{settings, "giteaApiBaseUrl", ClassLocal},
+		{settings, "wslDriveLegacyGitRepoIds", ClassLocal},
+		{settings, "floatingWorkspaceInSettings", ClassLocal},
+		{settings, "worktreeCardStyleInSettings", ClassLocal},
+		{settings, "workspaceBoardAvailable", ClassLocal},
+		{settings, "orcaChatHistoryNoticeEligible", ClassLocal},
+		{settings, "agentBrowserUseEnabled", ClassSync},
+		{settings, "aiVaultSearch", ClassSync},
+		{settings, "deleteChatHistoryWithWorkspace", ClassSync},
+		{settings, "deleteOrcaChatsWithWorkspace", ClassSync},
+		{settings, "deleteAgentTranscriptsWithWorkspace", ClassSync},
 		// ui.
 		{ui, "trustedOrcaHooks", ClassSecret},
 		{ui, "windowBounds", ClassLocal},
@@ -86,6 +101,11 @@ func TestDefaultDomains_Golden(t *testing.T) {
 		{ui, "statusBarItems", ClassSync},
 		{ui, "hideSleepingWorkspaces", ClassSync},
 		{ui, "uiZoomLevel", ClassSync},
+		{ui, "activityMarkSeeds", ClassLocal},
+		{ui, "botsVisibleHostIds", ClassLocal},
+		{ui, "usageMachine", ClassLocal},
+		{ui, "worktreeCardsMinimalDisplayIntroSeen", ClassLocal},
+		{ui, "activityInboxStatusFilter", ClassSync},
 	}
 	for _, c := range cases {
 		if got := c.d.Classify(c.key); got != c.want {
@@ -100,6 +120,19 @@ func TestDefaultDomains_PatternsValid(t *testing.T) {
 			if _, err := path.Match(r.Pattern, ""); err != nil {
 				t.Errorf("%s: bad pattern %q: %v", d.Name, r.Pattern, err)
 			}
+		}
+	}
+}
+
+// Keys that let an agent use the browser or delete history are called out
+// before apply writes them.
+func TestDefaultDomains_ReviewKeys(t *testing.T) {
+	for _, key := range []string{
+		"agentBrowserUseEnabled", "deleteChatHistoryWithWorkspace",
+		"deleteOrcaChatsWithWorkspace", "deleteAgentTranscriptsWithWorkspace",
+	} {
+		if !settingsDomain().NeedsReview(key) {
+			t.Errorf("%s is not flagged for review", key)
 		}
 	}
 }

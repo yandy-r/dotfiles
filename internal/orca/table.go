@@ -82,6 +82,10 @@ type Domain struct {
 	// boundary. apply lists every one it changes, so a repo edit that turns
 	// one off is visible at the confirmation, not silent.
 	Review []string
+	// HostItems lists, per synced array key, the "id" of elements Orca
+	// generates from the host itself. Export and diff ignore them; apply keeps
+	// the live ones.
+	HostItems map[string][]string
 }
 
 // DefaultDomains returns the governed table: the settings and ui domains of an
@@ -100,7 +104,7 @@ func settingsDomain() Domain {
 		// Accounts and credentials.
 		"opencodeSessionCookie", "opencodeGoApiKey", "opencodeWorkspaceId",
 		"minimaxGroupId", "claudeManagedAccounts", "codexManagedAccounts",
-		"active*ManagedAccountId*", "httpProxyUrl", "jiraIssueKeyCasing",
+		"active*ManagedAccountId*", "pausedAccounts", "providerAccountOrder", "httpProxyUrl", "jiraIssueKeyCasing",
 		// Free-form env, args and command overrides can carry tokens.
 		"agentDefaultEnv", "agentDefaultArgs", "agentCmdOverrides",
 		"nativeChatShellEnvironmentVariables",
@@ -120,8 +124,10 @@ func settingsDomain() Domain {
 		"notifications.customSoundPath", "terminalDefaultShell",
 		"httpProxyBypassRules", "nodeDistMirrorUrl", "electronHttp1CompatibilityMode",
 		"minimaxEndpoint", "minimaxUsageModels", "zcodePlanSite",
+		"defaultWorktreeHostId", "giteaApiBaseUrl",
 		// Windows and WSL only.
 		"terminalWindows*", "localWindowsRuntimeDefault", "*WslDistro",
+		"wslDriveLegacyGitRepoIds",
 		// State and per-host caches.
 		"githubProjects", "pluginConsents",
 		// Auto-deletes workspaces: a "delete" policy synced onto a machine with
@@ -142,6 +148,9 @@ func settingsDomain() Domain {
 		"*Migrated", "*Migrated?*", "*MigrationApplied", "*Defaulted*",
 		"*KeybindingSeed", "agentDefaultSurfaceChosen", "claudeCodeThemeSyncOffer",
 		"localBaseRefSuggestionDismissed", "openLinksInAppPreferencePrompted",
+		// Rollout flags Orca sets per install to decide what it offers.
+		"floatingWorkspaceInSettings", "worktreeCardStyleInSettings",
+		"workspaceBoardAvailable", "orcaChatHistoryNoticeEligible",
 	)
 	sync := globs(ClassSync,
 		// Appearance.
@@ -162,12 +171,14 @@ func settingsDomain() Domain {
 		"claudeAgentTeamsMode", "claudeCodeThemeSync", "claudeOAuthUsageEnabled",
 		"claudeSubagentNavigationEnabled", "codexSharedServerWarning",
 		"codexTerminalServerIsolation", "orchestration*", "nestedWorkerMaxDepth",
-		"botsEnabled", "promptCache*", "keepComputerAwakeWhileAgentsRun",
+		"agentBrowserUseEnabled", "aiVaultSearch", "botsEnabled", "promptCache*", "keepComputerAwakeWhileAgentsRun",
 		// Workspaces and tasks.
 		"nestWorkspaces", "worktreeVisibilityDefaults",
 		"branchPrefix", "branchPrefixCustom", "autoRenameBranchFromWork",
 		"refreshLocalBaseRefOnWorktreeCreate", "newWorkspaceSetupOnly",
-		"deleteChatHistoryWithWorkspace", "localhostWorktreeLabelsEnabled",
+		// Orca keeps these three consistent on load, so they travel together.
+		"deleteChatHistoryWithWorkspace", "deleteOrcaChatsWithWorkspace",
+		"deleteAgentTranscriptsWithWorkspace", "localhostWorktreeLabelsEnabled",
 		"defaultTaskViewPreset", "defaultTaskSource", "visibleTaskProviders",
 		"tabAutoGenerateTitle",
 		// Window chrome, notifications, voice, confirmations.
@@ -190,8 +201,12 @@ func settingsDomain() Domain {
 		DomainVersion: 1,
 		Split:         []string{"commitMessageAi", "notifications", "sourceControlAi", "telemetry", "voice"},
 		Review: []string{"agentPermission*", "agentWorkspaceTrustEnabled", "skip*Confirm", "alwaysForceDelete*",
-			"pluginSystemEnabled", "terminalAllowOsc52Clipboard", "nativeChatPermissionMode", "automaticUpdates"},
-		Rules: append(rules, sync...),
+			"pluginSystemEnabled", "terminalAllowOsc52Clipboard", "nativeChatPermissionMode", "automaticUpdates",
+			"agentBrowserUseEnabled", "delete*WithWorkspace"},
+		// On Linux Orca rewrites this palette from the desktop theme (Omarchy's
+		// colors.toml) on every theme switch.
+		HostItems: map[string][]string{"terminalCustomThemes": {"external:live"}},
+		Rules:     append(rules, sync...),
 	}
 }
 
@@ -206,9 +221,10 @@ func uiDomain() Domain {
 		"rightSidebarOpen", "*ByWorktree", "*ByPaneKey", "filterRepoIds",
 		"manualRepoOrder", "visibleWorkspaceHostIds", "workspaceHostOrder",
 		"workspaceHostScope", "agentsVisibleHostIds", "agentsFilterRepoIds",
+		"botsVisibleHostIds", "usageMachine", "activityMarkSeeds",
 		"automationHostFilter", "collapsedGroups", "workspaceCleanup",
 		"featureInteractions", "featureTipsSeenIds", "contextualTours*",
-		"*Dismissed*", "dismissed*", "*NoticeSeen", "*NoticeShown", "*NoticePending",
+		"*Dismissed*", "dismissed*", "*NoticeSeen", "*NoticeShown", "*NoticePending", "*IntroSeen",
 		"*HintHidden", "starNag*", "setupGuide*", "taskResumeState",
 	)
 	sync := globs(ClassSync,
@@ -216,7 +232,7 @@ func uiDomain() Domain {
 		"activityBarPosition", "markdownTocPanelWidth", "combinedDiffFileTreeWidth",
 		"groupBy", "sortBy", "projectOrderBy", "sidebarProjectsFirst",
 		"show*", "hide*", "alwaysShowDefaultBranchWorkspace", "agents*",
-		"botSidebarView", "worktreeCardProperties", "agentActivityDisplayMode",
+		"botSidebarView", "activityInboxStatusFilter", "worktreeCardProperties", "agentActivityDisplayMode",
 		"workspaceStatuses", "workspaceBoard*", "syncTaskStatusFromWorkspaceBoard",
 		"statusBarItems", "statusBarVisible", "statusBarUsage*", "usagePercentageDisplay",
 		"uiZoomLevel", "editorFontZoomLevel", "browserDefaultZoomLevel",

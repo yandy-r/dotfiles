@@ -52,10 +52,6 @@ packages = [
     "gh",
     "lazygit",
     "tmux",
-    # Herdr uses sibling entries for the existing one-token OS-gate pattern,
-    # preventing native Windows applicability while sharing one logical binary.
-    "herdr",
-    "herdr-macos",
     "neovim",
     "yazi",
     "direnv",
@@ -82,6 +78,10 @@ packages = [
     "black",
     "ruff",
 ]
+# Offered, never installed on their own: `dotf install --with herdr`.
+# Herdr uses sibling entries for the existing one-token OS-gate pattern,
+# preventing native Windows applicability while sharing one logical binary.
+optional = ["herdr", "herdr-macos"]
 
 [intents.fonts]
 description = "Patched Nerd Font families the terminal and editor configs pin"

@@ -18,9 +18,10 @@ const pacmanConfPath = "/etc/pacman.conf"
 // there, so a disabled repo fails those installs. A disabled repo is a warn on
 // a desktop host (where gaming is plausible) and an ok row on a headless one,
 // where nothing in the default set needs it. An unreadable pacman.conf is a
-// warn. Non-Arch hosts emit no row.
+// warn. Non-Arch hosts emit no row, and neither do non-x86_64 ones: Arch Linux
+// ARM has no multilib repository to enable.
 func checkMultilib(confPath string, info platform.Info) []doctorCheck {
-	if info.OS != platform.OSArch {
+	if info.OS != platform.OSArch || info.Arch != platform.ArchX86_64 {
 		return nil
 	}
 	c := doctorCheck{Category: "pacman", Name: "multilib", Status: checkOK}

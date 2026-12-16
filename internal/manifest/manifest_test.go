@@ -471,8 +471,8 @@ func TestEmbeddedManifest_HerdrRelease(t *testing.T) {
 	}
 
 	for _, name := range names {
-		if !slices.Contains(dev.Members(), name) {
-			t.Errorf("dev intent does not include %q", name)
+		if !slices.Contains(dev.Optional, name) || slices.Contains(dev.Packages, name) {
+			t.Errorf("dev intent must list %q as optional, not automatic", name)
 		}
 		pkg, ok := byName[name]
 		if !ok {

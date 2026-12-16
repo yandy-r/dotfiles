@@ -204,3 +204,17 @@ func TestMerge_KeepsLiteralTildePath(t *testing.T) {
 		t.Errorf("merged = %s", got)
 	}
 }
+
+// An empty repo array must be written as [], not null, whether or not the key
+// has host items.
+func TestMerge_KeepsEmptyArrays(t *testing.T) {
+	live := mustDoc(t, `{"disabledTuiAgents":["pi"],"terminalCustomThemes":[{"id":"mine"}]}`)
+	repo := mustDoc(t, `{"disabledTuiAgents":[],"terminalCustomThemes":[]}`)
+	merged, changed, err := settingsDomain().Merge(live, repo, "/home/u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"disabledTuiAgents":[],"terminalCustomThemes":[]}`; mustJSON(t, merged) != want || len(changed) != 2 {
+		t.Errorf("merged = %s (changed %v), want %s", mustJSON(t, merged), changed, want)
+	}
+}

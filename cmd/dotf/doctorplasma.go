@@ -19,6 +19,11 @@ import (
 // the same way `dotf plasma` refuses such a host outright rather than reporting
 // on it.
 //
+// A Linux host without Plasma installed (no plasmashell on PATH) is omitted too:
+// every exported file would count as drift on a desktop that never reads them.
+// PATH rather than the session decides, so a KDE host checked over SSH still
+// gets its rows.
+//
 // The omission also covers an unresolvable repo root or a non-absolute config
 // dir: symlinks.broken already fails on the former, and the latter would point
 // the engine at paths under the current working directory.
@@ -28,6 +33,9 @@ import (
 // `dotf plasma diff` — see plasmaDriftCheck on why the two cannot disagree.
 func checkPlasma(repoRoot, configDir, dataHome string, info platform.Info, r exec.Runner) []doctorCheck {
 	if plasma.Support(info) == plasma.SupportUnsupported {
+		return nil
+	}
+	if _, err := r.LookPath("plasmashell"); err != nil {
 		return nil
 	}
 	if !filepath.IsAbs(repoRoot) || !filepath.IsAbs(configDir) {
