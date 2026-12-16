@@ -408,9 +408,14 @@ test_carapace() {
 	local shell_cmd="$1" ext=bash label
 	[[ "$shell_cmd" == zsh* ]] && ext=zsh
 	label="carapace-$ext"
-	if [[ "$ext" == bash && "$(bash -c 'echo "${BASH_VERSINFO[0]}"')" -lt 4 ]]; then
-		echo "SKIP: carapace needs bash 4+"
-		return 0
+	# carapace needs bash 4+, and TEST_PATH finds macOS's bash 3.2 first, so use
+	# the bash running this script.
+	if [[ "$ext" == bash ]]; then
+		if ((BASH_VERSINFO[0] < 4)); then
+			echo "SKIP: carapace needs bash 4+"
+			return 0
+		fi
+		shell_cmd="$BASH -i -c"
 	fi
 	local home="$TMP_DIR/$label/home" out="$TMP_DIR/$label/run"
 	local saved_probe="$PROBE" saved_path="$TEST_PATH"
