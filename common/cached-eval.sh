@@ -25,10 +25,9 @@
 #   argv, every --key string, and the mtime + size + inode of the binary and of
 #   every --dep file (symlinks followed; a missing dep is recorded as `missing`). Real file
 #   metadata is used, not just `-nt`, because dpkg/brew upgrades keep the
-#   package's mtimes. A --dep may be a directory: adding, removing or renaming
-#   an entry changes its mtime. Pass any other input (an environment variable, a
-#   date) as a --key. Output whose inputs cannot all be named this way (e.g.
-#   `mise activate`, which embeds $PATH) must NOT go through this helper.
+#   package's mtimes. Pass any other input (an environment variable, a date) as
+#   a --key. Output whose inputs cannot all be named this way (e.g. `mise
+#   activate`, which embeds $PATH) must NOT go through this helper.
 #
 # Behavior:
 #   - Hit: the cache file is sourced (inside this function, so the init code

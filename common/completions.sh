@@ -288,13 +288,15 @@ setup_fabric_completions() {
 #     tool's bridged completion can take up to two days to appear. To get it now:
 #     carapace --clear-cache; dotfiles_clear_eval_cache; exec "$SHELL"
 
-# Append carapace's spec files to the caller's _dotf_cara_deps array. A separate
-# function so that zsh's null_glob ends here and never reaches the cached code.
-_dotf_carapace_spec_deps() {
+# Append carapace's spec and choice files to the caller's _dotf_cara_deps array.
+# Each file is named, not just its directory: a directory's mtime has one-second
+# resolution in the signature, so it can miss a file added right after a refresh.
+# A separate function so that zsh's null_glob never reaches the cached code.
+_dotf_carapace_file_deps() {
     [[ -n "${ZSH_VERSION:-}" ]] && setopt local_options null_glob
-    local spec
-    for spec in "$1"/specs/*.yaml; do
-        [[ -e "$spec" ]] && _dotf_cara_deps+=(--dep "$spec")
+    local file
+    for file in "$1"/specs/*.yaml "$1"/choices/*; do
+        [[ -e "$file" ]] && _dotf_cara_deps+=(--dep "$file")
     done
     return 0
 }
@@ -310,8 +312,8 @@ setup_carapace_completions() {
     export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
 
     local _dotf_cara_dir="${XDG_CONFIG_HOME:-$HOME/.config}/carapace" _dotf_cara_day=""
-    local -a _dotf_cara_deps=(--dep "$_dotf_cara_dir/specs" --dep "$_dotf_cara_dir/choices")
-    _dotf_carapace_spec_deps "$_dotf_cara_dir"
+    local -a _dotf_cara_deps=()
+    _dotf_carapace_file_deps "$_dotf_cara_dir"
 
     # carapace's output prepends its shim dir to PATH, but only when PATH lacked
     # it at generation time. Doing that here first keeps the output the same in
