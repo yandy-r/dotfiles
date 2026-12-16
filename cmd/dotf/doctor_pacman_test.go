@@ -22,11 +22,12 @@ func TestCheckMultilib(t *testing.T) {
 		wantRow bool
 	}{
 		{"non-arch emits no row", platform.Info{OS: platform.OSRedHat, Desktop: true}, &disabled, "", false},
-		{"enabled", platform.Info{OS: platform.OSArch, Desktop: true}, &enabled, checkOK, true},
-		{"disabled on desktop warns", platform.Info{OS: platform.OSArch, Desktop: true}, &disabled, checkWarn, true},
-		{"header without server warns", platform.Info{OS: platform.OSArch, Desktop: true}, &headerOnly, checkWarn, true},
-		{"disabled headless is ok", platform.Info{OS: platform.OSArch}, &disabled, checkOK, true},
-		{"unreadable warns", platform.Info{OS: platform.OSArch}, nil, checkWarn, true},
+		{"arm64 emits no row", platform.Info{OS: platform.OSArch, Arch: platform.ArchARM64, Desktop: true}, &disabled, "", false},
+		{"enabled", platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64, Desktop: true}, &enabled, checkOK, true},
+		{"disabled on desktop warns", platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64, Desktop: true}, &disabled, checkWarn, true},
+		{"header without server warns", platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64, Desktop: true}, &headerOnly, checkWarn, true},
+		{"disabled headless is ok", platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}, &disabled, checkOK, true},
+		{"unreadable warns", platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}, nil, checkWarn, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
