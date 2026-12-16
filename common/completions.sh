@@ -44,6 +44,12 @@ if [[ -z "$DOTFILES_OS" ]]; then
     fi
 fi
 
+# _cached_eval (setup_carapace_completions): the rc files source it right after
+# platform.sh; this covers completions.sh being sourced on its own.
+if ! typeset -f _cached_eval >/dev/null 2>&1; then
+    source "${DOTFILES_ROOT:-$HOME/.config/dotfiles}/common/cached-eval.sh"
+fi
+
 # ================================================================
 # SHELL DETECTION
 # ================================================================
@@ -268,6 +274,30 @@ setup_fabric_completions() {
 # The single carapace owner: registered eagerly at startup in BOTH shells
 # (bridging every tool costs less than the lazy wrapper did), so there is no
 # lazy wrapper for it in lazy-completions.sh.
+#
+# The `_carapace` output is cached through _cached_eval. It depends on:
+#   - the binary (built-in completers) and the shell;
+#   - the file names in specs/ and choices/ under carapace's config dir. Spec
+#     contents do not change the output, but `_carapace` also writes the shims
+#     for runnable specs, so an edited spec has to run it again;
+#   - CARAPACE_BRIDGES, _EXCLUDES, _BUILTINS and _ENV;
+#   - whether PATH already holds carapace's shim dir (see below);
+#   - the commands the other shells can complete. Carapace keeps those lists
+#     itself (~/.cache/carapace/bridges-*.json) and rebuilds them when they are
+#     over 24 hours old, so the date is part of the cache key: a newly installed
+#     tool's bridged completion can take up to two days to appear. To get it now:
+#     carapace --clear-cache; dotfiles_clear_eval_cache; exec "$SHELL"
+
+# Append carapace's spec files to the caller's _dotf_cara_deps array. A separate
+# function so that zsh's null_glob ends here and never reaches the cached code.
+_dotf_carapace_spec_deps() {
+    [[ -n "${ZSH_VERSION:-}" ]] && setopt local_options null_glob
+    local spec
+    for spec in "$1"/specs/*.yaml; do
+        [[ -e "$spec" ]] && _dotf_cara_deps+=(--dep "$spec")
+    done
+    return 0
+}
 
 setup_carapace_completions() {
     # Carapace's generated bash loaders require bash 4+.
@@ -279,17 +309,36 @@ setup_carapace_completions() {
 
     export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
 
-    # `command` bypasses any remaining wrapper; the explicit shell argument
-    # keeps carapace from misdetecting the shell when invoked non-interactively.
-    case "$CURRENT_SHELL" in
-        zsh)
-            zstyle ':completion:*' format $'\e[2;37mCompleting %d\e[m'
-            eval "$(command carapace _carapace zsh 2>/dev/null)" || true
-            ;;
-        bash)
-            eval "$(command carapace _carapace bash 2>/dev/null)" || true
-            ;;
+    local _dotf_cara_dir="${XDG_CONFIG_HOME:-$HOME/.config}/carapace" _dotf_cara_day=""
+    local -a _dotf_cara_deps=(--dep "$_dotf_cara_dir/specs" --dep "$_dotf_cara_dir/choices")
+    _dotf_carapace_spec_deps "$_dotf_cara_dir"
+
+    # carapace's output prepends its shim dir to PATH, but only when PATH lacked
+    # it at generation time. Doing that here first keeps the output the same in
+    # login and nested shells, so neither invalidates the other's cache.
+    case ":$PATH:" in
+        *":$_dotf_cara_dir/bin:"*) ;;
+        *) export PATH="$_dotf_cara_dir/bin:$PATH" ;;
     esac
+
+    # Today's date without a fork (bash 4.2+, zsh/datetime).
+    if [[ "$CURRENT_SHELL" == zsh ]]; then
+        zmodload zsh/datetime 2>/dev/null && strftime -s _dotf_cara_day '%Y%m%d' "$EPOCHSECONDS"
+        zstyle ':completion:*' format $'\e[2;37mCompleting %d\e[m'
+    else
+        printf -v _dotf_cara_day '%(%Y%m%d)T' -1 2>/dev/null
+    fi
+    [[ -n "$_dotf_cara_day" ]] || _dotf_cara_day="$(date +%Y%m%d)"
+
+    # The explicit shell argument keeps carapace from misdetecting the shell when
+    # invoked non-interactively.
+    _cached_eval "${_dotf_cara_deps[@]}" \
+        --key "day=$_dotf_cara_day" \
+        --key "bridges=$CARAPACE_BRIDGES" \
+        --key "excludes=${CARAPACE_EXCLUDES-}" \
+        --key "builtins=${CARAPACE_BUILTINS-}" \
+        --key "env=${CARAPACE_ENV-}" \
+        carapace carapace _carapace "$CURRENT_SHELL" 2>/dev/null || true
 
     LAZY_LOADED_CARAPACE=1
 }

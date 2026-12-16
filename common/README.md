@@ -228,21 +228,23 @@ Regression test: `scripts/test-shell-local-hook.sh`.
 
 ### cached-eval.sh - Cached Tool Initialization
 
-`_cached_eval [--dep FILE]... <name> <cmd> [args...]` replaces
+`_cached_eval [--dep FILE]... [--key STRING]... <name> <cmd> [args...]` replaces
 `eval "$(cmd args)"` for init commands whose output depends only on the binary
-(and the `--dep` files): the output is cached in
+(and the `--dep` files and `--key` strings): the output is cached in
 `${XDG_CACHE_HOME:-~/.cache}/dotfiles/eval/<name>.<shell>` and regenerated when
-the binary's or a dep's inode/size/mtime changes. `DOTFILES_NO_EVAL_CACHE=1`
+the binary's or a dep's inode/size/mtime changes, or a key differs. Pass an
+environment variable the command reads as a `--key`. `DOTFILES_NO_EVAL_CACHE=1`
 bypasses it; `dotfiles_clear_eval_cache` empties it. Do not use it for output
-that depends on the environment (`mise activate` embeds `$PATH`). Regression
-test: `scripts/test-shell-startup-cache.sh`.
+with inputs you cannot name that way (`mise activate` embeds `$PATH`).
+Regression test: `scripts/test-shell-startup-cache.sh`.
 
 ### completions.sh - Universal Completions
 
 Provides completion support for 50+ modern CLI tools.
 The bash-completion framework is sourced by bashrc at top level, not inside a
 setup function; `paths.sh` owns its candidate-file resolver. This module owns
-compinit and eager tool registrations (including carapace in zsh and bash 4+).
+compinit and eager tool registrations (including carapace in zsh and bash 4+,
+cached via `_cached_eval`).
 `tools.sh` loads fzf last to wrap, rather than replace, those registrations.
 
 

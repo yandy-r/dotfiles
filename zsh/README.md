@@ -153,13 +153,16 @@ The configuration uses these plugins (loaded via `common/tools.sh`):
 
 If [Carapace](https://github.com/rsteube/carapace-bin) is installed,
 `common/completions.sh:setup_carapace_completions` registers it eagerly in
-zsh and bash 4+ (after the single `compinit` in zsh; not cached, since its output
-depends on carapace's specs and config):
+zsh and bash 4+ (after the single `compinit` in zsh). It is the cached
+equivalent of:
 
 ```zsh
 export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
 source <(carapace _carapace zsh)
 ```
+
+See [Carapace](../docs/features/completions.md#carapace-universal-completion)
+for what refreshes the cache.
 
 Provides completions for 350+ commands across multiple shells.
 

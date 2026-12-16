@@ -282,8 +282,22 @@ Carapace bridges completions across shells:
 export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
 ```
 
-In zsh, `zsh/zshrc` sources `carapace _carapace` eagerly, after the single `compinit`, so every bridged completion is
-registered at startup. In bash, `common/lazy-completions.sh` loads it the first time the `carapace` command runs.
+`common/completions.sh` (`setup_carapace_completions`) registers every completion at startup in zsh and bash 4+, so they
+work from the first prompt. The output of `carapace _carapace <shell>` is cached in
+`${XDG_CACHE_HOME:-~/.cache}/dotfiles/eval/carapace.<shell>` and regenerated when any of these change:
+
+- the `carapace` binary
+- the files in `~/.config/carapace/specs/`, or the names in `~/.config/carapace/choices/`
+- `CARAPACE_BRIDGES`, `CARAPACE_EXCLUDES`, `CARAPACE_BUILTINS` or `CARAPACE_ENV`
+- the date, because carapace rebuilds its own lists of bridged commands every 24 hours
+
+A tool you just installed can take up to two days to get its bridged completion. To get it now:
+
+```bash
+carapace --clear-cache
+dotfiles_clear_eval_cache
+exec "$SHELL"
+```
 
 ### Benefits
 
