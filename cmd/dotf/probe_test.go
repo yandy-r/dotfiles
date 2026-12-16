@@ -137,6 +137,23 @@ drift=declared-not-installed package=starship backend=script-url
 				t.Errorf("aaa row = %+v, want state error with no installed value", row)
 			}
 			findReport(t, rep, "eza")
+
+			// status counts every declared package, diff only real drift.
+			wantTotal := 5
+			if tt.onlyMissing {
+				wantTotal = tt.drift
+			}
+			for _, jsonOut := range []bool{false, true} {
+				buf.Reset()
+				_, _ = driftReport(&buf, brokenManifest(t), testDriftEngine(t, archPacmanFake(t)), archInfo(), tt.onlyMissing, jsonOut, true)
+				want := fmt.Sprintf("count.total=%d\n", wantTotal)
+				if jsonOut {
+					want = fmt.Sprintf(`"total": %d`, wantTotal)
+				}
+				if !strings.Contains(buf.String(), want) {
+					t.Errorf("--counts (json=%t) lacks %q:\n%s", jsonOut, want, buf.String())
+				}
+			}
 		})
 	}
 }

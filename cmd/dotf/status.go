@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -200,6 +201,13 @@ func driftReport(stdout io.Writer, m *manifest.Manifest, engine *backend.Engine,
 		reports = append(reports, row)
 	}
 
+	// A failed probe establishes no drift, so diff's histogram over the drift
+	// set leaves it out; status counts every declared package.
+	counted := reports
+	if onlyMissing {
+		counted = slices.DeleteFunc(slices.Clone(reports), func(r packageReport) bool { return r.State == stateProbeError })
+	}
+
 	if jsonOut {
 		command := "status"
 		if onlyMissing {
@@ -207,14 +215,14 @@ func driftReport(stdout io.Writer, m *manifest.Manifest, engine *backend.Engine,
 		}
 		cr := commandReport{Command: command, Packages: reports}
 		if counts {
-			s := summarize(reports)
+			s := summarize(counted)
 			cr.Summary = &s
 		}
 		return driftCount, errors.Join(append(probeErrs, writeJSON(stdout, cr))...)
 	}
 
 	if counts {
-		lines = append(lines, countLines(summarize(reports))...)
+		lines = append(lines, countLines(summarize(counted))...)
 	}
 
 	if len(lines) == 0 {
