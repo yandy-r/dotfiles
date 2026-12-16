@@ -12,6 +12,10 @@
 #     ~/.docker/completions, ~/.grok/completions/zsh) are registered and win.
 #     A second home simulates Debian/Ubuntu's system-rc compinit: the dotfiles
 #     re-run it once into ~/.zcompdump-dotfiles, which then stays stable.
+#   - carapace (YAN-1536): `_carapace` output is cached too, its completions are
+#     registered on cached starts, and it is regenerated when the binary, specs,
+#     choices, CARAPACE_* variables or the date change. Its shim dir is on PATH
+#     exactly once, in nested shells too.
 # Every tool is a stub on a temp HOME's PATH that logs its argv, zsh runs with
 # NO_GLOBAL_RCS, and `brew --prefix` is stubbed to an empty dir, so the results
 # never depend on what this machine has installed or its /etc/zsh files.
@@ -193,13 +197,15 @@ runs() {
 	printf '%s' "${n:-0}"
 }
 
-# expect_runs <label> <out> <want> <tool...>
+# expect_runs <label> <out> <want> <tool...>: <want> is a count, or a glob such
+# as [01] when either is right.
 expect_runs() {
 	local label="$1" out="$2" want="$3" tool got
 	shift 3
 	for tool in "$@"; do
 		got="$(runs "$out" "$tool")"
-		[[ "$got" == "$want" ]] || fail "$label: $tool ran $got time(s), want $want (log: $(tr '\n' ';' <"$out.log"))"
+		# shellcheck disable=SC2053 # <want> may be a glob
+		[[ "$got" == $want ]] || fail "$label: $tool ran $got time(s), want $want (log: $(tr '\n' ';' <"$out.log"))"
 	done
 }
 
@@ -357,6 +363,160 @@ test_shell() {
 	check_not_rewritten "$label 664 file" "$ref" "$cache/zoxide.$ext"
 }
 
+# write_carapace_stub <home>: mimics `carapace _carapace <shell>`: it prepends
+# its shim dir to PATH unless PATH already has it (then the line is commented
+# out) and registers a fixed completer plus one per spec and choice.
+write_carapace_stub() {
+	local home="$1"
+	{
+		printf '#!/bin/sh\n'
+		printf 'printf "carapace %%s\\n" "$*" >>"%s/stub.log"\n' "$home"
+		cat <<'EOF'
+[ "$1" = _carapace ] || exit 0
+dir="$XDG_CONFIG_HOME/carapace"
+pre=
+case ":$PATH:" in *":$dir/bin:"*) pre='# ' ;; esac
+printf '%sexport PATH="%s:$PATH"\n' "$pre" "$dir/bin"
+names=stubbed
+for f in "$dir"/specs/*.yaml "$dir"/choices/*; do
+	[ -e "$f" ] && names="$names $(basename "$f" .yaml)"
+done
+echo '_carapace_completer() { :; }'
+case "$2" in
+bash) echo "complete -o noquote -F _carapace_completer $names" ;;
+zsh) echo "compdef _carapace_completer $names" ;;
+esac
+EOF
+	} >"$home/bin/carapace"
+	chmod 755 "$home/bin/carapace"
+}
+
+# expect_carapace <label> <out> <runs> <registered command...>
+expect_carapace() {
+	local label="$1" out="$2" want="$3" name
+	shift 3
+	expect_runs "$label" "$out" "$want" carapace
+	for name in "$@"; do
+		[[ " $(field "$out" CARA) " == *" $name "* ]] ||
+			fail "$label: '$name' has no carapace completion (got '$(field "$out" CARA)')"
+	done
+	expect "$label" CARAPATH 1 "$out"
+	expect "$label" LEAK 0 "$out"
+}
+
+test_carapace() {
+	local shell_cmd="$1" ext=bash label
+	[[ "$shell_cmd" == zsh* ]] && ext=zsh
+	label="carapace-$ext"
+	# carapace needs bash 4+, and TEST_PATH finds macOS's bash 3.2 first, so use
+	# the bash running this script.
+	if [[ "$ext" == bash ]]; then
+		if ((BASH_VERSINFO[0] < 4)); then
+			echo "SKIP: carapace needs bash 4+"
+			return 0
+		fi
+		shell_cmd="$BASH -i -c"
+	fi
+	local home="$TMP_DIR/$label/home" out="$TMP_DIR/$label/run"
+	local saved_probe="$PROBE" saved_path="$TEST_PATH"
+	local conf="$home/.config/carapace" cache="$home/.cache/dotfiles/eval/carapace.$ext"
+	mkdir -p "$TMP_DIR/$label"
+	make_home "$home"
+	write_carapace_stub "$home"
+	# finalize_path drops a missing shim dir on macOS.
+	mkdir -p "$conf/bin"
+	local cara_probe='
+cara=""
+for n in stubbed specone spectwo choiceone; do
+	if [[ -n "${ZSH_VERSION:-}" ]]; then
+		[[ "${_comps[$n]:-}" == _carapace_completer ]] && cara="$cara $n"
+	else
+		[[ "$(complete -p "$n" 2>/dev/null)" == *_carapace_completer* ]] && cara="$cara $n"
+	fi
+done
+printf "@@CARA=%s\n" "$cara"
+printf "@@CARAPATH=%s\n" "$(printf "%s" "$PATH" | tr ":" "\n" | grep -cxF "$HOME/.config/carapace/bin")"
+printf "@@LEAK=%s\n" "$(set | grep -c "^__dotf_ce")"
+'
+	# Two full startups through the rc files, then the refresh rules below in a
+	# bare shell that sources only what carapace needs: a full startup takes
+	# seconds on a macOS runner.
+	PROBE="$cara_probe"
+	# shellcheck disable=SC2086
+	run_shell "$home" "$out.1" $shell_cmd
+	expect_carapace "$label cold" "$out.1" 1 stubbed
+	[[ -f "$cache" ]] || fail "$label: $cache not written"
+	# shellcheck disable=SC2086
+	run_shell "$home" "$out.2" $shell_cmd
+	expect_carapace "$label warm" "$out.2" 0 stubbed
+
+	local bare_cmd="$BASH --norc --noprofile -c"
+	[[ "$ext" == zsh ]] && bare_cmd="zsh -f -c"
+	PROBE='
+export XDG_CONFIG_HOME="$HOME/.config" DOTFILES_OS=test DOTFILES_NO_AUTO_COMPLETIONS=1
+[[ -n "${ZSH_VERSION:-}" ]] && autoload -Uz compinit && compinit -u -D
+source "$DOTFILES_ROOT/common/cached-eval.sh"
+source "$DOTFILES_ROOT/common/completions.sh"
+setup_carapace_completions
+'"$cara_probe"
+	TEST_PATH="$home/bin:$saved_path"
+	# carapace_start <n> <runs> <what> <registered...>: one bare shell + checks.
+	carapace_start() {
+		local n="$1" want="$2" what="$3"
+		shift 3
+		# shellcheck disable=SC2086
+		run_shell "$home" "$out.$n" $bare_cmd
+		expect_carapace "$label $what" "$out.$n" "$want" "$@"
+	}
+
+	# A nested shell inherits a PATH that has the shim dir: same cache entry,
+	# still exactly one PATH entry, and the outer shell is not invalidated.
+	TEST_PATH="$conf/bin:$home/bin:$saved_path"
+	carapace_start 3 0 nested stubbed
+	TEST_PATH="$home/bin:$saved_path"
+	carapace_start 4 0 "after nested" stubbed
+
+	# Specs and choices: added, edited in place, removed.
+	mkdir -p "$conf/specs" "$conf/choices"
+	printf 'name: specone\n' >"$conf/specs/specone.yaml"
+	carapace_start 5 1 "first spec" stubbed specone
+	carapace_start 6 0 "first spec warm" stubbed specone
+	printf 'name: specone\nrun: "[ls]"\n' >"$conf/specs/specone.yaml"
+	carapace_start 7 1 "spec edited" specone
+	printf 'name: spectwo\n' >"$conf/specs/spectwo.yaml"
+	carapace_start 8 1 "second spec" specone spectwo
+	printf 'choiceone/zsh@bridge\n' >"$conf/choices/choiceone"
+	carapace_start 9 1 choice choiceone
+	rm "$conf/specs/spectwo.yaml"
+	carapace_start 10 1 "spec removed" specone
+	[[ " $(field "$out.10" CARA) " != *" spectwo "* ]] || fail "$label: removed spec still registered"
+
+	# Variables carapace reads.
+	RUN_ENV=(CARAPACE_EXCLUDES=foo)
+	carapace_start 11 1 "excludes set" stubbed
+	carapace_start 12 0 "excludes warm" stubbed
+	RUN_ENV=()
+	carapace_start 13 1 "excludes unset" stubbed
+
+	# A new day refreshes the bridged names. These zones are 26 h apart, so
+	# their dates always differ; the first may or may not match today's.
+	RUN_ENV=(TZ=AAA+12)
+	carapace_start 14 '[01]' "day one" stubbed
+	RUN_ENV=(TZ=BBB-14)
+	carapace_start 15 1 "next day" stubbed
+	carapace_start 16 0 "next day warm" stubbed
+
+	# An upgraded binary.
+	touch -t 200102030405.06 "$home/bin/carapace"
+	carapace_start 17 1 upgraded stubbed
+	carapace_start 18 0 "upgraded warm" stubbed
+	RUN_ENV=()
+
+	unset -f carapace_start
+	PROBE="$saved_probe"
+	TEST_PATH="$saved_path"
+}
+
 # A system zshrc that already ran compinit (Debian/Ubuntu /etc/zsh/zshrc without
 # skip_global_compinit), simulated from the temp HOME's ~/.zshenv: the dotfiles
 # re-run compinit once into ~/.zcompdump-dotfiles, which an unchanged startup
@@ -491,6 +651,7 @@ fi
 
 for shell_cmd in "${SHELLS[@]}"; do
 	test_shell "$shell_cmd"
+	test_carapace "$shell_cmd"
 done
 if command -v zsh >/dev/null 2>&1; then
 	test_system_compinit "$ZSH_CMD"

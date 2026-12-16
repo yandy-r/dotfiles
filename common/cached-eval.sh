@@ -12,7 +12,7 @@
 #   instead, regenerating it only when the signature below changes.
 #
 # Usage:
-#   _cached_eval [--dep FILE]... <name> <cmd> [args...]
+#   _cached_eval [--dep FILE]... [--key STRING]... <name> <cmd> [args...]
 #
 #   _cached_eval zoxide zoxide init zsh
 #   _cached_eval --dep "$HOME/.config/atuin/config.toml" atuin atuin init zsh
@@ -22,11 +22,12 @@
 #   (directory mode 700). Line 1 is a header holding the signature:
 #     # dotfiles-cached-eval v1 <shell> <binary> <argv> <metadata>
 #   The signature covers the shell, the resolved absolute binary path, the full
-#   argv, and the mtime + size + inode of the binary and of every --dep file
-#   (symlinks followed; a missing dep is recorded as `missing`). Real file
+#   argv, every --key string, and the mtime + size + inode of the binary and of
+#   every --dep file (symlinks followed; a missing dep is recorded as `missing`). Real file
 #   metadata is used, not just `-nt`, because dpkg/brew upgrades keep the
-#   package's mtimes. Output that depends on anything else (environment
-#   variables, $PATH — e.g. `mise activate`) must NOT go through this helper.
+#   package's mtimes. Pass any other input (an environment variable, a date) as
+#   a --key. Output whose inputs cannot all be named this way (e.g. `mise
+#   activate`, which embeds $PATH) must NOT go through this helper.
 #
 # Behavior:
 #   - Hit: the cache file is sourced (inside this function, so the init code
@@ -140,11 +141,19 @@ _dotfiles_eval_cache_meta() {
 # init code assigns.
 _cached_eval() {
     local -a __dotf_ce_deps=()
+    local __dotf_ce_keys="" __dotf_ce_key
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --dep)
                 [[ $# -ge 2 ]] || return 2
                 __dotf_ce_deps+=("$2")
+                shift 2
+                ;;
+            --key)
+                [[ $# -ge 2 ]] || return 2
+                # %q keeps the one-line header intact whatever the string holds.
+                printf -v __dotf_ce_key '%q' "$2"
+                __dotf_ce_keys+="key=$__dotf_ce_key "
                 shift 2
                 ;;
             --)
@@ -201,7 +210,7 @@ _cached_eval() {
     printf -v __dotf_ce_argv '%q ' "$__dotf_ce_bin" "$@"
     if _dotfiles_eval_cache_meta __dotf_ce_meta __dotf_ce_weak \
         "$__dotf_ce_dir" "$__dotf_ce_file" "$__dotf_ce_bin" "${__dotf_ce_deps[@]}"; then
-        __dotf_ce_header="# dotfiles-cached-eval v1 $__dotf_ce_shell $__dotf_ce_bin $__dotf_ce_argv$__dotf_ce_meta"
+        __dotf_ce_header="# dotfiles-cached-eval v1 $__dotf_ce_shell $__dotf_ce_bin $__dotf_ce_argv$__dotf_ce_keys$__dotf_ce_meta"
     fi
 
     # Trusted: the dir is ours and not group/world-writable, and so is the file
