@@ -1073,10 +1073,15 @@ is the deny, and reloading discards unsaved runtime changes.
 
 ### Maintenance
 
-| Alias          | Command                             | Description      |
-| -------------- | ----------------------------------- | ---------------- |
-| `cleanup-logs` | `sudo journalctl --vacuum-time=30d` | Clean old logs   |
-| `cleanup-temp` | `sudo rm -rf /tmp/* /var/tmp/*`     | Clean temp files |
+| Alias          | Command                                                         | Description          |
+| -------------- | --------------------------------------------------------------- | -------------------- |
+| `cleanup-logs` | `sudo journalctl --vacuum-time=30d`                             | Clean old logs       |
+| `cleanup-temp` | `sudo systemd-tmpfiles --clean --prefix=/tmp --prefix=/var/tmp` | Clean old temp files |
+
+`cleanup-temp` removes only files older than the age limits the distro sets in
+`tmpfiles.d` (often 10 days for `/tmp` and 30 for `/var/tmp`; a distro that sets no
+age removes nothing), and leaves live sockets alone. It is undefined on hosts
+without `systemd-tmpfiles`.
 
 `cleanup-packages` and `updateall` are dispatched per package manager rather than
 hardcoded to apt, so they are correct on Fedora, openSUSE and Arch as well:

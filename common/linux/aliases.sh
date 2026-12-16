@@ -558,4 +558,10 @@ fi
 # `cleanup-packages` and `updateall` are package-manager specific and are
 # defined in the PACKAGE MANAGEMENT dispatch at the top of this file.
 alias cleanup-logs="sudo journalctl --vacuum-time=30d"
-alias cleanup-temp="sudo rm -rf /tmp/* /var/tmp/*"
+# Age-based, never a glob: both shells match dotfiles in globs, so emptying the
+# temp directories by hand also removes live X11, tmux, ssh-agent and
+# PrivateTmp paths. systemd-tmpfiles applies the distro's age limits and skips
+# sockets that are in use. Left undefined on hosts without it.
+if command -v systemd-tmpfiles >/dev/null 2>&1; then
+    alias cleanup-temp="sudo systemd-tmpfiles --clean --prefix=/tmp --prefix=/var/tmp"
+fi
