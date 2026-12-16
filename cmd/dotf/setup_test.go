@@ -307,6 +307,16 @@ func TestRealStepEngines_SymlinkStepsShareOneBackupDir(t *testing.T) {
 	if strings.Join(dests, ",") != ".bashrc,.zshrc" {
 		t.Errorf("manifest dests = %v, want [.bashrc .zshrc]", dests)
 	}
+
+	// The run keeps its set locked between steps until it ends (YAN-1448).
+	var lockErr *symlink.BackupLockError
+	if _, err := symlink.PruneBackups(home, sets, 0); !errors.As(err, &lockErr) {
+		t.Errorf("PruneBackups during setup = %v, want *BackupLockError", err)
+	}
+	eng.unlockBackups()
+	if removed, err := symlink.PruneBackups(home, sets, 0); err != nil || len(removed) != 1 {
+		t.Errorf("PruneBackups after setup = %v, %v; want the set removed", removed, err)
+	}
 }
 
 // writeScript creates an executable stub at root/rel.

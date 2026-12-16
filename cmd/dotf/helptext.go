@@ -345,7 +345,8 @@ var helpRegistry = []commandHelp{
 			"prune removes all but the newest --keep dirs (default 10), optionally only\n" +
 			"those older than --older-than (Go duration or <N>d). It asks before deleting\n" +
 			"unless --yes, and refuses non-interactively without --yes. Only\n" +
-			"dotfiles_backup_<epoch>[_N] dirs are ever removed.\n" +
+			"dotfiles_backup_<epoch>[_N] dirs are ever removed. If another dotf run is\n" +
+			"using the backups, prune waits up to 10s, then exits 1 without deleting.\n" +
 			"\n" +
 			"Exit codes: 0 ok, 1 refusal or failure, 2 usage error.",
 		examples: []string{
