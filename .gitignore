@@ -87,3 +87,7 @@ espanso/match/packages/
 # T3 Code lock and staging entries: themes/ and keybindings are live symlinks.
 t3/themes/.t3-theme-publish.lock
 t3/**/t3-write-*
+
+# Machine-local git config overrides (hosts keep these at ~/.gitconfig.local)
+.gitconfig.local
+gitconfig.local

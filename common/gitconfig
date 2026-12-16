@@ -185,12 +185,6 @@
 	# Automatically delete branches when worktrees are removed
 	pruneOnRemove = true
 
-# CodeRabbit Configuration
-# Note: machineId is machine-specific and should NOT be committed to this shared config.
-# Set it locally in each machine with:
-#   git config --global coderabbit.machineId "cli/YOUR_MACHINE_ID"
-[coderabbit]
-	machineId = cli/f6bc8850f58d416482deeaaccfb601de
 [credential "https://github.com"]
 	helper = 
 	helper = !gh auth git-credential
@@ -198,9 +192,13 @@
 	helper = 
 	helper = !gh auth git-credential
 
-# Host-only settings (safe.directory entries, per-machine overrides) belong in
-# ~/.gitconfig.local, which is not tracked; git skips it when the file does not
-# exist. It is included last so its single-valued settings override these.
+# Host-only settings (safe.directory entries, coderabbit.machineId, per-machine
+# overrides) belong in ~/.gitconfig.local, which is not tracked; git skips it
+# when the file does not exist. Avoid `git config --global`: ~/.gitconfig is a
+# symlink to this tracked file, so global writes dirty the repo. Write host-only
+# keys directly to the local file instead, for example:
+#   git config --file ~/.gitconfig.local coderabbit.machineId "cli/YOUR_MACHINE_ID"
+# It is included last so its single-valued settings override these.
 # Multi-valued keys (url.*.insteadOf, safe.directory, credential helpers) add
 # to the values above instead of replacing them.
 [include]
