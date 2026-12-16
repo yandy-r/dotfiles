@@ -206,6 +206,10 @@ they're written once:
 
 - `apply_floats()`: the sized float rules for Dolphin, Nautilus, gedit, Qalculate, Satty,
   Simplenote and SecureCRT.
+- `apply_workspaces()`: the apps that always open on a fixed workspace (`M.workspaces`):
+  Chrome on 1, Herdr on 2, T3 Code, Orca and Claude on 3, Slack, Discord and Grok Bot on 4.
+  The apps on 3 and 4 prefer monitor `DP-3`: when it is plugged in they open on that
+  monitor's own 3 and 4 (13 and 14 when it is the second monitor).
 - `apply_bindings()`: force-kill, float and split toggles, vim-style focus, swap and
   group moves, group tabs and locking, espanso search and Cursor.
 

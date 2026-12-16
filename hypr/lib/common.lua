@@ -115,6 +115,81 @@ function M.apply_floats()
 	end
 end
 
+-- The monitor the coding and chat apps belong on when it is plugged in.
+local MAIN_MONITOR = "DP-3"
+
+-- { name, class regex, workspace 1-10, preferred monitor }
+-- Applied once, when a window opens, and the view follows it there.
+--
+-- Omarchy numbers workspaces per monitor (1-10 on the first, 11-20 on the
+-- next). With a preferred monitor plugged in, the workspace is that monitor's
+-- own (3 is 13 on the second one); without it, or on standalone Hyprland, it
+-- is the plain number.
+M.workspaces = {
+	-- 1: web
+	{ "chrome", "^google-chrome$", 1 },
+	-- 2: terminal
+	{ "herdr", "^herdr-app$", 2 },
+	-- 3: coding agents
+	{ "t3code", "^com\\.t3tools\\.T3Code$", 3, MAIN_MONITOR },
+	{ "orca", "^orca-ide$", 3, MAIN_MONITOR },
+	{ "claude", "^com\\.anthropic\\.Claude$", 3, MAIN_MONITOR },
+	-- 4: chat
+	{ "slack", "^slack$", 4, MAIN_MONITOR },
+	{ "discord", "^(discord|chrome-discord\\.com__.*)$", 4, MAIN_MONITOR }, -- native app, or Chrome web app
+	{ "grok-bot", "^grok-bot$", 4, MAIN_MONITOR },
+}
+
+-- The global workspace number for a slot, and the monitor that owns it: the
+-- preferred one when plugged in, else whichever owns the plain number. Without
+-- the monitor, Hyprland creates a missing workspace on the focused one. Just
+-- the plain number on standalone Hyprland, or while its monitor is unplugged.
+local function workspace_target(slot, preferred)
+	if not (M.omarchy and o.workspaces) then
+		return slot
+	end
+
+	local owner = nil
+	for _, monitor in ipairs(hl.get_monitors()) do
+		if not monitor.is_mirror then
+			local number = o.workspaces.workspace_id(monitor, slot)
+			if monitor.name == preferred then
+				return number, monitor.name
+			elseif number == slot then
+				owner = monitor.name
+			end
+		end
+	end
+	return slot, owner
+end
+
+function M.apply_workspaces()
+	-- Setting a named rule again replaces it, so this can rerun on every
+	-- monitor change. o.window isn't needed: it only records floats.
+	local function sync()
+		for _, w in ipairs(M.workspaces) do
+			local number, monitor = workspace_target(w[3], w[4])
+			hl.window_rule({
+				name = "workspace-" .. w[1],
+				match = { class = w[2] },
+				workspace = tostring(number),
+				monitor = monitor,
+			})
+		end
+	end
+
+	sync()
+
+	if M.omarchy then
+		hl.on("hyprland.start", sync)
+		hl.on("monitor.added", sync)
+		-- Hyprland still lists the monitor while it reports the removal.
+		hl.on("monitor.removed", function()
+			hl.timer(sync, { type = "oneshot", timeout = 50 })
+		end)
+	end
+end
+
 -- Keybindings -----------------------------------------------------------------
 
 function M.apply_bindings()

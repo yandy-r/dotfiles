@@ -138,3 +138,6 @@ hl.window_rule({
 -- Floats shared with the Omarchy overlay (dolphin, nautilus, gedit, qalculate,
 -- satty, simplenote, securecrt) live in hypr/lib/common.lua.
 require("lib.common").apply_floats()
+
+-- Apps that always open on a fixed workspace (M.workspaces in the same file).
+require("lib.common").apply_workspaces()
