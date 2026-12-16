@@ -200,6 +200,39 @@ overwritten=0
 skipped=0
 failed=0
 
+# Decide what happens to an existing file. Returns 0, and counts the file as
+# skipped, when it stays as it is; returns 1 when it is to be overwritten.
+keep_existing() {
+  local dest="$1"
+
+  if [[ "${FORCE}" == true ]]; then
+    return 1
+  fi
+
+  if [[ "${ASSUME_YES}" == true ]]; then
+    if [[ "${DRY_RUN}" == true ]]; then
+      info "[dry-run] Would keep existing file: ${dest}"
+    else
+      warn "Exists, keeping current file: ${dest}"
+    fi
+    ((skipped++)) || true
+    return 0
+  fi
+
+  if [[ "${DRY_RUN}" == true ]]; then
+    return 1
+  fi
+
+  local response=""
+  read -r -p "Overwrite existing file ${dest}? [y/N] " response || true
+  if [[ "${response}" =~ ^[Yy]$ ]]; then
+    return 1
+  fi
+  info "Keeping existing file: ${dest}"
+  ((skipped++)) || true
+  return 0
+}
+
 copy_template() {
   local src_rel="$1"
   local dest_rel="$2"
@@ -217,30 +250,8 @@ copy_template() {
 
   if [[ -e "${dest}" ]]; then
     action="overwrite"
-    if [[ "${DRY_RUN}" == true ]]; then
-      if [[ "${FORCE}" != true && "${ASSUME_YES}" == true ]]; then
-        info "[dry-run] Would keep existing file: ${dest}"
-        ((skipped++)) || true
-        return
-      fi
-      info "[dry-run] Would ${action}: ${dest}"
-      ((overwritten++)) || true
+    if keep_existing "${dest}"; then
       return
-    fi
-
-    if [[ "${FORCE}" != true ]]; then
-      if [[ "${ASSUME_YES}" == true ]]; then
-        warn "Exists, keeping current file: ${dest}"
-        ((skipped++)) || true
-        return
-      fi
-
-      read -r -p "Overwrite existing file ${dest}? [y/N] " response
-      if [[ ! "${response}" =~ ^[Yy]$ ]]; then
-        info "Keeping existing file: ${dest}"
-        ((skipped++)) || true
-        return
-      fi
     fi
   fi
 
@@ -270,6 +281,9 @@ generate_go_config() {
 
   if [[ -e "${dest}" ]]; then
     action="overwrite"
+    if keep_existing "${dest}"; then
+      return
+    fi
   fi
 
   if [[ "${DRY_RUN}" == true ]]; then
@@ -282,7 +296,8 @@ generate_go_config() {
     return
   fi
 
-  if GO_TOOLS_FORCE="${FORCE}" GO_TOOLS_ASSUME_YES="${ASSUME_YES}" GO_TOOLS_DRY_RUN=false \
+  # The overwrite decision is already made, so go-tools.sh must not ask again.
+  if GO_TOOLS_FORCE=true GO_TOOLS_DRY_RUN=false \
     "${GO_TOOLS_SCRIPT}" "${TARGET_DIR}" --generate; then
     if [[ "${action}" == "overwrite" ]]; then
       ((overwritten++)) || true
