@@ -423,6 +423,8 @@ test_carapace() {
 	mkdir -p "$TMP_DIR/$label"
 	make_home "$home"
 	write_carapace_stub "$home"
+	# finalize_path drops a missing shim dir on macOS.
+	mkdir -p "$conf/bin"
 	PROBE="$saved_probe"'
 cara=""
 for n in stubbed specone spectwo choiceone; do
