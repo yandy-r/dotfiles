@@ -2,6 +2,7 @@
 # Tests for aliases in common/aliases.sh that were wrong on one platform or
 # shadowed a real command (YAN-1433): topc/topm and free branch on the
 # platform, rmdir and dd are left alone, and chrome passes its arguments on.
+# Also cleanup-temp, which must never glob /tmp (YAN-1440).
 
 load test_helper
 
@@ -80,6 +81,29 @@ check_chrome() {
 	[[ "$output" == "chrome https://example.com" ]] || fail "chrome: $output"
 }
 
+# cleanup-temp is only printed here, never run.
+check_cleanup_temp() {
+	fake_bin systemd-tmpfiles
+	# shellcheck disable=SC2016
+	run_aliases "$1" linux '. "$1/common/linux/aliases.sh"; alias cleanup-temp'
+	[[ $status -eq 0 ]] || fail "status $status: $output"
+	[[ "$output" == *"systemd-tmpfiles --clean --prefix=/tmp --prefix=/var/tmp"* ]] ||
+		fail "cleanup-temp: $output"
+	[[ "$output" != *"rm -"* && "$output" != *"*"* ]] || fail "cleanup-temp: $output"
+
+	# Without systemd-tmpfiles there is no alias, not a fallback to rm.
+	# shellcheck disable=SC2016
+	run_aliases "$1" linux '
+		. "$1/common/linux/aliases.sh"
+		unalias cleanup-temp
+		PATH="$HOME/empty"
+		. "$1/common/linux/aliases.sh"
+		alias cleanup-logs
+		alias cleanup-temp 2>/dev/null || echo "cleanup-temp undefined"'
+	[[ "$output" == *"journalctl"* ]] || fail "cleanup-logs: $output"
+	[[ "$output" == *"cleanup-temp undefined"* ]] || fail "no tmpfiles: $output"
+}
+
 @test "topc/topm/free use the platform's form (bash)" {
 	check_platform_aliases "$TEST_BASH"
 }
@@ -105,4 +129,13 @@ check_chrome() {
 @test "chrome passes its arguments to the browser (zsh)" {
 	[[ -n "$TEST_ZSH" ]] || skip "zsh not installed"
 	check_chrome "$TEST_ZSH"
+}
+
+@test "cleanup-temp cleans by age and never globs /tmp (bash)" {
+	check_cleanup_temp "$TEST_BASH"
+}
+
+@test "cleanup-temp cleans by age and never globs /tmp (zsh)" {
+	[[ -n "$TEST_ZSH" ]] || skip "zsh not installed"
+	check_cleanup_temp "$TEST_ZSH"
 }
