@@ -48,7 +48,7 @@ func runDriftWithCount(args []string, stdout, stderr io.Writer, r exec.Runner, o
 	fs := flag.NewFlagSet("drift", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
-	manifestPath, jsonOut, counts := setDriftFlags(fs)
+	manifestPath, jsonOut, counts, online := setDriftFlags(fs)
 	noUserConfig := setNoUserConfigFlag(fs)
 
 	if err := fs.Parse(args); err != nil {
@@ -78,6 +78,9 @@ func runDriftWithCount(args []string, stdout, stderr io.Writer, r exec.Runner, o
 
 	info := platform.Detect(r)
 	engine := backend.Default(r, nil, os.Getenv("DOTFILES_ROOT"), lock)
+	if *online {
+		engine.CheckSidecars()
+	}
 
 	driftCount, err := driftReport(stdout, m, engine, info, onlyMissing, *jsonOut, *counts)
 	// driftReport joins every probe failure: print one prefixed line each.

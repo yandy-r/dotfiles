@@ -29,7 +29,8 @@ type packageProbe struct {
 // never depends on scheduling. A failed probe is recorded on its own result and
 // never stops the others. Probes must stay safe to run concurrently: today they
 // only look up PATH, stat files and query package databases (pacman -Q, rpm -q,
-// dpkg-query, brew list, flatpak info), and none takes an exclusive lock.
+// dpkg-query, brew list, flatpak info), or, with Engine.CheckSidecars, download
+// checksum sidecars, and none takes an exclusive lock.
 func probePackages(pkgs []manifest.Package, engine *backend.Engine, info platform.Info) []packageProbe {
 	probes := make([]packageProbe, len(pkgs))
 	var next atomic.Int64

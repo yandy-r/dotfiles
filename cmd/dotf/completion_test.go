@@ -372,6 +372,8 @@ func TestBuildCompletionModel_MatchesRegistry(t *testing.T) {
 	// setDriftFlags; plan keeps setReadFlags and deliberately has no --counts.
 	assertFlag("status", "counts", false, false)
 	assertFlag("diff", "counts", false, false)
+	assertFlag("status", "online", false, false)
+	assertFlag("diff", "online", false, false)
 	for _, f := range m.command("plan").Flags {
 		if f.Name == "counts" {
 			t.Errorf("plan should not expose --counts (it uses setReadFlags, not setDriftFlags)")

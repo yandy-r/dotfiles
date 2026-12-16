@@ -164,7 +164,7 @@ func (b *gitCloneBackend) Update(pkg manifest.Package, _ platform.Info) error {
 	// step that is not idempotent, yet a post_install that failed last time
 	// (no receipt written) is retried.
 	moved := len(before) == 0 || strings.TrimSpace(string(before)) != strings.TrimSpace(string(after))
-	activated := b.receipts.state(pkg, pkg.Ref, pkg.URL, "", locOwned).State == StateCurrent
+	activated := b.receipts.state(pkg, receiptPin{Version: pkg.Ref, Source: pkg.URL}, locOwned).State == StateCurrent
 	if moved || !activated {
 		if err := b.runPostInstall(pkg, dest); err != nil {
 			return err
@@ -202,7 +202,7 @@ func (b *gitCloneBackend) state(pkg manifest.Package, info platform.Info) (Packa
 	if err != nil || !installed {
 		return PackageState{State: StateMissing}, err
 	}
-	return b.receipts.state(pkg, pkg.Ref, pkg.URL, "", locOwned), nil
+	return b.receipts.state(pkg, receiptPin{Version: pkg.Ref, Source: pkg.URL}, locOwned), nil
 }
 
 // Installed reports whether pkg's clone dest already exists on disk. The dest is

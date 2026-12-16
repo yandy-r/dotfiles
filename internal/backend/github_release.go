@@ -116,7 +116,7 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 		return fmt.Errorf("install %q: %w", target, err)
 	}
 
-	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: tag, SHA256: wantSHA})
+	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: tag, SHA256: wantSHA, Asset: asset})
 }
 
 // Update re-installs the package: it re-downloads the pinned (or locked) asset,
@@ -168,9 +168,10 @@ func (b *githubReleaseBackend) staleLockTag(pkg manifest.Package) (string, bool)
 }
 
 var (
-	_ Backend     = (*githubReleaseBackend)(nil)
-	_ Updater     = (*githubReleaseBackend)(nil)
-	_ stateProber = (*githubReleaseBackend)(nil)
+	_ Backend       = (*githubReleaseBackend)(nil)
+	_ Updater       = (*githubReleaseBackend)(nil)
+	_ stateProber   = (*githubReleaseBackend)(nil)
+	_ sidecarProber = (*githubReleaseBackend)(nil)
 )
 
 // Installed reports whether the package is present, honoring an explicit
@@ -183,8 +184,11 @@ func (b *githubReleaseBackend) Installed(pkg manifest.Package, _ platform.Info) 
 // the locked tag when the lock carries a current artifact for this host, else
 // the manifest tag. It is network-free, so the expected checksum is the locked
 // one, else the manifest's per-target or inline sha256 (resolveChecksum's
-// precedence, minus the sidecar that needs a download). A binary away from ~/.local/bin/<Binary||Name> is foreign; a
-// receipt-less one there is a dotf install from before receipts (unknown).
+// precedence, minus the sidecar that needs a download; see recheckSidecar).
+// The expected asset is the locked one, else the manifest's explicit template;
+// an auto-detected asset needs the release page, so it is not compared. A
+// binary away from ~/.local/bin/<Binary||Name> is foreign; a receipt-less one
+// there is a dotf install from before receipts (unknown).
 func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
 	installed, err := probeInstalled(b.r, pkg)
 	if err != nil || !installed {
@@ -192,9 +196,13 @@ func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (
 	}
 
 	osToken, archToken := releaseTokens(info)
-	tag, wantSHA := pkg.Tag, offlineChecksum(pkg, info)
+	want := receiptPin{
+		Version: pkg.Tag,
+		SHA256:  offlineChecksum(pkg, info),
+		Asset:   templateGitHubAsset(pkg.Asset, info),
+	}
 	if art, lockedTag, ok := b.lockedArtifact(pkg, osToken, archToken); ok {
-		tag, wantSHA = lockedTag, art.SHA256
+		want = receiptPin{Version: lockedTag, SHA256: art.SHA256, Asset: art.Asset}
 	}
 
 	loc := locElsewhere
@@ -203,7 +211,23 @@ func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (
 			loc = locOwned
 		}
 	}
-	return b.receipts.state(pkg, tag, "", wantSHA, loc), nil
+	return b.receipts.state(pkg, want, loc), nil
+}
+
+// recheckSidecar implements sidecarProber through resolveAsset, the resolver
+// Install uses on a lock miss. A locked artifact or a checksum in the manifest
+// already decided the state, so neither fetches anything.
+func (b *githubReleaseBackend) recheckSidecar(pkg manifest.Package, info platform.Info, current PackageState) (PackageState, error) {
+	osToken, archToken := releaseTokens(info)
+	if _, _, locked := b.lockedArtifact(pkg, osToken, archToken); locked || pkg.ChecksumsAsset == "" || offlineChecksum(pkg, info) != "" {
+		return current, nil
+	}
+	ra, err := b.resolveAsset(pkg, info)
+	if err != nil {
+		return PackageState{}, err
+	}
+	// Only a package at dotf's own location reads as current.
+	return b.receipts.state(pkg, receiptPin{Version: ra.Tag, SHA256: ra.SHA256, Asset: ra.Asset}, locOwned), nil
 }
 
 // resolvedAsset is the outcome of resolving a github-release package for one

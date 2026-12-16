@@ -34,6 +34,9 @@ type Receipt struct {
 	// SHA256 is the verified checksum of the installed artifact, when one was
 	// known at install time.
 	SHA256 string `json:"sha256,omitempty"`
+	// Asset is the release asset that was installed (github-release, font).
+	// Empty for the other backends and in receipts that predate the field.
+	Asset string `json:"asset,omitempty"`
 	// InstalledAt is when the install or update finished, in UTC.
 	InstalledAt time.Time `json:"installed_at"`
 }
@@ -195,17 +198,26 @@ const (
 	locElsewhere
 )
 
+// receiptPin is what the manifest/lock pins now, for comparison with a
+// receipt. Version is always compared; Source, SHA256 and Asset only when set
+// (a checksum or an auto-detected asset may not be known without the network).
+type receiptPin struct {
+	Version string
+	Source  string
+	SHA256  string
+	Asset   string
+}
+
 // state classifies an installed package against the receipt dotf recorded
-// for it. want and wantSHA are what the manifest/lock pins now (wantSHA ""
-// when no checksum is known without network access); source is compared only
-// when non-empty.
+// for it. A receipt without an asset name predates the field, so its asset is
+// not compared.
 //
 // A package found away from dotf's install location is foreign whether or not
 // a receipt exists (the receipt outlived a dotf install that was replaced by
 // another route). Without a receipt, a package at dotf's location, or one
 // whose location the backend cannot know, predates receipts: unknown.
-func (s receiptStore) state(pkg manifest.Package, want, source, wantSHA string, loc location) PackageState {
-	ps := PackageState{Want: want}
+func (s receiptStore) state(pkg manifest.Package, want receiptPin, loc location) PackageState {
+	ps := PackageState{Want: want.Version}
 	if loc == locElsewhere {
 		ps.State = StateForeign
 		return ps
@@ -217,9 +229,10 @@ func (s receiptStore) state(pkg manifest.Package, want, source, wantSHA string, 
 	}
 	ps.Have = rec.Version
 	switch {
-	case rec.Version != want,
-		source != "" && rec.Source != source,
-		wantSHA != "" && rec.SHA256 != wantSHA:
+	case rec.Version != want.Version,
+		want.Source != "" && rec.Source != want.Source,
+		want.SHA256 != "" && rec.SHA256 != want.SHA256,
+		want.Asset != "" && rec.Asset != "" && rec.Asset != want.Asset:
 		ps.State = StateOutdated
 	default:
 		ps.State = StateCurrent

@@ -203,7 +203,7 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 	if _, err := b.r.LookPath("fc-cache"); err == nil {
 		_ = b.r.Run("fc-cache", "-f", dir)
 	}
-	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendFont, Version: pkg.Tag, SHA256: wantSHA})
+	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendFont, Version: pkg.Tag, SHA256: wantSHA, Asset: archive})
 }
 
 // Update converges the family to the declared version through the route
@@ -226,22 +226,78 @@ func (b *fontBackend) Update(pkg manifest.Package, info platform.Info) error {
 // package-manager routes own their version, so they report plain presence.
 // A download-route family found outside dotf's fonts directory (a system font)
 // is foreign; a receipt-less one inside it predates receipts (unknown).
+//
+// font.archive names the extract directory, so after it changes the installed
+// copy sits in the directory of the archive the receipt records. That still
+// counts as dotf's own location, and as installed on a host without fc-list
+// (which has only the directory to go by), so the change reads as outdated
+// rather than foreign or missing.
 func (b *fontBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
 	installed, err := b.Installed(pkg, info)
-	if err != nil || !installed {
+	if err != nil {
 		return PackageState{State: StateMissing}, err
 	}
 	route, archiveBase := fontRouteFor(pkg, info)
 	if route != fontRouteDownload {
+		if !installed {
+			return PackageState{State: StateMissing}, nil
+		}
 		return PackageState{State: StateInstalled}, nil
 	}
-	loc := locElsewhere
-	if dir, err := b.fontsDir(info); err == nil {
-		if entries, err := os.ReadDir(filepath.Join(dir, archiveBase)); err == nil && len(entries) > 0 {
-			loc = locOwned
+	owned := b.extracted(info, archiveBase) || b.extracted(info, b.recordedArchive(pkg.Name))
+	if !installed {
+		if _, known := b.fontconfigHas(pkg.Font.Family); known || !owned {
+			return PackageState{State: StateMissing}, nil
 		}
 	}
-	return b.receipts.state(pkg, pkg.Tag, "", pkg.SHA256, loc), nil
+	loc := locElsewhere
+	if owned {
+		loc = locOwned
+	}
+	return b.receipts.state(pkg, receiptPin{Version: pkg.Tag, SHA256: pkg.SHA256, Asset: archiveBase + ".zip"}, loc), nil
+}
+
+// recheckSidecar implements sidecarProber. An inline sha256 already decided the
+// state, so it fetches nothing.
+func (b *fontBackend) recheckSidecar(pkg manifest.Package, info platform.Info, current PackageState) (PackageState, error) {
+	if pkg.SHA256 != "" || pkg.ChecksumsAsset == "" {
+		return current, nil
+	}
+	_, archiveBase := fontRouteFor(pkg, info)
+	archive := archiveBase + ".zip"
+	sha, err := fontChecksum(pkg, archive)
+	if err != nil {
+		return PackageState{}, err
+	}
+	// Only a family in dotf's fonts directory reads as current.
+	return b.receipts.state(pkg, receiptPin{Version: pkg.Tag, SHA256: sha, Asset: archive}, locOwned), nil
+}
+
+// recordedArchive is the archive base name in the receipt for name, or "" when
+// there is no usable one. It becomes a directory name, so anything but a plain
+// file name is ignored.
+func (b *fontBackend) recordedArchive(name string) string {
+	rec, ok, err := b.receipts.read(name)
+	if err != nil || !ok || rec.Backend != manifest.BackendFont {
+		return ""
+	}
+	base := strings.TrimSuffix(rec.Asset, ".zip")
+	if base == "." || base == ".." || filepath.Base(base) != base {
+		return ""
+	}
+	return base
+}
+
+// extracted reports whether archiveBase's extract directory holds anything.
+// Entries are counted, rather than the path stat-ed, so an empty directory left
+// by a failed install does not read as installed.
+func (b *fontBackend) extracted(info platform.Info, archiveBase string) bool {
+	dir, err := b.fontsDir(info)
+	if err != nil || archiveBase == "" {
+		return false
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, archiveBase))
+	return err == nil && len(entries) > 0
 }
 
 // fontChecksum resolves the expected sha256 for archive: the inline sha256 when
@@ -278,22 +334,28 @@ func (b *fontBackend) Installed(pkg manifest.Package, info platform.Info) (bool,
 
 // installedArchive probes a download-route family with fontconfig first, since
 // it reports the family name the configs actually pin. When fc-list is absent or
-// fails it falls back to the extracted directory, counting entries rather than
-// stat-ing the path so an empty directory left by a failed install does not read
-// as installed.
+// fails it falls back to the extracted directory.
 func (b *fontBackend) installedArchive(pkg manifest.Package, info platform.Info, archiveBase string) (bool, error) {
-	if _, err := b.r.LookPath("fc-list"); err == nil {
-		if out, err := b.r.Output("fc-list", ":", "family"); err == nil {
-			return strings.Contains(string(out), pkg.Font.Family), nil
-		}
+	if has, known := b.fontconfigHas(pkg.Font.Family); known {
+		return has, nil
 	}
-
-	dir, err := b.fontsDir(info)
-	if err != nil {
+	if _, err := b.fontsDir(info); err != nil {
 		return false, err
 	}
-	entries, err := os.ReadDir(filepath.Join(dir, archiveBase))
-	return err == nil && len(entries) > 0, nil
+	return b.extracted(info, archiveBase), nil
+}
+
+// fontconfigHas asks fontconfig for family. known is false when fc-list is
+// absent or fails, so there is no answer.
+func (b *fontBackend) fontconfigHas(family string) (has, known bool) {
+	if _, err := b.r.LookPath("fc-list"); err != nil {
+		return false, false
+	}
+	out, err := b.r.Output("fc-list", ":", "family")
+	if err != nil {
+		return false, false
+	}
+	return strings.Contains(string(out), family), true
 }
 
 var (
@@ -301,4 +363,5 @@ var (
 	_ platformGated = (*fontBackend)(nil)
 	_ Updater       = (*fontBackend)(nil)
 	_ stateProber   = (*fontBackend)(nil)
+	_ sidecarProber = (*fontBackend)(nil)
 )

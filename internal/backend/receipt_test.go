@@ -100,7 +100,7 @@ func TestReceiptStore_State(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := s.state(pkg, tt.want, "", tt.wantSHA, tt.loc); got.State != tt.state {
+			if got := s.state(pkg, receiptPin{Version: tt.want, SHA256: tt.wantSHA}, tt.loc); got.State != tt.state {
 				t.Errorf("state() = %+v, want %s", got, tt.state)
 			}
 		})

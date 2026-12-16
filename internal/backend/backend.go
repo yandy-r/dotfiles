@@ -43,7 +43,16 @@ type Engine struct {
 	// system_pkg package database query). Default sets it; an Engine built
 	// with NewEngine alone probes nothing.
 	r exec.Runner
+	// checkSidecars lets State fetch checksum sidecars (see CheckSidecars).
+	checkSidecars bool
 }
+
+// CheckSidecars lets State use the network: a package whose receipt is
+// otherwise current, and whose only checksum source is a sidecar
+// (checksums_asset), has that sidecar fetched and compared, so a release
+// re-published at the same tag reads as outdated. A failed fetch is then a
+// probe error. It must be called before State is used concurrently.
+func (e *Engine) CheckSidecars() { e.checkSidecars = true }
 
 // NewEngine constructs an Engine backed by the given dispatch map.
 func NewEngine(backends map[manifest.Backend]Backend) *Engine {
