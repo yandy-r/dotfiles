@@ -484,22 +484,39 @@ func TestLinux_Firewall_UfwStatusReadUsesSudo(t *testing.T) {
 	}
 }
 
-// TestLinux_Firewall_UfwOtherPortEndingIn22 proves that an active ufw that only
-// allows 2222/tcp still gets the OpenSSH rule.
-func TestLinux_Firewall_UfwOtherPortEndingIn22(t *testing.T) {
-	fake := exectest.NewFake()
-	fake.AddPath("ufw", "/usr/bin/ufw")
-	fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\n2222/tcp                   ALLOW       Anywhere\n"), nil)
+// TestLinux_Firewall_UfwExistingRules proves that both planners that open SSH
+// add the OpenSSH rule when ufw only allows 2222/tcp, and leave a restricted
+// range that already covers port 22 alone.
+func TestLinux_Firewall_UfwExistingRules(t *testing.T) {
+	tests := []struct {
+		name string
+		rule string
+		want int
+	}{
+		{name: "only port 2222", rule: "2222/tcp                   ALLOW       Anywhere", want: 1},
+		{name: "restricted range covering 22", rule: "20:22/tcp                  ALLOW       192.168.1.0/24", want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := exectest.NewFake()
+			fake.AddPath("ufw", "/usr/bin/ufw")
+			fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\n"+tt.rule+"\n"), nil)
+			c := newLinuxTest(fake, t.TempDir())
+			info := platform.Info{OS: platform.OSDebian}
 
-	cfg := Config{Firewall: FirewallUfw, User: "yandy"}
-	plan, err := newLinuxTest(fake, t.TempDir()).Plan(cfg, platform.Info{OS: platform.OSDebian})
-	if err != nil {
-		t.Fatalf("Plan() error = %v", err)
+			var firewall, sshServer Plan
+			c.planUfw(info, &firewall)
+			c.planSSHServerFirewallOpen(info, &sshServer)
+			for name, plan := range map[string]Plan{"firewall": firewall, "ssh-server": sshServer} {
+				if len(plan.Steps) != tt.want {
+					t.Fatalf("%s steps = %d, want %d:\n%s", name, len(plan.Steps), tt.want, formatSteps(plan.Steps))
+				}
+				for _, step := range plan.Steps {
+					assertStepArgv(t, step, []string{"sudo", "ufw", "allow", "OpenSSH"})
+				}
+			}
+		})
 	}
-	if len(plan.Steps) != 1 {
-		t.Fatalf("Plan steps = %d, want 1:\n%s", len(plan.Steps), formatSteps(plan.Steps))
-	}
-	assertStepArgv(t, plan.Steps[0], []string{"sudo", "ufw", "allow", "OpenSSH"})
 }
 
 // TestLinux_Firewall_UfwUnknownStatusDefers proves that when ufw is installed
@@ -871,15 +888,6 @@ func TestLinux_SSHServer_FirewallOpenPresent(t *testing.T) {
 			seedFake: func(fake *exectest.Fake) {
 				fake.AddPath("ufw", "/usr/bin/ufw")
 				fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: inactive\n"), nil)
-			},
-			want: [][]string{{"sudo", "ufw", "allow", "OpenSSH"}},
-		},
-		{
-			name: "debian ufw with only port 2222",
-			os:   platform.OSDebian,
-			seedFake: func(fake *exectest.Fake) {
-				fake.AddPath("ufw", "/usr/bin/ufw")
-				fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\n2222/tcp                   ALLOW       Anywhere\n"), nil)
 			},
 			want: [][]string{{"sudo", "ufw", "allow", "OpenSSH"}},
 		},

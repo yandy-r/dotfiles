@@ -6,6 +6,7 @@ package sysconfig
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -239,10 +240,29 @@ func ufwRuleAllowsSSH(line string) bool {
 }
 
 // ufwTargetIsSSH reports whether one "To" column field names the OpenSSH app
-// profile or TCP port 22, alone or in a port list such as "22,80/tcp".
+// profile or covers TCP port 22: alone, in a list ("22,80/tcp") or in a range
+// ("20:25/tcp"). A port without a protocol applies to TCP and UDP.
 func ufwTargetIsSSH(field string) bool {
-	return field == "OpenSSH" ||
-		slices.Contains(strings.Split(strings.TrimSuffix(field, "/tcp"), ","), "22")
+	if field == "OpenSSH" {
+		return true
+	}
+	ports, proto, hasProto := strings.Cut(field, "/")
+	if hasProto && proto != "tcp" {
+		return false
+	}
+	return slices.ContainsFunc(strings.Split(ports, ","), ufwPortsInclude22)
+}
+
+// ufwPortsInclude22 reports whether a single port or an inclusive "low:high"
+// range covers port 22. Anything else, such as an address, does not.
+func ufwPortsInclude22(ports string) bool {
+	low, high, isRange := strings.Cut(ports, ":")
+	if !isRange {
+		return ports == "22"
+	}
+	lo, loErr := strconv.Atoi(low)
+	hi, hiErr := strconv.Atoi(high)
+	return loErr == nil && hiErr == nil && lo <= 22 && 22 <= hi
 }
 
 // ufwActive reports whether ufw status output shows an active firewall.
