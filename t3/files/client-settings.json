@@ -33,7 +33,7 @@
   "fontFamilySans": "JetBrainsMono Nerd Font",
   "fontFamilyTerminal": "",
   "fontSizeCode": 16,
-  "fontSizeInterface": 16,
+  "fontSizeInterface": 18,
   "fontSizePrompt": 14,
   "fontSizeTerminal": 12,
   "fontSmoothing": true,
