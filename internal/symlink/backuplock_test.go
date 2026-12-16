@@ -145,6 +145,17 @@ func TestBackupWriters_RefuseWhilePruning(t *testing.T) {
 			return err
 		},
 	}
+	linkSpec := LinkSpec{Src: "two", Dest: ".two"}
+	writeFile(t, filepath.Join(repoRoot, "two"), []byte("repo two"))
+	link := filepath.Join(home, ".two")
+	mkSymlink(t, filepath.Join(repoRoot, "two"), link)
+	writers["Unlink"] = func() error {
+		_, err := eng.Unlink([]LinkSpec{linkSpec}, UnlinkOptions{All: true, Restore: true})
+		if !isSymlink(t, link) {
+			t.Error("Unlink removed the link without the lock")
+		}
+		return err
+	}
 	for name, write := range writers {
 		t.Run(name, func(t *testing.T) {
 			var lockErr *BackupLockError
