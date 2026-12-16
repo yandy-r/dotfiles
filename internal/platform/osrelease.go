@@ -77,8 +77,9 @@ type osRelease struct {
 	// derivatives, empty otherwise.
 	BaseDistro string
 	// BaseCodename is the release codename within BaseDistro: UbuntuCodename
-	// on an Ubuntu base, DEBIAN_CODENAME (LMDE) or VERSION_CODENAME on a
-	// Debian base, empty otherwise.
+	// on an Ubuntu base; on a Debian base DEBIAN_CODENAME (LMDE) or
+	// VERSION_CODENAME, mapped to its Debian release for a known derivative
+	// (Kali, Devuan, Parrot); empty otherwise.
 	BaseCodename string
 	// VersionID is the raw VERSION_ID field (e.g. "42", "24.04"). Empty on
 	// rolling distros that set none.
@@ -108,10 +109,33 @@ func readOSRelease(path string) osRelease {
 	return rel
 }
 
+// debianDerivativeCodenames maps the VERSION_CODENAME of Debian derivatives that
+// use their own release names, and set no DEBIAN_CODENAME, to the Debian release
+// they are built on. An apt vendor that publishes a Debian tree has no suite for
+// the derivative's name.
+var debianDerivativeCodenames = map[string]string{
+	// Kali tracks Debian testing. Its docs say to use Debian's current stable
+	// suite for third-party repos (docker-ce), so bump this when the next
+	// Debian stable is out.
+	"kali-rolling": "trixie",
+
+	// Devuan.
+	"chimaera":  "bullseye",
+	"daedalus":  "bookworm",
+	"excalibur": "trixie",
+
+	// Parrot OS.
+	"ara":  "bullseye",
+	"lory": "bookworm",
+	"echo": "trixie",
+}
+
 // aptBase classifies an os-release as Ubuntu-based or Debian-based and
 // returns that base with its release codename. Ubuntu wins over Debian
 // because Ubuntu derivatives list both in ID_LIKE ("ubuntu debian"); a
-// UBUNTU_CODENAME field alone also marks an Ubuntu base (elementary).
+// UBUNTU_CODENAME field alone also marks an Ubuntu base (elementary). On a
+// Debian base without DEBIAN_CODENAME, a derivative's own VERSION_CODENAME goes
+// through debianDerivativeCodenames; one the map lacks is returned unchanged.
 func aptBase(fields map[string]string) (distro, codename string) {
 	id := fields["ID"]
 	like := strings.Fields(fields["ID_LIKE"])
@@ -126,6 +150,9 @@ func aptBase(fields map[string]string) (distro, codename string) {
 		codename = fields["DEBIAN_CODENAME"]
 		if codename == "" {
 			codename = fields["VERSION_CODENAME"]
+			if base, ok := debianDerivativeCodenames[codename]; ok {
+				codename = base
+			}
 		}
 		return "debian", codename
 	default:

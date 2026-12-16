@@ -256,12 +256,13 @@ func (g gpgFake) Output(name string, args ...string) ([]byte, error) {
 }
 
 func (g gpgFake) Run(name string, args ...string) error {
-	if name == "sudo" && len(args) == 5 && args[0] == "install" && args[1] == "-m" {
-		body, err := os.ReadFile(args[3])
+	// sudo install [-o uid -g gid] -m <mode> <src> <dst>; not install -d.
+	if n := len(args); name == "sudo" && n >= 5 && args[0] == "install" && args[n-4] == "-m" {
+		body, err := os.ReadFile(args[n-2])
 		if err != nil {
 			return err
 		}
-		g.written[args[4]] = string(body)
+		g.written[args[n-1]] = string(body)
 	}
 	return g.Fake.Run(name, args...)
 }

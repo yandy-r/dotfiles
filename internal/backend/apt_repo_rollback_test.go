@@ -56,6 +56,8 @@ func TestRepoBackend_Install_AptUpdateFailureRollsBack(t *testing.T) {
 	tests := []struct {
 		name     string
 		readFile func(string) ([]byte, error)
+		// meta is the prior mode and owner per replaced path.
+		meta map[string]aptFileMeta
 		// tail is the expected sudo argv after the failed `apt-get update`;
 		// "<tmp>" matches the staged restore temp file.
 		tail         [][]string
@@ -82,9 +84,13 @@ func TestRepoBackend_Install_AptUpdateFailureRollsBack(t *testing.T) {
 				}
 				return nil, os.ErrNotExist
 			},
+			meta: map[string]aptFileMeta{
+				rollbackSourcesPath: {mode: 0o640, uid: 0, gid: 4},
+				rollbackKeyring:     {mode: 0o600, uid: 42, gid: 43},
+			},
 			tail: [][]string{
-				{"install", "-m", "644", "<tmp>", rollbackSourcesPath},
-				{"install", "-m", "0644", "<tmp>", rollbackKeyring},
+				{"install", "-o", "0", "-g", "4", "-m", "0640", "<tmp>", rollbackSourcesPath},
+				{"install", "-o", "42", "-g", "43", "-m", "0600", "<tmp>", rollbackKeyring},
 			},
 			wantWritten:  map[string]string{rollbackSourcesPath: priorSources, rollbackKeyring: priorKeyring},
 			wantErrParts: []string{"apt-get update", "update boom"},
@@ -97,9 +103,10 @@ func TestRepoBackend_Install_AptUpdateFailureRollsBack(t *testing.T) {
 				}
 				return nil, os.ErrNotExist
 			},
+			meta: map[string]aptFileMeta{rollbackKeyring: {mode: 0o644}},
 			tail: [][]string{
 				{"rm", "-f", rollbackSourcesPath},
-				{"install", "-m", "0644", "<tmp>", rollbackKeyring},
+				{"install", "-o", "0", "-g", "0", "-m", "0644", "<tmp>", rollbackKeyring},
 			},
 			wantWritten:  map[string]string{rollbackKeyring: priorKeyring},
 			wantErrParts: []string{"apt-get update"},
@@ -116,6 +123,13 @@ func TestRepoBackend_Install_AptUpdateFailureRollsBack(t *testing.T) {
 
 			b := newRepoBackend(r)
 			b.readFile = tt.readFile
+			b.statFile = func(p string) (aptFileMeta, error) {
+				m, ok := tt.meta[p]
+				if !ok {
+					return aptFileMeta{}, os.ErrNotExist
+				}
+				return m, nil
+			}
 			err := b.Install(rollbackPkg(), rollbackInfo)
 			if err == nil {
 				t.Fatal("Install() error = nil, want apt-get update failure")
@@ -199,6 +213,29 @@ func TestRepoBackend_Install_AptUnreadablePriorFileRefused(t *testing.T) {
 	}
 }
 
+// TestRepoBackend_Install_AptUnstatablePriorFileRefused: without the prior
+// mode and owner a rollback could loosen a stricter file, so installAPT refuses
+// before any sudo step, as it does for an unreadable file.
+func TestRepoBackend_Install_AptUnstatablePriorFileRefused(t *testing.T) {
+	t.Parallel()
+
+	r := pinnedKeyFake(dockerKeyFingerprint)
+	r.AddCommand("curl", []string{"-fsSL", rollbackKeyURL}, []byte("key"), nil)
+
+	b := newRepoBackend(r)
+	b.readFile = func(string) ([]byte, error) { return []byte("prior"), nil }
+	b.statFile = func(string) (aptFileMeta, error) { return aptFileMeta{}, fs.ErrPermission }
+	err := b.Install(rollbackPkg(), rollbackInfo)
+	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), rollbackKeyring) {
+		t.Fatalf("Install() error = %v, want a permission refusal naming %s", err, rollbackKeyring)
+	}
+	for _, c := range r.CallsSnapshot() {
+		if c.Name == "sudo" {
+			t.Fatalf("sudo ran despite an unrestorable prior file: %v", c)
+		}
+	}
+}
+
 // TestRepoBackend_Install_AptInstallFailureKeepsRepo: once apt-get update has
 // accepted the new sources entry the repo is valid, so a package install
 // failure must not tear it down.
@@ -268,6 +305,12 @@ func TestEmbeddedManifest_AptRepoSuitesPerDistro(t *testing.T) {
 		{
 			name:   "debian trixie",
 			info:   platform.Info{Codename: "trixie", UbuntuCodename: "trixie", BaseDistro: "debian", BaseCodename: "trixie"},
+			docker: "https://download.docker.com/linux/debian trixie stable",
+			dbox:   "https://linux.dropbox.com/debian trixie main",
+		},
+		{
+			name:   "kali rolling",
+			info:   platform.Info{Codename: "kali-rolling", UbuntuCodename: "kali-rolling", BaseDistro: "debian", BaseCodename: "trixie"},
 			docker: "https://download.docker.com/linux/debian trixie stable",
 			dbox:   "https://linux.dropbox.com/debian trixie main",
 		},

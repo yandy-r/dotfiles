@@ -24,12 +24,16 @@ Try these in order; the first that fits is the right one:
      `repo_line` templates host values: `{{.Codename}}` (os-release `VERSION_CODENAME`),
      `{{.UbuntuCodename}}` (`UBUNTU_CODENAME`, so Mint/elementary resolve to their
      Ubuntu base), `{{.BaseDistro}}`/`{{.BaseCodename}}` (`ubuntu`+`noble` on Ubuntu
-     and its derivatives, `debian`+`bookworm`/`trixie` on Debian) and `{{.Arch}}`.
+     and its derivatives, `debian`+`bookworm`/`trixie` on Debian and its derivatives)
+     and `{{.Arch}}`. A Debian derivative resolves through `DEBIAN_CODENAME` (LMDE) or
+     the small codename map in `internal/platform/osrelease.go` (Kali, Devuan, Parrot);
+     add a derivative there when it names its own releases and sets no
+     `DEBIAN_CODENAME`.
      Use `{{.UbuntuCodename}}` for a vendor that publishes Ubuntu dists only, and the
      `BaseDistro`/`BaseCodename` pair for one that publishes both trees; other
      placeholders fail validation. If `apt-get update` fails after the sources entry
      is written, dotf removes the sources file and keyring it created (or restores
-     the ones it replaced) before reporting the error. Required
+     the ones it replaced, with their original mode and owner) before reporting the error. Required
      `key_fingerprint` (40 hex) must name a primary key in the fetched key file,
      checked with `gpg --show-keys` before any `sudo` step; only that key (with its
      subkeys) is exported into the `signed-by` keyring.

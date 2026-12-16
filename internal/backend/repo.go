@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -50,13 +51,18 @@ type repoBackend struct {
 	// a fake so they never read the real /etc.
 	readFile func(string) ([]byte, error)
 
+	// statFile reads the mode and owner of an apt file about to be replaced, so
+	// rollback can restore them. It is statAptFile in production; tests that
+	// fake an existing apt file through readFile must fake it too.
+	statFile func(string) (aptFileMeta, error)
+
 	// repoIDs reports the dnf repo ids configured on the host (see
 	// hostDNFRepoIDs). Tests inject a fake so they never read the real /etc.
 	repoIDs func() map[string]bool
 }
 
 func newRepoBackend(r exec.Runner) *repoBackend {
-	return &repoBackend{r: r, readFile: os.ReadFile, repoIDs: hostDNFRepoIDs}
+	return &repoBackend{r: r, readFile: os.ReadFile, statFile: statAptFile, repoIDs: hostDNFRepoIDs}
 }
 
 // applicableFor reports whether this package can be installed on this host: the
@@ -224,8 +230,8 @@ func (b *repoBackend) installAPT(pkg manifest.Package, info platform.Info) error
 		// keyring, before reporting the failure.
 		updateErr := fmt.Errorf("apt-get update: %w", err)
 		return errors.Join(updateErr,
-			b.restoreAptFile(sourcesPrior, "644"),
-			b.restoreAptFile(keyringPrior, "0644"))
+			b.restoreAptFile(sourcesPrior),
+			b.restoreAptFile(keyringPrior))
 	}
 
 	aptInstall := aptGetArgv("install", "-y", aptName)
@@ -236,18 +242,26 @@ func (b *repoBackend) installAPT(pkg manifest.Package, info platform.Info) error
 	return nil
 }
 
+// aptFileMeta is the permission bits and numeric owner of an apt file.
+type aptFileMeta struct {
+	mode     fs.FileMode
+	uid, gid uint32
+}
+
 // aptFileSnapshot is what a root-owned apt file held before installAPT
 // overwrote it, so a failed apt-get update can restore it.
 type aptFileSnapshot struct {
 	path string
-	// existed reports the file was present; body is then its prior content.
+	// existed reports the file was present; body and meta are then its prior
+	// content, mode and owner.
 	existed bool
 	body    []byte
+	meta    aptFileMeta
 }
 
-// snapshotAptFile records path's current content. A missing file snapshots as
-// "created by dotf", so rollback removes it. A file that exists but cannot be
-// read is an error: overwriting it would make rollback impossible.
+// snapshotAptFile records path's current content, mode and owner. A missing
+// file snapshots as "created by dotf", so rollback removes it. A file that
+// exists but cannot be read or statted is an error: overwriting it would make rollback impossible.
 func (b *repoBackend) snapshotAptFile(path string) (aptFileSnapshot, error) {
 	body, err := b.readFile(path)
 	switch {
@@ -255,7 +269,11 @@ func (b *repoBackend) snapshotAptFile(path string) (aptFileSnapshot, error) {
 		if body == nil {
 			body = []byte{}
 		}
-		return aptFileSnapshot{path: path, existed: true, body: body}, nil
+		meta, err := b.statFile(path)
+		if err != nil {
+			return aptFileSnapshot{}, fmt.Errorf("stat existing %q before replacing it: %w", path, err)
+		}
+		return aptFileSnapshot{path: path, existed: true, body: body, meta: meta}, nil
 	case errors.Is(err, fs.ErrNotExist):
 		return aptFileSnapshot{path: path}, nil
 	default:
@@ -264,8 +282,8 @@ func (b *repoBackend) snapshotAptFile(path string) (aptFileSnapshot, error) {
 }
 
 // restoreAptFile undoes installAPT's write of s.path: it removes a file dotf
-// created and rewrites a file it replaced with its prior content (mode).
-func (b *repoBackend) restoreAptFile(s aptFileSnapshot, mode string) error {
+// created and rewrites a file it replaced with its prior content, mode and owner.
+func (b *repoBackend) restoreAptFile(s aptFileSnapshot) error {
 	if !s.existed {
 		if err := b.r.Run("sudo", "rm", "-f", s.path); err != nil {
 			return fmt.Errorf("roll back %q: %w", s.path, err)
@@ -277,7 +295,11 @@ func (b *repoBackend) restoreAptFile(s aptFileSnapshot, mode string) error {
 		return fmt.Errorf("roll back %q: %w", s.path, err)
 	}
 	defer func() { _ = os.Remove(tmp) }()
-	if err := b.r.Run("sudo", "install", "-m", mode, tmp, s.path); err != nil {
+	if err := b.r.Run("sudo", "install",
+		"-o", strconv.FormatUint(uint64(s.meta.uid), 10),
+		"-g", strconv.FormatUint(uint64(s.meta.gid), 10),
+		"-m", fmt.Sprintf("%04o", s.meta.mode.Perm()),
+		tmp, s.path); err != nil {
 		return fmt.Errorf("roll back %q: %w", s.path, err)
 	}
 	return nil
