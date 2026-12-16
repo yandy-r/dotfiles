@@ -337,8 +337,6 @@ func TestHeadlessDefaultSet_EmbeddedPinned(t *testing.T) {
 		"fd",
 		"fzf",
 		"gh",
-		"herdr",
-		"herdr-macos",
 		"jetbrains-mono-nerd-font",
 		"jq",
 		"kate",

@@ -69,7 +69,8 @@ dotf install --only herdr-app --force
 `herdr-app` supports Linux `x86_64` and `arm64`; its `herdr-app-macos` sibling
 supports macOS `arm64` (Apple silicon). Intel macOS and Windows are not applicable
 to these manifest entries. Linux still requires a detected graphical session.
-The existing `herdr` and `herdr-macos` CLI packages in the `dev` intent are unchanged.
+The existing `herdr` and `herdr-macos` CLI packages are optional members of the `dev` intent
+(`dotf install --with herdr`).
 
 The [official download page](https://herdr.dev/download/) supplies the
 [`script-url` installer](https://releases.herdr.dev/app/install.sh). It installs

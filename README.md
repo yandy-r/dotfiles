@@ -504,7 +504,7 @@ packages, symlinks, firewall):
 - **System Packages**: Essential development tools per platform
 - **Language Runtimes**: mise-managed runtimes (Node.js, Go, Bun, Deno), Rust toolchain
 - **Pinned Herdr Runtime**: Install Herdr 0.8.2 from checksum-verified Linux/macOS release assets
-  with `dotf install --intent dev`, then preserve any existing Herdr config while managing the
+  with `dotf install --with herdr` (optional), then preserve any existing Herdr config while managing the
   repository config with `dotf link` (real files are backed up first)
 - **Arch Desktop Runtime**: CachyOS/Arch installs can opt into the generic Hyprland desktop runtime
   with `bin/install-arch-pkgs.sh --hyprland`

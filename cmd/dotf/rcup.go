@@ -127,7 +127,7 @@ func rcUp(env rcEnv) int {
 		return rcUpDryRun(env, plans, profiles, h, interactive)
 	}
 	if !h.Available() {
-		return reportErr(env.stderr, fmt.Errorf("herdr is not installed (dotf install --intent dev provides it)"))
+		return reportErr(env.stderr, fmt.Errorf("herdr is not installed (dotf install --only herdr provides it)"))
 	}
 	started, err := h.EnsureServer(rcHerdrTimeout)
 	if err != nil {
