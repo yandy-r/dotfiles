@@ -727,3 +727,73 @@ func TestHomeRelative_RejectsOutside(t *testing.T) {
 		t.Errorf("got %v %v", got, err)
 	}
 }
+
+// Orca on Linux keeps the desktop theme's palette in terminalCustomThemes as
+// the entry "external:live" and rewrites it on every theme switch. It is never
+// exported, never drift, and apply keeps the live one.
+func TestHostItems_LivePaletteStaysOnHost(t *testing.T) {
+	const live = `{"id":"external:live","name":"System Palette"}`
+	const mine = `{"id":"mine","name":"Mine"}`
+	settings := func(items string) string { return `{"terminalCustomThemes":[` + items + `]}` }
+
+	t.Run("only the live palette is not drift", func(t *testing.T) {
+		f := newFixture(t, map[string]string{"settings": settings(live)})
+		f.writeRepo("settings", settings(""))
+		rep, err := f.eng.Diff()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Drifted() {
+			t.Errorf("diff = %+v, want no drift", rep.Domains[0])
+		}
+		plan, err := f.eng.PlanApply()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !plan.Empty() {
+			t.Errorf("plan = %+v, want empty", plan)
+		}
+	})
+
+	t.Run("a repo file carrying one is not drift", func(t *testing.T) {
+		f := newFixture(t, map[string]string{"settings": settings(mine)})
+		f.writeRepo("settings", settings(mine+","+live))
+		rep, err := f.eng.Diff()
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := f.eng.PlanApply()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Drifted() || !plan.Empty() {
+			t.Errorf("diff = %+v plan = %+v, want neither to act", rep.Domains[0], plan)
+		}
+	})
+
+	t.Run("export drops it and keeps the rest", func(t *testing.T) {
+		f := newFixture(t, map[string]string{"settings": settings(live + "," + mine)})
+		if _, err := f.eng.Export(false); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(f.eng.Paths.RepoFile("settings"))
+		if strings.Contains(string(got), "external:live") || !strings.Contains(string(got), `"mine"`) {
+			t.Errorf("settings.json = %s", got)
+		}
+	})
+
+	t.Run("apply keeps the live one", func(t *testing.T) {
+		f := newFixture(t, map[string]string{"settings": settings(live)})
+		f.writeRepo("settings", settings(mine))
+		plan, err := f.eng.PlanApply()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(plan.Updates) != 1 {
+			t.Fatalf("plan = %+v, want one update", plan)
+		}
+		if want := settings(mine + "," + live); plan.Updates[0].Payload != want {
+			t.Errorf("payload = %s, want %s", plan.Updates[0].Payload, want)
+		}
+	})
+}

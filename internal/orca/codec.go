@@ -138,7 +138,7 @@ func (d Domain) Filter(live Doc, home string) (Doc, []Withheld) {
 		if !e.Class.Managed() {
 			continue
 		}
-		v := e.Value
+		v, _ := d.splitHostItems(e.Path, e.Value)
 		if e.Class == ClassPath {
 			v = collapseHome(v, home)
 		}
@@ -253,13 +253,39 @@ func (d Domain) Merge(live, repo Doc, home string) (Doc, []string, error) {
 			}
 			v = expandHome(v, home)
 		}
-		if present && equalJSON(cur, v) {
+		v, _ = d.splitHostItems(e.Path, v)
+		portable, hostItems := d.splitHostItems(e.Path, cur)
+		if present && equalJSON(portable, v) {
 			continue
+		}
+		if items, ok := v.([]any); ok {
+			v = slices.Concat(items, hostItems)
 		}
 		setPath(merged, e.Path, v)
 		changed = append(changed, e.Path)
 	}
 	return merged, changed, nil
+}
+
+// splitHostItems separates an array value into the part that syncs and the
+// elements d.HostItems says Orca generates on this host. Any other value comes
+// back unchanged with no host items.
+func (d Domain) splitHostItems(keyPath string, v any) (any, []any) {
+	ids := d.HostItems[keyPath]
+	items, ok := v.([]any)
+	if len(ids) == 0 || !ok {
+		return v, nil
+	}
+	portable, host := []any{}, []any(nil)
+	for _, it := range items {
+		obj, _ := it.(map[string]any)
+		if id, ok := obj["id"].(string); ok && slices.Contains(ids, id) {
+			host = append(host, it)
+			continue
+		}
+		portable = append(portable, it)
+	}
+	return portable, host
 }
 
 // UnmanagedKeyError reports a repo file key apply refuses to write.

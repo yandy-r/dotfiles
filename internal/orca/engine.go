@@ -205,10 +205,11 @@ func (e *Engine) diffDomain(d Domain, snap *Snapshot, fresh bool, meta Meta) (Do
 			continue
 		}
 		lv, present := getPath(want, en.Path)
+		rv, _ := d.splitHostItems(en.Path, en.Value)
 		switch {
 		case !present:
 			dd.RepoOnly = append(dd.RepoOnly, en.Path)
-		case !equalJSON(lv, en.Value):
+		case !equalJSON(lv, rv):
 			dd.Changed = append(dd.Changed, en.Path)
 		}
 	}

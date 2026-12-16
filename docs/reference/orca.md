@@ -52,9 +52,11 @@ The governed table in `internal/orca/table.go` classifies every key path. Rules 
 
 Free-form commands, prompts and templates are local too: `openInApplications`, `terminalQuickCommands`, and the `customAgentCommand`, `customPrompt`, `instructionsByOperation`, `actions` and `launchActionDefaults` fields of `commitMessageAi` and `sourceControlAi`. They can run code or hold pasted credentials, so they never go into a repo, and a repo edit can never plant them on a machine.
 
-Some synced keys relax a safety prompt or a trust boundary: `agentPermission*`, `agentWorkspaceTrustEnabled`, `skip*Confirm`, `alwaysForceDelete*`, `pluginSystemEnabled`, `terminalAllowOsc52Clipboard`, `nativeChatPermissionMode` and `automaticUpdates`. When `apply` changes one, it lists it (`orca.apply.review=<key>`, plus a stderr note) before the confirmation.
+Some synced keys relax a safety prompt or a trust boundary: `agentPermission*`, `agentWorkspaceTrustEnabled`, `skip*Confirm`, `alwaysForceDelete*`, `pluginSystemEnabled`, `terminalAllowOsc52Clipboard`, `nativeChatPermissionMode`, `automaticUpdates`, `agentBrowserUseEnabled` and `delete*WithWorkspace`. When `apply` changes one, it lists it (`orca.apply.review=<key>`, plus a stderr note) before the confirmation.
 
 `workspaceCleanupPolicy` is local on purpose: a policy that deletes workspaces, synced to a machine with different repos, would remove work there. `agentDefaultEnv`, `agentDefaultArgs`, `agentCmdOverrides` and `nativeChatShellEnvironmentVariables` can carry tokens, so they never sync.
+
+On Linux, Orca also keeps a "System Palette" entry (`external:live`) in `terminalCustomThemes`, which it rewrites from the desktop theme on every theme switch. Export and diff ignore that entry, and apply keeps the live one. `Domain.HostItems` in the table names such entries.
 
 As a second line of defense, export checks every managed value. It withholds and reports any key whose value or map key embeds URL credentials, looks like a token (`ghp_`, `sk-…`, `AKIA…`, JWTs, private keys, `KEY=value` assignments), or, for sync keys, contains a path under `$HOME`. Path keys whose value is outside `$HOME` are withheld too, because they aren't portable. Export also refuses to copy a keybindings file that fails the same check. Export plans every domain before it writes any, so a failure never leaves a half-updated export.
 
