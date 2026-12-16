@@ -337,6 +337,26 @@ func TestCheckPackages(t *testing.T) {
 		}
 	})
 
+	t.Run("probe-error-keeps-the-rest", func(t *testing.T) {
+		// broken's backend is unregistered, so its probe fails; the missing
+		// zoxide and the installed git must still be classified.
+		m := parsePkgManifest(t, twoPkgManifest)
+		m.Packages = append([]manifest.Package{{Name: "broken", Backend: "bogus"}}, m.Packages...)
+		c := checkPackages(m, testDriftEngine(t, archPacmanFake(t)), archInfo())
+		if c.Status != checkFail || len(c.Items) != 2 {
+			t.Fatalf("checkPackages = %q items=%+v, want fail with 2 items", c.Status, c.Items)
+		}
+		if want := "1 package probe(s) failed; 1 of 2 applicable default packages not installed"; c.Detail != want {
+			t.Errorf("detail = %q, want %q", c.Detail, want)
+		}
+		if got, want := doctorItemLine(c.Items[0]), `probe failed: package "broken": backend: unknown backend "bogus"`; got != want {
+			t.Errorf("item line = %q, want %q", got, want)
+		}
+		if c.Items[1].Name != "zoxide" || c.Items[1].Error != "" {
+			t.Errorf("items[1] = %+v, want the missing zoxide", c.Items[1])
+		}
+	})
+
 	t.Run("items-name-backend-class", func(t *testing.T) {
 		// git installed, zoxide not => one itemized package finding carrying the
 		// missing package's identity (name + backend + effective class).

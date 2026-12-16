@@ -231,6 +231,10 @@ unchanged), and `--json` rows carry `state`, `version` and `want_version`:
 | `unknown`  | No receipt yet: the package sits where dotf installs it (or a `script-url` installer put it somewhere dotf cannot know), installed before receipts existed. Not drift. |
 | `foreign`  | The package is on the host, but not where dotf installs it — a package-manager copy, or a dotf install since replaced by another route.                                |
 
+A package of any backend whose probe fails gets `state=error` in `dotf status`
+(`drift=probe-error` in `dotf diff`) and an `error` field in `--json` rows. The other
+packages are still reported, and both commands exit 1.
+
 `dotf install --update` acts on the state: `outdated` and `unknown` packages are
 reinstalled (which records a receipt), a pinned package, downloaded font or tagged
 toolchain package that is `current` is skipped as `up-to-date` (rolling installers and

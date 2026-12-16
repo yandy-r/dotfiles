@@ -159,7 +159,9 @@ var helpRegistry = []commandHelp{
 			"install receipt (github-release, script-url, git-clone, font, and\n" +
 			"go/uv/mise toolchain packages with a tag) also print\n" +
 			"\"state=current|outdated|unknown|foreign\" from comparing the receipt with the\n" +
-			"manifest/lock pin. --counts appends\n" +
+			"manifest/lock pin. A package whose probe fails prints \"state=error\" instead of\n" +
+			"installed state, with the reason on stderr; the others are still reported and\n" +
+			"the exit code is 1. --counts appends\n" +
 			"an aggregate backend/class histogram (count.* lines, or a summary object with\n" +
 			"--json) for governance visibility.",
 		examples: []string{
@@ -179,8 +181,9 @@ var helpRegistry = []commandHelp{
 			"receipt-backed packages whose installed version differs from the pin as\n" +
 			"\"drift=declared-outdated ... have=VERSION want=VERSION\" lines to stdout\n" +
 			"(fix with dotf install --update). Packages whose backend cannot run on\n" +
-			"this host are not applicable and never count as drift. Exits 1 when any\n" +
-			"drift is present, so it doubles\n" +
+			"this host are not applicable and never count as drift. A package whose probe\n" +
+			"fails prints a \"drift=probe-error\" line, with the reason on stderr. Exits 1\n" +
+			"when any drift is present or any probe failed, so it doubles\n" +
 			"as a CI convergence check. --counts appends an aggregate backend/class\n" +
 			"histogram over the drift set (count.* lines, or a summary object with --json).",
 		examples: []string{
@@ -203,7 +206,8 @@ var helpRegistry = []commandHelp{
 			"packages.drift, symlinks.pending, symlinks.stale and plasma.drift — one\n" +
 			"indented \"  - item\" line per missing package (name, backend, class), pending\n" +
 			"link (action + dest), stale link (reason + dest) or drifted plasma file\n" +
-			"(action + dest). With\n" +
+			"(action + dest). A failed package probe fails packages.drift and gets its own\n" +
+			"item line; the other packages are still checked. With\n" +
 			"--verbose, ok checks also print their evidence on stderr (the platform tuple,\n" +
 			"prerequisite paths found, the full applicable-package tally, symlink health,\n" +
 			"and sysconfig support level). Checks cover platform compatibility, required\n" +

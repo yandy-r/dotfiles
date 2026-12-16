@@ -186,38 +186,63 @@ func pkgMgrBinary(p platform.PkgMgr) string {
 }
 
 // checkPackages aggregates the declared-package probe into a single drift check.
-// It reuses the engine's public Applicable/Installed primitives (the same ones
-// driftReport loops) rather than refactoring that byte-identical formatter: a
-// probe error fails the check, and only a missing package of the default set
-// (the default intents' automatic members plus their requires, exactly what
-// bare `dotf install` and bare `dotf apply` select) warns. Any other missing
-// applicable package is opt-in, so it appears only as a count in Detail, and
-// the suggested `dotf install` therefore always clears the warning.
+// It reuses the probe pass driftReport runs. A probe error fails the check but
+// hides nothing: every failed probe is itemized next to the missing packages.
+// Only a missing package of the default set (the default intents' automatic
+// members plus their requires, exactly what bare `dotf install` and bare
+// `dotf apply` select) warns. Any other missing applicable package is opt-in,
+// so it appears only as a count in Detail, and the suggested `dotf install`
+// therefore always clears the warning.
 func checkPackages(m *manifest.Manifest, engine *backend.Engine, info platform.Info) doctorCheck {
-	missing, others, applicable, err := missingPackages(m, engine, info)
+	d, err := missingPackages(m, engine, info)
 	if err != nil {
 		return doctorCheck{
 			Category: "packages", Name: "drift", Status: checkFail,
-			Detail: "package probe failed: " + err.Error(),
-			Remedy: "fix the failing package's backend or manifest entry",
+			Detail: err.Error(),
+			Remedy: "fix the manifest's default intents",
 		}
 	}
 	optional := ""
-	if others > 0 {
-		optional = fmt.Sprintf("; %d optional package(s) not installed", others)
+	if d.others > 0 {
+		optional = fmt.Sprintf("; %d optional package(s) not installed", d.others)
 	}
-	if len(missing) > 0 {
+	missing := fmt.Sprintf("%d of %d applicable default packages not installed%s", len(d.missing), d.applicable, optional)
+	if len(d.failed) > 0 {
+		remedy := "fix the failing package's backend or manifest entry"
+		if len(d.missing) > 0 {
+			remedy += ", and run `dotf install` or `dotf apply` for the missing ones"
+		}
+		return doctorCheck{
+			Category: "packages", Name: "drift", Status: checkFail,
+			Detail: fmt.Sprintf("%d package probe(s) failed; %s", len(d.failed), missing),
+			Remedy: remedy,
+			Items:  append(d.failed, d.missing...),
+		}
+	}
+	if len(d.missing) > 0 {
 		return doctorCheck{
 			Category: "packages", Name: "drift", Status: checkWarn,
-			Detail: fmt.Sprintf("%d of %d applicable default packages not installed%s", len(missing), applicable, optional),
+			Detail: missing,
 			Remedy: "run `dotf install` or `dotf apply`",
-			Items:  missing,
+			Items:  d.missing,
 		}
 	}
 	return doctorCheck{
 		Category: "packages", Name: "drift", Status: checkOK,
-		Detail: fmt.Sprintf("all %d applicable default packages installed%s", applicable, optional),
+		Detail: fmt.Sprintf("all %d applicable default packages installed%s", d.applicable, optional),
 	}
+}
+
+// packageDrift is missingPackages' tally over the declared packages.
+type packageDrift struct {
+	// missing itemizes the default-set packages that are not installed.
+	missing []doctorItem
+	// failed itemizes the packages, in any set, whose probe failed.
+	failed []doctorItem
+	// others counts the missing packages outside the default set.
+	others int
+	// applicable counts the default-set packages that can run on this host.
+	applicable int
 }
 
 // missingPackages probes every declared package read-only, skipping the ones
@@ -225,53 +250,45 @@ func checkPackages(m *manifest.Manifest, engine *backend.Engine, info platform.I
 // default set (defaultPackageSet) each yield one item per
 // applicable-but-not-installed package (name + backend + effective class),
 // counted against applicable; every other applicable-but-not-installed package
-// only increments others. The items are sorted by name so the itemized output
-// is deterministic regardless of manifest declaration order. A probe error from
-// Applicable/Installed is returned immediately, tagged with the offending
-// package name.
-func missingPackages(m *manifest.Manifest, engine *backend.Engine, info platform.Info) (missing []doctorItem, others, applicable int, err error) {
+// only increments others. A failed probe is itemized in failed and the rest are
+// still classified. Items are sorted by name so the itemized output is
+// deterministic regardless of manifest declaration order. The returned error is
+// only for an unresolvable default package set.
+func missingPackages(m *manifest.Manifest, engine *backend.Engine, info platform.Info) (packageDrift, error) {
+	var d packageDrift
 	defaults, err := defaultPackageSet(m, info)
 	if err != nil {
-		return nil, 0, 0, err
+		return d, err
 	}
-	for _, pkg := range m.Packages {
-		ok, probeErr := engine.Applicable(pkg, info)
-		if probeErr != nil {
-			return nil, 0, 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)
-		}
-		if !ok {
-			continue
-		}
+	for i, probe := range probePackages(m.Packages, engine, info) {
+		pkg := m.Packages[i]
 		inDefault := defaults[pkg.Name]
-		if inDefault {
-			applicable++
+		if probe.applicable && inDefault {
+			d.applicable++
 		}
-		// A package the system mise config provides is the system's to keep
-		// installed (install skips it), so it never counts as drift.
-		if _, provided := engine.SystemProvider(pkg); provided {
-			continue
-		}
-
-		installed, probeErr := engine.Installed(pkg, info)
-		if probeErr != nil {
-			return nil, 0, 0, fmt.Errorf("package %q: %w", pkg.Name, probeErr)
-		}
-		if installed {
-			continue
-		}
-		if !inDefault {
-			others++
-			continue
-		}
-		missing = append(missing, doctorItem{
+		item := doctorItem{
 			Kind:    "package",
 			Name:    pkg.Name,
 			Backend: string(pkg.Backend),
 			Class:   string(pkg.EffectiveClass()),
-		})
+		}
+		switch {
+		case probe.err != nil:
+			item.Error = probe.err.Error()
+			d.failed = append(d.failed, item)
+		// A package the system provides is the system's to keep installed
+		// (install skips it), so it never counts as drift.
+		case !probe.applicable, probe.provided, probe.state.State.Present():
+		case inDefault:
+			d.missing = append(d.missing, item)
+		default:
+			d.others++
+		}
 	}
-	sort.Slice(missing, func(i, j int) bool { return missing[i].Name < missing[j].Name })
-	return missing, others, applicable, nil
+	for _, items := range [][]doctorItem{d.missing, d.failed} {
+		sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
+	}
+	return d, nil
 }
 
 // defaultPackageSet returns the names bare `dotf install` selects on this host:
@@ -586,6 +603,9 @@ func printDoctorRemedies(stderr io.Writer, checks []doctorCheck, sum doctorSumma
 func doctorItemLine(it doctorItem) string {
 	switch it.Kind {
 	case "package":
+		if it.Error != "" {
+			return "probe failed: " + it.Error
+		}
 		if it.Class != "" {
 			return fmt.Sprintf("%s (backend=%s, class=%s)", it.Name, it.Backend, it.Class)
 		}

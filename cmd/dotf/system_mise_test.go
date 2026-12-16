@@ -189,11 +189,11 @@ func TestCheckSystemMise(t *testing.T) {
 	}
 
 	// A provided package never counts as drift, even when its probe misses.
-	missing, _, _, err := missingPackages(m, engine, archInfo())
+	drift, err := missingPackages(m, engine, archInfo())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, it := range missing {
+	for _, it := range drift.missing {
 		if it.Name == "claude" || it.Name == "agy" {
 			t.Errorf("system-provided %s reported as drift", it.Name)
 		}

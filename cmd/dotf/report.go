@@ -44,8 +44,11 @@ type packageReport struct {
 	SystemProvided bool `json:"system_provided,omitempty"`
 	// State is the version-aware installed state (status/diff only):
 	// missing, installed (no version to compare), current, outdated or
-	// foreign. Additive and omitempty.
+	// foreign, or "error" when the probe failed. Additive and omitempty.
 	State string `json:"state,omitempty"`
+	// Error is the probe failure behind state "error"; Installed is absent
+	// then. Additive and omitempty.
+	Error string `json:"error,omitempty"`
 	// Version is the installed version from dotf's install receipt, for
 	// receipt-backed packages; empty when unknown.
 	Version string `json:"version,omitempty"`
@@ -182,6 +185,9 @@ type doctorItem struct {
 	Backend string `json:"backend,omitempty"`
 	// Class is the package effective update-policy class, when set (package kind).
 	Class string `json:"class,omitempty"`
+	// Error is the probe failure that left the package's installed state
+	// unknown; empty for a missing package (package kind).
+	Error string `json:"error,omitempty"`
 	// Action is the symlink finding (symlink kind): "create", "repoint" or
 	// "replace" (a real file is in the way) for
 	// symlinks.pending, "orphaned" or "dangling" for symlinks.stale.

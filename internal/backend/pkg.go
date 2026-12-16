@@ -220,9 +220,9 @@ func resolvePkgName(pkg manifest.Package, info platform.Info) (string, error) {
 // cannot read as applicable and then interpolate into `install ""`. Every other
 // Names consumer (repo.go, repo_dnf.go, toolchain.go, font.go) applies the same
 // non-empty rule. A manifest entry is applicable exactly where it has a name,
-// which turns a genuinely unpackaged tool from a fail-late probe error (aborting
-// the entire dotf status run at cmd/dotf/status.go:117-120) into one clean
-// applicable=false row.
+// which turns a genuinely unpackaged tool from a fail-late probe error (a
+// state=error row and a non-zero dotf status) into one clean applicable=false
+// row.
 func (b *pkgBackend) applicableFor(pkg manifest.Package, info platform.Info) bool {
 	info = b.hostInfo(pkg, info)
 	name, ok := pkg.Names[string(info.PkgMgr)]
