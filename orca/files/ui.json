@@ -1,5 +1,6 @@
 {
   "activityBarPosition": "top",
+  "activityInboxStatusFilter": "all",
   "agentActivityDisplayMode": "compact",
   "agentsCompactMode": true,
   "agentsGroupBy": "status",
@@ -24,6 +25,7 @@
   "hideCliCreatedWorkspaces": false,
   "hideDefaultBranchWorkspace": false,
   "hideDetachedHeadWorkspaces": false,
+  "hidePoppedOutWorkspaces": false,
   "hideSleepingWorkspaces": false,
   "hideWorkspacesFromOtherDevices": false,
   "markdownTocPanelWidth": 240,
