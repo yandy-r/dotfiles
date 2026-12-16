@@ -5,6 +5,7 @@
 package sysconfig
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -209,9 +210,38 @@ func ufwInstallArgv(info platform.Info) []string {
 	return pkgInstallArgv(info, "ufw")
 }
 
-// ufwHasSSHRule reports whether ufw status output already allows SSH.
+// ufwHasSSHRule reports whether any rule in ufw status output already allows
+// inbound SSH.
 func ufwHasSSHRule(status string) bool {
-	return strings.Contains(status, "OpenSSH") || strings.Contains(status, "22/tcp")
+	for line := range strings.Lines(status) {
+		if ufwRuleAllowsSSH(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// ufwRuleAllowsSSH reports whether one `ufw status` rule line lets SSH in. Only
+// the "To" column (the fields before the action) is matched, so a source port
+// or a trailing comment never counts. LIMIT counts as allowing: it admits SSH
+// with rate limiting, which `ufw allow OpenSSH` would undo.
+func ufwRuleAllowsSSH(line string) bool {
+	fields := strings.Fields(line)
+	action := slices.IndexFunc(fields, func(f string) bool { return f == "ALLOW" || f == "LIMIT" })
+	if action < 0 {
+		return false
+	}
+	if next := action + 1; next < len(fields) && (fields[next] == "OUT" || fields[next] == "FWD") {
+		return false
+	}
+	return slices.ContainsFunc(fields[:action], ufwTargetIsSSH)
+}
+
+// ufwTargetIsSSH reports whether one "To" column field names the OpenSSH app
+// profile or TCP port 22, alone or in a port list such as "22,80/tcp".
+func ufwTargetIsSSH(field string) bool {
+	return field == "OpenSSH" ||
+		slices.Contains(strings.Split(strings.TrimSuffix(field, "/tcp"), ","), "22")
 }
 
 // ufwActive reports whether ufw status output shows an active firewall.

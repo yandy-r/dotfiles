@@ -484,6 +484,24 @@ func TestLinux_Firewall_UfwStatusReadUsesSudo(t *testing.T) {
 	}
 }
 
+// TestLinux_Firewall_UfwOtherPortEndingIn22 proves that an active ufw that only
+// allows 2222/tcp still gets the OpenSSH rule.
+func TestLinux_Firewall_UfwOtherPortEndingIn22(t *testing.T) {
+	fake := exectest.NewFake()
+	fake.AddPath("ufw", "/usr/bin/ufw")
+	fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\n2222/tcp                   ALLOW       Anywhere\n"), nil)
+
+	cfg := Config{Firewall: FirewallUfw, User: "yandy"}
+	plan, err := newLinuxTest(fake, t.TempDir()).Plan(cfg, platform.Info{OS: platform.OSDebian})
+	if err != nil {
+		t.Fatalf("Plan() error = %v", err)
+	}
+	if len(plan.Steps) != 1 {
+		t.Fatalf("Plan steps = %d, want 1:\n%s", len(plan.Steps), formatSteps(plan.Steps))
+	}
+	assertStepArgv(t, plan.Steps[0], []string{"sudo", "ufw", "allow", "OpenSSH"})
+}
+
 // TestLinux_Firewall_UfwUnknownStatusDefers proves that when ufw is installed
 // but the status probe fails (e.g. sudo is not primed on a read-only path), the
 // planner treats the state as UNKNOWN and skips the domain rather than
@@ -853,6 +871,15 @@ func TestLinux_SSHServer_FirewallOpenPresent(t *testing.T) {
 			seedFake: func(fake *exectest.Fake) {
 				fake.AddPath("ufw", "/usr/bin/ufw")
 				fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: inactive\n"), nil)
+			},
+			want: [][]string{{"sudo", "ufw", "allow", "OpenSSH"}},
+		},
+		{
+			name: "debian ufw with only port 2222",
+			os:   platform.OSDebian,
+			seedFake: func(fake *exectest.Fake) {
+				fake.AddPath("ufw", "/usr/bin/ufw")
+				fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\n2222/tcp                   ALLOW       Anywhere\n"), nil)
 			},
 			want: [][]string{{"sudo", "ufw", "allow", "OpenSSH"}},
 		},
