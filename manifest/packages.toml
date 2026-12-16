@@ -852,7 +852,7 @@ tag = "26.10.1"
 #                       base release on Mint/elementary/Pop (wilma -> noble),
 #                       for repos that publish Ubuntu dists only
 #   {{.BaseDistro}}     "ubuntu" on Ubuntu and its derivatives, "debian" on
-#                       Debian and its non-Ubuntu derivatives (LMDE)
+#                       Debian and its non-Ubuntu derivatives (LMDE, Kali)
 #   {{.BaseCodename}}   the codename within BaseDistro (noble, bookworm, trixie)
 #   {{.Arch}}           the dpkg release arch (e.g. "amd64")
 # Docker publishes both /linux/ubuntu and /linux/debian trees, each with

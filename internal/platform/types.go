@@ -189,7 +189,8 @@ type Info struct {
 	BaseDistro string
 
 	// BaseCodename is the release codename within BaseDistro (e.g. "noble" on
-	// Mint 22, "bookworm" on Debian 12 or LMDE 6). Empty when BaseDistro is.
+	// Mint 22, "bookworm" on Debian 12 or LMDE 6, "trixie" on Kali). Empty when
+	// BaseDistro is.
 	BaseCodename string
 
 	// VersionID is the raw /etc/os-release VERSION_ID (e.g. "42" on Fedora 42,
