@@ -432,6 +432,15 @@ func (e *Engine) Restore(id string, opts RestoreOptions) (*RestoreReport, error)
 			return nil, fmt.Errorf("symlink: resolve repo root %q: %w", e.repoRoot, err)
 		}
 	}
+	if !opts.DryRun {
+		// Held throughout: a prune must remove neither the set being read nor
+		// the safety backup being written.
+		release, err := LockBackupWrites(e.home)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	set, err := FindBackup(e.home, id)
 	if err != nil {
 		return nil, err
@@ -853,12 +862,12 @@ func SelectPrune(sets []BackupSet, opts PruneOptions) []BackupSet {
 	return out
 }
 
-// RemoveBackup deletes set's dir after re-verifying that its basename matches
+// removeBackup deletes set's dir after re-verifying that its basename matches
 // dotfiles_backup_<epoch>[_N] and that it is a real dir (not a symlink)
 // directly under BackupRoot(home). Dirs inside the set get owner rwx first
 // (symlinks are never followed), so read-only dirs copied from $HOME do not
-// make the removal fail.
-func RemoveBackup(home string, set BackupSet) error {
+// make the removal fail. The caller holds the backup lock exclusively.
+func removeBackup(home string, set BackupSet) error {
 	p := filepath.Clean(set.Path)
 	if !backupNameRE.MatchString(filepath.Base(p)) {
 		return fmt.Errorf("symlink: refusing to remove %q: not a backup dir name", set.Path)
@@ -903,6 +912,11 @@ func BackupFiles(home string, dests []string) (string, error) {
 			return "", err
 		}
 	}
+	release, err := LockBackupWrites(home)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	dir, err := createBackupDir(newBackupBase(home, time.Now()))
 	if err != nil {
 		return "", err

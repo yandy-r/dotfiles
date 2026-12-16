@@ -137,6 +137,15 @@ func (e *Engine) Unlink(specs []LinkSpec, opts UnlinkOptions) (*UnlinkReport, er
 		return report, e.removeLinks(report, rootReal, opts.DryRun)
 	}
 
+	if !opts.DryRun {
+		// Taken before any link is removed: the real Restore needs the lock too,
+		// and failing to get it there would leave the dests unlinked.
+		release, err := LockBackupWrites(e.home)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	sets, err := ListBackups(e.home)
 	if err != nil {
 		return nil, err

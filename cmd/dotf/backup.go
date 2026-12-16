@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -19,7 +18,7 @@ import (
 // This file is `dotf backup`: listing, restoring, and pruning the
 // ~/.config/dotfiles_backup_<epoch>[_N] dirs that link/apply/setup create when
 // they replace real files. All filesystem work lives in internal/symlink
-// (ListBackups, Engine.Restore, SelectPrune, RemoveBackup); this file owns the
+// (ListBackups, Engine.Restore, SelectPrune, PruneBackups); this file owns the
 // flag surface, the verb parse, the prune confirmation, and the output.
 
 // backupVerbs is the ordered, closed set of `dotf backup` verbs. It is the
@@ -31,6 +30,11 @@ var backupVerbs = []string{"list", "restore", "prune"}
 // stdout like the plasma/deb prompts (stderr under --json, keeping stdout pure
 // JSON).
 const backupPrunePrompt = "delete these backup dirs? [y/N] "
+
+// backupPruneLockWait is how long prune waits for a running link, apply, setup
+// or restore to finish with the backups before giving up. A var so tests can
+// shorten it.
+var backupPruneLockWait = 10 * time.Second
 
 // backupOpts holds the parsed flag values for `dotf backup`.
 type backupOpts struct {
@@ -399,17 +403,8 @@ func backupPrune(stdout, stderr io.Writer, stdin io.Reader, home string, o *back
 		return code
 	}
 
-	var removed []symlink.BackupSet
-	var errs []error
-	for _, s := range victims {
-		if rerr := symlink.RemoveBackup(home, s); rerr != nil {
-			errs = append(errs, rerr)
-			kept++
-			continue
-		}
-		removed = append(removed, s)
-	}
-	return backupPrintPrune(stdout, stderr, o, removed, kept, errors.Join(errs...))
+	removed, err := symlink.PruneBackups(home, victims, backupPruneLockWait)
+	return backupPrintPrune(stdout, stderr, o, removed, len(sets)-len(removed), err)
 }
 
 // backupConfirmPrune gates the deletion. It returns ok=false with the exit code

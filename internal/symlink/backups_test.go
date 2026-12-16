@@ -1046,9 +1046,9 @@ func TestRemoveBackup(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := RemoveBackup(home, BackupSet{Path: tt.path})
+			err := removeBackup(home, BackupSet{Path: tt.path})
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("RemoveBackup(%q) error = %v, wantErr %v", tt.path, err, tt.wantErr)
+				t.Fatalf("removeBackup(%q) error = %v, wantErr %v", tt.path, err, tt.wantErr)
 			}
 			_, serr := os.Lstat(tt.path)
 			if tt.wantErr && tt.name != "missing" && serr != nil {
@@ -1080,7 +1080,7 @@ func TestRemoveBackup_ReadOnlySubdir(t *testing.T) {
 		_ = os.Chmod(ro, 0o755)
 		_ = os.Chmod(filepath.Join(ro, "sub"), 0o755)
 	})
-	if err := RemoveBackup(home, BackupSet{Path: dir}); err != nil {
+	if err := removeBackup(home, BackupSet{Path: dir}); err != nil {
 		t.Fatalf("RemoveBackup error = %v", err)
 	}
 	if _, err := os.Lstat(dir); !os.IsNotExist(err) {

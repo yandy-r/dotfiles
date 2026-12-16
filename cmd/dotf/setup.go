@@ -151,6 +151,8 @@ func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	engine := backend.Default(r, privilege.NewDropper(), resolveRepoRoot(), lock)
 	eng := &realStepEngines{m: m, engine: engine, repoRoot: resolveRepoRoot(), home: setupHome(stderr), r: r}
 
+	defer eng.unlockBackups()
+
 	results := runModuleSteps(ctx, mod, eng, info)
 	// Named once per run, before anything that can fail: every symlink step
 	// shares one backup dir.
@@ -239,6 +241,18 @@ type realStepEngines struct {
 	// backs anything up creates it, and every later step reuses it (via
 	// symlink.Options.BackupDir) so one setup run never scatters _1/_2 dirs.
 	backupDir string
+	// releaseBackups drops the shared backup lock, which is held from the first
+	// step that backs anything up until the run ends: a prune between two steps
+	// would otherwise delete the set the later step extends. Nil until taken.
+	releaseBackups func()
+}
+
+// unlockBackups releases the run's backup lock, if any step took it.
+func (e *realStepEngines) unlockBackups() {
+	if e.releaseBackups != nil {
+		e.releaseBackups()
+		e.releaseBackups = nil
+	}
 }
 
 // customScript runs a contained repo/overlay-relative script via the
@@ -291,6 +305,13 @@ func (e *realStepEngines) symlink(src string, info platform.Info) error {
 	plan, err := se.Plan(specs, info, opts)
 	if err != nil {
 		return err
+	}
+	if e.releaseBackups == nil && plan.HasBackups() {
+		release, err := symlink.LockBackupWrites(e.home)
+		if err != nil {
+			return err
+		}
+		e.releaseBackups = release
 	}
 	report, err := se.Apply(plan, opts)
 	// Recorded even on a partial failure: real files may already be copied.

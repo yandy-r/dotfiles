@@ -369,6 +369,31 @@ func TestRunBackup_Prune(t *testing.T) {
 		}
 	})
 
+	t.Run("times out while a writer holds the backups", func(t *testing.T) {
+		orig := backupPruneLockWait
+		t.Cleanup(func() { backupPruneLockWait = orig })
+		backupPruneLockWait = 0
+
+		home := backupHome(t)
+		dirs := seedPruneSets(t, home, 3)
+		release, err := symlink.LockBackupWrites(home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stdout, stderr, code := runBackupT(t, nil, "prune", "--keep", "0", "--yes")
+		if code != 1 || !strings.Contains(stdout, "prune.removed=0 prune.kept=3") ||
+			!strings.Contains(stderr, "in use by another dotf run") {
+			t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+		}
+		if countExisting(dirs) != 3 {
+			t.Error("prune deleted a set while a writer held the lock")
+		}
+		release()
+		if _, stderr, code := runBackupT(t, nil, "prune", "--keep", "0", "--yes"); code != 0 || countExisting(dirs) != 0 {
+			t.Errorf("after release: code=%d stderr=%q remaining=%d", code, stderr, countExisting(dirs))
+		}
+	})
+
 	t.Run("older-than limits candidates", func(t *testing.T) {
 		home := backupHome(t)
 		seedBackup(t, home, "1", time.Now().Add(-48*time.Hour), false, map[string]string{".x": "x"})

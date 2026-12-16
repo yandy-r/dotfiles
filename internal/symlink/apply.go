@@ -29,6 +29,9 @@ const (
 // (an earlier Apply's report.BackupDir in the same run) that existing dir is
 // reused instead, and a dest already recorded in its manifest is an error
 // raised before any write.
+// A plan with backups runs under the shared backup lock, so a concurrent
+// PruneBackups cannot remove the set before its manifest is written; a prune
+// that outlasts the wait fails Apply with a *BackupLockError before any write.
 // Whenever anything was backed up — including when Apply fails partway — it
 // writes (or, for a reused dir, merges into) the dir's BackupManifestName
 // atomically, one entry per completed ActionBackup.
@@ -44,6 +47,12 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 	var manifest *BackupManifest
 	fresh := false
 	if plan.HasBackups() {
+		release, lerr := LockBackupWrites(e.home)
+		if lerr != nil {
+			return report, lerr
+		}
+		// Deferred before the manifest write below, so it is released after it.
+		defer release()
 		dir, m, berr := prepareBackupDir(plan, opts.BackupDir)
 		if berr != nil {
 			return report, berr

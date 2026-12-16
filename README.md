@@ -96,8 +96,10 @@ as `check.symlinks.stale`.
 | `prune`                    | Delete all but the newest `--keep` dirs (default 10), optionally only those older than `--older-than` (`720h`, `30d`). Confirms first; non-interactively it needs `--yes`                                     |
 
 Restore copies from the backup and never modifies it; legacy (manifest-less) dirs and unsafe paths
-are refused. Prune only ever removes `dotfiles_backup_<epoch>[_N]` dirs. `dotf doctor` reports the
-count and total size (`check.backups.count`) and warns above 10.
+are refused. Prune only ever removes `dotfiles_backup_<epoch>[_N]` dirs. An advisory lock
+(`~/.config/.dotf-backup.lock`) keeps it from deleting a set that a running `link`, `apply`, `setup`
+or `restore` is using: prune waits up to 10 seconds, then exits 1 without deleting anything.
+`dotf doctor` reports the count and total size (`check.backups.count`) and warns above 10.
 
 ```bash
 dotf backup list                                # what is there
