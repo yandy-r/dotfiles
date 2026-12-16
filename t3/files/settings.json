@@ -20,7 +20,6 @@
     "model": "gemini-4-neon"
   },
   "idleCompaction": "onReturn",
-  "promptSuggestionsEnabled": true,
   "providerHealthRefreshInterval": 60000,
   "providerInstances": {
     "antigravity": {
@@ -57,7 +56,7 @@
     },
     "codex": {
       "driver": "codex",
-      "enabled": false
+      "enabled": true
     },
     "cursor": {
       "displayName": "Grok Build",

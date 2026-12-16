@@ -87,5 +87,5 @@
   "timestampFormat": "locale",
   "toolCallVisibility": "showAll",
   "voiceShortcutMode": "auto",
-  "wordWrap": true
+  "wordWrap": false
 }
