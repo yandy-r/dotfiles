@@ -39,10 +39,9 @@ func (e *BackupLockError) Error() string {
 }
 
 // LockBackupWrites takes the shared backup lock, so no PruneBackups can run
-// until release is called. Apply, Restore, BackupFiles and a restoring Unlink take it
-// themselves;
-// a caller needs it only to keep one backup set safe across several of those
-// calls (shared holds nest freely).
+// until release is called. Apply, Restore, BackupFiles and a restoring Unlink
+// take it themselves; a caller needs it only to keep one backup set safe across
+// several of those calls (shared holds nest freely).
 func LockBackupWrites(home string) (release func(), err error) {
 	return lockBackups(home, syscall.LOCK_SH, backupWriteLockWait)
 }
