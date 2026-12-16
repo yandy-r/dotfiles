@@ -425,7 +425,7 @@ test_carapace() {
 	write_carapace_stub "$home"
 	# finalize_path drops a missing shim dir on macOS.
 	mkdir -p "$conf/bin"
-	PROBE="$saved_probe"'
+	local cara_probe='
 cara=""
 for n in stubbed specone spectwo choiceone; do
 	if [[ -n "${ZSH_VERSION:-}" ]]; then
@@ -436,25 +436,44 @@ for n in stubbed specone spectwo choiceone; do
 done
 printf "@@CARA=%s\n" "$cara"
 printf "@@CARAPATH=%s\n" "$(printf "%s" "$PATH" | tr ":" "\n" | grep -cxF "$HOME/.config/carapace/bin")"
+printf "@@LEAK=%s\n" "$(set | grep -c "^__dotf_ce")"
 '
-	# carapace_start <n> <runs> <what> <registered...>: one startup + checks.
+	# Two full startups through the rc files, then the refresh rules below in a
+	# bare shell that sources only what carapace needs: a full startup takes
+	# seconds on a macOS runner.
+	PROBE="$cara_probe"
+	# shellcheck disable=SC2086
+	run_shell "$home" "$out.1" $shell_cmd
+	expect_carapace "$label cold" "$out.1" 1 stubbed
+	[[ -f "$cache" ]] || fail "$label: $cache not written"
+	# shellcheck disable=SC2086
+	run_shell "$home" "$out.2" $shell_cmd
+	expect_carapace "$label warm" "$out.2" 0 stubbed
+
+	local bare_cmd="$BASH --norc --noprofile -c"
+	[[ "$ext" == zsh ]] && bare_cmd="zsh -f -c"
+	PROBE='
+export XDG_CONFIG_HOME="$HOME/.config" DOTFILES_OS=test DOTFILES_NO_AUTO_COMPLETIONS=1
+[[ -n "${ZSH_VERSION:-}" ]] && autoload -Uz compinit && compinit -u -D
+source "$DOTFILES_ROOT/common/cached-eval.sh"
+source "$DOTFILES_ROOT/common/completions.sh"
+setup_carapace_completions
+'"$cara_probe"
+	TEST_PATH="$home/bin:$saved_path"
+	# carapace_start <n> <runs> <what> <registered...>: one bare shell + checks.
 	carapace_start() {
 		local n="$1" want="$2" what="$3"
 		shift 3
 		# shellcheck disable=SC2086
-		run_shell "$home" "$out.$n" $shell_cmd
+		run_shell "$home" "$out.$n" $bare_cmd
 		expect_carapace "$label $what" "$out.$n" "$want" "$@"
 	}
 
-	carapace_start 1 1 cold stubbed
-	[[ -f "$cache" ]] || fail "$label: $cache not written"
-	carapace_start 2 0 warm stubbed
-
 	# A nested shell inherits a PATH that has the shim dir: same cache entry,
 	# still exactly one PATH entry, and the outer shell is not invalidated.
-	TEST_PATH="$conf/bin:$saved_path"
+	TEST_PATH="$conf/bin:$home/bin:$saved_path"
 	carapace_start 3 0 nested stubbed
-	TEST_PATH="$saved_path"
+	TEST_PATH="$home/bin:$saved_path"
 	carapace_start 4 0 "after nested" stubbed
 
 	# Specs and choices: added, edited in place, removed.
@@ -495,6 +514,7 @@ printf "@@CARAPATH=%s\n" "$(printf "%s" "$PATH" | tr ":" "\n" | grep -cxF "$HOME
 
 	unset -f carapace_start
 	PROBE="$saved_probe"
+	TEST_PATH="$saved_path"
 }
 
 # A system zshrc that already ran compinit (Debian/Ubuntu /etc/zsh/zshrc without
