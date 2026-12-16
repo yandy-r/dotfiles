@@ -251,7 +251,7 @@ The comparison covers the release asset and checksum as well as the version, so 
 `dotf status --online` and `dotf diff --online` fetch that sidecar for each package that
 is otherwise `current` and has no local checksum, and report it `outdated` when the
 release was re-published at the same tag. A sidecar that cannot be fetched is a probe
-error. `dotf install --update` stays offline when it decides what to skip, so it still
+error, and one run spends at most 30 seconds on these downloads. `dotf install --update` stays offline when it decides what to skip, so it still
 treats such a package as `up-to-date`: check why the release changed, then reinstall it
 with `dotf install --update --force <package>`.
 

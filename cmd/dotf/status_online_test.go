@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
@@ -75,5 +77,35 @@ func TestRunDiff_Online(t *testing.T) {
 	out, stderr, code = run("diff", "--online")
 	if code != 1 || !strings.Contains(out, "drift=probe-error package=sidecar-tool") || !strings.Contains(stderr, "checksums.txt") {
 		t.Errorf("diff --online with no sidecar = %d %q (stderr %q), want a probe error naming it", code, out, stderr)
+	}
+}
+
+// TestRunDiff_OnlineDeadline: a server that accepts the request and never
+// answers becomes a probe error instead of hanging the report. Not parallel:
+// it swaps http.DefaultClient and onlineTimeout.
+func TestRunDiff_OnlineDeadline(t *testing.T) {
+	home, stateHome := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", stateHome)
+	writeTestReceipt(t, stateHome, "sidecar-tool", manifest.BackendGitHubRelease, "v1.0.0")
+	fake := archPacmanFake(t)
+	fake.AddPath("sidecar-tool", writeTestBinary(t, home, "sidecar-tool"))
+
+	prevClient, prevTimeout := http.DefaultClient, onlineTimeout
+	t.Cleanup(func() { http.DefaultClient, onlineTimeout = prevClient, prevTimeout })
+	onlineTimeout = 20 * time.Millisecond
+	http.DefaultClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		select {
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		case <-time.After(5 * time.Second):
+			return nil, errors.New("request had no deadline")
+		}
+	})}
+
+	var stdout, stderr bytes.Buffer
+	code := runDiff([]string{"--online", "--no-user-config", "--manifest", writeManifestFile(t, sidecarManifest)}, &stdout, &stderr, fake)
+	if code != 1 || !strings.Contains(stdout.String(), "drift=probe-error package=sidecar-tool") || !strings.Contains(stderr.String(), "deadline exceeded") {
+		t.Errorf("diff --online = %d %q (stderr %q), want a deadline probe error", code, stdout.String(), stderr.String())
 	}
 }

@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -288,5 +289,26 @@ func TestEngine_State_OnlineSidecar(t *testing.T) {
 				t.Errorf("sidecar fetches = %d, want %d", *fetches, tt.fetches)
 			}
 		})
+	}
+}
+
+// TestListReleaseAssets_HonorsDownloadContext: an auto-detected asset is
+// looked up before its sidecar, so the same deadline must bound that request.
+// Not parallel: it swaps httpDo and the download context.
+func TestListReleaseAssets_HonorsDownloadContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	t.Cleanup(WithDownloadContext(ctx))
+	orig := httpDo
+	httpDo = func(r *http.Request) (*http.Response, error) {
+		if err := r.Context().Err(); err != nil {
+			return nil, err
+		}
+		return nil, errors.New("request is not bound to the download context")
+	}
+	t.Cleanup(func() { httpDo = orig })
+
+	if _, err := listReleaseAssets("owner/tool", "v1"); !errors.Is(err, context.Canceled) {
+		t.Errorf("listReleaseAssets() error = %v, want context.Canceled", err)
 	}
 }
