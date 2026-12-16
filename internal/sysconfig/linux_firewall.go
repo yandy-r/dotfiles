@@ -5,6 +5,8 @@
 package sysconfig
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -209,9 +211,58 @@ func ufwInstallArgv(info platform.Info) []string {
 	return pkgInstallArgv(info, "ufw")
 }
 
-// ufwHasSSHRule reports whether ufw status output already allows SSH.
+// ufwHasSSHRule reports whether any rule in ufw status output already allows
+// inbound SSH.
 func ufwHasSSHRule(status string) bool {
-	return strings.Contains(status, "OpenSSH") || strings.Contains(status, "22/tcp")
+	for line := range strings.Lines(status) {
+		if ufwRuleAllowsSSH(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// ufwRuleAllowsSSH reports whether one `ufw status` rule line lets SSH in. Only
+// the "To" column (the fields before the action) is matched, so a source port
+// or a trailing comment never counts. LIMIT counts as allowing: it admits SSH
+// with rate limiting, which `ufw allow OpenSSH` would undo.
+func ufwRuleAllowsSSH(line string) bool {
+	rule, _, _ := strings.Cut(line, "#")
+	fields := strings.Fields(rule)
+	action := slices.IndexFunc(fields, func(f string) bool { return f == "ALLOW" || f == "LIMIT" })
+	if action < 0 {
+		return false
+	}
+	if next := action + 1; next < len(fields) && (fields[next] == "OUT" || fields[next] == "FWD") {
+		return false
+	}
+	return slices.ContainsFunc(fields[:action], ufwTargetIsSSH)
+}
+
+// ufwTargetIsSSH reports whether one "To" column field names the OpenSSH app
+// profile or covers TCP port 22: alone, in a list ("22,80/tcp") or in a range
+// ("20:25/tcp"). A port without a protocol applies to TCP and UDP.
+func ufwTargetIsSSH(field string) bool {
+	if field == "OpenSSH" {
+		return true
+	}
+	ports, proto, hasProto := strings.Cut(field, "/")
+	if hasProto && proto != "tcp" {
+		return false
+	}
+	return slices.ContainsFunc(strings.Split(ports, ","), ufwPortsInclude22)
+}
+
+// ufwPortsInclude22 reports whether a single port or an inclusive "low:high"
+// range covers port 22. Anything else, such as an address, does not.
+func ufwPortsInclude22(ports string) bool {
+	low, high, isRange := strings.Cut(ports, ":")
+	if !isRange {
+		return ports == "22"
+	}
+	lo, loErr := strconv.Atoi(low)
+	hi, hiErr := strconv.Atoi(high)
+	return loErr == nil && hiErr == nil && lo <= 22 && 22 <= hi
 }
 
 // ufwActive reports whether ufw status output shows an active firewall.
