@@ -226,7 +226,8 @@ func ufwHasSSHRule(status string) bool {
 // or a trailing comment never counts. LIMIT counts as allowing: it admits SSH
 // with rate limiting, which `ufw allow OpenSSH` would undo.
 func ufwRuleAllowsSSH(line string) bool {
-	fields := strings.Fields(line)
+	rule, _, _ := strings.Cut(line, "#")
+	fields := strings.Fields(rule)
 	action := slices.IndexFunc(fields, func(f string) bool { return f == "ALLOW" || f == "LIMIT" })
 	if action < 0 {
 		return false

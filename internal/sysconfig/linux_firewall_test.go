@@ -37,6 +37,7 @@ func TestUfwHasSSHRule(t *testing.T) {
 		{name: "outbound", rule: "22/tcp                     ALLOW OUT   Anywhere", want: false},
 		{name: "forwarded", rule: "22/tcp                     ALLOW FWD   Anywhere", want: false},
 		{name: "source port", rule: "Anywhere                   ALLOW       10.0.0.1 22/tcp", want: false},
+		{name: "denied with ALLOW in comment", rule: "22/tcp                     DENY        Anywhere                   # ALLOW later", want: false},
 		{name: "comment", rule: "80/tcp                     ALLOW       Anywhere                   # not OpenSSH 22/tcp", want: false},
 	}
 	const header = "Status: active\n\nTo                         Action      From\n--                         ------      ----\n"
