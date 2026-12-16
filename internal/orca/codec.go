@@ -259,7 +259,8 @@ func (d Domain) Merge(live, repo Doc, home string) (Doc, []string, error) {
 			continue
 		}
 		if items, ok := v.([]any); ok {
-			v = slices.Concat(items, hostItems)
+			// Not slices.Concat: it turns an empty result into nil, written as null.
+			v = append(items, hostItems...)
 		}
 		setPath(merged, e.Path, v)
 		changed = append(changed, e.Path)
