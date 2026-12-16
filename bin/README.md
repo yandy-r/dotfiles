@@ -545,10 +545,13 @@ Standardize markdown filenames.
 
 #### git-url-replace.sh
 
-Replace git URLs (e.g., HTTPS to SSH).
+Point the remotes of every repo under a path to another host. Only `remote.<name>.url` and `pushurl`
+values change; `lfs.url`, `submodule.*.url` and `url.*.insteadOf` are left alone. Accepts
+`git@host:user/repo`, `ssh://git@host[:port]/user/repo` and `https://host[:port]/user/repo`.
 
 ```bash
-./bin/git-url-replace.sh
+./bin/git-url-replace.sh --dry-run --verbose ~/projects
+./bin/git-url-replace.sh --host gitlab --user myuser ~/projects
 ```
 
 #### cursor-export-secrets.sh

@@ -2,8 +2,8 @@
 # ================================================================
 # Git URL Replacer - Replace Git Remote URLs
 # ================================================================
-# Searches for .git/config files in given paths and replaces
-# git@ and https:// URLs to point to a different host
+# Searches for .git/config files in given paths and points the git@, ssh://
+# and https:// URLs of their remotes to a different host
 
 set -euo pipefail
 
@@ -66,12 +66,14 @@ EXAMPLES:
 DESCRIPTION:
     Searches recursively for .git/config files in the specified paths and
     replaces Git remote URLs to point to a different host.
-    
-    Converts both SSH and HTTPS URLs:
-      git@github.com:user/repo.git     -> git@gitea:yandy/repo.git
-      git@gitlab.com:user/repo.git     -> git@gitea:yandy/repo.git
-      https://github.com/user/repo.git -> git@gitea:yandy/repo.git
-      https://gitlab.com/user/repo.git -> git@gitea:yandy/repo.git
+
+    Only remote.<name>.url and remote.<name>.pushurl values change. Other
+    URLs (lfs.url, submodule.*.url, url.*.insteadOf) are left alone.
+
+    Converts both SSH and HTTPS URLs, with or without a port:
+      git@github.com:user/repo.git          -> git@gitea:yandy/repo.git
+      ssh://git@github.com:22/user/repo.git -> git@gitea:yandy/repo.git
+      https://github.com/user/repo.git      -> git@gitea:yandy/repo.git
 
 EOF
 }
@@ -110,105 +112,99 @@ find_git_configs() {
     find "$search_path" -type f -path "*/.git/config" 2>/dev/null
 }
 
-# Check if file contains git URLs that need replacement
-contains_git_urls() {
-    local file="$1"
-    # Check for git@ or https:// URLs
-    grep -qE '(git@[^:]+:|https?://[^/]+/)' "$file" 2>/dev/null
+# Print the target URL for a remote URL. Returns 1 for a form that is not
+# rewritten (local paths, other SSH users, URLs without an owner and a repo).
+convert_url() {
+    local url="$1"
+    # The host may be a bracketed IPv6 address. Only ssh:// and https:// URLs
+    # can carry a port; in an scp-like URL the colon starts the path.
+    local scp_re='^git@(\[[^]]+\]|[^]:/[]+):[^/]+/(.+)$'
+    local ssh_re='^ssh://git@[^/]+/[^/]+/(.+)$'
+    local http_re='^https?://[^/]+/[^/]+/(.+)$'
+    local repo
+
+    if [[ "$url" =~ $scp_re ]]; then
+        repo="${BASH_REMATCH[2]}"
+    elif [[ "$url" =~ $ssh_re ]] || [[ "$url" =~ $http_re ]]; then
+        repo="${BASH_REMATCH[1]}"
+    else
+        return 1
+    fi
+
+    printf 'git@%s:%s/%s\n' "$TARGET_HOST" "$TARGET_USERNAME" "$repo"
 }
 
-# Replace git URLs in file
+# Replace the remote.<name>.url and pushurl values in a config file. Sets
+# FILE_CHANGED to true when a value changed (or would change in a dry run).
+FILE_CHANGED=false
 replace_in_file() {
     local file="$1"
-    
-    if [[ ! -f "$file" ]]; then
-        log_error "File does not exist: $file"
+    local key_re='^remote\..*\.(url|pushurl)$'
+    local nl=$'\n'
+    local entry key old new status=0 i
+    local -a keys=() olds=() news=()
+    FILE_CHANGED=false
+
+    # git config exits 1 when no key matches and higher when it cannot read
+    # the file. The loop below cannot see its exit status, so check it here.
+    git config --file "$file" --get-regexp "$key_re" >/dev/null || status=$?
+    if [[ $status -eq 1 ]]; then
+        log_verbose "Skipping (no remote URLs found): $file"
+        return 0
+    elif [[ $status -ne 0 ]]; then
+        log_error "Failed to read: $file"
         return 1
     fi
-    
-    if ! contains_git_urls "$file"; then
-        log_verbose "Skipping (no git URLs found): $file"
-        return 0
-    fi
-    
-    # Create backup
-    local backup_file="${file}.bak"
-    cp "$file" "$backup_file"
-    
-    # Create temporary file for modifications
-    local temp_file="${file}.tmp"
-    local modified=false
-    local -a changes=()
-    
-    # Process file line by line
-    while IFS= read -r line; do
-        local new_line="$line"
-        local line_changed=false
-        
-        # Match git@ URLs: git@host:user/repo.git or git@host:user/repo
-        if [[ "$line" =~ git@[^:]+:([^/]+)/(.+) ]]; then
-            local old_user="${BASH_REMATCH[1]}"
-            local repo="${BASH_REMATCH[2]}"
-            repo="${repo%.git}"
-            
-            new_line=$(echo "$line" | sed -E "s|git@[^:]+:[^/]+/([^[:space:]]+)|git@${TARGET_HOST}:${TARGET_USERNAME}/\1|g")
-            line_changed=true
-        fi
-        
-        # Match https URLs: https://host/user/repo.git or https://host/user/repo
-        if [[ "$line" =~ https?://[^/]+/([^/]+)/(.+) ]]; then
-            local old_user="${BASH_REMATCH[1]}"
-            local repo="${BASH_REMATCH[2]}"
-            repo="${repo%.git}"
-            
-            new_line=$(echo "$line" | sed -E "s|https?://[^/]+/[^/]+/([^[:space:]]+)|git@${TARGET_HOST}:${TARGET_USERNAME}/\1|g")
-            line_changed=true
-        fi
-        
-        if [[ "$line_changed" == true ]] && [[ "$line" != "$new_line" ]]; then
-            modified=true
-            if [[ "$VERBOSE" == true ]]; then
-                changes+=("  OLD: $line")
-                changes+=("  NEW: $new_line")
-            fi
-        fi
-        
-        echo "$new_line"
-    done < "$file" > "$temp_file"
-    
-    if [[ "$modified" == false ]]; then
+
+    # With --null each entry is "<key>\n<value>"; a key without a value has no
+    # newline.
+    while IFS= read -r -d '' entry; do
+        [[ "$entry" == *"$nl"* ]] || continue
+        key="${entry%%"$nl"*}"
+        old="${entry#*"$nl"}"
+        new="$(convert_url "$old")" || continue
+        [[ "$new" != "$old" ]] || continue
+        keys+=("$key")
+        olds+=("$old")
+        news+=("$new")
+    done < <(git config --file "$file" --null --get-regexp "$key_re")
+
+    if [[ ${#keys[@]} -eq 0 ]]; then
         log_verbose "Skipping (no matching URLs found): $file"
-        rm "$backup_file" "$temp_file"
         return 0
     fi
-    
+
     if [[ "$DRY_RUN" == true ]]; then
         log_info "[DRY RUN] Would replace in: $file"
-        if [[ "$VERBOSE" == true ]] && [[ ${#changes[@]} -gt 0 ]]; then
-            for change in "${changes[@]}"; do
-                log_verbose "$change"
-            done
-        fi
-        rm "$backup_file" "$temp_file"
-        return 0
-    fi
-    
-    # Apply changes
-    if mv "$temp_file" "$file"; then
-        log_success "Replaced in: $file"
-        if [[ "$VERBOSE" == true ]] && [[ ${#changes[@]} -gt 0 ]]; then
-            for change in "${changes[@]}"; do
-                log_verbose "$change"
-            done
-        fi
-        rm "$backup_file"
     else
-        # Restore backup on error
-        mv "$backup_file" "$file"
-        rm -f "$temp_file"
-        log_error "Failed to replace in: $file"
-        return 1
+        local backup_file
+        if ! backup_file="$(mktemp "${file}.XXXXXX")" || ! cp -p "$file" "$backup_file"; then
+            [[ -z "$backup_file" ]] || rm -f "$backup_file"
+            log_error "Failed to back up: $file"
+            return 1
+        fi
+
+        # A key can hold several values, so match the old value as well.
+        for i in "${!keys[@]}"; do
+            if ! git config --file "$file" --fixed-value --replace-all \
+                "${keys[i]}" "${news[i]}" "${olds[i]}"; then
+                if mv -f "$backup_file" "$file"; then
+                    log_error "Failed to replace in: $file"
+                else
+                    log_error "Failed to replace in: $file (original saved as $backup_file)"
+                fi
+                return 1
+            fi
+        done
+        rm -f "$backup_file"
+        log_success "Replaced in: $file"
     fi
+
+    FILE_CHANGED=true
+    for i in "${!keys[@]}"; do
+        log_verbose "  OLD: ${keys[i]} = ${olds[i]}"
+        log_verbose "  NEW: ${keys[i]} = ${news[i]}"
+    done
 }
 
 # Process a single path
@@ -226,14 +222,8 @@ process_path() {
         config_count=$((config_count + 1))
         log_verbose "Found: $config_file"
         
-        # Count as modified if file has git URLs before processing
-        local had_urls=false
-        if contains_git_urls "$config_file"; then
-            had_urls=true
-        fi
-        
         if replace_in_file "$config_file"; then
-            if [[ "$had_urls" == true ]]; then
+            if [[ "$FILE_CHANGED" == true ]]; then
                 modified_count=$((modified_count + 1))
             fi
         else
