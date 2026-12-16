@@ -473,7 +473,7 @@ if.app-id = 'com.mitchellh.ghostty'
 run = ['layout floating']
 
 [[on-window-detected]]
-if.app-id = 'com.automattic.SimplenoteMac'
+if.app-id = 'com.automattic.simplenote'
 run = ['layout floating']
 
 # ----------------------------------------------------------------
