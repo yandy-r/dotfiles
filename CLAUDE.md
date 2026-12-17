@@ -583,6 +583,7 @@ Practical CLI limitation:
 PRs auto-populate from `.github/pull_request_template.md`. The template includes:
 
 - `Closes #` issue linkage (always link the related issue)
+- An Evidence section (see the PR template)
 - Type of Change checkboxes
 - Testing and platform-verification checklists
 - All pull requests must be properly labeled with the appropriate labels.
@@ -636,7 +637,7 @@ This enhanced architecture provides a robust, maintainable foundation for cross-
 
 - **Secrets**: **Never** commit `.env`, tokens, or API keys. `.envrc` files execute code — treat them as privileged.
 - **Issues**: Use the YAML form templates under `.github/ISSUE_TEMPLATE/` when present. **Do not** create title-only or template-bypass issues. If `gh issue create --template` fails, create the issue via GitHub API/tooling with a body that mirrors the form fields, then apply correct labels — **not** a vague one-liner.
-- **Pull requests**: Follow `.github/pull_request_template.md` when present. **Always** link the related issue (`Closes #…`). **Label** PRs using the project taxonomy — **never** invent ad-hoc labels.
+- **Pull requests**: Follow `.github/pull_request_template.md` when present. **Always** link the related issue (`Closes #…`) and fill in an Evidence section (see the PR template). **Label** PRs using the project taxonomy — **never** invent ad-hoc labels.
 - **Commits**: Use **Conventional Commits 1.0.0** — `feat|fix|docs|refactor|perf|test|build|ci|chore(scope): …`. Write the title as you want it to appear in `CHANGELOG.md`.
 - **Internal docs commits**: Files under `docs/plans`, `docs/research`, or `docs/internal` **must** use `docs(internal): …`. Other non-user-facing churn: prefer `chore(…): …` to stay out of release notes.
 - **Large features**: Split into smaller phases and tasks with clear dependencies and order of execution.
