@@ -16,12 +16,12 @@
   },
   {
     "key": "ctrl+tab",
-    "command": "thread.recent.next",
+    "command": "thread.next",
     "when": "isDesktop"
   },
   {
     "key": "ctrl+shift+tab",
-    "command": "thread.recent.previous",
+    "command": "thread.previous",
     "when": "isDesktop"
   },
   {
