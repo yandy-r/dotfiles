@@ -20,10 +20,12 @@ shared("apply_floats")
 -- Apps that always open on a fixed workspace (M.workspaces in the same file).
 shared("apply_workspaces")
 
--- Steam: Omarchy floats the main window at a fixed 1100x700, which is tiny on
--- large/high-res monitors. Same match, later rule wins: size it by monitor %
--- and pin it to the top-left corner (20px gap; the bar reserves the top 26px).
-o.window({ class = "steam", title = "Steam" }, {
+-- Steam: Omarchy tiles the main window (default/hypr/apps/steam.lua sets
+-- tile = true on title ^Steam$; it used to float it at a fixed 1100x700).
+-- Same match, later rule wins: float it explicitly, size it by monitor % and
+-- pin it to the top-left corner (20px gap; the bar reserves the top 26px).
+o.window({ class = "steam", title = "^Steam$" }, {
+  float = true,
   center = false,
   size = "(monitor_w*0.7) (monitor_h*0.75)",
   move = "20 46",
