@@ -86,8 +86,9 @@ type PkgInfo struct {
 // exactly the hosts most likely to need it — a fresh container that never ran
 // `pacman -Sy` — and the user would never learn the check had not run.
 func (c *Converter) Precedence(name string) (string, error) {
-	// searchExact anchors the name inside a regex, so it can never itself
-	// become a flag; an unusable name simply has no native counterpart.
+	// safeOperand rejects flag-like names, so the name can never become a
+	// flag in either the pacman regex or the bare AUR query below; an
+	// unusable name simply has no native counterpart.
 	if !safeOperand(name) {
 		return PrecedenceNone, nil
 	}
@@ -105,7 +106,7 @@ func (c *Converter) Precedence(name string) (string, error) {
 		// An AUR helper failure is deliberately not propagated: the repo check
 		// above is the actual gate, and this only decides whether to print an
 		// advisory warning. A missing AUR index must not block a conversion.
-		if found, _ := c.searchExact(helper, name); found {
+		if found, _ := c.searchAUR(helper, name); found {
 			return PrecedenceAUR, nil
 		}
 		// One helper is authoritative for the AUR; trying a second would only
@@ -129,7 +130,22 @@ func (c *Converter) Precedence(name string) (string, error) {
 // "no native package exists" would turn the precedence gate into a no-op
 // without telling anyone.
 func (c *Converter) searchExact(tool, name string) (bool, error) {
-	out, err := c.r.Output(tool, "-Ssq", "^"+regexp.QuoteMeta(name)+"$")
+	return c.search(tool, "^"+regexp.QuoteMeta(name)+"$", name)
+}
+
+// searchAUR is searchExact for an AUR helper (paru/yay). Neither helper
+// regex-matches by default — paru needs -x/--regex and yay always sends the
+// needle as a literal substring — so the anchored regex "^name$" would be
+// searched literally and match nothing, making the AUR advisory unreachable.
+// Search with the bare name instead; search still filters to exact matches.
+func (c *Converter) searchAUR(helper, name string) (bool, error) {
+	return c.search(helper, name, name)
+}
+
+// search runs `tool -Ssq <query>` and reports whether any output line is
+// exactly name.
+func (c *Converter) search(tool, query, name string) (bool, error) {
+	out, err := c.r.Output(tool, "-Ssq", query)
 	if err != nil && !isNoMatch(err) {
 		return false, fmt.Errorf("%s search for %q failed: %w", tool, name, err)
 	}
