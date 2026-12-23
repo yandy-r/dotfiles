@@ -312,17 +312,43 @@ func Merge(livePath string, repo, live *Doc) (merged *Doc, keys []KeyAction, err
 	return merged, keys, errs
 }
 
-// Overlay merges the recommended document into the repo document using the same
-// rules as Merge, giving the three-document precedence
-// live < plasma/files < plasma/recommended. It returns a new document; base is
-// left untouched.
+// Overlay layers the recommended document onto the repo document, giving the
+// three-document precedence live < plasma/files < plasma/recommended. It
+// returns a new document; base and over are left untouched.
 //
-// Errors are impossible here — neither hand-authored repo document carries a
-// live immutability marker — so the immutability channel is deliberately
-// dropped rather than plumbed to a caller that could do nothing with it.
+// Unlike Merge, neither input is a live desktop file, so a file-level or
+// group-level [$i] marker on base (which `plasma export` preserves from a
+// locked live file) never causes a refusal or skips a group. Instead, the
+// immutability markers are preserved on the result while over's groups and
+// entries still layer on top, so downstream live-immutability refusals and real
+// drift surface identically when --recommended is enabled.
 func Overlay(base, over *Doc) *Doc {
-	merged, _, _ := Merge("", over, base)
-	return merged
+	out := cloneDoc(base)
+	if over == nil {
+		return out
+	}
+	if over.Immutable {
+		out.Immutable = true
+	}
+
+	for i := range over.Groups {
+		og := &over.Groups[i]
+		mg := findGroup(out, og.Path)
+		if mg == nil {
+			out.Groups = append(out.Groups, Group{
+				Path: append([]string(nil), og.Path...),
+			})
+			mg = &out.Groups[len(out.Groups)-1]
+		}
+		for j := range og.Entries {
+			putEntry(mg, cloneEntry(og.Entries[j]))
+		}
+		if og.Immutable {
+			mg.Immutable = true
+		}
+	}
+
+	return out
 }
 
 // cloneDoc deep-copies a document so a merge never aliases the caller's live

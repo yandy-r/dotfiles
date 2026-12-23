@@ -533,3 +533,155 @@ func TestApply_GroupImmutableConverges(t *testing.T) {
 		t.Errorf("diff after apply: %v (%+v)", err, diffs)
 	}
 }
+
+// TestPlanApplyAndDiff_RecommendedNeverHidesImmutableOrDrift proves that
+// enabling --recommended never hides a live immutability refusal or real drift
+// when plasma/files/ carries a file-level or group-level [$i] marker.
+func TestPlanApplyAndDiff_RecommendedNeverHidesImmutableOrDrift(t *testing.T) {
+	t.Run("file-level [$i] in plasma/files and live", func(t *testing.T) {
+		e, repoRoot, configDir := testEngine(t)
+		seedRepo(t, repoRoot, "kwinrc", "[$i]\n\n[Desktops]\nNumber=4\n")
+		seedRecommended(t, repoRoot, "kwinrc", "[Windows]\nFocusStealingPreventionLevel=0\n")
+		const liveContent = "[$i]\n\n[Desktops]\nNumber=2\n"
+		livePath := seedLive(t, configDir, "kwinrc", liveContent)
+		files := []FileSpec{specFor(t, "kwinrc")}
+
+		for _, rec := range []bool{false, true} {
+			opts := Options{Recommended: rec}
+			plan, err := e.PlanApply(files, opts)
+			if err != nil {
+				t.Fatalf("recommended=%v: PlanApply error = %v", rec, err)
+			}
+			act, ok := planFileFor(t, plan, "kwinrc")
+			if !ok {
+				t.Fatalf("recommended=%v: no action planned", rec)
+			}
+			var imm *ImmutableError
+			if act.Kind != ActionSkip || act.Reason != "refusing to write an immutable file" || !errors.As(act.Err, &imm) {
+				t.Errorf("recommended=%v: action = (%v, %q, err=%v), want (skip, %q, *ImmutableError)",
+					rec, act.Kind, act.Reason, act.Err, "refusing to write an immutable file")
+			}
+
+			if _, execErr := e.Execute(plan, opts); !errors.As(execErr, &imm) {
+				t.Errorf("recommended=%v: Execute error = %v, want *ImmutableError", rec, execErr)
+			}
+			if got := readFile(t, livePath); got != liveContent {
+				t.Errorf("recommended=%v: live file was mutated: %q", rec, got)
+			}
+
+			diffs, diffErr := e.Diff(files, opts)
+			var drift *DriftError
+			if !errors.As(diffErr, &drift) {
+				t.Errorf("recommended=%v: Diff error = %v, want *DriftError (diffs=%+v)", rec, diffErr, diffs)
+			}
+			if len(diffs) != 1 || !diffs[0].Drifted() {
+				t.Errorf("recommended=%v: diffs = %+v, want one drifted kwinrc entry", rec, diffs)
+			} else {
+				foundNumber := false
+				foundRec := false
+				for _, k := range diffs[0].Keys {
+					if k.Key == "Number" && k.Kind == DiffValueMismatch {
+						foundNumber = true
+					}
+					if k.Key == "FocusStealingPreventionLevel" && k.Kind == DiffMissingLive {
+						foundRec = true
+					}
+				}
+				if !foundNumber {
+					t.Errorf("recommended=%v: Diff missing [Desktops]/Number value-mismatch (%+v)", rec, diffs[0].Keys)
+				}
+				if rec && !foundRec {
+					t.Errorf("recommended=true: Diff missing recommended key FocusStealingPreventionLevel (%+v)", diffs[0].Keys)
+				}
+			}
+		}
+	})
+
+	t.Run("file-level [$i] in plasma/files with absent live plans create with [$i] preserved on source", func(t *testing.T) {
+		e, repoRoot, configDir := testEngine(t)
+		seedRepo(t, repoRoot, "kwinrc", "[$i]\n\n[Desktops]\nNumber=4\n")
+		seedRecommended(t, repoRoot, "kwinrc", "[Windows]\nFocusStealingPreventionLevel=0\n")
+		files := []FileSpec{specFor(t, "kwinrc")}
+
+		opts := Options{Recommended: true}
+		plan, err := e.PlanApply(files, opts)
+		if err != nil {
+			t.Fatalf("PlanApply error = %v", err)
+		}
+		act, ok := planFileFor(t, plan, "kwinrc")
+		if !ok || act.Kind != ActionCreateFile {
+			t.Fatalf("action = (%v, %q), want ActionCreateFile", act.Kind, act.Reason)
+		}
+		if act.Source == nil || !act.Source.Immutable {
+			t.Fatalf("act.Source = %+v, want non-nil with Immutable=true", act.Source)
+		}
+		wantPreview := "[$i]\n\n[Desktops]\nNumber=4\n\n[Windows]\nFocusStealingPreventionLevel=0\n"
+		if got := string(act.Content); got != wantPreview {
+			t.Errorf("plan preview Content =\n%q\nwant\n%q", got, wantPreview)
+		}
+		if _, err := e.Execute(plan, opts); err != nil {
+			t.Fatalf("Execute error = %v", err)
+		}
+		got := readFile(t, filepath.Join(configDir, "kwinrc"))
+		if !strings.Contains(got, "Number=4") || !strings.Contains(got, "FocusStealingPreventionLevel=0") {
+			t.Errorf("created live file = %q, want both base and recommended keys", got)
+		}
+		if diffs, err := e.Diff(files, opts); err != nil {
+			t.Errorf("Diff after create = %v (%+v), want converged", err, diffs)
+		}
+	})
+
+	t.Run("file-level [$i] in plasma/files only with drifted unlocked live", func(t *testing.T) {
+		e, repoRoot, configDir := testEngine(t)
+		seedRepo(t, repoRoot, "kwinrc", "[$i]\n\n[Desktops]\nNumber=4\n")
+		seedRecommended(t, repoRoot, "kwinrc", "[Windows]\nFocusStealingPreventionLevel=0\n")
+		seedLive(t, configDir, "kwinrc", "[Desktops]\nNumber=2\n")
+		files := []FileSpec{specFor(t, "kwinrc")}
+
+		plan, err := e.PlanApply(files, Options{Recommended: true})
+		if err != nil {
+			t.Fatalf("PlanApply error = %v", err)
+		}
+		act, ok := planFileFor(t, plan, "kwinrc")
+		if !ok || act.Kind != ActionMerge {
+			t.Errorf("action = (%v, %q), want ActionMerge", act.Kind, act.Reason)
+		}
+
+		var drift *DriftError
+		if diffs, diffErr := e.Diff(files, Options{Recommended: true}); !errors.As(diffErr, &drift) {
+			t.Errorf("Diff error = %v, want *DriftError (diffs=%+v)", diffErr, diffs)
+		}
+	})
+
+	t.Run("group-level [$i] in plasma/files and live with recommended override", func(t *testing.T) {
+		e, repoRoot, configDir := testEngine(t)
+		seedRepo(t, repoRoot, "kwinrc", "[Windows][$i]\nFocusPolicy=ClickToFocus\n")
+		seedRecommended(t, repoRoot, "kwinrc", "[Windows]\nFocusPolicy=FocusFollowsMouse\n")
+		seedLive(t, configDir, "kwinrc", "[Windows][$i]\nFocusPolicy=ClickToFocus\n")
+		files := []FileSpec{specFor(t, "kwinrc")}
+
+		// Without --recommended the file matches the snapshot.
+		if _, err := e.Diff(files, Options{}); err != nil {
+			t.Fatalf("plain Diff error = %v, want nil", err)
+		}
+
+		// With --recommended the recommended override must surface both drift
+		// and the live group-immutability refusal.
+		plan, err := e.PlanApply(files, Options{Recommended: true})
+		if err != nil {
+			t.Fatalf("PlanApply error = %v", err)
+		}
+		act, ok := planFileFor(t, plan, "kwinrc")
+		var imm *ImmutableError
+		if !ok || !errors.As(act.Err, &imm) {
+			t.Errorf("action = (%v, %q, err=%v), want *ImmutableError for [Windows]", act.Kind, act.Reason, act.Err)
+		} else if len(imm.Group) != 1 || imm.Group[0] != "Windows" {
+			t.Errorf("ImmutableError.Group = %v, want [Windows]", imm.Group)
+		}
+
+		var drift *DriftError
+		if diffs, diffErr := e.Diff(files, Options{Recommended: true}); !errors.As(diffErr, &drift) {
+			t.Errorf("Diff --recommended error = %v, want *DriftError (diffs=%+v)", diffErr, diffs)
+		}
+	})
+}

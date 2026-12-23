@@ -352,6 +352,118 @@ func TestOverlay_RecommendedWins(t *testing.T) {
 	}
 }
 
+// TestOverlay_PreservesImmutabilityAndLayersGroups verifies that repo-side
+// [$i] markers (file-level or group-level, as preserved by `plasma export`)
+// never cause Overlay to return nil or silently drop recommended groups.
+func TestOverlay_PreservesImmutabilityAndLayersGroups(t *testing.T) {
+	t.Run("file-level [$i] on base is preserved and never returns nil", func(t *testing.T) {
+		base := mustParse(t, "files", []byte("[$i]\n\n[Desktops]\nNumber=4\n"))
+		over := mustParse(t, "recommended", []byte("[Desktops]\nRows=1\n\n[Windows]\nFocusStealingPreventionLevel=0\n"))
+
+		got := Overlay(base, over)
+		if got == nil {
+			t.Fatal("Overlay returned nil for a file-level immutable base")
+		}
+		if !got.Immutable {
+			t.Error("got.Immutable = false, want true (preserved from base)")
+		}
+		if v, _ := lookupValue(got, []string{"Desktops"}, "Number", ""); string(v) != "4" {
+			t.Errorf("[Desktops]/Number = %q, want 4", v)
+		}
+		if v, _ := lookupValue(got, []string{"Desktops"}, "Rows", ""); string(v) != "1" {
+			t.Errorf("[Desktops]/Rows = %q, want 1", v)
+		}
+		if v, _ := lookupValue(got, []string{"Windows"}, "FocusStealingPreventionLevel", ""); string(v) != "0" {
+			t.Errorf("[Windows]/FocusStealingPreventionLevel = %q, want 0", v)
+		}
+		// Neither input may be mutated or aliased.
+		if _, ok := lookupValue(base, []string{"Desktops"}, "Rows", ""); ok {
+			t.Error("Overlay mutated base by adding Rows")
+		}
+		if _, ok := lookupValue(over, []string{"Desktops"}, "Number", ""); ok {
+			t.Error("Overlay mutated over by adding Number")
+		}
+	})
+
+	t.Run("file-level [$i] on base with over overriding the same key", func(t *testing.T) {
+		base := mustParse(t, "files", []byte("[$i]\n\n[Desktops]\nNumber=4\n"))
+		over := mustParse(t, "recommended", []byte("[Desktops]\nNumber=6\n"))
+
+		got := Overlay(base, over)
+		if got == nil {
+			t.Fatal("Overlay returned nil")
+		}
+		if !got.Immutable {
+			t.Error("got.Immutable = false, want true")
+		}
+		if v, _ := lookupValue(got, []string{"Desktops"}, "Number", ""); string(v) != "6" {
+			t.Errorf("[Desktops]/Number = %q, want 6 (recommended wins)", v)
+		}
+	})
+
+	t.Run("group-level [$i] on base preserves lock while letting recommended win", func(t *testing.T) {
+		base := mustParse(t, "files", []byte("[Windows][$i]\nFocusPolicy=ClickToFocus\nKeep=1\n"))
+		over := mustParse(t, "recommended", []byte("[Windows]\nFocusPolicy=FocusFollowsMouse\nAdded=2\n"))
+
+		got := Overlay(base, over)
+		if got == nil {
+			t.Fatal("Overlay returned nil")
+		}
+		g := findGroup(got, []string{"Windows"})
+		if g == nil || !g.Immutable {
+			t.Fatalf("[Windows] = %+v, want Immutable=true", g)
+		}
+		if v, _ := lookupValue(got, []string{"Windows"}, "FocusPolicy", ""); string(v) != "FocusFollowsMouse" {
+			t.Errorf("[Windows]/FocusPolicy = %q, want FocusFollowsMouse", v)
+		}
+		if v, _ := lookupValue(got, []string{"Windows"}, "Keep", ""); string(v) != "1" {
+			t.Errorf("[Windows]/Keep = %q, want 1", v)
+		}
+		if v, _ := lookupValue(got, []string{"Windows"}, "Added", ""); string(v) != "2" {
+			t.Errorf("[Windows]/Added = %q, want 2", v)
+		}
+		out := string(mustWrite(t, got))
+		want := "[Windows][$i]\nAdded[$i]=2\nFocusPolicy[$i]=FocusFollowsMouse\nKeep[$i]=1\n"
+		if out != want {
+			t.Errorf("Write(got) =\n%q\nwant\n%q", out, want)
+		}
+	})
+
+	t.Run("immutability on over propagates and nil inputs are safe", func(t *testing.T) {
+		base := mustParse(t, "files", []byte("[Desktops]\nNumber=4\n"))
+		over := mustParse(t, "recommended", []byte("[$i]\n\n[Desktops][$i]\nRows=1\n"))
+
+		got := Overlay(base, over)
+		if got == nil || !got.Immutable {
+			t.Fatalf("got = %+v, want non-nil with Immutable=true", got)
+		}
+		if g := findGroup(got, []string{"Desktops"}); g == nil || !g.Immutable {
+			t.Fatalf("[Desktops] = %+v, want Immutable=true", g)
+		}
+		if v, _ := lookupValue(got, []string{"Desktops"}, "Number", ""); string(v) != "4" {
+			t.Errorf("[Desktops]/Number = %q, want 4", v)
+		}
+		if v, _ := lookupValue(got, []string{"Desktops"}, "Rows", ""); string(v) != "1" {
+			t.Errorf("[Desktops]/Rows = %q, want 1", v)
+		}
+
+		// base with [$i] and nil over must not return nil.
+		immBase := mustParse(t, "files", []byte("[$i]\n\n[Desktops]\nNumber=4\n"))
+		onlyBase := Overlay(immBase, nil)
+		if onlyBase == nil || !onlyBase.Immutable {
+			t.Fatalf("Overlay(immBase, nil) = %+v, want non-nil Immutable=true", onlyBase)
+		}
+		if v, _ := lookupValue(onlyBase, []string{"Desktops"}, "Number", ""); string(v) != "4" {
+			t.Errorf("Overlay(immBase, nil) Number = %q, want 4", v)
+		}
+
+		onlyOver := Overlay(nil, over)
+		if onlyOver == nil || !onlyOver.Immutable {
+			t.Fatalf("Overlay(nil, over) = %+v, want non-nil Immutable=true", onlyOver)
+		}
+	})
+}
+
 func TestDiffDocs_AllFourKinds(t *testing.T) {
 	repo := mustParse(t, "repo", []byte("[G]\nsame=1\nvalue=repo\nflags[$i]=x\nonlyrepo=1\n"))
 	live := mustParse(t, "live", []byte("[G]\nsame=1\nvalue=live\nflags=x\nonlylive=1\n"))
