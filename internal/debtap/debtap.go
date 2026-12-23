@@ -96,14 +96,19 @@ type Dirs struct {
 	DB string
 	// Pkgfile is pkgfile's repository file cache (normally DefaultPkgfileDir).
 	Pkgfile string
+	// PacmanSync is pacman's sync-database directory (normally empty so
+	// Precedence resolves `pacman-conf DBPath` + "/sync" and falls back to
+	// DefaultPacmanSyncDir; tests point it at a temp directory).
+	PacmanSync string
 }
 
 // Converter drives the conversion pipeline.
 type Converter struct {
-	r          exec.Runner
-	cacheDir   string
-	dbDir      string
-	pkgfileDir string
+	r             exec.Runner
+	cacheDir      string
+	dbDir         string
+	pkgfileDir    string
+	pacmanSyncDir string
 	// sessionDir is the private 0700 directory this run acquires into, created
 	// lazily by session(). Every stage after Acquire reads only from here, so
 	// the bytes that were hashed are provably the bytes that get converted.
@@ -112,7 +117,13 @@ type Converter struct {
 
 // New returns a Converter reading and writing the locations in d.
 func New(r exec.Runner, d Dirs) *Converter {
-	return &Converter{r: r, cacheDir: d.Cache, dbDir: d.DB, pkgfileDir: d.Pkgfile}
+	return &Converter{
+		r:             r,
+		cacheDir:      d.Cache,
+		dbDir:         d.DB,
+		pkgfileDir:    d.Pkgfile,
+		pacmanSyncDir: d.PacmanSync,
+	}
 }
 
 // Convert runs debtap on debPath and moves the produced package into
