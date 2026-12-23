@@ -165,6 +165,45 @@ func TestMerge_ImmutableGroupIsSkipped(t *testing.T) {
 	}
 }
 
+// TestMerge_GroupImmutablePropagatesToExistingGroup: a repo group header
+// [$i] must lock an already-existing live group after one merge, instead of
+// re-reporting the same flags mismatch on every run.
+func TestMerge_GroupImmutablePropagatesToExistingGroup(t *testing.T) {
+	repo := mustParse(t, "repo", []byte("[Windows][$i]\nFocusPolicy=x\n"))
+	live := mustParse(t, "live", []byte("[Windows]\nFocusPolicy=y\n"))
+
+	merged, keys, errs := Merge("live", repo, live)
+	if len(errs) != 0 {
+		t.Fatalf("Merge errors = %v, want none", errs)
+	}
+	if len(keys) != 1 || keys[0].Key != "FocusPolicy" {
+		t.Fatalf("keys = %+v, want the single FocusPolicy write", keys)
+	}
+	if g := findGroup(merged, []string{"Windows"}); g == nil || !g.Immutable {
+		t.Fatalf("merged [Windows] Immutable = %v, want true", g)
+	}
+	if out, want := string(mustWrite(t, merged)), "[Windows][$i]\nFocusPolicy[$i]=x\n"; out != want {
+		t.Errorf("Write(merged) = %q, want %q", out, want)
+	}
+	if !Converged(repo, merged) {
+		t.Error("merged document is not converged with the repo after one merge")
+	}
+
+	// Same lock, value already equal: the flags change alone is still a
+	// write, so apply cannot skip the file and drop the header lock.
+	liveEqual := mustParse(t, "live", []byte("[Windows]\nFocusPolicy=x\n"))
+	merged, keys, errs = Merge("live", repo, liveEqual)
+	if len(errs) != 0 {
+		t.Fatalf("Merge errors = %v, want none", errs)
+	}
+	if len(keys) != 1 {
+		t.Errorf("keys = %+v, want one write for the flags-only change", keys)
+	}
+	if !Converged(repo, merged) {
+		t.Error("value-equal merged document is not converged with the repo")
+	}
+}
+
 // TestMerge_ImmutableFileIsRefused: a file-level [$i] is a deliberate
 // lockdown, so the whole file is refused rather than merged.
 func TestMerge_ImmutableFileIsRefused(t *testing.T) {
