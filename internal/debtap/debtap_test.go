@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/exec/exectest"
@@ -525,6 +526,58 @@ func TestPrecedence_Exit1EmptyStderr_ChecksSyncDB(t *testing.T) {
 		}
 	})
 
+	t.Run("unused FIFO db entry aborts without blocking", func(t *testing.T) {
+		syncDir := populatedSyncDir(t)
+		fifoPath := filepath.Join(syncDir, "old.db")
+		if err := syscall.Mkfifo(fifoPath, 0o600); err != nil {
+			t.Fatalf("mkfifo %s: %v", fifoPath, err)
+		}
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil, fakeExitError(t, 1, ""))
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: syncDir,
+		})
+
+		got, err := c.Precedence("bash")
+		if err == nil {
+			t.Fatalf("Precedence(bash) = (%q, nil), want error for FIFO db entry", got)
+		}
+		if !strings.Contains(err.Error(), "not a regular file") {
+			t.Errorf("error = %q, want it to mention not a regular file", err.Error())
+		}
+	})
+
+	t.Run("symlink to regular non-empty db file is accepted", func(t *testing.T) {
+		targetDir := t.TempDir()
+		realDB := filepath.Join(targetDir, "real-core.db")
+		if err := os.WriteFile(realDB, []byte("db"), 0o600); err != nil {
+			t.Fatalf("write real-core.db: %v", err)
+		}
+		syncDir := t.TempDir()
+		if err := os.Symlink(realDB, filepath.Join(syncDir, "core.db")); err != nil {
+			t.Fatalf("symlink core.db: %v", err)
+		}
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^zzznope$"}, nil, fakeExitError(t, 1, ""))
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: syncDir,
+		})
+
+		got, err := c.Precedence("zzznope")
+		if err != nil {
+			t.Fatalf("Precedence(zzznope) error = %v, want nil", err)
+		}
+		if got != PrecedenceNone {
+			t.Errorf("Precedence(zzznope) = %q, want %q", got, PrecedenceNone)
+		}
+	})
+
 	t.Run("exit 2 with empty stderr aborts", func(t *testing.T) {
 		f := exectest.NewFake()
 		f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil, fakeExitError(t, 2, ""))
@@ -600,6 +653,57 @@ func TestPrecedence_Exit1EmptyStderr_UsesPacmanConfDBPath(t *testing.T) {
 		}
 		if got != PrecedenceNone {
 			t.Errorf("Precedence(zzznope) = %q, want %q", got, PrecedenceNone)
+		}
+	})
+}
+
+// TestPrecedence_PartialSyncDB_Exit0NonExactMatchAborts proves that even when
+// pacman exits 0 with a non-exact match (e.g. a provides/group hit from core
+// while extra.db is missing, where exec.Cmd.Output discards stderr), checking
+// `pacman-conf --repo-list` catches the missing repo database and aborts.
+func TestPrecedence_PartialSyncDB_Exit0NonExactMatchAborts(t *testing.T) {
+	t.Run("aborts when configured repo db is missing", func(t *testing.T) {
+		syncDir := populatedSyncDir(t) // only core.db present; extra.db missing
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^foo$"}, []byte("foo-provider\n"), nil)
+		f.AddCommand("pacman-conf", []string{"--repo-list"}, []byte("core\nextra\n"), nil)
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: syncDir,
+		})
+
+		got, err := c.Precedence("foo")
+		if err == nil {
+			t.Fatalf("Precedence(foo) = (%q, nil), want error for missing extra.db", got)
+		}
+		if !strings.Contains(err.Error(), `"extra"`) {
+			t.Errorf("error = %q, want it to name missing repo \"extra\"", err.Error())
+		}
+	})
+
+	t.Run("passes when all configured repo dbs exist and are readable", func(t *testing.T) {
+		syncDir := populatedSyncDir(t)
+		if err := os.WriteFile(filepath.Join(syncDir, "extra.db"), []byte("db"), 0o600); err != nil {
+			t.Fatalf("write extra.db: %v", err)
+		}
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^foo$"}, []byte("foo-provider\n"), nil)
+		f.AddCommand("pacman-conf", []string{"--repo-list"}, []byte("core\nextra\n"), nil)
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: syncDir,
+		})
+
+		got, err := c.Precedence("foo")
+		if err != nil {
+			t.Fatalf("Precedence(foo) error = %v, want nil", err)
+		}
+		if got != PrecedenceNone {
+			t.Errorf("Precedence(foo) = %q, want %q", got, PrecedenceNone)
 		}
 	})
 }

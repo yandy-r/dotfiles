@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 // This file owns the VERIFICATION side of the pipeline: whether a native
@@ -168,9 +169,11 @@ func (c *Converter) searchAUR(helper, name string) (bool, error) {
 }
 
 // search runs `tool -Ssq <query>` and reports whether any output line is
-// exactly name. For pacman, any "no match" outcome is trusted only when stderr
-// was empty (checked by isNoMatch) and the sync database directory contains
-// readable, non-empty *.db files.
+// exactly name. For pacman, an exit-1 "no match" requires empty stderr
+// (checked by isNoMatch), and any "no match" outcome — including an exit-0
+// output containing only non-exact matches (e.g. a provides/group hit while
+// another repo's DB is missing) — verifies pacman's sync databases on disk
+// via checkPacmanSyncDB before returning false, nil.
 func (c *Converter) search(tool, query, name string) (bool, error) {
 	out, err := c.r.Output(tool, "-Ssq", query)
 	if err != nil {
@@ -213,13 +216,54 @@ func (c *Converter) resolvePacmanSyncDir() string {
 	return DefaultPacmanSyncDir
 }
 
+// configuredPacmanRepos returns the repository names reported by
+// `pacman-conf --repo-list`, with ok=true when pacman-conf succeeded.
+func (c *Converter) configuredPacmanRepos() ([]string, bool) {
+	out, err := c.r.Output("pacman-conf", "--repo-list")
+	if err != nil {
+		return nil, false
+	}
+	var repos []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if repo := strings.TrimSpace(line); repo != "" {
+			repos = append(repos, repo)
+		}
+	}
+	return repos, true
+}
+
+// checkReadableDBFile verifies that p is a readable, non-empty regular file
+// (following symlinks). It opens with O_NONBLOCK so a FIFO with no writer
+// cannot block indefinitely before the regular-file check runs.
+func checkReadableDBFile(p string) (isDir bool, err error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return false, fmt.Errorf("pacman sync database %s is unreadable: %w", p, err)
+	}
+	fi, statErr := f.Stat()
+	_ = f.Close()
+	if statErr != nil {
+		return false, fmt.Errorf("pacman sync database %s is unreadable: %w", p, statErr)
+	}
+	if fi.IsDir() {
+		return true, nil
+	}
+	if !fi.Mode().IsRegular() || fi.Size() == 0 {
+		return false, fmt.Errorf(
+			"pacman sync database %s is empty or not a regular file (run `sudo pacman -Sy`)", p)
+	}
+	return false, nil
+}
+
 // checkPacmanSyncDB verifies that pacman's sync database directory exists, is
-// readable, and contains at least one readable *.db file (with no unreadable
-// *.db files alongside it).
+// readable, and contains readable non-empty regular *.db files (with no
+// unreadable, empty, or non-regular *.db files alongside them). When
+// `pacman-conf --repo-list` succeeds, every configured repository must also
+// have a readable, non-empty <repo>.db file in that directory.
 //
-// This runs before trusting an exit-1 "no match" from `pacman -Ssq` so an
-// unpopulated or unreadable sync database aborts the gate even if pacman
-// emitted no stderr.
+// This runs before trusting any pacman "no match" outcome so an unpopulated,
+// partially missing, or unreadable sync database aborts the gate even when
+// pacman exited 1 without stderr or exited 0 with only non-exact matches.
 func (c *Converter) checkPacmanSyncDB() error {
 	dir := c.resolvePacmanSyncDir()
 	entries, err := os.ReadDir(dir)
@@ -234,24 +278,34 @@ func (c *Converter) checkPacmanSyncDB() error {
 		if e.IsDir() || !strings.HasSuffix(name, ".db") || name == ".db" {
 			continue
 		}
-		p := filepath.Join(dir, name)
-		f, err := os.Open(p)
-		if err != nil {
-			return fmt.Errorf("pacman sync database %s is unreadable: %w", p, err)
+		isDir, checkErr := checkReadableDBFile(filepath.Join(dir, name))
+		if checkErr != nil {
+			return checkErr
 		}
-		fi, statErr := f.Stat()
-		_ = f.Close()
-		if statErr != nil {
-			return fmt.Errorf("pacman sync database %s is unreadable: %w", p, statErr)
-		}
-		if fi.IsDir() {
+		if isDir {
 			continue
 		}
-		if !fi.Mode().IsRegular() || fi.Size() == 0 {
-			return fmt.Errorf(
-				"pacman sync database %s is empty or not a regular file (run `sudo pacman -Sy`)", p)
-		}
 		readable++
+	}
+	if repos, ok := c.configuredPacmanRepos(); ok {
+		if len(repos) == 0 {
+			return fmt.Errorf(
+				"pacman has no repositories configured (pacman-conf --repo-list is empty)")
+		}
+		for _, repo := range repos {
+			p := filepath.Join(dir, repo+".db")
+			isDir, checkErr := checkReadableDBFile(p)
+			if checkErr != nil {
+				return fmt.Errorf(
+					"pacman sync database for repo %q is missing or unreadable (run `sudo pacman -Sy`): %w",
+					repo, checkErr)
+			}
+			if isDir {
+				return fmt.Errorf(
+					"pacman sync database for repo %q (%s) is a directory (run `sudo pacman -Sy`)",
+					repo, p)
+			}
+		}
 	}
 	if readable == 0 {
 		return fmt.Errorf(
