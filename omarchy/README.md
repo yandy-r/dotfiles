@@ -36,18 +36,6 @@ off with `DOTF_OMARCHY=1|0`.
 | `hypr/autostart.lua` | `~/.config/hypr/autostart.lua` | the root (Dropbox) |
 | `../hypr/lib/` | `~/.config/hypr/lib` | `hypr/bindings.lua` and `hypr/windows.lua`, as `hypr.lib.common` (see [Shared with the standalone config](#shared-with-the-standalone-config)) |
 
-### Upgrading a host that used the standalone set
-
-If you ran `dotf link --hyprland` before this overlay existed, `~/.config/hypr` (and
-waybar, mako and the rest) may still be symlinks into the repo. In that case
-`dotf link --hyprland` stops and lists them. Run:
-
-```bash
-dotf unlink --restore .config/hypr .config/waybar ...   # the dests it listed
-omarchy refresh hyprland      # only if no backup restored Omarchy's hypr files
-dotf link --hyprland
-```
-
 ### After pulling the shared library
 
 `hypr/lib` (see [Shared with the standalone config](#shared-with-the-standalone-config))

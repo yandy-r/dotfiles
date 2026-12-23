@@ -310,6 +310,28 @@ func TestApply_ReuseBackupDir(t *testing.T) {
 	})
 }
 
+// TestApply_ManifestWrittenBeforeRemoval: when the manifest cannot be written,
+// Apply stops before removing any backed-up original.
+func TestApply_ManifestWrittenBeforeRemoval(t *testing.T) {
+	repoRoot, home := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(repoRoot, "src", "f"), []byte("repo"))
+	// Backing up a dir with the manifest's own name makes its rename fail.
+	orig := filepath.Join(home, BackupManifestName, "f")
+	writeFile(t, orig, []byte("user"))
+	eng := NewEngine(repoRoot, home)
+	opts := Options{Backup: true}
+	plan, err := eng.Plan([]LinkSpec{{Src: "src", Dest: BackupManifestName}}, platform.Info{OS: platform.OSArch}, opts)
+	if err != nil {
+		t.Fatalf("Plan() error = %v", err)
+	}
+	if _, err := eng.Apply(plan, opts); err == nil {
+		t.Fatal("Apply() error = nil, want a manifest write error")
+	}
+	if isSymlink(t, filepath.Join(home, BackupManifestName)) || readString(t, orig) != "user" {
+		t.Error("original replaced although the manifest was not written")
+	}
+}
+
 func TestListBackups(t *testing.T) {
 	home := t.TempDir()
 	if sets, err := ListBackups(home); err != nil || len(sets) != 0 {
@@ -319,7 +341,7 @@ func TestListBackups(t *testing.T) {
 	makeBackup(t, home, "100", time.Unix(100, 0).UTC(), map[string]string{".bashrc": "a"}, ent)
 	makeBackup(t, home, "300", time.Unix(300, 0).UTC(), map[string]string{".bashrc": "abc"}, ent)
 	makeBackup(t, home, "300_1", time.Unix(300, 0).UTC(), nil, ent)
-	makeBackup(t, home, "200", time.Time{}, map[string]string{"x": "12345"}, nil) // legacy
+	makeBackup(t, home, "200", time.Time{}, map[string]string{"x": "12345"}, nil) // no manifest: ignored
 	root := BackupRoot(home)
 	// Non-matching names and a symlinked dir are ignored.
 	for _, name := range []string{"dotfiles_backup_abc", "dotfiles_backup_1_2_3", "other", "dotfiles_backup_"} {
@@ -338,18 +360,14 @@ func TestListBackups(t *testing.T) {
 	for _, s := range sets {
 		ids = append(ids, s.ID)
 	}
-	if want := []string{"300_1", "300", "200", "100"}; !slices.Equal(ids, want) {
+	if want := []string{"300_1", "300", "100"}; !slices.Equal(ids, want) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
-	legacy := sets[2]
-	if !legacy.Legacy || legacy.Entries != nil || !legacy.CreatedAt.Equal(time.Unix(200, 0)) || legacy.Size != 5 {
-		t.Errorf("legacy set = %+v, want Legacy, nil entries, epoch 200, size 5", legacy)
+	if len(sets[1].Entries) != 1 || sets[1].Path != filepath.Join(root, "dotfiles_backup_300") {
+		t.Errorf("set 300 = %+v, want 1 entry", sets[1])
 	}
-	if sets[1].Legacy || len(sets[1].Entries) != 1 || sets[1].Path != filepath.Join(root, "dotfiles_backup_300") {
-		t.Errorf("set 300 = %+v, want manifest set with 1 entry", sets[1])
-	}
-	if sets[1].Size <= sets[3].Size {
-		t.Errorf("size(300)=%d not > size(100)=%d", sets[1].Size, sets[3].Size)
+	if sets[1].Size <= sets[2].Size {
+		t.Errorf("size(300)=%d not > size(100)=%d", sets[1].Size, sets[2].Size)
 	}
 }
 
@@ -392,7 +410,7 @@ func TestRestore(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		entries     []BackupEntry // nil => legacy
+		entries     []BackupEntry // nil => no manifest
 		files       map[string]string
 		setup       func(t *testing.T, home, backupDir string)
 		opts        RestoreOptions
@@ -514,9 +532,9 @@ func TestRestore(t *testing.T) {
 			},
 		},
 		{
-			name:    "legacy",
+			name:    "no-manifest",
 			files:   files,
-			wantErr: new(*LegacyBackupError),
+			wantErr: true,
 		},
 		{
 			name:    "unsafe-parent",
@@ -949,7 +967,7 @@ func TestRestore_RefusesDestInsideRepo(t *testing.T) {
 }
 
 func TestReadManifest_RejectsNonRegular(t *testing.T) {
-	t.Run("symlinked manifest is legacy", func(t *testing.T) {
+	t.Run("symlinked manifest", func(t *testing.T) {
 		home := t.TempDir()
 		valid := makeBackup(t, home, "1", time.Unix(1, 0), map[string]string{".x": "x"},
 			[]BackupEntry{{Dest: ".x", Kind: BackupKindFile}})
@@ -958,12 +976,14 @@ func TestReadManifest_RejectsNonRegular(t *testing.T) {
 		if m, err := readManifest(dir); err == nil || m != nil {
 			t.Fatalf("readManifest = %v, %v; want error", m, err)
 		}
-		set, err := FindBackup(home, "2")
-		if err != nil || !set.Legacy {
-			t.Errorf("FindBackup = %+v, %v; want legacy", set, err)
+		if set, err := FindBackup(home, "2"); err == nil {
+			t.Errorf("FindBackup = %+v, nil; want error", set)
+		}
+		if sets, err := ListBackups(home); err != nil || slices.ContainsFunc(sets, func(s BackupSet) bool { return s.ID == "2" }) {
+			t.Errorf("ListBackups = %+v, %v; want the invalid set skipped", sets, err)
 		}
 	})
-	t.Run("oversized manifest is legacy", func(t *testing.T) {
+	t.Run("oversized manifest", func(t *testing.T) {
 		home := t.TempDir()
 		dir := makeBackup(t, home, "1", time.Unix(1, 0), nil, nil)
 		// Valid JSON padded past the cap with trailing whitespace.
@@ -973,9 +993,11 @@ func TestReadManifest_RejectsNonRegular(t *testing.T) {
 		if m, err := readManifest(dir); err == nil || m != nil {
 			t.Fatalf("readManifest = %v, %v; want error", m, err)
 		}
-		set, err := FindBackup(home, "1")
-		if err != nil || !set.Legacy {
-			t.Errorf("FindBackup = %+v, %v; want legacy", set, err)
+		if set, err := FindBackup(home, "1"); err == nil {
+			t.Errorf("FindBackup = %+v, nil; want error", set)
+		}
+		if sets, err := ListBackups(home); err != nil || slices.ContainsFunc(sets, func(s BackupSet) bool { return s.ID == "1" }) {
+			t.Errorf("ListBackups = %+v, %v; want the invalid set skipped", sets, err)
 		}
 	})
 }

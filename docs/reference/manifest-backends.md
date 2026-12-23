@@ -53,10 +53,8 @@ Try these in order; the first that fits is the right one:
 
      Both file modes write `/etc/yum.repos.d/<id>.repo` with a first line
      `# Managed by dotf (repo backend); …` marking it dotf-owned. On later runs dotf
-     rewrites the file only when it is missing, starts with that marker, or (for a
-     `baseurl` entry with `repo_gpgcheck = true`) is byte-identical to the unmarked body an
-     older dotf rendered for it. Any other existing file (e.g. one a vendor package
-     installed) is left untouched — `repofile` is not even fetched — and the package is
+     rewrites the file only when it is missing or starts with that marker. Any other
+     existing file (e.g. one a vendor package installed) is left untouched — `repofile` is not even fetched — and the package is
      still installed from it. When that file has a section named exactly `[<id>]`, both
      install and update (`dnf install` / `dnf upgrade`) add `--enablerepo=<id>`, so a
      section shipped with `enabled=0` (as Fedora Workstation's `google-chrome.repo` is)

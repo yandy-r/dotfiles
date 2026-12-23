@@ -332,7 +332,7 @@ func TestApply_MergesBacksUpAndKeepsMode(t *testing.T) {
 		t.Errorf("mode = %v, want 0640", fi.Mode().Perm())
 	}
 	sets, err := symlink.ListBackups(h.home)
-	if err != nil || len(sets) != 1 || sets[0].Legacy || sets[0].Path != res.BackupDir {
+	if err != nil || len(sets) != 1 || sets[0].Path != res.BackupDir {
 		t.Fatalf("backups = %+v, %v", sets, err)
 	}
 	if got := read(t, filepath.Join(res.BackupDir, ".t3/userdata/settings.json")); got != orig {

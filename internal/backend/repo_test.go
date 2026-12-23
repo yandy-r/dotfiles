@@ -458,8 +458,8 @@ func (c installCapture) Run(name string, args ...string) error {
 
 // TestRepoBackend_Install_DNFExistingRepoFile pins the ownership rule for
 // /etc/yum.repos.d/<id>.repo: dotf writes a missing file and refreshes one it
-// owns (marker first line, or the exact legacy body it used to render), but
-// leaves any other existing file untouched and still installs the package.
+// owns (marker first line), but leaves any other existing file untouched and
+// still installs the package.
 func TestRepoBackend_Install_DNFExistingRepoFile(t *testing.T) {
 	t.Parallel()
 
@@ -469,7 +469,7 @@ func TestRepoBackend_Install_DNFExistingRepoFile(t *testing.T) {
 		baseURL    = "https://vendor.example/rpm"
 		gpgKey     = "https://vendor.example/key.asc"
 		vendorBody = "[vendor]\nname=Vendor\nbaseurl=https://vendor.example/rpm\ngpgcheck=1\nrepo_gpgcheck=1\n"
-		legacyBody = "[vendor]\nname=vendor\nbaseurl=" + baseURL + "\nenabled=1\ngpgcheck=1\ngpgkey=" + gpgKey + "\n"
+		plainBody  = "[vendor]\nname=vendor\nbaseurl=" + baseURL + "\nenabled=1\ngpgcheck=1\ngpgkey=" + gpgKey + "\n"
 	)
 	existing := func(body string) func(string) ([]byte, error) {
 		return func(string) ([]byte, error) { return []byte(body), nil }
@@ -498,8 +498,8 @@ func TestRepoBackend_Install_DNFExistingRepoFile(t *testing.T) {
 		{"baseurl missing file is written", baseRepo(false), readNotExist, false, false, renderedBase(false), false},
 		{"baseurl repo_gpgcheck rendered", baseRepo(true), readNotExist, false, false, renderedBase(true), false},
 		{"baseurl marker-owned file refreshed", baseRepo(true), existing(dnfRepoMarker + "\n[vendor]\nbaseurl=old\n"), false, false, renderedBase(true), false},
-		{"baseurl legacy dotf body migrated when repo_gpgcheck changes it", baseRepo(true), existing(legacyBody), false, false, renderedBase(true), false},
-		{"baseurl legacy-equal body without repo_gpgcheck preserved", baseRepo(false), existing(legacyBody), false, false, "", true},
+		{"baseurl unmarked rendered body preserved", baseRepo(false), existing(plainBody), false, false, "", true},
+		{"baseurl unmarked rendered body preserved with repo_gpgcheck", baseRepo(true), existing(plainBody), false, false, "", true},
 		{"baseurl foreign disabled section preserved and enabled", baseRepo(true), existing("[vendor]\nname=Vendor\nbaseurl=" + baseURL + "\nenabled=0\n"), false, false, "", true},
 		{"baseurl read error fails closed", baseRepo(false), func(string) ([]byte, error) { return nil, os.ErrPermission }, true, false, "", false},
 		{"repofile missing file written with marker", &manifest.DNFRepo{ID: "vendor", RepoFile: repoFile}, readNotExist, false, true, dnfRepoMarker + "\n" + vendorBody, false},

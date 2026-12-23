@@ -103,7 +103,7 @@ func PruneBackups(home string, sets []BackupSet, wait time.Duration) ([]BackupSe
 	var errs []error
 	for _, s := range sets {
 		now, err := FindBackup(home, s.ID)
-		if err == nil && (now.Legacy != s.Legacy || len(now.Entries) != len(s.Entries) || !now.CreatedAt.Equal(s.CreatedAt)) {
+		if err == nil && (len(now.Entries) != len(s.Entries) || !now.CreatedAt.Equal(s.CreatedAt)) {
 			err = fmt.Errorf("symlink: backup %q changed since it was listed; not removed", s.ID)
 		}
 		if err == nil {

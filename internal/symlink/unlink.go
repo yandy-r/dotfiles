@@ -60,7 +60,7 @@ type UnlinkItem struct {
 	// link", "copy entry", "inside repo", or after a removal error "remove
 	// failed" / "not attempted"); empty for a removal.
 	Reason string
-	// BackupID is, with Restore, the newest non-legacy backup set holding
+	// BackupID is, with Restore, the newest backup set holding
 	// the dest; empty when none holds it (or without Restore). It names the
 	// planned restore source and stays set when the restore is not
 	// performed; see Restored.
@@ -110,7 +110,7 @@ func (e *UnknownDestError) Error() string {
 // are skipped with a reason. Each removal re-checks, immediately before
 // os.Remove, that the dest is still the same symlink and still outside the
 // repo; a changed dest is reported as skipped. With Restore, each removed dest
-// held by a non-legacy backup is then restored from the newest such backup via
+// held by a backup is then restored from the newest such backup via
 // Engine.Restore; every restore is first dry-run, and any error aborts before
 // a link is removed. DryRun writes nothing and fills Restored with the
 // planned restores. A missing repo root yields a MissingSourceTreeError. On a
@@ -372,13 +372,10 @@ func removeManagedLink(item *UnlinkItem, rootReal string) (bool, error) {
 }
 
 // newestBackupHolding returns the ID of the first (newest, in ListBackups
-// order) non-legacy set whose manifest holds dest, or "".
+// order) set whose manifest holds dest, or "".
 func newestBackupHolding(sets []BackupSet, dest string) string {
 	key := path.Clean(dest)
 	for _, set := range sets {
-		if set.Legacy {
-			continue
-		}
 		for _, ent := range set.Entries {
 			if path.Clean(ent.Dest) == key {
 				return set.ID

@@ -334,13 +334,14 @@ var helpRegistry = []commandHelp{
 			".dotf-backup.json manifest recording every backed-up $HOME-relative path.\n" +
 			"\n" +
 			"list prints every backup dir newest first (id, created time, entry count,\n" +
-			"size); dirs from before manifests existed are shown as legacy=true.\n" +
+			"size). Dirs without a readable manifest are not backup sets: no verb lists,\n" +
+			"restores or prunes them.\n" +
 			"\n" +
 			"restore <id> [path...] copies the manifest entries (or just the named\n" +
 			"paths) back into $HOME. A missing dest or a symlink is replaced; a real file\n" +
 			"or directory is refused unless --force, which first backs that content up to\n" +
-			"a NEW backup dir. Legacy dirs and unsafe paths are refused. The backup dir is\n" +
-			"copied from, never modified. --dry-run prints the plan.\n" +
+			"a NEW backup dir. Unsafe paths are refused. The backup dir\n" +
+			"is copied from, never modified. --dry-run prints the plan.\n" +
 			"\n" +
 			"prune removes all but the newest --keep dirs (default 10), optionally only\n" +
 			"those older than --older-than (Go duration or <N>d). It asks before deleting\n" +

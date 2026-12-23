@@ -69,8 +69,8 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 			if len(manifest.Entries) == before {
 				// Nothing was backed up (ensureRequiredDirs or the first copy
 				// failed): drop a dir this run created rather than leave a
-				// manifest-less legacy-looking set. os.Remove only succeeds
-				// when it is empty, so a partial copy is never discarded.
+				// manifest-less dir. os.Remove only succeeds when it is
+				// empty, so a partial copy is never discarded.
 				if fresh && os.Remove(plan.BackupDir) == nil {
 					report.BackupDir = ""
 				}
@@ -83,7 +83,17 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 		return report, err
 	}
 
+	flushed := false
 	for _, act := range plan.Actions {
+		// Backups come first in the plan. Record them before anything is
+		// removed: a dir without a manifest is not listed, so an interrupted
+		// run must not leave the only copies in one.
+		if act.Kind != ActionBackup && !flushed && manifest != nil && len(manifest.Entries) > before {
+			if werr := writeManifest(plan.BackupDir, manifest); werr != nil {
+				return report, werr
+			}
+			flushed = true
+		}
 		if act.Kind == ActionBackup {
 			if berr := e.backupAction(act, plan.BackupDir, plan.rootReal, manifest); berr != nil {
 				return report, berr

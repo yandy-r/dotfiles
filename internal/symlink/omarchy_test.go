@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -38,29 +37,17 @@ func TestPlan_OmarchyLinksOverlayOnly(t *testing.T) {
 	}
 }
 
-// TestPlan_OmarchyLegacyHyprlandLinks: an old ~/.config/hypr -> $REPO/hypr dir
-// link fails with actionable remediation instead of a bare DestInRepoError.
-func TestPlan_OmarchyLegacyHyprlandLinks(t *testing.T) {
+// TestPlan_OmarchyDirLinkIntoRepoRefused: a ~/.config/hypr -> $REPO/hypr dir
+// link would route the overlay's file links into the repo, so Plan refuses.
+func TestPlan_OmarchyDirLinkIntoRepoRefused(t *testing.T) {
 	repoRoot, home := t.TempDir(), t.TempDir()
 	buildFullSourceTree(t, repoRoot)
 	mkSymlink(t, filepath.Join(repoRoot, "hypr"), filepath.Join(home, ".config", "hypr"))
-	mkSymlink(t, filepath.Join(repoRoot, "waybar"), filepath.Join(home, ".config", "waybar"))
 
 	_, err := NewEngine(repoRoot, home).Plan(DefaultTable(), omarchyInfo, Options{ManageHyprland: true, DryRun: true})
-	var legacy *LegacyHyprlandLinksError
-	if !errors.As(err, &legacy) {
-		t.Fatalf("Plan() error = %v, want *LegacyHyprlandLinksError", err)
-	}
-	if got := strings.Join(legacy.Dests, ","); got != ".config/hypr,.config/waybar" {
-		t.Errorf("Dests = %q, want .config/hypr,.config/waybar", got)
-	}
-	if !strings.Contains(err.Error(), "dotf unlink --restore .config/hypr .config/waybar") {
-		t.Errorf("Error() = %q, want the unlink --restore remediation", err.Error())
-	}
-
-	// Without --hyprland the check does not run.
-	if _, err := NewEngine(repoRoot, home).Plan(DefaultTable(), omarchyInfo, Options{DryRun: true}); err != nil {
-		t.Errorf("Plan() without --hyprland error = %v, want nil", err)
+	var inRepo *DestInRepoError
+	if !errors.As(err, &inRepo) {
+		t.Fatalf("Plan() error = %v, want *DestInRepoError", err)
 	}
 }
 
