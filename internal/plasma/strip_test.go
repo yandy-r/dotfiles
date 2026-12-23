@@ -389,13 +389,54 @@ func TestColorSchemeGuard(t *testing.T) {
 		}
 	})
 
-	t.Run("kdedefaults overrides the fallback", func(t *testing.T) {
+	t.Run("kdeglobals overrides kdedefaults", func(t *testing.T) {
 		e, _, configDir := testEngine(t)
 		seedLive(t, configDir, "kdeglobals", "[General]\nColorScheme=Fallback\n")
 		seedLive(t, configDir, "kdedefaults/kdeglobals", "[General]\nColorScheme=Overlay\n")
 
+		if got := e.activeColorScheme(); got != "Fallback" {
+			t.Errorf("activeColorScheme() = %q, want %q", got, "Fallback")
+		}
+	})
+
+	t.Run("kdedefaults is the fallback when kdeglobals names no scheme", func(t *testing.T) {
+		e, _, configDir := testEngine(t)
+		seedLive(t, configDir, "kdeglobals", "[General]\nwidgetStyle=Breeze\n")
+		seedLive(t, configDir, "kdedefaults/kdeglobals", "[General]\nColorScheme=Overlay\n")
+
 		if got := e.activeColorScheme(); got != "Overlay" {
 			t.Errorf("activeColorScheme() = %q, want %q", got, "Overlay")
+		}
+	})
+
+	// Regression (YAN-1361): the look-and-feel default in kdedefaults has a
+	// .colors file, but the user overrode it in kdeglobals with a hand-rolled
+	// scheme that has none. The guard must resolve the user's scheme, so the
+	// palette in kdeglobals survives the export strip.
+	t.Run("hand-rolled palette in kdeglobals survives despite kdedefaults default", func(t *testing.T) {
+		e, _, configDir := testEngine(t)
+		const live = "[General]\nColorScheme=MyHandRolled\n\n[Colors:Window]\nBackgroundNormal=1,2,3\n"
+		seedLive(t, configDir, "kdeglobals", live)
+		seedLive(t, configDir, "kdedefaults/kdeglobals", "[General]\nColorScheme=BreezeDark\n")
+		schemes := e.systemColorSchemes[0]
+		if err := os.MkdirAll(schemes, 0o755); err != nil {
+			t.Fatalf("MkdirAll error = %v", err)
+		}
+		writeFile(t, filepath.Join(schemes, "BreezeDark.colors"), "[ColorEffects:Disabled]\n")
+
+		if got := e.activeColorScheme(); got != "MyHandRolled" {
+			t.Fatalf("activeColorScheme() = %q, want %q", got, "MyHandRolled")
+		}
+		keep, advisory := e.colorSchemeGuard()
+		if !keep {
+			t.Fatal("guard did not fire for the hand-rolled scheme; palette would be stripped")
+		}
+		if !strings.Contains(advisory, "MyHandRolled") {
+			t.Errorf("advisory = %q, want it to name the user's scheme", advisory)
+		}
+		got := Strip(mustParse(t, "kdeglobals", []byte(live)), specFor(t, "kdeglobals"), keep)
+		if findGroup(got, []string{"Colors:Window"}) == nil {
+			t.Error("[Colors:Window] was stripped despite the guard; hand-rolled palette lost")
 		}
 	})
 

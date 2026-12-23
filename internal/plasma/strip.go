@@ -286,9 +286,12 @@ func isColorSchemeRule(specPath, pattern string) bool {
 // colour rules must be KEPT (i.e. the strip suppressed) and, when so, an
 // advisory naming the scheme.
 //
-// The active scheme is read from kdedefaults/kdeglobals [General] ColorScheme,
-// falling back to kdeglobals's own. An unnamed scheme means there is no
-// hand-rolled palette to protect, so the strip proceeds.
+// The active scheme is read from kdeglobals [General] ColorScheme, falling
+// back to kdedefaults/kdeglobals (§7.4). The user's kdeglobals overrides
+// kdedefaults in KConfig's cascade: Plasma puts kdedefaults on
+// XDG_CONFIG_DIRS, which has lower priority than the user config dir. An
+// unnamed scheme means there is no hand-rolled palette to protect, so the
+// strip proceeds.
 func (e *Engine) colorSchemeGuard() (keep bool, advisory string) {
 	scheme := e.activeColorScheme()
 	if scheme == "" {
@@ -301,12 +304,13 @@ func (e *Engine) colorSchemeGuard() (keep bool, advisory string) {
 		" has no .colors file; keeping [Colors:*] in kdeglobals"
 }
 
-// activeColorScheme reads [General] ColorScheme from the live kdedefaults
-// overlay, falling back to the live kdeglobals. A parse failure yields "" —
+// activeColorScheme reads [General] ColorScheme from the live kdeglobals,
+// falling back to the live kdedefaults overlay (§7.4: the user config
+// overrides kdedefaults in KConfig's cascade). A parse failure yields "" —
 // the guard is a safety heuristic and must not turn a broken unrelated file
 // into a failed export; the file's own parse error surfaces when it is planned.
 func (e *Engine) activeColorScheme() string {
-	for _, rel := range []string{"kdedefaults/kdeglobals", "kdeglobals"} {
+	for _, rel := range []string{"kdeglobals", "kdedefaults/kdeglobals"} {
 		abs := filepath.Join(e.configDir, filepath.FromSlash(rel))
 		data, err := os.ReadFile(abs) //nolint:gosec // path is table-derived and denylist-checked
 		if err != nil {
