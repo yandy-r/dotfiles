@@ -22,12 +22,28 @@ const repackReleaseTag = ".dotf1"
 
 const (
 	rpmMetaQF    = "%{NAME}\n%{EPOCHNUM}\n%{VERSION}\n%{RELEASE}\n%{ARCH}\n%{LICENSE}\n%{SUMMARY}\n%{URL}\n%{DESCRIPTION}\n"
-	rpmScriptsQF = "%{PREIN}\x1f%{PREINPROG}\x1f%{POSTIN}\x1f%{POSTINPROG}\x1f%{PREUN}\x1f%{PREUNPROG}\x1f%{POSTUN}\x1f%{POSTUNPROG}\x1f%{TRIGGERSCRIPTS}\x1f%{FILECAPS}"
+	rpmScriptsQF = "" +
+		"%{PREIN}\x1f[%{PREINPROG}\x1e]\x1f" +
+		"%{POSTIN}\x1f[%{POSTINPROG}\x1e]\x1f" +
+		"%{PREUN}\x1f[%{PREUNPROG}\x1e]\x1f" +
+		"%{POSTUN}\x1f[%{POSTUNPROG}\x1e]\x1f" +
+		"%{PRETRANS}\x1f[%{PRETRANSPROG}\x1e]\x1f" +
+		"%{POSTTRANS}\x1f[%{POSTTRANSPROG}\x1e]\x1f" +
+		"%{VERIFYSCRIPT}\x1f[%{VERIFYSCRIPTPROG}\x1e]\x1f" +
+		"[%{TRIGGERSCRIPTS}][%{TRIGGERSCRIPTPROG}]\x1f" +
+		"[%{FILETRIGGERSCRIPTS}][%{FILETRIGGERSCRIPTPROG}]\x1f" +
+		"[%{TRANSFILETRIGGERSCRIPTS}][%{TRANSFILETRIGGERSCRIPTPROG}]\x1f" +
+		"[%{FILECAPS}]"
 )
 
-// scriptKeys indexes the odd (body) and even (interpreter) halves of the
-// scriptlet reply in rpmScriptsQF order.
+// scriptKeys are the supported scriptlets preserved in the generated spec,
+// indexing each body/interpreter pair in rpmScriptsQF order.
 var scriptKeys = []string{"pre", "post", "preun", "postun"}
+
+// unsupportedScriptKeys are single-scriptlet sections queried so
+// repackUnsupported can abort instead of silently dropping them, indexing
+// each body/interpreter pair immediately after scriptKeys in rpmScriptsQF.
+var unsupportedScriptKeys = []string{"pretrans", "posttrans", "verifyscript"}
 
 // rpmMeta is the vendor (or rebuilt) package metadata the repack carries
 // over and the post-build gate compares.
@@ -36,10 +52,12 @@ type rpmMeta struct {
 	license, summary, url, description  string
 	requires, provides                  []string
 	dump                                []rpmDumpEntry
-	scripts                             map[string]string // "pre", "post", "preun", "postun" -> body
+	scripts                             map[string]string // scriptKeys + unsupportedScriptKeys -> body
 	scriptProgs                         map[string]string // same keys -> interpreter ("(none)" -> "")
 	digestAlgo                          string            // rpm file digest algorithm (e.g. "sha256")
 	triggers                            string            // non-empty when the package carries trigger scriptlets
+	fileTriggers                        string            // non-empty when the package carries file-trigger scriptlets
+	transFileTriggers                   string            // non-empty when the package carries transaction file-trigger scriptlets
 	filecaps                            string            // non-empty when a file carries capabilities
 }
 
@@ -76,15 +94,20 @@ func queryRPMMeta(r exec.Runner, path string) (*rpmMeta, error) {
 		return nil, fmt.Errorf("query scriptlets: %w", err)
 	}
 	parts := strings.Split(string(scriptsOut), "\x1f")
-	if len(parts) != 10 {
-		return nil, fmt.Errorf("short scriptlet reply (%d fields)", len(parts))
+	allScriptKeys := append(slices.Clone(scriptKeys), unsupportedScriptKeys...)
+	wantFields := 2*len(allScriptKeys) + 4
+	if len(parts) != wantFields {
+		return nil, fmt.Errorf("unexpected scriptlet reply (%d fields, want %d)", len(parts), wantFields)
 	}
-	for i, k := range scriptKeys {
+	for i, k := range allScriptKeys {
 		m.scripts[k] = rpmNone(strings.TrimRight(parts[2*i], "\n"))
-		m.scriptProgs[k] = rpmNone(parts[2*i+1])
+		m.scriptProgs[k] = rpmNone(strings.TrimSpace(strings.TrimRight(parts[2*i+1], "\x1e")))
 	}
-	m.triggers = rpmNone(strings.TrimSpace(parts[8]))
-	m.filecaps = rpmNone(strings.TrimSpace(parts[9]))
+	tail := 2 * len(allScriptKeys)
+	m.triggers = rpmNone(strings.TrimSpace(parts[tail]))
+	m.fileTriggers = rpmNone(strings.TrimSpace(parts[tail+1]))
+	m.transFileTriggers = rpmNone(strings.TrimSpace(parts[tail+2]))
+	m.filecaps = rpmNone(strings.TrimSpace(parts[tail+3]))
 
 	for _, q := range []struct {
 		flag string
@@ -129,24 +152,34 @@ func queryRPMMeta(r exec.Runner, path string) (*rpmMeta, error) {
 }
 
 // repackUnsupported rejects vendor metadata the generated spec cannot yet
-// reproduce faithfully: trigger scriptlets, file capabilities, non-empty
-// %trans/%verify scriptlets and non-/bin/sh scriptlet interpreters would all
-// be silently DROPPED by the rebuild, so they abort the repack instead.
+// reproduce faithfully: trigger/file-trigger scriptlets, file capabilities,
+// non-empty %trans/%verify scriptlets and non-/bin/sh scriptlet interpreters
+// would all be silently DROPPED by the rebuild, so they abort the repack instead.
 func repackUnsupported(m *rpmMeta) error {
 	if m.triggers != "" {
 		return fmt.Errorf("package carries trigger scriptlets, which a repack would drop")
 	}
+	if m.fileTriggers != "" {
+		return fmt.Errorf("package carries file-trigger scriptlets, which a repack would drop")
+	}
+	if m.transFileTriggers != "" {
+		return fmt.Errorf("package carries transaction file-trigger scriptlets, which a repack would drop")
+	}
 	if m.filecaps != "" {
 		return fmt.Errorf("package carries file capabilities, which a repack would drop")
 	}
-	for _, k := range []string{"pretrans", "posttrans", "verifyscript"} {
-		if m.scripts[k] != "" {
+	for _, k := range unsupportedScriptKeys {
+		if m.scripts[k] != "" || m.scriptProgs[k] != "" {
 			return fmt.Errorf("package carries a %s scriptlet, which a repack would drop", k)
 		}
 	}
 	for _, k := range scriptKeys {
-		if p := m.scriptProgs[k]; m.scripts[k] != "" && p != "" && p != "/bin/sh" {
-			return fmt.Errorf("%s scriptlet uses interpreter %q; only /bin/sh is preserved", k, p)
+		p := m.scriptProgs[k]
+		if p != "" && p != "/bin/sh" {
+			return fmt.Errorf("%s scriptlet uses interpreter %q; only /bin/sh is preserved", k, strings.ReplaceAll(p, "\x1e", " "))
+		}
+		if m.scripts[k] == "" && p != "" {
+			return fmt.Errorf("%s scriptlet is program-only (%q) with no body, which a repack would drop", k, p)
 		}
 	}
 	return nil
@@ -157,6 +190,13 @@ func rpmNone(s string) string {
 		return ""
 	}
 	return s
+}
+
+func effectiveScriptProg(body, prog string) string {
+	if body != "" && prog == "" {
+		return "/bin/sh"
+	}
+	return prog
 }
 
 // parseRPMDump parses `rpm --dump` lines. The format is space-separated and
@@ -420,6 +460,26 @@ func gateRepacked(vendor, rebuilt *rpmMeta, kept []rpmDumpEntry) error {
 		if vendor.scripts[k] != rebuilt.scripts[k] {
 			return fmt.Errorf("%s scriptlet differs", k)
 		}
+		if effectiveScriptProg(vendor.scripts[k], vendor.scriptProgs[k]) != effectiveScriptProg(rebuilt.scripts[k], rebuilt.scriptProgs[k]) {
+			return fmt.Errorf("%s scriptlet interpreter differs", k)
+		}
+	}
+	for _, k := range unsupportedScriptKeys {
+		if vendor.scripts[k] != rebuilt.scripts[k] || vendor.scriptProgs[k] != rebuilt.scriptProgs[k] {
+			return fmt.Errorf("%s scriptlet differs", k)
+		}
+	}
+	if vendor.triggers != rebuilt.triggers {
+		return fmt.Errorf("trigger scriptlets differ")
+	}
+	if vendor.fileTriggers != rebuilt.fileTriggers {
+		return fmt.Errorf("file-trigger scriptlets differ")
+	}
+	if vendor.transFileTriggers != rebuilt.transFileTriggers {
+		return fmt.Errorf("transaction file-trigger scriptlets differ")
+	}
+	if vendor.filecaps != rebuilt.filecaps {
+		return fmt.Errorf("file capabilities differ")
 	}
 	return nil
 }
