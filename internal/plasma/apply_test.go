@@ -502,3 +502,34 @@ func TestApply_TombstoneWithValueConverges(t *testing.T) {
 		t.Errorf("second plan = %v (%q), want already converged", act.Kind, act.Reason)
 	}
 }
+
+// TestApply_GroupImmutableConverges: one apply writes the repo group lock
+// into an existing live group; later applies report already converged.
+func TestApply_GroupImmutableConverges(t *testing.T) {
+	e, repoRoot, configDir := testEngine(t)
+	seedRepo(t, repoRoot, "kwinrc", "[Windows][$i]\nFocusPolicy=x\n")
+	path := seedLive(t, configDir, "kwinrc", "[Windows]\nFocusPolicy=y\n")
+	files := []FileSpec{specFor(t, "kwinrc")}
+
+	for run := 1; run <= 3; run++ {
+		plan, err := e.PlanApply(files, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.Execute(plan, Options{}); err != nil {
+			t.Fatal(err)
+		}
+		if run == 1 {
+			if got, want := readFile(t, path), "[Windows][$i]\nFocusPolicy[$i]=x\n"; got != want {
+				t.Fatalf("live file after one apply = %q, want %q", got, want)
+			}
+			continue
+		}
+		if act, ok := planFileFor(t, plan, "kwinrc"); !ok || act.Kind != ActionSkip || act.Reason != "already converged" {
+			t.Errorf("run %d plan = %v (%q), want already converged", run, act.Kind, act.Reason)
+		}
+	}
+	if diffs, err := e.Diff(files, Options{}); err != nil {
+		t.Errorf("diff after apply: %v (%+v)", err, diffs)
+	}
+}

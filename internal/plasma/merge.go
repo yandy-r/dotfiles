@@ -235,7 +235,11 @@ func hasEntries(doc *Doc) bool {
 //     recorded, and the merge continues. The run is not aborted.
 //  4. An entry R names is overwritten in M — Value, RawFlags, and Deleted all
 //     come from R — or inserted when absent.
-//  5. Nothing is ever deleted. A repo tombstone ([$d]) is written through as a
+//  5. A group-header [$i] in R propagates to an existing group in M: the
+//     merged group is marked Immutable, so the writer emits the header lock
+//     (and folds it onto the group's entries). Without this the lock was
+//     never written and every run re-reported the same flags mismatch.
+//  6. Nothing is ever deleted. A repo tombstone ([$d]) is written through as a
 //     tombstone, which is the ONLY supported way to express "remove this live
 //     key": deleting a key the user set through System Settings after the last
 //     export would be indistinguishable from deleting a key KDE added on
@@ -292,6 +296,15 @@ func Merge(livePath string, repo, live *Doc) (merged *Doc, keys []KeyAction, err
 				To:        append([]byte(nil), re.Value...),
 				Tombstone: re.Deleted,
 			})
+		}
+		// Propagate the repo group lock only after the entry loop: comparing
+		// against the still-unlocked merged group above is what reports an
+		// entry whose value already matches but whose serialised flags gain
+		// 'i' as a write, so the planner cannot skip the file and drop the
+		// header change. A group L already marks Immutable never reaches
+		// here (it is skipped whole above), so this never unlocks anything.
+		if rg.Immutable {
+			mg.Immutable = true
 		}
 	}
 
