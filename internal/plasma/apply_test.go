@@ -473,3 +473,32 @@ func TestExecute_ImmutableFileIsRefused(t *testing.T) {
 		t.Errorf("the run stopped at the immutable file: katerc = %q", got)
 	}
 }
+
+func TestApply_TombstoneWithValueConverges(t *testing.T) {
+	e, repoRoot, configDir := testEngine(t)
+	const input = "[Windows]\nFocusPolicy[$d]=x\n"
+	seedRepo(t, repoRoot, "kwinrc", input)
+	path := seedLive(t, configDir, "kwinrc", "[Windows]\nFocusPolicy=ClickToFocus\n")
+	files := []FileSpec{specFor(t, "kwinrc")}
+
+	plan, err := e.PlanApply(files, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Execute(plan, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := readFile(t, path), "[Windows]\nFocusPolicy[$d]\n"; got != want {
+		t.Fatalf("live file = %q, want %q", got, want)
+	}
+	if diffs, err := e.Diff(files, Options{}); err != nil {
+		t.Errorf("diff after apply: %v (%+v)", err, diffs)
+	}
+	plan, err = e.PlanApply(files, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if act, ok := planFileFor(t, plan, "kwinrc"); !ok || act.Kind != ActionSkip || act.Reason != "already converged" {
+		t.Errorf("second plan = %v (%q), want already converged", act.Kind, act.Reason)
+	}
+}

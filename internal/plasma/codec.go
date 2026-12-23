@@ -360,6 +360,11 @@ func parseEntry(path string, lineNo int, line []byte) (Entry, error) {
 		if value, err = unescape(valuePart); err != nil {
 			return fail(fmt.Sprintf("invalid entry: value: %v", err))
 		}
+		// Validate escapes as usual, but discard the value KConfig ignores
+		// so a tombstone compares equal to its bare form after Write.
+		if deleted {
+			value = nil
+		}
 	}
 
 	return Entry{
