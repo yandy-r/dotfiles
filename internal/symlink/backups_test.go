@@ -310,6 +310,28 @@ func TestApply_ReuseBackupDir(t *testing.T) {
 	})
 }
 
+// TestApply_ManifestWrittenBeforeRemoval: when the manifest cannot be written,
+// Apply stops before removing any backed-up original.
+func TestApply_ManifestWrittenBeforeRemoval(t *testing.T) {
+	repoRoot, home := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(repoRoot, "src", "f"), []byte("repo"))
+	// Backing up a dir with the manifest's own name makes its rename fail.
+	orig := filepath.Join(home, BackupManifestName, "f")
+	writeFile(t, orig, []byte("user"))
+	eng := NewEngine(repoRoot, home)
+	opts := Options{Backup: true}
+	plan, err := eng.Plan([]LinkSpec{{Src: "src", Dest: BackupManifestName}}, platform.Info{OS: platform.OSArch}, opts)
+	if err != nil {
+		t.Fatalf("Plan() error = %v", err)
+	}
+	if _, err := eng.Apply(plan, opts); err == nil {
+		t.Fatal("Apply() error = nil, want a manifest write error")
+	}
+	if isSymlink(t, filepath.Join(home, BackupManifestName)) || readString(t, orig) != "user" {
+		t.Error("original replaced although the manifest was not written")
+	}
+}
+
 func TestListBackups(t *testing.T) {
 	home := t.TempDir()
 	if sets, err := ListBackups(home); err != nil || len(sets) != 0 {
@@ -957,6 +979,9 @@ func TestReadManifest_RejectsNonRegular(t *testing.T) {
 		if set, err := FindBackup(home, "2"); err == nil {
 			t.Errorf("FindBackup = %+v, nil; want error", set)
 		}
+		if sets, err := ListBackups(home); err != nil || slices.ContainsFunc(sets, func(s BackupSet) bool { return s.ID == "2" }) {
+			t.Errorf("ListBackups = %+v, %v; want the invalid set skipped", sets, err)
+		}
 	})
 	t.Run("oversized manifest", func(t *testing.T) {
 		home := t.TempDir()
@@ -970,6 +995,9 @@ func TestReadManifest_RejectsNonRegular(t *testing.T) {
 		}
 		if set, err := FindBackup(home, "1"); err == nil {
 			t.Errorf("FindBackup = %+v, nil; want error", set)
+		}
+		if sets, err := ListBackups(home); err != nil || slices.ContainsFunc(sets, func(s BackupSet) bool { return s.ID == "1" }) {
+			t.Errorf("ListBackups = %+v, %v; want the invalid set skipped", sets, err)
 		}
 	})
 }
