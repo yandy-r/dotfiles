@@ -84,7 +84,7 @@ var backupInteractive = func(stdin io.Reader, promptOut io.Writer) bool {
 }
 
 // runBackup lists, restores, and prunes symlink backup dirs. Exit codes: 0 ok,
-// 1 runtime failure or refusal (restore conflict, legacy dir, non-interactive
+// 1 runtime failure or refusal (restore conflict, no manifest, non-interactive
 // prune without --yes, declined prompt), 2 usage error, 130 on a Ctrl+C at the
 // prune confirmation.
 func runBackup(args []string, stdout, stderr io.Writer, stdin io.Reader) int {
@@ -170,7 +170,6 @@ type backupSetJSON struct {
 	ID         string                `json:"id"`
 	Path       string                `json:"path"`
 	CreatedAt  time.Time             `json:"created_at"`
-	Legacy     bool                  `json:"legacy"`
 	EntryCount int                   `json:"entry_count"`
 	Size       int64                 `json:"size"`
 	Entries    []symlink.BackupEntry `json:"entries,omitempty"`
@@ -185,7 +184,7 @@ type backupListJSON struct {
 
 func toBackupSetJSON(s symlink.BackupSet) backupSetJSON {
 	return backupSetJSON{
-		ID: s.ID, Path: s.Path, CreatedAt: s.CreatedAt, Legacy: s.Legacy,
+		ID: s.ID, Path: s.Path, CreatedAt: s.CreatedAt,
 		EntryCount: len(s.Entries), Size: s.Size, Entries: s.Entries,
 	}
 }
@@ -211,8 +210,8 @@ func backupList(stdout, stderr io.Writer, home string, o *backupOpts) int {
 	var total int64
 	for _, s := range sets {
 		total += s.Size
-		fmt.Fprintf(&b, "backup.id=%s created=%s entries=%d size=%d legacy=%t path=%s\n",
-			s.ID, s.CreatedAt.UTC().Format(time.RFC3339), len(s.Entries), s.Size, s.Legacy, s.Path)
+		fmt.Fprintf(&b, "backup.id=%s created=%s entries=%d size=%d path=%s\n",
+			s.ID, s.CreatedAt.UTC().Format(time.RFC3339), len(s.Entries), s.Size, s.Path)
 	}
 	fmt.Fprintf(&b, "backup.count=%d backup.size=%d\n", len(sets), total)
 	if _, err := io.WriteString(stdout, b.String()); err != nil {

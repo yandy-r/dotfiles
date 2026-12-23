@@ -60,10 +60,14 @@ func TestPruneBackups_CannotRemoveSetApplyIsWriting(t *testing.T) {
 	}
 	defer func() { _ = w.Close() }()
 
-	inProgress, err := ListBackups(home)
-	if err != nil || len(inProgress) != 1 || !inProgress[0].Legacy {
-		t.Fatalf("ListBackups = %+v, %v; want one set without a manifest", inProgress, err)
+	if sets, err := ListBackups(home); err != nil || len(sets) != 0 {
+		t.Fatalf("ListBackups = %+v, %v; want none before the manifest is written", sets, err)
 	}
+	dirs, err := filepath.Glob(filepath.Join(BackupRoot(home), BackupDirPrefix+"*"))
+	if err != nil || len(dirs) != 1 {
+		t.Fatalf("backup dirs = %v, %v; want one", dirs, err)
+	}
+	inProgress := []BackupSet{{ID: strings.TrimPrefix(filepath.Base(dirs[0]), BackupDirPrefix), Path: dirs[0]}}
 	start := time.Now()
 	removed, err := PruneBackups(home, inProgress, 100*time.Millisecond)
 	var lockErr *BackupLockError

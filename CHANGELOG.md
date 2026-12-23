@@ -10,6 +10,14 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 - The deprecated pre-group `dotf omarchy use|restore|path|status` spelling is removed;
   use `dotf omarchy screenshot use|restore|path|status` (alias `ss`).
+- Three upgrade paths for hosts last provisioned by an older `dotf` are removed:
+  - A `dotfiles_backup_*` dir without a readable manifest is no longer a backup set:
+    `dotf backup` and `dotf doctor` ignore it. `dotf backup list` drops its `legacy` field.
+  - On Omarchy, `dotf link --hyprland` no longer detects old standalone Hyprland links and
+    names the `dotf unlink --restore` command. It still refuses to write through a link into
+    the repo.
+  - A dnf `.repo` file without dotf's marker line is always left untouched, even when it
+    matches what an older `dotf` wrote.
 
 ## [1.0.0] - 2026-12-05
 

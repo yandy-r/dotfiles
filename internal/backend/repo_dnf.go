@@ -142,7 +142,7 @@ func (b *repoBackend) writeDNFOverride(dest, body string) error {
 	if existing, err := b.readFile(dest); err == nil && string(existing) == body {
 		return nil
 	}
-	owned, err := b.dnfRepoOwned(dest, nil)
+	owned, err := b.dnfRepoOwned(dest)
 	if err != nil || !owned {
 		return err
 	}
@@ -230,7 +230,7 @@ func (b *repoBackend) installRepoFile(repo *manifest.DNFRepo, info platform.Info
 	}
 
 	dest := yumReposDir + repo.ID + ".repo"
-	owned, err := b.dnfRepoOwned(dest, nil)
+	owned, err := b.dnfRepoOwned(dest)
 	if err != nil || !owned {
 		return err
 	}
@@ -256,16 +256,8 @@ func (b *repoBackend) installRepoBody(repo *manifest.DNFRepo, info platform.Info
 		return err
 	}
 
-	// The unmarked legacy body counts as dotf-owned only when the new rendering
-	// differs from it (repo_gpgcheck opted in), so there is a migration to do.
-	// Otherwise a file whose marker the user deleted would equal the legacy body
-	// and be reclaimed, defeating the delete-the-marker opt-out.
-	var legacy []byte
-	if repo.RepoGPGCheck {
-		legacy = []byte(renderDNFRepoBody(repo.ID, baseURL, gpgKey, false))
-	}
 	dest := yumReposDir + repo.ID + ".repo"
-	owned, err := b.dnfRepoOwned(dest, legacy)
+	owned, err := b.dnfRepoOwned(dest)
 	if err != nil || !owned {
 		return err
 	}
@@ -275,9 +267,7 @@ func (b *repoBackend) installRepoBody(repo *manifest.DNFRepo, info platform.Info
 }
 
 // renderDNFRepoBody renders the explicit baseurl mode's repo section, without
-// the ownership marker. With repoGPGCheck false it is byte-identical to the
-// body dotf wrote before the marker existed, which dnfRepoOwned relies on to
-// recognise those files as dotf-owned.
+// the ownership marker.
 func renderDNFRepoBody(id, baseURL, gpgKey string, repoGPGCheck bool) string {
 	var body strings.Builder
 	fmt.Fprintf(&body, "[%s]\n", id)
@@ -296,12 +286,11 @@ func renderDNFRepoBody(id, baseURL, gpgKey string, repoGPGCheck bool) string {
 	return body.String()
 }
 
-// dnfRepoOwned reports whether dotf may write dest: it does not exist yet, its
-// first line is dnfRepoMarker, or it byte-equals legacy (the unmarked body an
-// earlier dotf rendered; nil disables that check). Any other existing file
-// belongs to someone else and is preserved. A read failure other than
-// not-exist is returned as an error rather than risking an overwrite.
-func (b *repoBackend) dnfRepoOwned(dest string, legacy []byte) (bool, error) {
+// dnfRepoOwned reports whether dotf may write dest: it does not exist yet, or its
+// first line is dnfRepoMarker. Any other existing file belongs to someone else
+// and is preserved. A read failure other than not-exist is returned as an error
+// rather than risking an overwrite.
+func (b *repoBackend) dnfRepoOwned(dest string) (bool, error) {
 	existing, err := b.readFile(dest)
 	if errors.Is(err, fs.ErrNotExist) {
 		return true, nil
@@ -309,7 +298,7 @@ func (b *repoBackend) dnfRepoOwned(dest string, legacy []byte) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read existing dnf repo %q: %w", dest, err)
 	}
-	if hasDNFRepoMarker(existing) || (legacy != nil && bytes.Equal(existing, legacy)) {
+	if hasDNFRepoMarker(existing) {
 		return true, nil
 	}
 

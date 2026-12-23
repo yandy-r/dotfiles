@@ -69,7 +69,7 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 			if len(manifest.Entries) == before {
 				// Nothing was backed up (ensureRequiredDirs or the first copy
 				// failed): drop a dir this run created rather than leave a
-				// manifest-less legacy-looking set. os.Remove only succeeds
+				// manifest-less dir. os.Remove only succeeds
 				// when it is empty, so a partial copy is never discarded.
 				if fresh && os.Remove(plan.BackupDir) == nil {
 					report.BackupDir = ""

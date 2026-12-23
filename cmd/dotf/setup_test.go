@@ -297,9 +297,6 @@ func TestRealStepEngines_SymlinkStepsShareOneBackupDir(t *testing.T) {
 	if err != nil || len(sets) != 1 {
 		t.Fatalf("ListBackups = %+v, %v; want one set", sets, err)
 	}
-	if sets[0].Legacy {
-		t.Fatal("shared backup dir has no manifest")
-	}
 	var dests []string
 	for _, e := range sets[0].Entries {
 		dests = append(dests, e.Dest)

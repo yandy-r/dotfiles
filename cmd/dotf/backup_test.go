@@ -15,9 +15,9 @@ import (
 )
 
 // seedBackup creates ~/.config/dotfiles_backup_<id> under home holding files
-// (relative path -> content) and, unless legacy, a manifest listing them as
+// (relative path -> content) and, unless noManifest, a manifest listing them as
 // file entries created at created.
-func seedBackup(t *testing.T, home, id string, created time.Time, legacy bool, files map[string]string) string {
+func seedBackup(t *testing.T, home, id string, created time.Time, noManifest bool, files map[string]string) string {
 	t.Helper()
 	dir := filepath.Join(symlink.BackupRoot(home), symlink.BackupDirPrefix+id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -34,7 +34,7 @@ func seedBackup(t *testing.T, home, id string, created time.Time, legacy bool, f
 		}
 		m.Entries = append(m.Entries, symlink.BackupEntry{Dest: rel, Kind: symlink.BackupKindFile, BackedUpAt: created.UTC()})
 	}
-	if !legacy {
+	if !noManifest {
 		data, err := json.Marshal(m)
 		if err != nil {
 			t.Fatal(err)
@@ -154,10 +154,12 @@ func TestRunBackup_ListEmpty(t *testing.T) {
 	}
 }
 
-func TestRunBackup_ListNewestFirstWithLegacy(t *testing.T) {
+func TestRunBackup_ListNewestFirst(t *testing.T) {
 	home := backupHome(t)
 	now := time.Unix(1_800_000_000, 0)
-	seedBackup(t, home, "1700000000", time.Unix(1_700_000_000, 0), true, map[string]string{".zshrc": "z"})
+	seedBackup(t, home, "1700000000", time.Unix(1_700_000_000, 0), false, map[string]string{".zshrc": "z"})
+	// A dir without a manifest is never listed.
+	seedBackup(t, home, "1750000000", time.Unix(1_750_000_000, 0), true, map[string]string{".zshrc": "z"})
 	seedBackup(t, home, strconv.FormatInt(now.Unix(), 10), now, false, map[string]string{".bashrc": "bb", ".gitconfig": "g"})
 	// A non-matching sibling is never listed.
 	if err := os.MkdirAll(filepath.Join(home, ".config", "dotfiles_backup_x"), 0o755); err != nil {
@@ -172,13 +174,11 @@ func TestRunBackup_ListNewestFirstWithLegacy(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("lines = %q, want 2 sets + summary", lines)
 	}
-	if !strings.HasPrefix(lines[0], "backup.id=1800000000 ") || !strings.Contains(lines[0], "entries=2 ") ||
-		!strings.Contains(lines[0], "legacy=false") {
-		t.Errorf("first line = %q, want the newest managed set", lines[0])
+	if !strings.HasPrefix(lines[0], "backup.id=1800000000 ") || !strings.Contains(lines[0], "entries=2 ") {
+		t.Errorf("first line = %q, want the newest set", lines[0])
 	}
-	if !strings.HasPrefix(lines[1], "backup.id=1700000000 ") || !strings.Contains(lines[1], "legacy=true") ||
-		!strings.Contains(lines[1], "entries=0 ") {
-		t.Errorf("second line = %q, want the legacy set", lines[1])
+	if !strings.HasPrefix(lines[1], "backup.id=1700000000 ") || !strings.Contains(lines[1], "entries=1 ") {
+		t.Errorf("second line = %q, want the older set", lines[1])
 	}
 	if !strings.HasPrefix(lines[2], "backup.count=2 ") {
 		t.Errorf("summary = %q", lines[2])
@@ -196,7 +196,7 @@ func TestRunBackup_ListNewestFirstWithLegacy(t *testing.T) {
 		t.Fatalf("json: %v\n%s", err, stdout)
 	}
 	if len(doc.Backups) != 2 || doc.Backups[0].ID != "1800000000" || doc.Backups[0].EntryCount != 2 ||
-		!doc.Backups[1].Legacy {
+		doc.Backups[1].ID != "1700000000" {
 		t.Errorf("json backups = %+v", doc.Backups)
 	}
 }
@@ -285,11 +285,11 @@ func TestRunBackup_Restore(t *testing.T) {
 		}
 	})
 
-	t.Run("legacy and missing ids refused", func(t *testing.T) {
+	t.Run("manifest-less and missing ids refused", func(t *testing.T) {
 		home := backupHome(t)
 		seedBackup(t, home, "100", time.Unix(100, 0), true, map[string]string{".bashrc": "b\n"})
-		if _, stderr, code := runBackupT(t, nil, "restore", "100"); code != 1 || !strings.Contains(stderr, "legacy") {
-			t.Errorf("legacy: code=%d stderr=%q", code, stderr)
+		if _, stderr, code := runBackupT(t, nil, "restore", "100"); code != 1 || !strings.Contains(stderr, "no manifest") {
+			t.Errorf("no manifest: code=%d stderr=%q", code, stderr)
 		}
 		if _, stderr, code := runBackupT(t, nil, "restore", "999"); code != 1 || !strings.Contains(stderr, "not found") {
 			t.Errorf("missing: code=%d stderr=%q", code, stderr)

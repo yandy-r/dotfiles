@@ -41,7 +41,7 @@ const (
 const backupManifestVersion = 1
 
 // maxManifestSize caps how many bytes readManifest reads; a larger manifest is
-// treated as invalid (the set is listed as legacy).
+// treated as invalid.
 const maxManifestSize = 1 << 20
 
 // backupNameRE matches backup dir basenames; submatch 1 is the epoch, 2 the
@@ -73,18 +73,16 @@ type BackupManifest struct {
 	Entries []BackupEntry `json:"entries"`
 }
 
-// BackupSet is one backup dir on disk.
+// BackupSet is one backup dir on disk with a readable manifest.
 type BackupSet struct {
 	// ID is the basename minus BackupDirPrefix, e.g. "1729543200" or
 	// "1729543200_1".
 	ID string
 	// Path is the dir path, filepath.Join(BackupRoot(home), BackupDirPrefix+ID).
 	Path string
-	// CreatedAt is the manifest CreatedAt, else the epoch parsed from the name.
+	// CreatedAt is the manifest CreatedAt.
 	CreatedAt time.Time
-	// Legacy is true when the dir has no readable manifest.
-	Legacy bool
-	// Entries are the manifest entries; nil when Legacy.
+	// Entries are the manifest entries.
 	Entries []BackupEntry
 	// Size is the total bytes of regular files under Path, the manifest
 	// included (best effort: unreadable subtrees are skipped).
@@ -100,18 +98,6 @@ type BackupNotFoundError struct {
 // Error implements the error interface.
 func (e *BackupNotFoundError) Error() string {
 	return fmt.Sprintf("symlink: backup %q not found", e.ID)
-}
-
-// LegacyBackupError is returned when restoring a backup dir that has no
-// readable manifest: without one the original dests and kinds are unknown.
-type LegacyBackupError struct {
-	// ID is the legacy backup's ID.
-	ID string
-}
-
-// Error implements the error interface.
-func (e *LegacyBackupError) Error() string {
-	return fmt.Sprintf("symlink: backup %q has no manifest (legacy); restore its files manually", e.ID)
 }
 
 // RestoreConflictError is returned when restore targets are real files or
@@ -142,8 +128,8 @@ func newBackupBase(home string, now time.Time) string {
 
 // ListBackups returns every backup set under BackupRoot(home), newest first
 // (CreatedAt descending, then epoch and suffix descending). Only real dirs
-// (not symlinks) whose basename matches dotfiles_backup_<epoch>[_N] are
-// listed; a missing root yields an empty list.
+// (not symlinks) whose basename matches dotfiles_backup_<epoch>[_N] and that
+// hold a readable manifest are listed; a missing root yields an empty list.
 func ListBackups(home string) ([]BackupSet, error) {
 	root := BackupRoot(home)
 	ents, err := os.ReadDir(root)
@@ -159,7 +145,9 @@ func ListBackups(home string) ([]BackupSet, error) {
 		if !ent.IsDir() || !backupNameRE.MatchString(ent.Name()) {
 			continue
 		}
-		sets = append(sets, loadBackupSet(root, ent.Name()))
+		if set, err := loadBackupSet(root, ent.Name()); err == nil {
+			sets = append(sets, set)
+		}
 	}
 	slices.SortStableFunc(sets, func(a, b BackupSet) int {
 		if c := b.CreatedAt.Compare(a.CreatedAt); c != 0 {
@@ -174,7 +162,8 @@ func ListBackups(home string) ([]BackupSet, error) {
 
 // FindBackup returns the backup set named by id, which may be the bare ID or
 // the full basename. IDs containing path separators are rejected; an absent
-// or non-dir match yields *BackupNotFoundError.
+// or non-dir match yields *BackupNotFoundError, and a dir without a readable
+// manifest is an error.
 func FindBackup(home, id string) (BackupSet, error) {
 	if strings.ContainsAny(id, `/\`) {
 		return BackupSet{}, fmt.Errorf("symlink: invalid backup id %q: must not contain path separators", id)
@@ -191,27 +180,22 @@ func FindBackup(home, id string) (BackupSet, error) {
 	if err != nil || !fi.IsDir() {
 		return BackupSet{}, &BackupNotFoundError{ID: id}
 	}
-	return loadBackupSet(root, name), nil
+	return loadBackupSet(root, name)
 }
 
 // loadBackupSet builds the BackupSet for the dir root/name (name already
-// matched backupNameRE).
-func loadBackupSet(root, name string) BackupSet {
+// matched backupNameRE). A missing or unreadable manifest is an error.
+func loadBackupSet(root, name string) (BackupSet, error) {
 	id := strings.TrimPrefix(name, BackupDirPrefix)
-	set := BackupSet{ID: id, Path: filepath.Join(root, name)}
-	if m, err := readManifest(set.Path); err == nil && m != nil {
-		set.CreatedAt = m.CreatedAt
-		set.Entries = m.Entries
-		if set.Entries == nil {
-			set.Entries = []BackupEntry{}
-		}
-	} else {
-		epoch, _ := parseBackupID(id)
-		set.CreatedAt = time.Unix(epoch, 0).UTC()
-		set.Legacy = true
+	dir := filepath.Join(root, name)
+	m, err := readManifest(dir)
+	if err != nil {
+		return BackupSet{}, err
 	}
-	set.Size = dirSize(set.Path)
-	return set
+	if m == nil {
+		return BackupSet{}, fmt.Errorf("symlink: backup %q has no manifest", id)
+	}
+	return BackupSet{ID: id, Path: dir, CreatedAt: m.CreatedAt, Entries: m.Entries, Size: dirSize(dir)}, nil
 }
 
 // parseBackupID splits a backup ID into its epoch and _N suffix (0 when
@@ -404,8 +388,8 @@ type RestoreReport struct {
 }
 
 // Restore copies the backup set id's manifest entries (or the opts.Paths
-// subset) back into $HOME. It plans every selected entry first; a legacy set
-// (*LegacyBackupError), an unsafe entry (*UnsafeDestError: textually, or
+// subset) back into $HOME. It plans every selected entry first; a set without
+// a readable manifest, an unsafe entry (*UnsafeDestError: textually, or
 // because the dest resolves through symlinks or case aliases onto the backup
 // root or into a backup dir; or a backed-up copy resolving outside the backup
 // dir), an unknown path, or any "conflict" without Force
@@ -444,9 +428,6 @@ func (e *Engine) Restore(id string, opts RestoreOptions) (*RestoreReport, error)
 	set, err := FindBackup(e.home, id)
 	if err != nil {
 		return nil, err
-	}
-	if set.Legacy {
-		return nil, &LegacyBackupError{ID: set.ID}
 	}
 	entries, err := selectEntries(set, opts.Paths)
 	if err != nil {
