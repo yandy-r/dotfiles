@@ -209,6 +209,82 @@ func TestFlagLikeMetadataNeverReachesPacmanArgv(t *testing.T) {
 	}
 }
 
+// TestPrecedence_AURHitUsesBareName proves the AUR advisory can fire: paru/yay
+// don't regex-match by default, so the helper must be queried with the bare
+// name (not "^name$") and its substring results filtered to an exact match.
+func TestPrecedence_AURHitUsesBareName(t *testing.T) {
+	f := exectest.NewFake()
+	f.AddCommand("pacman", []string{"-Ssq", "^yay$"}, []byte(""), nil)
+	f.AddPath("paru", "/usr/bin/paru")
+	f.AddCommand("paru", []string{"-Ssq", "yay"}, []byte("yay\nyay-bin\n"), nil)
+	c := New(f, Dirs{Cache: t.TempDir(), DB: t.TempDir(), Pkgfile: t.TempDir()})
+
+	got, err := c.Precedence("yay")
+	if err != nil {
+		t.Fatalf("Precedence() error = %v, want nil", err)
+	}
+	if got != PrecedenceAUR {
+		t.Errorf("Precedence(yay) = %q, want %q", got, PrecedenceAUR)
+	}
+	for _, call := range f.CallsSnapshot() {
+		if call.Name == "paru" && (len(call.Args) != 2 || call.Args[1] != "yay") {
+			t.Errorf("paru call = %v, want [-Ssq yay]", call.Args)
+		}
+	}
+}
+
+// TestPrecedence_AURSubstringOnlyIsNotHit proves bare-name AUR results are
+// still filtered to exact names: a substring-only hit is not an advisory.
+func TestPrecedence_AURSubstringOnlyIsNotHit(t *testing.T) {
+	f := exectest.NewFake()
+	f.AddCommand("pacman", []string{"-Ssq", "^yay$"}, []byte(""), nil)
+	f.AddPath("paru", "/usr/bin/paru")
+	f.AddCommand("paru", []string{"-Ssq", "yay"}, []byte("yay-bin\nyay-git\n"), nil)
+	c := New(f, Dirs{Cache: t.TempDir(), DB: t.TempDir(), Pkgfile: t.TempDir()})
+
+	got, err := c.Precedence("yay")
+	if err != nil {
+		t.Fatalf("Precedence() error = %v, want nil", err)
+	}
+	if got != PrecedenceNone {
+		t.Errorf("Precedence(yay) = %q, want %q", got, PrecedenceNone)
+	}
+}
+
+// TestPrecedence_AURHitViaYay proves yay gets the same bare-name query when
+// paru is absent.
+func TestPrecedence_AURHitViaYay(t *testing.T) {
+	f := exectest.NewFake()
+	f.AddCommand("pacman", []string{"-Ssq", "^yay$"}, []byte(""), nil)
+	f.AddPath("yay", "/usr/bin/yay")
+	f.AddCommand("yay", []string{"-Ssq", "yay"}, []byte("yay\n"), nil)
+	c := New(f, Dirs{Cache: t.TempDir(), DB: t.TempDir(), Pkgfile: t.TempDir()})
+
+	got, err := c.Precedence("yay")
+	if err != nil {
+		t.Fatalf("Precedence() error = %v, want nil", err)
+	}
+	if got != PrecedenceAUR {
+		t.Errorf("Precedence(yay) = %q, want %q", got, PrecedenceAUR)
+	}
+}
+
+// TestPrecedence_RepoHitStillUsesAnchoredRegex proves pacman keeps the
+// anchored, quoted regex query.
+func TestPrecedence_RepoHitStillUsesAnchoredRegex(t *testing.T) {
+	f := exectest.NewFake()
+	f.AddCommand("pacman", []string{"-Ssq", `^libstdc\+\+6$`}, []byte("libstdc++6\n"), nil)
+	c := New(f, Dirs{Cache: t.TempDir(), DB: t.TempDir(), Pkgfile: t.TempDir()})
+
+	got, err := c.Precedence("libstdc++6")
+	if err != nil {
+		t.Fatalf("Precedence() error = %v, want nil", err)
+	}
+	if got != PrecedenceRepo {
+		t.Errorf("Precedence(libstdc++6) = %q, want %q", got, PrecedenceRepo)
+	}
+}
+
 // TestParsePkgInfo_CollectsEveryDepend proves .PKGINFO's repeated depend keys
 // accumulate rather than overwrite.
 func TestParsePkgInfo_CollectsEveryDepend(t *testing.T) {
