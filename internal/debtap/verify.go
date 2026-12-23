@@ -1,8 +1,10 @@
 package debtap
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	osexec "os/exec"
 	"path/filepath"
 	"regexp"
@@ -24,6 +26,11 @@ const (
 	PrecedenceRepo = "repo"
 	PrecedenceAUR  = "aur"
 )
+
+// DefaultPacmanSyncDir is pacman's default sync-database directory.
+// When pacman.conf overrides DBPath, resolvePacmanSyncDir queries
+// `pacman-conf DBPath` first and falls back here.
+const DefaultPacmanSyncDir = "/var/lib/pacman/sync"
 
 // aurHelpers are the AUR search front ends tried, in order of preference.
 var aurHelpers = []string{"paru", "yay"}
@@ -48,13 +55,31 @@ func safeOperand(s string) bool {
 }
 
 // isNoMatch reports whether err is a search's ordinary "nothing matched" exit
-// status (1) rather than a genuine failure.
+// status (1) with empty stderr, rather than a genuine failure.
+//
+// pacman exits 1 with empty stdout both when nothing matched and when a sync
+// database is missing, unreadable, or fails to open — in the failure cases it
+// writes a diagnostic to stderr (captured in ExitError.Stderr by
+// exec.Cmd.Output). Requiring empty stderr catches those failures regardless
+// of locale, because pacman translates its stderr warnings.
 func isNoMatch(err error) bool {
 	var ee *osexec.ExitError
 	if errors.As(err, &ee) {
-		return ee.ExitCode() == 1
+		return ee.ExitCode() == 1 && len(bytes.TrimSpace(ee.Stderr)) == 0
 	}
 	return false
+}
+
+// formatSearchError wraps a failed package search error, appending any trimmed
+// stderr captured on ExitError so the caller sees pacman's own diagnostic.
+func formatSearchError(tool, name string, err error) error {
+	var ee *osexec.ExitError
+	if errors.As(err, &ee) {
+		if msg := strings.TrimSpace(string(ee.Stderr)); msg != "" {
+			return fmt.Errorf("%s search for %q failed: %w: %s", tool, name, err, msg)
+		}
+	}
+	return fmt.Errorf("%s search for %q failed: %w", tool, name, err)
 }
 
 // isDepTestUnsatisfied reports whether err is `pacman -T`'s "some dependencies
@@ -143,18 +168,96 @@ func (c *Converter) searchAUR(helper, name string) (bool, error) {
 }
 
 // search runs `tool -Ssq <query>` and reports whether any output line is
-// exactly name.
+// exactly name. For pacman, any "no match" outcome is trusted only when stderr
+// was empty (checked by isNoMatch) and the sync database directory contains
+// readable, non-empty *.db files.
 func (c *Converter) search(tool, query, name string) (bool, error) {
 	out, err := c.r.Output(tool, "-Ssq", query)
-	if err != nil && !isNoMatch(err) {
-		return false, fmt.Errorf("%s search for %q failed: %w", tool, name, err)
+	if err != nil {
+		if !isNoMatch(err) {
+			return false, formatSearchError(tool, name, err)
+		}
+		if tool == "pacman" {
+			if dbErr := c.checkPacmanSyncDB(); dbErr != nil {
+				return false, dbErr
+			}
+		}
+		return false, nil
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		if strings.TrimSpace(line) == name {
 			return true, nil
 		}
 	}
+	if tool == "pacman" {
+		if dbErr := c.checkPacmanSyncDB(); dbErr != nil {
+			return false, dbErr
+		}
+	}
 	return false, nil
+}
+
+// resolvePacmanSyncDir locates pacman's sync-database directory. An explicit
+// Dirs.PacmanSync wins (used by tests to avoid touching real system paths);
+// otherwise `pacman-conf DBPath` is queried so a custom DBPath in pacman.conf
+// is honored, falling back to DefaultPacmanSyncDir.
+func (c *Converter) resolvePacmanSyncDir() string {
+	if c.pacmanSyncDir != "" {
+		return c.pacmanSyncDir
+	}
+	if out, err := c.r.Output("pacman-conf", "DBPath"); err == nil {
+		if dbPath := strings.TrimSpace(string(out)); dbPath != "" {
+			return filepath.Join(dbPath, "sync")
+		}
+	}
+	return DefaultPacmanSyncDir
+}
+
+// checkPacmanSyncDB verifies that pacman's sync database directory exists, is
+// readable, and contains at least one readable *.db file (with no unreadable
+// *.db files alongside it).
+//
+// This runs before trusting an exit-1 "no match" from `pacman -Ssq` so an
+// unpopulated or unreadable sync database aborts the gate even if pacman
+// emitted no stderr.
+func (c *Converter) checkPacmanSyncDB() error {
+	dir := c.resolvePacmanSyncDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf(
+			"pacman sync database directory %s is missing or unreadable (run `sudo pacman -Sy`): %w",
+			dir, err)
+	}
+	readable := 0
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".db") || name == ".db" {
+			continue
+		}
+		p := filepath.Join(dir, name)
+		f, err := os.Open(p)
+		if err != nil {
+			return fmt.Errorf("pacman sync database %s is unreadable: %w", p, err)
+		}
+		fi, statErr := f.Stat()
+		_ = f.Close()
+		if statErr != nil {
+			return fmt.Errorf("pacman sync database %s is unreadable: %w", p, statErr)
+		}
+		if fi.IsDir() {
+			continue
+		}
+		if !fi.Mode().IsRegular() || fi.Size() == 0 {
+			return fmt.Errorf(
+				"pacman sync database %s is empty or not a regular file (run `sudo pacman -Sy`)", p)
+		}
+		readable++
+	}
+	if readable == 0 {
+		return fmt.Errorf(
+			"pacman sync database in %s has no *.db files (run `sudo pacman -Sy`)", dir)
+	}
+	return nil
 }
 
 // Inspect reads .PKGINFO straight out of the built package, rather than parsing

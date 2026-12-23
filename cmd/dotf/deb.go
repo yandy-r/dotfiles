@@ -33,12 +33,15 @@ const debConfirmPrompt = "install the converted package? it runs the package's i
 // debRemedyPrompt gates each preflight fix.
 const debRemedyPrompt = "run this command now? [y/N] "
 
-// debDBDir and debPkgfileDir locate the system caches the preflight inspects.
-// They are package vars rather than constants so tests can point them at temp
-// directories instead of the real /var/cache trees.
+// debDBDir, debPkgfileDir, and debPacmanSyncDir locate the system caches the
+// converter inspects. They are package vars rather than constants so tests can
+// point them at temp directories instead of real /var trees. debPacmanSyncDir
+// stays empty in production so internal/debtap resolves `pacman-conf DBPath`
+// and falls back to debtap.DefaultPacmanSyncDir.
 var (
-	debDBDir      = debtap.DefaultDBDir
-	debPkgfileDir = debtap.DefaultPkgfileDir
+	debDBDir         = debtap.DefaultDBDir
+	debPkgfileDir    = debtap.DefaultPkgfileDir
+	debPacmanSyncDir = ""
 )
 
 // maxRemedies bounds the preflight fix loop. Each accepted remedy is re-checked
@@ -152,7 +155,10 @@ func runDeb(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	}
 
 	conv := debtap.New(r, debtap.Dirs{
-		Cache: debCacheDir(), DB: debDBDir, Pkgfile: debPkgfileDir,
+		Cache:      debCacheDir(),
+		DB:         debDBDir,
+		Pkgfile:    debPkgfileDir,
+		PacmanSync: debPacmanSyncDir,
 	})
 
 	if code, ok := debPreflight(stdout, stderr, o, conv, platform.Detect(r), opts.Input); !ok {

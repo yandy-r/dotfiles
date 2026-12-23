@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -217,7 +219,12 @@ func TestPrecedence_AURHitUsesBareName(t *testing.T) {
 	f.AddCommand("pacman", []string{"-Ssq", "^yay$"}, []byte(""), nil)
 	f.AddPath("paru", "/usr/bin/paru")
 	f.AddCommand("paru", []string{"-Ssq", "yay"}, []byte("yay\nyay-bin\n"), nil)
-	c := New(f, Dirs{Cache: t.TempDir(), DB: t.TempDir(), Pkgfile: t.TempDir()})
+	c := New(f, Dirs{
+		Cache:      t.TempDir(),
+		DB:         t.TempDir(),
+		Pkgfile:    t.TempDir(),
+		PacmanSync: populatedSyncDir(t),
+	})
 
 	got, err := c.Precedence("yay")
 	if err != nil {
@@ -240,7 +247,12 @@ func TestPrecedence_AURSubstringOnlyIsNotHit(t *testing.T) {
 	f.AddCommand("pacman", []string{"-Ssq", "^yay$"}, []byte(""), nil)
 	f.AddPath("paru", "/usr/bin/paru")
 	f.AddCommand("paru", []string{"-Ssq", "yay"}, []byte("yay-bin\nyay-git\n"), nil)
-	c := New(f, Dirs{Cache: t.TempDir(), DB: t.TempDir(), Pkgfile: t.TempDir()})
+	c := New(f, Dirs{
+		Cache:      t.TempDir(),
+		DB:         t.TempDir(),
+		Pkgfile:    t.TempDir(),
+		PacmanSync: populatedSyncDir(t),
+	})
 
 	got, err := c.Precedence("yay")
 	if err != nil {
@@ -258,7 +270,12 @@ func TestPrecedence_AURHitViaYay(t *testing.T) {
 	f.AddCommand("pacman", []string{"-Ssq", "^yay$"}, []byte(""), nil)
 	f.AddPath("yay", "/usr/bin/yay")
 	f.AddCommand("yay", []string{"-Ssq", "yay"}, []byte("yay\n"), nil)
-	c := New(f, Dirs{Cache: t.TempDir(), DB: t.TempDir(), Pkgfile: t.TempDir()})
+	c := New(f, Dirs{
+		Cache:      t.TempDir(),
+		DB:         t.TempDir(),
+		Pkgfile:    t.TempDir(),
+		PacmanSync: populatedSyncDir(t),
+	})
 
 	got, err := c.Precedence("yay")
 	if err != nil {
@@ -282,6 +299,331 @@ func TestPrecedence_RepoHitStillUsesAnchoredRegex(t *testing.T) {
 	}
 	if got != PrecedenceRepo {
 		t.Errorf("Precedence(libstdc++6) = %q, want %q", got, PrecedenceRepo)
+	}
+}
+
+// fakeExitError produces a real *osexec.ExitError with the requested exit
+// status and stderr payload, matching what os/exec.Cmd.Output populates when a
+// subprocess fails.
+func fakeExitError(t *testing.T, code int, stderr string) error {
+	t.Helper()
+	err := osexec.Command("sh", "-c", "exit $1", "--", strconv.Itoa(code)).Run()
+	var ee *osexec.ExitError
+	if !errors.As(err, &ee) {
+		t.Fatalf("expected *exec.ExitError for exit %d, got %T (%v)", code, err, err)
+	}
+	ee.Stderr = []byte(stderr)
+	return ee
+}
+
+// populatedSyncDir creates a temp directory containing a readable core.db file
+// representing a synced pacman database directory.
+func populatedSyncDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "core.db"), []byte("db"), 0o600); err != nil {
+		t.Fatalf("write core.db fixture: %v", err)
+	}
+	return dir
+}
+
+// TestPrecedence_MissingSyncDBStderrAborts proves that pacman exiting 1 with
+// stderr (such as a missing sync DB warning on a host that never ran
+// `pacman -Sy`) aborts the repo-precedence gate rather than returning
+// PrecedenceNone.
+func TestPrecedence_MissingSyncDBStderrAborts(t *testing.T) {
+	tests := []struct {
+		name   string
+		stderr string
+		want   string
+	}{
+		{
+			name:   "missing sync db warning",
+			stderr: "warning: database file for 'core' does not exist\n",
+			want:   "database file for 'core' does not exist",
+		},
+		{
+			name:   "localized missing sync db warning",
+			stderr: "advertencia: el archivo de la base de datos para «core» no existe\n",
+			want:   "base de datos",
+		},
+		{
+			name:   "unreadable sync db error",
+			stderr: "error: could not open file /var/lib/pacman/sync/core.db: Permission denied\n",
+			want:   "Permission denied",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := exectest.NewFake()
+			f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil,
+				fakeExitError(t, 1, tt.stderr))
+			f.AddPath("paru", "/usr/bin/paru")
+			// Even if the sync dir has a readable core.db, stderr from pacman
+			// (e.g. a second repo DB missing or unreadable) must still abort.
+			c := New(f, Dirs{
+				Cache:      t.TempDir(),
+				DB:         t.TempDir(),
+				Pkgfile:    t.TempDir(),
+				PacmanSync: populatedSyncDir(t),
+			})
+
+			got, err := c.Precedence("bash")
+			if err == nil {
+				t.Fatalf("Precedence(bash) = (%q, nil), want error", got)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %q, want it to contain %q", err.Error(), tt.want)
+			}
+			for _, call := range f.CallsSnapshot() {
+				if call.Name == "paru" {
+					t.Errorf("AUR helper %q ran after pacman query failure", call.Name)
+				}
+			}
+		})
+	}
+}
+
+// TestPrecedence_Exit1EmptyStderr_ChecksSyncDB proves that before trusting an
+// exit-1 "no match" with empty stderr, Precedence verifies that pacman's sync
+// database directory exists and contains readable *.db files.
+func TestPrecedence_Exit1EmptyStderr_ChecksSyncDB(t *testing.T) {
+	t.Run("missing sync dir aborts", func(t *testing.T) {
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil, fakeExitError(t, 1, ""))
+		missing := filepath.Join(t.TempDir(), "does-not-exist")
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: missing,
+		})
+
+		got, err := c.Precedence("bash")
+		if err == nil {
+			t.Fatalf("Precedence(bash) = (%q, nil), want error for missing sync dir", got)
+		}
+		if !strings.Contains(err.Error(), "missing or unreadable") {
+			t.Errorf("error = %q, want it to mention missing or unreadable", err.Error())
+		}
+	})
+
+	t.Run("empty sync dir aborts", func(t *testing.T) {
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil, fakeExitError(t, 1, ""))
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: t.TempDir(),
+		})
+
+		got, err := c.Precedence("bash")
+		if err == nil {
+			t.Fatalf("Precedence(bash) = (%q, nil), want error for empty sync dir", got)
+		}
+		if !strings.Contains(err.Error(), "no *.db files") {
+			t.Errorf("error = %q, want it to mention no *.db files", err.Error())
+		}
+	})
+
+	t.Run("unreadable db file aborts", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root bypasses file permission checks")
+		}
+		syncDir := populatedSyncDir(t)
+		badDB := filepath.Join(syncDir, "extra.db")
+		if err := os.WriteFile(badDB, []byte("db"), 0o000); err != nil {
+			t.Fatalf("write unreadable extra.db: %v", err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(badDB, 0o600) })
+
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil, fakeExitError(t, 1, ""))
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: syncDir,
+		})
+
+		got, err := c.Precedence("bash")
+		if err == nil {
+			t.Fatalf("Precedence(bash) = (%q, nil), want error for unreadable db file", got)
+		}
+		if !strings.Contains(err.Error(), "unreadable") {
+			t.Errorf("error = %q, want it to mention unreadable", err.Error())
+		}
+	})
+
+	t.Run("zero-byte db file aborts", func(t *testing.T) {
+		syncDir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(syncDir, "core.db"), nil, 0o600); err != nil {
+			t.Fatalf("write empty core.db: %v", err)
+		}
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil, fakeExitError(t, 1, ""))
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: syncDir,
+		})
+
+		got, err := c.Precedence("bash")
+		if err == nil {
+			t.Fatalf("Precedence(bash) = (%q, nil), want error for zero-byte db file", got)
+		}
+		if !strings.Contains(err.Error(), "empty") {
+			t.Errorf("error = %q, want it to mention empty", err.Error())
+		}
+	})
+
+	t.Run("dotfile, directories, and dir symlinks do not satisfy db check", func(t *testing.T) {
+		syncDir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(syncDir, ".db"), []byte("x"), 0o600); err != nil {
+			t.Fatalf("write .db: %v", err)
+		}
+		if err := os.Mkdir(filepath.Join(syncDir, "core.db"), 0o700); err != nil {
+			t.Fatalf("mkdir core.db: %v", err)
+		}
+		targetDir := t.TempDir()
+		if err := os.Symlink(targetDir, filepath.Join(syncDir, "extra.db")); err != nil {
+			t.Fatalf("symlink extra.db: %v", err)
+		}
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil, fakeExitError(t, 1, ""))
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: syncDir,
+		})
+
+		if got, err := c.Precedence("bash"); err == nil {
+			t.Fatalf("Precedence(bash) = (%q, nil), want error when no real *.db files exist", got)
+		}
+	})
+
+	t.Run("broken db symlink aborts", func(t *testing.T) {
+		syncDir := populatedSyncDir(t)
+		if err := os.Symlink(filepath.Join(syncDir, "missing-target"), filepath.Join(syncDir, "extra.db")); err != nil {
+			t.Fatalf("symlink broken extra.db: %v", err)
+		}
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil, fakeExitError(t, 1, ""))
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: syncDir,
+		})
+
+		if got, err := c.Precedence("bash"); err == nil {
+			t.Fatalf("Precedence(bash) = (%q, nil), want error for broken db symlink", got)
+		}
+	})
+
+	t.Run("exit 2 with empty stderr aborts", func(t *testing.T) {
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^bash$"}, nil, fakeExitError(t, 2, ""))
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: populatedSyncDir(t),
+		})
+
+		if got, err := c.Precedence("bash"); err == nil {
+			t.Fatalf("Precedence(bash) = (%q, nil), want error for exit status 2", got)
+		}
+	})
+
+	t.Run("populated readable sync dir allows genuine no-match and checks AUR", func(t *testing.T) {
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^zzznope$"}, nil, fakeExitError(t, 1, ""))
+		f.AddPath("paru", "/usr/bin/paru")
+		f.AddCommand("paru", []string{"-Ssq", "zzznope"}, []byte("zzznope\n"), nil)
+		c := New(f, Dirs{
+			Cache:      t.TempDir(),
+			DB:         t.TempDir(),
+			Pkgfile:    t.TempDir(),
+			PacmanSync: populatedSyncDir(t),
+		})
+
+		got, err := c.Precedence("zzznope")
+		if err != nil {
+			t.Fatalf("Precedence(zzznope) error = %v, want nil", err)
+		}
+		if got != PrecedenceAUR {
+			t.Errorf("Precedence(zzznope) = %q, want %q", got, PrecedenceAUR)
+		}
+	})
+}
+
+// TestPrecedence_Exit1EmptyStderr_UsesPacmanConfDBPath proves that when
+// Dirs.PacmanSync is unset, `pacman-conf DBPath` locates the sync directory.
+func TestPrecedence_Exit1EmptyStderr_UsesPacmanConfDBPath(t *testing.T) {
+	t.Run("aborts when configured DBPath sync dir is empty", func(t *testing.T) {
+		dbRoot := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dbRoot, "sync"), 0o700); err != nil {
+			t.Fatalf("mkdir syncDir: %v", err)
+		}
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^zzznope$"}, nil, fakeExitError(t, 1, ""))
+		f.AddCommand("pacman-conf", []string{"DBPath"}, []byte(dbRoot+"\n"), nil)
+		c := New(f, Dirs{Cache: t.TempDir(), DB: t.TempDir(), Pkgfile: t.TempDir()})
+
+		if _, err := c.Precedence("zzznope"); err == nil {
+			t.Fatal("Precedence(zzznope) error = nil, want error for empty DBPath/sync")
+		}
+	})
+
+	t.Run("passes once configured DBPath sync dir has a readable db", func(t *testing.T) {
+		dbRoot := t.TempDir()
+		syncDir := filepath.Join(dbRoot, "sync")
+		if err := os.MkdirAll(syncDir, 0o700); err != nil {
+			t.Fatalf("mkdir syncDir: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(syncDir, "core.db"), []byte("db"), 0o600); err != nil {
+			t.Fatalf("write core.db: %v", err)
+		}
+		f := exectest.NewFake()
+		f.AddCommand("pacman", []string{"-Ssq", "^zzznope$"}, nil, fakeExitError(t, 1, ""))
+		f.AddCommand("pacman-conf", []string{"DBPath"}, []byte(dbRoot+"\n"), nil)
+		c := New(f, Dirs{Cache: t.TempDir(), DB: t.TempDir(), Pkgfile: t.TempDir()})
+
+		got, err := c.Precedence("zzznope")
+		if err != nil {
+			t.Fatalf("Precedence(zzznope) error = %v, want nil", err)
+		}
+		if got != PrecedenceNone {
+			t.Errorf("Precedence(zzznope) = %q, want %q", got, PrecedenceNone)
+		}
+	})
+}
+
+// TestCheckDeps_MissingSyncDBAborts proves CheckDeps also aborts rather than
+// reporting every dependency as unresolvable when pacman's sync DB is missing.
+func TestCheckDeps_MissingSyncDBAborts(t *testing.T) {
+	f := exectest.NewFake()
+	f.AddCommand("pacman", []string{"-T", "libxss"}, []byte("libxss\n"), fakeExitError(t, 127, ""))
+	f.AddCommand("pacman", []string{"-Ssq", "^libxss$"}, nil,
+		fakeExitError(t, 1, "warning: database file for 'core' does not exist\n"))
+	c := New(f, Dirs{
+		Cache:      t.TempDir(),
+		DB:         t.TempDir(),
+		Pkgfile:    t.TempDir(),
+		PacmanSync: populatedSyncDir(t),
+	})
+
+	_, _, err := c.CheckDeps([]string{"libxss"})
+	if err == nil {
+		t.Fatal("CheckDeps() error = nil, want error for missing sync DB")
+	}
+	if !strings.Contains(err.Error(), "database file for 'core' does not exist") {
+		t.Errorf("error = %q, want it to include pacman stderr", err.Error())
 	}
 }
 

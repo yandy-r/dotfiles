@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -136,10 +138,14 @@ func newDebEnv(t *testing.T) *debEnv {
 	if err := os.WriteFile(filepath.Join(pkgfileDir, "core.files.000"), nil, 0o600); err != nil {
 		t.Fatalf("write pkgfile fixture: %v", err)
 	}
+	syncDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(syncDir, "core.db"), []byte("db"), 0o600); err != nil {
+		t.Fatalf("write pacman sync db fixture: %v", err)
+	}
 
-	origDB, origPkg := debDBDir, debPkgfileDir
-	debDBDir, debPkgfileDir = dbDir, pkgfileDir
-	t.Cleanup(func() { debDBDir, debPkgfileDir = origDB, origPkg })
+	origDB, origPkg, origSync := debDBDir, debPkgfileDir, debPacmanSyncDir
+	debDBDir, debPkgfileDir, debPacmanSyncDir = dbDir, pkgfileDir, syncDir
+	t.Cleanup(func() { debDBDir, debPkgfileDir, debPacmanSyncDir = origDB, origPkg, origSync })
 
 	// Acquire stages into the cache dir; point it at a temp dir so tests never
 	// touch the developer's real ~/.cache.
@@ -335,6 +341,33 @@ func TestRunDeb_PrecedenceGate(t *testing.T) {
 		}
 		if !ranAny(env.runner.CallsSnapshot(), "debtap") {
 			t.Error("debtap did not run under --force")
+		}
+	})
+
+	t.Run("aborts when pacman sync DB is missing", func(t *testing.T) {
+		env := newDebEnv(t)
+		err := osexec.Command("sh", "-c", "exit 1").Run()
+		var ee *osexec.ExitError
+		if !errors.As(err, &ee) {
+			t.Fatalf("expected *exec.ExitError, got %T (%v)", err, err)
+		}
+		ee.Stderr = []byte("warning: database file for 'core' does not exist\n")
+		env.runner.AddCommand("pacman", []string{"-Ssq", "^slack-desktop$"}, nil, ee)
+
+		var stdout, stderr bytes.Buffer
+		code := runDeb([]string{env.debPath, "--out-dir", env.outDir, "--force"},
+			&stdout, &stderr, env.runner)
+		if code != 1 {
+			t.Fatalf("runDeb() = %d, want 1", code)
+		}
+		if !strings.Contains(stderr.String(), "database file for 'core' does not exist") {
+			t.Errorf("stderr missing pacman sync DB diagnostic\ngot:\n%s", stderr.String())
+		}
+		if strings.Contains(stdout.String(), "precedence=") {
+			t.Errorf("stdout must not report precedence when the gate failed\ngot:\n%s", stdout.String())
+		}
+		if ranAny(env.runner.CallsSnapshot(), "debtap") {
+			t.Error("debtap ran despite missing pacman sync DB")
 		}
 	})
 }
