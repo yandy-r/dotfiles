@@ -26,6 +26,9 @@ local and CI runs report the same findings. Run `mise install golangci-lint` bef
 bump: without the binary, `bin/lint.sh --go` (and so `npm run lint` and the lefthook hooks) fails. A bump also needs the
 new tarball checksum in `GOLANGCI_LINT_SHA256` in `.github/workflows/shell.yml`.
 
+`TestWithContext_Cancel_RealSudo` runs only with `DOTF_TEST_REAL_SUDO=1`, a non-root user and passwordless
+sudo. CI's `test` job sets it; locally, run it in a throwaway container. A fake `sudo` covers the same path by default.
+
 `internal/backend/route_matrix_test.go` checks the real manifest offline. Each package family with two or more
 entries that `--only <name>` expands (`<name>` plus any `manifest.PlatformSiblingSuffixes` sibling) must
 have exactly one applicable route on every {debian, redhat, arch, macos} × {x86_64, arm64} host. A

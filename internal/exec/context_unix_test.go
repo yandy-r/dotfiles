@@ -110,6 +110,103 @@ func testCancelKillsGrandchild(t *testing.T) {
 	}
 }
 
+// TestWithContext_Cancel_SudoRelaysSIGTERM is the YAN-2538 regression pin: a
+// canceled sudo child gets SIGTERM, which it relays to its root-owned command,
+// before any SIGKILL. A fake sudo stands in for the real one, which
+// TestWithContext_Cancel_RealSudo covers.
+func TestWithContext_Cancel_SudoRelaysSIGTERM(t *testing.T) {
+	forEachTTYMode(t, func(t *testing.T) {
+		marker := filepath.Join(t.TempDir(), "relayed")
+		// Like sudo: pass the SIGTERM on, wait for the command, then exit.
+		elapsed := cancelFakeSudo(t, `sleep 30 &
+child=$!
+trap 'kill -TERM "$child"; wait "$child"; echo TERM > "$2"; exit 143' TERM
+echo $$ > "$1"
+wait "$child"
+`, marker)
+		if _, err := os.Stat(marker); err != nil {
+			t.Errorf("sudo was killed before it could relay SIGTERM: %v", err)
+		}
+		if elapsed >= sudoGrace {
+			t.Errorf("Run() took %v, want a return as soon as sudo exits", elapsed)
+		}
+	})
+}
+
+// TestWithContext_Cancel_SudoIgnoringSIGTERMIsKilled checks the fallback: a
+// sudo that does not stop within the grace period is SIGKILLed.
+func TestWithContext_Cancel_SudoIgnoringSIGTERMIsKilled(t *testing.T) {
+	orig := sudoGrace
+	sudoGrace = 300 * time.Millisecond
+	t.Cleanup(func() { sudoGrace = orig })
+	forEachTTYMode(t, func(t *testing.T) {
+		elapsed := cancelFakeSudo(t, `trap '' TERM
+echo $$ > "$1"
+sleep 30 &
+wait
+`)
+		if elapsed < sudoGrace {
+			t.Errorf("Run() returned after %v, before the %v grace period", elapsed, sudoGrace)
+		}
+	})
+}
+
+func forEachTTYMode(t *testing.T, test func(*testing.T)) {
+	for name, owns := range map[string]bool{"foreground tty": true, "own group": false} {
+		t.Run(name, func(t *testing.T) {
+			forceForegroundTTY(t, owns)
+			test(t)
+		})
+	}
+}
+
+// cancelFakeSudo runs body as a script named sudo with a pid file as $1 and
+// args after it, cancels the run once the pid file appears, and returns how long
+// the run took to return. The run must fail and the script must be gone.
+func cancelFakeSudo(t *testing.T, body string, args ...string) time.Duration {
+	t.Helper()
+	dir := t.TempDir()
+	sudo := filepath.Join(dir, "sudo")
+	if err := os.WriteFile(sudo, []byte("#!/bin/sh\n"+body), 0o700); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	pidfile := filepath.Join(dir, "sudo.pid")
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	done := make(chan error, 1)
+	go func() { done <- WithContext(ctx, New()).Run(sudo, append([]string{pidfile}, args...)...) }()
+
+	pid := waitForPID(t, pidfile)
+	start := time.Now()
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("Run() error = nil, want a cancellation error")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run() did not return within 10s of cancel")
+	}
+	elapsed := time.Since(start)
+	if !processExited(t, pid) {
+		t.Errorf("sudo pid %d still running after cancel", pid)
+	}
+	return elapsed
+}
+
+func waitForPID(t *testing.T, pidfile string) int {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if data, err := os.ReadFile(pidfile); err == nil {
+			if n, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && n > 0 {
+				return n
+			}
+		}
+	}
+	t.Fatalf("no pid appeared in %s", pidfile)
+	return 0
+}
+
 func processExited(t *testing.T, pid int) bool {
 	t.Helper()
 	err := syscall.Kill(pid, 0)
