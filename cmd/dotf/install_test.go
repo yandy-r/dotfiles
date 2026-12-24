@@ -508,6 +508,47 @@ func TestInstallPackage_AlreadyInstalledGate(t *testing.T) {
 	})
 }
 
+// TestPerformPackage_ForceReachesToolchain: --force on an installed uv package
+// runs `uv tool install --force`; without it the gate skips the package, and a
+// fresh install stays unforced.
+func TestPerformPackage_ForceReachesToolchain(t *testing.T) {
+	pkg := manifest.Package{Name: "black", Backend: manifest.BackendToolchain, Tool: "uv", Tag: "26.10.1"}
+	tests := []struct {
+		name       string
+		installed  bool
+		force      bool
+		wantStatus string
+		wantArgs   []string // nil: no uv call
+	}{
+		{"installed, force", true, true, "ok", []string{"tool", "install", "--force", "black==26.10.1"}},
+		{"installed, no force", true, false, "already-installed", nil},
+		{"missing, no force", false, false, "ok", []string{"tool", "install", "black==26.10.1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			fake := archPacmanFake(t)
+			fake.AddPath("uv", "/usr/bin/uv")
+			if tt.installed {
+				fake.AddPath("black", "/usr/bin/black")
+			}
+			res := performPackage(testDriftEngine(t, fake), backend.ActionInstall, pkg, archInfo(), tt.force)
+			if res.status != tt.wantStatus {
+				t.Errorf("status = %q (%v), want %q", res.status, res.err, tt.wantStatus)
+			}
+			var got []string
+			for _, c := range fake.CallsSnapshot() {
+				if c.Name == "uv" {
+					got = c.Args
+				}
+			}
+			if !slices.Equal(got, tt.wantArgs) {
+				t.Errorf("uv args = %v, want %v", got, tt.wantArgs)
+			}
+		})
+	}
+}
+
 // TestRunInstall_NotApplicableBackendExitsZero is the command-level issue #14
 // regression test: on a pacman host, the repo package is reported as
 // not-applicable, never attempted, and the run exits 0.

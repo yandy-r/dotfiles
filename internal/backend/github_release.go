@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -47,7 +48,8 @@ func releaseTokens(info platform.Info) (osToken, archToken string) {
 }
 
 // Install downloads a verified GitHub release asset, extracts (or places) it,
-// and puts the package binary on PATH (~/.local/bin/<Binary||Name>).
+// and puts the package binary on PATH (~/.local/bin/<Binary||Name>), along with
+// any ExtraBinaries from the same archive.
 //
 // When the lock carries an artifact for (pkg.Name, host tokens) it downloads
 // the LOCKED asset from the LOCKED tag and verifies the LOCKED sha256,
@@ -62,7 +64,6 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 		return err
 	}
 
-	target := binaryName(pkg)
 	downloadURL := githubReleaseURL(pkg.Repo, tag, asset)
 
 	stagingDir, err := os.MkdirTemp("", "dotf-ghr-*")
@@ -75,13 +76,15 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 		return err
 	}
 
-	binaryPath, err := findReleaseBinary(stagingDir, target)
+	binaries, err := findReleaseBinaries(stagingDir, pkg)
 	if err != nil {
 		return err
 	}
 	if wantSHA != "" {
-		if binSHA, err := fileSHA256(binaryPath); err == nil {
-			b.hashCache.put(wantSHA, target, binSHA)
+		for _, bin := range binaries {
+			if binSHA, err := fileSHA256(bin.path); err == nil {
+				b.hashCache.put(wantSHA, bin.name, binSHA)
+			}
 		}
 	}
 
@@ -89,13 +92,8 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(installDir, 0o755); err != nil {
-		return fmt.Errorf("create install directory %q: %w", installDir, err)
-	}
-
-	dest := filepath.Join(installDir, target)
-	if err := replaceFile(binaryPath, dest, 0o755); err != nil {
-		return fmt.Errorf("install %q: %w", target, err)
+	if err := installReleaseBinaries(binaries, installDir); err != nil {
+		return err
 	}
 
 	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: tag, SHA256: wantSHA, Asset: asset})
@@ -157,12 +155,13 @@ func (b *githubReleaseBackend) updateOrAdopt(pkg manifest.Package, info platform
 	return adopted, err
 }
 
-// verifyOrInstall checks whether ~/.local/bin/<target> already matches the
-// pinned release binary. When it matches (directly against wantSHA for bare
-// binaries, via the extracted-binary hash cache, or after downloading and
-// verifying the archive in staging), it writes the receipt without replacing
-// the installed binary and returns adopted=true. On a mismatch it either
-// returns AdoptMismatch (replaceOnMismatch=false) or replaces the binary from
+// verifyOrInstall checks whether every ~/.local/bin/<target> (the primary binary
+// and any ExtraBinaries) already matches the pinned release binary. When they
+// all match (directly against wantSHA for bare binaries, via the
+// extracted-binary hash cache, or after downloading and verifying the archive
+// in staging), it writes the receipt without replacing the installed binaries
+// and returns adopted=true. On a mismatch it either
+// returns AdoptMismatch (replaceOnMismatch=false) or replaces the binaries from
 // the already-extracted staging tree in a single pass (replaceOnMismatch=true).
 func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platform.Info, replaceOnMismatch bool) (adopted bool, reason string, err error) {
 	tag, asset, wantSHA, err := b.resolveInstallCoords(pkg, info)
@@ -176,53 +175,50 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 		return false, "", b.Install(pkg, info)
 	}
 
-	target := binaryName(pkg)
+	targets := binaryNames(pkg)
 	installDir, err := b.installDir()
 	if err != nil {
 		return false, "", err
 	}
-	dest := filepath.Join(installDir, target)
 	rec := Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: tag, SHA256: wantSHA, Asset: asset}
-
-	var destSHA string
-	if fi, statErr := os.Stat(dest); statErr == nil && fi.Mode().IsRegular() {
-		sum, hashErr := fileSHA256(dest)
-		if hashErr != nil {
-			if !replaceOnMismatch {
-				return false, "", fmt.Errorf("hash installed binary %q: %w", dest, hashErr)
-			}
-		} else {
-			destSHA = sum
+	adopt := func() (bool, string, error) {
+		if err := b.receipts.write(rec); err != nil {
+			return false, "", err
 		}
+		return true, "", nil
 	}
-	if destSHA == "" && !replaceOnMismatch {
-		return false, fmt.Sprintf("installed binary %q not found at %s", target, dest), nil
+	mismatch := func(target string) string {
+		return fmt.Sprintf("installed binary %q does not match pinned %s", target, tag)
 	}
 
-	if destSHA != "" {
+	installed, absent, err := hashInstalled(installDir, targets)
+	if err != nil && !replaceOnMismatch {
+		return false, "", err
+	}
+	if absent != "" && !replaceOnMismatch {
+		return false, fmt.Sprintf("installed binary %q not found at %s", absent, filepath.Join(installDir, absent)), nil
+	}
+
+	if len(installed) == len(targets) {
 		// Bare-binary fast path: the pinned asset SHA-256 is the binary's own
 		// SHA-256, so a match verifies the binary with no download. Require
 		// detectFormat(dest) == "binary" (matching fetchVerifyExtract) so an
-		// archive placed at dest never passes as an installed executable.
-		if strings.EqualFold(destSHA, wantSHA) {
-			if format, fmtErr := detectFormat(dest); fmtErr == nil && format == "binary" {
-				if err := b.receipts.write(rec); err != nil {
-					return false, "", err
-				}
-				return true, "", nil
+		// archive placed at dest never passes as an installed executable. A
+		// bare asset holds one binary, so it cannot vouch for extras.
+		if len(targets) == 1 && strings.EqualFold(installed[targets[0]], wantSHA) {
+			if format, fmtErr := detectFormat(filepath.Join(installDir, targets[0])); fmtErr == nil && format == "binary" {
+				return adopt()
 			}
 		}
 		// Cached extracted-binary hash path: a prior verified extraction of
-		// this exact archive SHA-256 already recorded the binary's digest.
-		if cachedSHA, ok := b.hashCache.get(wantSHA, target); ok {
-			if strings.EqualFold(destSHA, cachedSHA) {
-				if err := b.receipts.write(rec); err != nil {
-					return false, "", err
-				}
-				return true, "", nil
+		// this exact archive SHA-256 already recorded each binary's digest.
+		if cached, ok := b.cachedHashes(wantSHA, targets); ok {
+			differs := firstMismatch(targets, installed, cached)
+			if differs == "" {
+				return adopt()
 			}
 			if !replaceOnMismatch {
-				return false, fmt.Sprintf("installed binary %q does not match pinned %s", target, tag), nil
+				return false, mismatch(differs), nil
 			}
 		}
 	}
@@ -238,47 +234,95 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 		return false, "", err
 	}
 
-	binaryPath, err := findReleaseBinary(stagingDir, target)
+	binaries, err := findReleaseBinaries(stagingDir, pkg)
 	if err != nil {
 		return false, "", err
 	}
-	extractedSHA, err := fileSHA256(binaryPath)
-	if err != nil {
-		return false, "", fmt.Errorf("hash extracted binary %q: %w", target, err)
+	extracted := make(map[string]string, len(binaries))
+	for _, bin := range binaries {
+		sum, err := fileSHA256(bin.path)
+		if err != nil {
+			return false, "", fmt.Errorf("hash extracted binary %q: %w", bin.name, err)
+		}
+		extracted[bin.name] = sum
+		b.hashCache.put(wantSHA, bin.name, sum)
 	}
-	b.hashCache.put(wantSHA, target, extractedSHA)
 
-	// Re-hash dest after the download and extraction window so a binary
-	// replaced concurrently while downloading is never certified by a stale
-	// pre-download digest.
-	if fi, statErr := os.Stat(dest); statErr == nil && fi.Mode().IsRegular() {
-		currentSHA, hashErr := fileSHA256(dest)
-		if hashErr != nil && !replaceOnMismatch {
-			return false, "", fmt.Errorf("hash installed binary %q: %w", dest, hashErr)
-		}
-		if hashErr == nil && strings.EqualFold(currentSHA, extractedSHA) {
-			if err := b.receipts.write(rec); err != nil {
-				return false, "", err
-			}
-			return true, "", nil
-		}
+	// Re-hash the installed binaries after the download and extraction window
+	// so one replaced concurrently while downloading is never certified by a
+	// stale pre-download digest.
+	installed, _, err = hashInstalled(installDir, targets)
+	if err != nil && !replaceOnMismatch {
+		return false, "", err
+	}
+	differs := firstMismatch(targets, installed, extracted)
+	if differs == "" {
+		return adopt()
 	}
 	if !replaceOnMismatch {
-		return false, fmt.Sprintf("installed binary %q does not match pinned %s", target, tag), nil
+		return false, mismatch(differs), nil
 	}
 
-	if err := os.MkdirAll(installDir, 0o755); err != nil {
-		return false, "", fmt.Errorf("create install directory %q: %w", installDir, err)
-	}
-	if err := replaceFile(binaryPath, dest, 0o755); err != nil {
-		return false, "", fmt.Errorf("install %q: %w", target, err)
+	if err := installReleaseBinaries(binaries, installDir); err != nil {
+		return false, "", err
 	}
 	return false, "", b.receipts.record(rec)
 }
 
+// hashInstalled returns the SHA-256 of each target that is a regular file in
+// installDir. absent names the first target that is not there. An unreadable
+// target is left out of sums and its error returned with the rest.
+func hashInstalled(installDir string, targets []string) (sums map[string]string, absent string, err error) {
+	sums = make(map[string]string, len(targets))
+	for _, target := range targets {
+		dest := filepath.Join(installDir, target)
+		if !isRegularFile(dest) {
+			if absent == "" {
+				absent = target
+			}
+			continue
+		}
+		sum, hashErr := fileSHA256(dest)
+		if hashErr != nil {
+			if err == nil {
+				err = fmt.Errorf("hash installed binary %q: %w", dest, hashErr)
+			}
+			continue
+		}
+		sums[target] = sum
+	}
+	return sums, absent, err
+}
+
+// cachedHashes returns the cached extracted digest of every target, or ok=false
+// when any of them is not cached for archiveSHA.
+func (b *githubReleaseBackend) cachedHashes(archiveSHA string, targets []string) (map[string]string, bool) {
+	sums := make(map[string]string, len(targets))
+	for _, target := range targets {
+		sum, ok := b.hashCache.get(archiveSHA, target)
+		if !ok {
+			return nil, false
+		}
+		sums[target] = sum
+	}
+	return sums, true
+}
+
+// firstMismatch returns the first target whose digest in have is missing or
+// differs from want, or "" when all of them match.
+func firstMismatch(targets []string, have, want map[string]string) string {
+	for _, target := range targets {
+		if have[target] == "" || !strings.EqualFold(have[target], want[target]) {
+			return target
+		}
+	}
+	return ""
+}
+
 // Update re-installs the package: it re-downloads the pinned (or locked) asset,
-// re-verifies its checksum, and overwrites ~/.local/bin/<Binary||Name>. Bumping
-// the manifest tag/lock is what moves the version; Update converges the host to it.
+// re-verifies its checksum, and overwrites ~/.local/bin/<Binary||Name> and any
+// ExtraBinaries. Bumping the manifest tag/lock is what moves the version; Update
+// converges the host to it.
 func (b *githubReleaseBackend) Update(pkg manifest.Package, info platform.Info) error {
 	return b.Install(pkg, info)
 }
@@ -348,9 +392,20 @@ func (b *githubReleaseBackend) Installed(pkg manifest.Package, _ platform.Info) 
 // an auto-detected asset needs the release page, so it is not compared. A
 // binary away from ~/.local/bin/<Binary||Name> is foreign; a receipt-less one
 // there is a dotf install from before receipts (unknown).
+//
+// Presence follows the primary binary, so --update and --adopt still reach a
+// dotf install that lacks an extra (one from before the extra_binaries entry).
+// Its receipt reads as outdated, not current. A foreign primary without its
+// extras is missing, as Installed says: install then places dotf's own set.
 func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
-	installed, err := probeInstalled(b.r, pkg)
+	primary := pkg
+	primary.ExtraBinaries = nil
+	installed, err := probeInstalled(b.r, primary)
 	if err != nil || !installed {
+		return PackageState{State: StateMissing}, err
+	}
+	complete, err := probeInstalled(b.r, pkg)
+	if err != nil {
 		return PackageState{State: StateMissing}, err
 	}
 
@@ -364,13 +419,23 @@ func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (
 		want = receiptPin{Version: lockedTag, SHA256: art.SHA256, Asset: art.Asset}
 	}
 
-	loc := locElsewhere
+	loc, extrasOwned := locElsewhere, true
 	if dir, err := b.installDir(); err == nil {
-		if fi, err := os.Stat(filepath.Join(dir, binaryName(pkg))); err == nil && fi.Mode().IsRegular() {
+		if isRegularFile(filepath.Join(dir, binaryName(pkg))) {
 			loc = locOwned
 		}
+		for _, extra := range pkg.ExtraBinaries {
+			extrasOwned = extrasOwned && isRegularFile(filepath.Join(dir, extra))
+		}
 	}
-	return b.receipts.state(pkg, want, loc), nil
+	ps := b.receipts.state(pkg, want, loc)
+	switch {
+	case ps.State == StateForeign && !complete:
+		return PackageState{State: StateMissing}, nil
+	case ps.State == StateCurrent && !extrasOwned:
+		ps.State = StateOutdated
+	}
+	return ps, nil
 }
 
 // recheckSidecar implements sidecarProber through resolveAsset, the resolver
@@ -447,6 +512,66 @@ func binaryName(pkg manifest.Package) string {
 		return pkg.Binary
 	}
 	return pkg.Name
+}
+
+// binaryNames is every executable the package installs: binaryName first, then
+// its ExtraBinaries.
+func binaryNames(pkg manifest.Package) []string {
+	return append([]string{binaryName(pkg)}, pkg.ExtraBinaries...)
+}
+
+// isRegularFile reports whether path is (or links to) a regular file.
+func isRegularFile(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// releaseBinary is one executable found in the staging tree and the name it is
+// installed under.
+type releaseBinary struct {
+	name, path string
+}
+
+// findReleaseBinaries locates every binary pkg installs in the staging tree of
+// the checksum-verified asset, the primary one first. With extras, every binary
+// must match by name: findReleaseBinary's sole-file fallback would install one
+// file under two names.
+func findReleaseBinaries(root string, pkg manifest.Package) ([]releaseBinary, error) {
+	names := binaryNames(pkg)
+	found := make([]releaseBinary, 0, len(names))
+	for _, name := range names {
+		path, err := findReleaseBinary(root, name)
+		if err != nil {
+			return nil, err
+		}
+		if len(names) > 1 && filepath.Base(path) != name {
+			return nil, fmt.Errorf("github-release: binary %q not found in release archive", name)
+		}
+		found = append(found, releaseBinary{name: name, path: path})
+	}
+	return found, nil
+}
+
+// installReleaseBinaries puts binaries into installDir, creating it if needed.
+// A directory in the way of any of them fails before one is placed. The primary
+// binary (first) goes last, so a failed first install never leaves it on PATH
+// without its extras.
+func installReleaseBinaries(binaries []releaseBinary, installDir string) error {
+	if err := os.MkdirAll(installDir, 0o755); err != nil {
+		return fmt.Errorf("create install directory %q: %w", installDir, err)
+	}
+	for _, bin := range binaries {
+		dest := filepath.Join(installDir, bin.name)
+		if fi, err := os.Lstat(dest); err == nil && fi.IsDir() {
+			return fmt.Errorf("install %q: %q is a directory", bin.name, dest)
+		}
+	}
+	for _, bin := range slices.Backward(binaries) {
+		if err := replaceFile(bin.path, filepath.Join(installDir, bin.name), 0o755); err != nil {
+			return fmt.Errorf("install %q: %w", bin.name, err)
+		}
+	}
+	return nil
 }
 
 // findReleaseBinary locates the installed binary in the extracted/placed

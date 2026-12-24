@@ -27,6 +27,20 @@ version = 1
     sha256 = '73f5e76c6a3b5e0d731e1134a7c38575df6ec96c646192095a3be2d4d0d6c1fc'
 
   [[package.artifact]]
+    os = 'macos'
+    arch = 'amd64'
+    asset = 'github-mcp-server_Darwin_x86_64.tar.gz'
+    binary = 'github-mcp-server'
+    sha256 = '7ac4d549e0bf37ad9efee7be7913cae4ad50cea8d9d5be1afa9a6dbcee9d1f2c'
+
+  [[package.artifact]]
+    os = 'macos'
+    arch = 'arm64'
+    asset = 'github-mcp-server_Darwin_arm64.tar.gz'
+    binary = 'github-mcp-server'
+    sha256 = '5d9b38511bffc84d2272eb6189129eb721c8900e45784d8ea7eaf25f8d3dd835'
+
+  [[package.artifact]]
     os = 'redhat'
     arch = 'amd64'
     asset = 'github-mcp-server_Linux_x86_64.tar.gz'
@@ -81,6 +95,25 @@ version = 1
     sha256 = 'f55610658e1c2e0d2aaef730b4b2ab885f7f8ba00285ab372bfb14f2e3d5b40d'
 
 [[package]]
+  name = 'herdr-macos'
+  backend = 'github-release'
+  tag = 'v0.8.2'
+
+  [[package.artifact]]
+    os = 'macos'
+    arch = 'amd64'
+    asset = 'herdr-macos-x86_64'
+    binary = 'herdr'
+    sha256 = 'ab50262c8190cd7aa9056d249d255c08c328c3e8716de9cfa29db4f131b8e2c1'
+
+  [[package.artifact]]
+    os = 'macos'
+    arch = 'arm64'
+    asset = 'herdr-macos-aarch64'
+    binary = 'herdr'
+    sha256 = 'a5d4f4d504d8b309c91f811050559300faba31258425f53c50852fc96f6ae574'
+
+[[package]]
   name = 'lazygit-bin'
   backend = 'github-release'
   tag = 'v0.64.1'
@@ -126,6 +159,20 @@ version = 1
     sha256 = 'd4eea36ee6228f6c6bbcf0aea4ebf66fe0e595eedc6cffe628d7b8ba3623390f'
 
   [[package.artifact]]
+    os = 'macos'
+    arch = 'amd64'
+    asset = 'ruff-x86_64-apple-darwin.tar.gz'
+    binary = 'ruff'
+    sha256 = '5e554db9c2663e1b84911446cab0a9fd4aa6d9a14dc751a4869d2f92209dcb70'
+
+  [[package.artifact]]
+    os = 'macos'
+    arch = 'arm64'
+    asset = 'ruff-aarch64-apple-darwin.tar.gz'
+    binary = 'ruff'
+    sha256 = '72a886253072cd1bb6a5978a33a5a7add848ee315a8b0f1589f164a11c26328d'
+
+  [[package.artifact]]
     os = 'redhat'
     arch = 'amd64'
     asset = 'ruff-x86_64-unknown-linux-gnu.tar.gz'
@@ -164,6 +211,20 @@ version = 1
     asset = 'starship-aarch64-unknown-linux-musl.tar.gz'
     binary = 'starship'
     sha256 = '341f5cbf24699fa0b27ec88965ad25f862ea09e15d35a543fd6ffdff1d2aa00d'
+
+  [[package.artifact]]
+    os = 'macos'
+    arch = 'amd64'
+    asset = 'starship-x86_64-apple-darwin.tar.gz'
+    binary = 'starship'
+    sha256 = '344e4d38787e0aa86dd522ae5462e6fb6da1227691f81a79ffed480a4563ccb3'
+
+  [[package.artifact]]
+    os = 'macos'
+    arch = 'arm64'
+    asset = 'starship-aarch64-apple-darwin.tar.gz'
+    binary = 'starship'
+    sha256 = '5362da8cb2928f98f3ce0ffda697cf0f8de70081db000dae316d6d3a404f6cf0'
 
   [[package.artifact]]
     os = 'redhat'
@@ -206,6 +267,20 @@ version = 1
     sha256 = 'f94fafc61a093f97a609e3ff65313734f2abf3659eed43e4872c52ba3fb82bc5'
 
   [[package.artifact]]
+    os = 'macos'
+    arch = 'amd64'
+    asset = 'turso-cli_Darwin_x86_64.tar.gz'
+    binary = 'turso'
+    sha256 = '0a749e0f0c2186aa02aaaf19c67c0c84e412445b64f44130a7018727ca243878'
+
+  [[package.artifact]]
+    os = 'macos'
+    arch = 'arm64'
+    asset = 'turso-cli_Darwin_arm64.tar.gz'
+    binary = 'turso'
+    sha256 = '0fa9d1666101661c267d4959654ed865100f3fcceefb22290de7f0355ce1869c'
+
+  [[package.artifact]]
     os = 'redhat'
     arch = 'amd64'
     asset = 'turso-cli_Linux_x86_64.tar.gz'
@@ -244,6 +319,20 @@ version = 1
     asset = 'uv-aarch64-unknown-linux-gnu.tar.gz'
     binary = 'uv'
     sha256 = '14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2'
+
+  [[package.artifact]]
+    os = 'macos'
+    arch = 'amd64'
+    asset = 'uv-x86_64-apple-darwin.tar.gz'
+    binary = 'uv'
+    sha256 = '153e03197588204c04fc4c81cc4bafbfa4280222a385e4ee36a87aeec0ae63b4'
+
+  [[package.artifact]]
+    os = 'macos'
+    arch = 'arm64'
+    asset = 'uv-aarch64-apple-darwin.tar.gz'
+    binary = 'uv'
+    sha256 = 'e419bf07533bdbf48795fc793601c834dd79db57a8c49ce8e25cfe3a8639958d'
 
   [[package.artifact]]
     os = 'redhat'

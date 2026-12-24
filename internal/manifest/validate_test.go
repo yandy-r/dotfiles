@@ -111,6 +111,83 @@ sha256 = "` + validSHA + `"
 match = { libc = "glibc" }`,
 			wantErr: "match.libc",
 		},
+		{
+			name: "extra_binaries accepted",
+			pkg: `
+name = "tool"
+backend = "github-release"
+repo = "owner/tool"
+tag = "v1.2.3"
+sha256 = "` + validSHA + `"
+binary = "uv"
+extra_binaries = ["uvx"]`,
+			wantErr: "",
+		},
+		{
+			name: "extra_binaries path rejected",
+			pkg: `
+name = "tool"
+backend = "github-release"
+repo = "owner/tool"
+tag = "v1.2.3"
+sha256 = "` + validSHA + `"
+extra_binaries = ["../evil"]`,
+			wantErr: "must be a bare executable filename",
+		},
+		{
+			name: "extra_binaries empty entry rejected",
+			pkg: `
+name = "tool"
+backend = "github-release"
+repo = "owner/tool"
+tag = "v1.2.3"
+sha256 = "` + validSHA + `"
+extra_binaries = [""]`,
+			wantErr: "must be a bare executable filename",
+		},
+		{
+			name: "extra_binaries repeating binary rejected",
+			pkg: `
+name = "tool"
+backend = "github-release"
+repo = "owner/tool"
+tag = "v1.2.3"
+sha256 = "` + validSHA + `"
+binary = "uv"
+extra_binaries = ["uv"]`,
+			wantErr: "duplicates another binary",
+		},
+		{
+			name: "extra_binaries repeating the default name rejected",
+			pkg: `
+name = "tool"
+backend = "github-release"
+repo = "owner/tool"
+tag = "v1.2.3"
+sha256 = "` + validSHA + `"
+extra_binaries = ["tool"]`,
+			wantErr: "duplicates another binary",
+		},
+		{
+			name: "extra_binaries duplicate rejected",
+			pkg: `
+name = "tool"
+backend = "github-release"
+repo = "owner/tool"
+tag = "v1.2.3"
+sha256 = "` + validSHA + `"
+extra_binaries = ["a", "a"]`,
+			wantErr: "duplicates another binary",
+		},
+		{
+			name: "extra_binaries on another backend rejected",
+			pkg: `
+name = "tool"
+backend = "toolchain"
+tool = "npm"
+extra_binaries = ["x"]`,
+			wantErr: "extra_binaries is only valid for the github-release backend",
+		},
 	}
 
 	for _, tt := range tests {

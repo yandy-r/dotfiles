@@ -136,7 +136,8 @@ var helpRegistry = []commandHelp{
 			"downloaded font, or a toolchain package with a tag) whose install\n" +
 			"receipt already matches its pin\n" +
 			"(\"up-to-date\"), and one found outside dotf's install location\n" +
-			"(\"foreign\"); --force overrides the last two. When --update (without --force)\n" +
+			"(\"foreign\"); --force overrides the last two. --force also passes --force to\n" +
+			"uv, pipx and mise, so they reinstall a version they already have. When --update (without --force)\n" +
 			"runs on an unknown pinned install whose on-disk version already matches the\n" +
 			"pin, it records the receipt without replacing the binary (\"adopted\").\n" +
 			"Rolling installers and git clones are always re-fetched. --remove skips a\n" +

@@ -1,8 +1,11 @@
 package manifest_test
 
 import (
+	"slices"
 	"testing"
 
+	dotfiles "github.com/yandy-r/dotfiles"
+	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
@@ -23,6 +26,9 @@ func TestEmbeddedManifest_PythonTools(t *testing.T) {
 			t.Errorf("%s = %+v, want ungated github-release astral-sh/%s with tag, sha256.sum, binary, libc gnu", name, p, name)
 		}
 	}
+	if got := pkgs["uv"].ExtraBinaries; !slices.Equal(got, []string{"uvx"}) {
+		t.Errorf("uv extra_binaries = %v, want [uvx]", got)
+	}
 	black := pkgs["black"]
 	if black.Backend != manifest.BackendToolchain || black.Tool != "uv" || black.OS != "" || black.Tag == "" {
 		t.Errorf("black = %+v, want ungated toolchain/uv with tag", black)
@@ -36,6 +42,23 @@ func TestEmbeddedManifest_PythonTools(t *testing.T) {
 	for _, name := range []string{"uv", "black", "ruff"} {
 		if n := countOf(dev, name); n != 1 {
 			t.Errorf("dev intent lists %q %d times, want 1", name, n)
+		}
+	}
+}
+
+// TestEmbeddedLock_PythonToolsCoverMacOS: uv and ruff install from a locked
+// checksum on both macOS architectures, not only through the release sidecar.
+func TestEmbeddedLock_PythonToolsCoverMacOS(t *testing.T) {
+	lock, err := lockfile.LoadFS(dotfiles.ManifestFS, "manifest/dotf.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"uv", "ruff"} {
+		for arch, triple := range map[string]string{"amd64": "x86_64", "arm64": "aarch64"} {
+			art, ok := lock.Artifact(name, "macos", arch)
+			if want := name + "-" + triple + "-apple-darwin.tar.gz"; !ok || art.Asset != want || art.SHA256 == "" {
+				t.Errorf("%s macos/%s = %+v, %v; want %s with a sha256", name, arch, art, ok, want)
+			}
 		}
 	}
 }

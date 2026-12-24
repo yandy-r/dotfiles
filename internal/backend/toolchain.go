@@ -129,8 +129,9 @@ type toolchainCmd struct {
 }
 
 // command builds the argv for action on pkg. go remove is not a command (see
-// removeGoBinary) and is handled by the caller.
-func (b *toolchainBackend) command(action Action, pkg manifest.Package) (toolchainCmd, error) {
+// removeGoBinary) and is handled by the caller. force adds the tool's own
+// --force to a uv, pipx or mise install or update; the other tools ignore it.
+func (b *toolchainBackend) command(action Action, pkg manifest.Package, force bool) (toolchainCmd, error) {
 	name := installName(pkg)
 	switch pkg.Tool {
 	case "cargo":
@@ -156,9 +157,9 @@ func (b *toolchainBackend) command(action Action, pkg manifest.Package) (toolcha
 		// moves to latest.
 		return toolchainCmd{cmd: "go", args: []string{"install", name + "@" + versionOr(pkg.Tag, "latest")}}, nil
 	case "uv":
-		return b.uvCommand(action, pkg, name)
+		return b.uvCommand(action, pkg, name, force)
 	case "mise":
-		return b.miseCommand(action, pkg, name)
+		return b.miseCommand(action, pkg, name, force)
 	default:
 		return toolchainCmd{}, &UnknownToolError{Tool: pkg.Tool}
 	}
@@ -169,8 +170,8 @@ func (b *toolchainBackend) command(action Action, pkg manifest.Package) (toolcha
 // no-op on a pin, `pipx upgrade` would break it), and an unpinned one uses
 // `install --force <name>`, which moves a previously pinned tool to latest
 // (plain `uv tool install <name>` keeps the installed pin; `uv tool upgrade`
-// honors the old receipt).
-func (b *toolchainBackend) uvCommand(action Action, pkg manifest.Package, name string) (toolchainCmd, error) {
+// honors the old receipt). force makes an install a forced reinstall too.
+func (b *toolchainBackend) uvCommand(action Action, pkg manifest.Package, name string, force bool) (toolchainCmd, error) {
 	exe, err := b.pythonExecutor()
 	if err != nil {
 		return toolchainCmd{}, err
@@ -180,15 +181,16 @@ func (b *toolchainBackend) uvCommand(action Action, pkg manifest.Package, name s
 		spec = name + "==" + pkg.Tag
 	}
 	uv := exe == "uv"
+	reinstall := force || action == ActionUpdate
 	var args []string
 	switch {
 	case action == ActionRemove && uv:
 		args = []string{"tool", "uninstall", name}
 	case action == ActionRemove:
 		args = []string{"uninstall", name}
-	case action == ActionUpdate && uv:
+	case reinstall && uv:
 		args = []string{"tool", "install", "--force", spec}
-	case action == ActionUpdate:
+	case reinstall:
 		args = []string{"install", "--force", spec}
 	case uv:
 		args = []string{"tool", "install", spec}
@@ -214,8 +216,9 @@ func (b *toolchainBackend) pythonExecutor() (string, error) {
 // dotf-owned fragment (`mise use --path <id>@<tag|latest>`), never the
 // repo-tracked config.toml (`mise use -g` would rewrite it); an unpinned update
 // rewrites the entry as @latest because `mise upgrade` keeps a previously
-// pinned version. Remove edits only the fragment. Every call runs from $HOME.
-func (b *toolchainBackend) miseCommand(action Action, pkg manifest.Package, id string) (toolchainCmd, error) {
+// pinned version. force adds --force, which reinstalls a version mise already
+// has. Remove edits only the fragment. Every call runs from $HOME.
+func (b *toolchainBackend) miseCommand(action Action, pkg manifest.Package, id string, force bool) (toolchainCmd, error) {
 	home, err := b.home()
 	if err != nil {
 		return toolchainCmd{}, fmt.Errorf("resolve home directory: %w", err)
@@ -239,7 +242,12 @@ func (b *toolchainBackend) miseCommand(action Action, pkg manifest.Package, id s
 	if err := os.MkdirAll(filepath.Dir(fragment), 0o755); err != nil {
 		return toolchainCmd{}, fmt.Errorf("create mise conf.d: %w", err)
 	}
-	return toolchainCmd{dir: home, cmd: "mise", args: []string{"use", "--yes", "--path", fragment, id + "@" + versionOr(pkg.Tag, "latest")}}, nil
+	args := []string{"use", "--yes"}
+	if force {
+		args = append(args, "--force")
+	}
+	args = append(args, "--path", fragment, id+"@"+versionOr(pkg.Tag, "latest"))
+	return toolchainCmd{dir: home, cmd: "mise", args: args}, nil
 }
 
 // miseConfigDir returns the mise config dir (see the package-level
@@ -487,8 +495,19 @@ func (b *toolchainBackend) reshim() {
 	_ = b.r.Run("mise", "reshim")
 }
 
-// perform runs action for pkg, then reshims.
+// perform runs action for pkg without a tool-level force.
 func (b *toolchainBackend) perform(action Action, pkg manifest.Package) error {
+	return b.run(action, pkg, false)
+}
+
+// performForced implements forcer: it runs an install or update with the tool's
+// own --force (see command).
+func (b *toolchainBackend) performForced(action Action, pkg manifest.Package, _ platform.Info) error {
+	return b.run(action, pkg, true)
+}
+
+// run runs action for pkg, then reshims.
+func (b *toolchainBackend) run(action Action, pkg manifest.Package, force bool) error {
 	if !supportedToolchainTools[pkg.Tool] {
 		return &UnknownToolError{Tool: pkg.Tool}
 	}
@@ -502,7 +521,7 @@ func (b *toolchainBackend) perform(action Action, pkg manifest.Package) error {
 		return b.receipts.forget(pkg.Name)
 	}
 
-	c, err := b.command(action, pkg)
+	c, err := b.command(action, pkg, force)
 	if err != nil {
 		return err
 	}
@@ -560,9 +579,7 @@ func (b *toolchainBackend) Install(pkg manifest.Package, _ platform.Info) error 
 
 // Update updates the toolchain package in place (cargo install --force, npm
 // update -g, or a go/uv/mise reinstall of the pinned tag — latest when
-// unpinned). dotf's --force only decides whether the package is dispatched
-// (already-installed/up-to-date/foreign skips); it is not passed to the
-// backend, so it adds no tool-level --force.
+// unpinned). A forced dispatch goes through performForced instead.
 func (b *toolchainBackend) Update(pkg manifest.Package, _ platform.Info) error {
 	return b.perform(ActionUpdate, pkg)
 }
@@ -841,4 +858,5 @@ var (
 	_ adopter      = (*toolchainBackend)(nil)
 	_ adoptUpdater = (*toolchainBackend)(nil)
 	_ stateProber  = (*toolchainBackend)(nil)
+	_ forcer       = (*toolchainBackend)(nil)
 )

@@ -326,7 +326,9 @@ func resolveAction(update, remove, adopt bool) (backend.Action, error) {
 //
 // force bypasses Install's skip and Update's foreign/up-to-date skips; the
 // not-installed guard of Update and Remove is UNCONDITIONAL (force cannot
-// override it — this is what makes a non-idempotent script uninstall safe). A probe error never skips and never fails: it falls
+// override it — this is what makes a non-idempotent script uninstall safe).
+// A forced install or update also passes --force to uv, pipx and mise (see
+// Engine.PerformForced). A probe error never skips and never fails: it falls
 // through to dispatch so the host still converges (the flaky-probe rule).
 // An ActionUnsupportedError from an update surfaces as "unsupported" with its
 // reason (exit 0); from a remove it is still "failed" (exit 1).
@@ -422,7 +424,11 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 		return res
 	}
 
-	if err := engine.Perform(action, pkg, info); err != nil {
+	perform := engine.Perform
+	if force {
+		perform = engine.PerformForced
+	}
+	if err := perform(action, pkg, info); err != nil {
 		var unsupported *backend.ActionUnsupportedError
 		if action == backend.ActionUpdate && errors.As(err, &unsupported) {
 			// An update the backend cannot perform leaves the package as it
@@ -577,7 +583,7 @@ func setInstallFlags(fs *flag.FlagSet) *installOpts {
 	o := &installOpts{}
 	fs.StringVar(&o.manifest, "manifest", "", manifestFlagUsage)
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the install plan without executing")
-	fs.BoolVar(&o.force, "force", false, "reinstall packages even when already installed; with --update, also replace foreign and up-to-date installs")
+	fs.BoolVar(&o.force, "force", false, "reinstall packages even when already installed; with --update, also replace foreign and up-to-date installs (uv, pipx and mise get their own --force)")
 	fs.BoolVar(&o.update, "update", false, "update the named package(s) in place (backend must support it)")
 	fs.BoolVar(&o.remove, "remove", false, "remove the named package(s) (backend must support it)")
 	fs.BoolVar(&o.adopt, "adopt", false, "verify receipt-less (unknown) installs against their pin and record receipts without replacing binaries")

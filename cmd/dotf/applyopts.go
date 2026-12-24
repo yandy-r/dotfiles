@@ -37,7 +37,7 @@ func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 	fs.StringVar(&f.Manifest, "manifest", "", manifestFlagUsage)
 	fs.StringVar(&f.Homebrew, "homebrew", "", "Homebrew bootstrap: true|false ('' = OS default: macOS on, Linux off; true bootstraps linuxbrew on x86_64 Linux; false disables)")
 	fs.BoolVar(&f.Headless, "headless", false, "skip the TUI and all prompts; apply the resolved intent set")
-	fs.BoolVar(&f.Force, "force", false, "imply --headless and reinstall already-installed packages")
+	fs.BoolVar(&f.Force, "force", false, "imply --headless and reinstall already-installed packages (uv, pipx and mise get their own --force)")
 	fs.BoolVar(&f.Gaming, "gaming", false, "add the gaming intent to the packages phase")
 	fs.BoolVar(&f.Hyprland, "hyprland", false, "manage the opt-in Hyprland/wlroots desktop config set (refused with --no-backup on Linux)")
 	fs.BoolVar(&f.Snapper, "snapper", false, "take a snapper pre-apply snapshot (Linux only, no-op without snapper)")
