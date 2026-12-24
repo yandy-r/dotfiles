@@ -56,7 +56,8 @@ type phaseReport struct {
 // as in doctorItem: each phase fills only what it can report.
 type phaseItem struct {
 	// Name is the package, sysconfig domain, link dest, managed file or setup
-	// step target.
+	// step target. It can repeat: a domain may take several steps, and a
+	// replaced link dest is also backed up and removed.
 	Name string `json:"name"`
 	// Kind is the setup step kind.
 	Kind string `json:"kind,omitempty"`
@@ -194,8 +195,12 @@ func packageResultItems(action backend.Action, results []installResult) []phaseI
 	items := make([]phaseItem, 0, len(results))
 	for _, res := range results {
 		item := phaseItem{
-			Name: res.name, Backend: string(res.backend), Action: action.String(),
+			Name: res.name, Backend: string(res.backend), Action: "none",
 			Status: res.status, Reason: res.reason,
+		}
+		switch res.status {
+		case "failed", "ok", "updated", "removed", "adopted":
+			item.Action = action.String()
 		}
 		if res.err != nil {
 			if res.status == "failed" {
@@ -322,6 +327,9 @@ func t3Items(actions []t3config.Action) []phaseItem {
 		item := phaseItem{Name: a.Path, Action: a.Kind, Reason: a.Reason}
 		for _, c := range a.Changes {
 			item.Changes = append(item.Changes, t3config.Name(c.Path))
+		}
+		if a.Err != nil {
+			item.Reason, item.Error = "", a.Err.Error()
 		}
 		items = append(items, item)
 	}

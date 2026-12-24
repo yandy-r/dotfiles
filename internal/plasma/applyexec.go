@@ -62,6 +62,9 @@ func (e *Engine) Execute(plan *Plan, opts Options) (*Report, error) {
 			failures = append(failures, err)
 			continue
 		}
+		if act.Kind == ActionBackup {
+			report.BackupDir = plan.BackupDir
+		}
 		// One report per file: the executed action's Err. For kinds with
 		// nothing to re-derive it IS the plan-time Err, carried through
 		// unchanged; for a document write it is the write-time truth, so an

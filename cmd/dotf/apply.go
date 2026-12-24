@@ -47,11 +47,10 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if rejectStrayArgs(fs, "apply", stderr) {
-		return 2
-	}
-
 	return withRunReport("apply", f.JSON, f.DryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		if rejectStrayArgs(fs, "apply", stderr) {
+			return 2
+		}
 		return applyRun(f, stdout, stderr, r, rep)
 	})
 }
@@ -292,7 +291,7 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 		plasmaReport = applyPlasmaPhase(r, info, opts, repoRoot, home, stderr, coll)
 		phase := rep.addPhase("plasma", nil)
 		if plasmaReport != nil {
-			phase.Items = plasmaItems(plasmaReport.Applied)
+			phase.Items, phase.BackupDir = plasmaItems(plasmaReport.Applied), plasmaReport.BackupDir
 		} else {
 			phase.Skipped = !coll.FailedPhase("plasma")
 		}

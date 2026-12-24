@@ -41,11 +41,10 @@ func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if rejectStrayArgs(fs, "sysconfig", stderr) {
-		return 2
-	}
-
 	return withRunReport("sysconfig", o.jsonOut, o.dryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		if rejectStrayArgs(fs, "sysconfig", stderr) {
+			return 2
+		}
 		return sysconfigRun(o, noUserConfigEnabled(*noUserConfig), stdout, stderr, r, rep)
 	})
 }

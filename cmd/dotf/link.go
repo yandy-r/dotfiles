@@ -38,15 +38,14 @@ func runLink(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if rejectStrayArgs(fs, "link", stderr) {
-		return 2
-	}
-	if o.backup && o.noBackup {
-		_, _ = fmt.Fprintf(stderr, "%s: link: --backup cannot be combined with --no-backup\n", progName)
-		return 2
-	}
-
 	return withRunReport("link", o.jsonOut, o.dryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		if rejectStrayArgs(fs, "link", stderr) {
+			return 2
+		}
+		if o.backup && o.noBackup {
+			_, _ = fmt.Fprintf(stderr, "%s: link: --backup cannot be combined with --no-backup\n", progName)
+			return 2
+		}
 		return linkRun(o, stdout, stderr, r, rep)
 	})
 }

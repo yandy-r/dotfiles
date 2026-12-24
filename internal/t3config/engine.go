@@ -170,6 +170,8 @@ type Action struct {
 	Changes []Change
 	// Removed are the repo keys export drops because this machine lacks them.
 	Removed []string
+	// Err is why apply could not merge the file (Kind is then "skip").
+	Err error
 }
 
 // Export captures the live files into t3/files. With dryRun it writes nothing.
@@ -328,7 +330,7 @@ func (e *Engine) Apply(states []*FileState, backup bool) (*ApplyResult, error) {
 		if err != nil {
 			errs = append(errs, err)
 			res.Actions[i].Kind, res.Actions[i].Reason = "skip", "failed: "+err.Error()
-			res.Actions[i].Changes = nil
+			res.Actions[i].Changes, res.Actions[i].Err = nil, err
 			continue
 		}
 		if len(changes) == 0 {

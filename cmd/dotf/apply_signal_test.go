@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -70,5 +71,21 @@ func TestRunApply_SignalDuringPackagesSkipsLaterPhases(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "interrupted") {
 		t.Errorf("stderr = %q, want a note that later phases were skipped", stderr.String())
+	}
+}
+
+// The --json document of an interrupted apply lists the phases that ran, leaves
+// out the ones it never reached, and names the abort.
+func TestApplyJSON_Interrupted(t *testing.T) {
+	setRepoAndHome(t)
+	path := writeTestManifest(t, applyLocalePkgManifest)
+	doc := runJSON(t, runApply, abortExitCode, &sigintOnCargo{Fake: newApplyFake(t)}, "--manifest", path, "--headless")
+
+	if got, want := doc.phaseNames(), []string{"directories", "sysconfig", "packages"}; !slices.Equal(got, want) {
+		t.Errorf("phases = %v, want %v", got, want)
+	}
+	last := doc.Failures[len(doc.Failures)-1]
+	if last.Step != "apply" || last.Error != "aborted" {
+		t.Errorf("last failure = %+v, want apply: aborted", last)
 	}
 }

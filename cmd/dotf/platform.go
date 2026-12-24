@@ -43,16 +43,15 @@ func runPlatform(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintf(stderr, "%s platform: unexpected argument %q\n", progName, fs.Arg(0))
-		return 2
-	}
-
-	if o.env && o.jsonOut {
-		_, _ = fmt.Fprintf(stderr, "%s: platform: --env cannot be combined with --json\n", progName)
-		return 2
-	}
 	return withRunReport("platform", o.jsonOut, false, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		if fs.NArg() > 0 {
+			_, _ = fmt.Fprintf(stderr, "%s platform: unexpected argument %q\n", progName, fs.Arg(0))
+			return 2
+		}
+		if o.env && o.jsonOut {
+			_, _ = fmt.Fprintf(stderr, "%s: platform: --env cannot be combined with --json\n", progName)
+			return 2
+		}
 		return platformRun(o, stdout, stderr, r, rep)
 	})
 }

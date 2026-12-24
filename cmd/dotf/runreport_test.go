@@ -7,10 +7,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
@@ -47,7 +49,7 @@ type cmdFunc func([]string, io.Writer, io.Writer, exec.Runner) int
 func runJSON(t *testing.T, cmd cmdFunc, wantCode int, r exec.Runner, args ...string) jsonDoc {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := cmd(append(args, "--json"), &stdout, &stderr, r)
+	code := cmd(append([]string{"--json"}, args...), &stdout, &stderr, r)
 	if code != wantCode {
 		t.Fatalf("code = %d, want %d; stderr=%q", code, wantCode, stderr.String())
 	}
@@ -179,7 +181,12 @@ func TestApplyJSON_FailuresAndPhaseVerdicts(t *testing.T) {
 	if doc.phase(t, "sysconfig").OK || doc.phase(t, "packages").OK || !doc.phase(t, "symlinks").OK {
 		t.Errorf("phase verdicts wrong: %+v", doc.Phases)
 	}
-	wantFields(t, doc.phase(t, "sysconfig").item(t, "locale"), map[string]string{"status": "failed"})
+	// Fedora installs a langpack first, so the domain can have an ok step too.
+	if !slices.ContainsFunc(doc.phase(t, "sysconfig").Items, func(it map[string]any) bool {
+		return it["name"] == "locale" && it["status"] == "failed" && it["error"] != nil
+	}) {
+		t.Errorf("no failed locale step: %+v", doc.phase(t, "sysconfig").Items)
+	}
 	wantFields(t, doc.phase(t, "packages").item(t, "rg"), map[string]string{"status": "failed"})
 	if doc.phase(t, "symlinks").BackupDir == "" {
 		t.Error("symlinks phase must name the backup dir")
@@ -207,6 +214,10 @@ func TestJSON_EarlyExits(t *testing.T) {
 		{"sysconfig without yes", runSysconfig, append(host, "--manifest", writeSysconfigManifest(t)), 1, "sysconfig", "without --yes"},
 		{"setup without yes", runSetup, []string{"--manifest", mods, "--no-user-config", "fingerprint"}, 1, "setup", "without --yes"},
 		{"setup unknown module", runSetup, []string{"--manifest", mods, "--no-user-config", "nope"}, 2, "setup", `unknown module "nope"`},
+		{"apply stray argument", runApply, []string{"extra"}, 2, "apply", "takes no arguments"},
+		{"sysconfig stray argument", runSysconfig, []string{"extra"}, 2, "sysconfig", "takes no arguments"},
+		{"link conflicting flags", runLink, []string{"--backup", "--no-backup"}, 2, "link", "--backup cannot be combined"},
+		{"platform env", runPlatform, []string{"--env"}, 2, "platform", "--env cannot be combined"},
 		{"link missing source", runLink, []string{"--dry-run"}, 1, "link", ""},
 	}
 	for _, tt := range tests {
@@ -268,6 +279,76 @@ func TestLinkJSON(t *testing.T) {
 	wantFields(t, doc.phase(t, "symlinks").item(t, ".bashrc"), map[string]string{"action": "create"})
 }
 
+func TestLinkJSON_BrokenLink(t *testing.T) {
+	repoRoot, home := setRepoAndHome(t)
+	seedRepoFile(t, repoRoot, "zsh/zshrc", "x\n")
+	// A real file whose source is missing stays in place and is reported.
+	if err := os.WriteFile(filepath.Join(home, ".bashrc"), []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc := runJSON(t, runLink, 1, exectest.NewFake())
+	p := doc.phase(t, "validate")
+	wantFields(t, p.item(t, ".bashrc"), map[string]string{"status": "broken"})
+	if p.OK || !doc.phase(t, "symlinks").OK || len(doc.Failures) != 1 || doc.Failures[0].Step != "validate:.bashrc" {
+		t.Errorf("doc = %+v", doc)
+	}
+}
+
+// The opt-in merges, executed: rows, key detail and backup dirs.
+func TestApplyJSON_PlasmaAndT3(t *testing.T) {
+	const repo, live = `{"defaultAutoPull":true}`, `{"deviceHosts":["h"]}`
+	run := func(t *testing.T, ps string, code int) jsonDoc {
+		home, r := t3Env(t, repo, live, ps)
+		t.Setenv("XDG_CONFIG_HOME", "")
+		r.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
+		r.AddCommand("uname", []string{"-m"}, []byte("x86_64\n"), nil)
+		writeUnder(t, filepath.Join(os.Getenv("DOTFILES_ROOT"), "plasma", "files"), "kiorc", repoKiorc)
+		writeUnder(t, filepath.Join(home, ".config"), "kiorc", "[Other]\na=b\n")
+		path := writeTestManifest(t, applyToolchainManifest)
+		return runJSON(t, runApply, code, r, "--manifest", path, "--headless", "--plasma", "--t3")
+	}
+
+	doc := run(t, "t3\n", 0)
+	p := doc.phase(t, "plasma")
+	if p.BackupDir == "" || p.Skipped {
+		t.Errorf("plasma phase = %+v, want a backup dir", p)
+	}
+	if _, err := os.Stat(filepath.Join(p.BackupDir, "kiorc")); err != nil {
+		t.Errorf("backup_dir does not hold the copy: %v", err)
+	}
+	if !slices.ContainsFunc(p.Items, func(it map[string]any) bool { return it["name"] == "kiorc" && it["keys"] != nil }) {
+		t.Errorf("plasma items lack the merged keys: %v", p.Items)
+	}
+	p = doc.phase(t, "t3")
+	if it := p.item(t, "settings.json"); it["action"] != "merge" || it["changes"] == nil || p.BackupDir == "" {
+		t.Errorf("t3 phase = %+v", p)
+	}
+
+	// A refused merge is a failure, not a skip.
+	doc = run(t, "t3code\n", 1)
+	if p = doc.phase(t, "t3"); p.OK || p.Skipped {
+		t.Errorf("t3 phase = %+v, want a failed phase", p)
+	}
+}
+
+func TestPackageResultItems_ActionNoneWhenUntouched(t *testing.T) {
+	items := packageResultItems(backend.ActionUpdate, []installResult{
+		{name: "a", status: "updated"},
+		{name: "b", status: "failed", err: os.ErrPermission},
+		{name: "c", status: "not-applicable", reason: "why"},
+		{name: "d", status: "foreign", err: os.ErrExist},
+	})
+	want := []phaseItem{
+		{Name: "a", Action: "update", Status: "updated"},
+		{Name: "b", Action: "update", Status: "failed", Error: os.ErrPermission.Error()},
+		{Name: "c", Action: "none", Status: "not-applicable", Reason: "why"},
+		{Name: "d", Action: "none", Status: "foreign", Reason: os.ErrExist.Error()},
+	}
+	if !reflect.DeepEqual(items, want) {
+		t.Errorf("items = %+v, want %+v", items, want)
+	}
+}
+
 func TestSysconfigJSON(t *testing.T) {
 	path := writeSysconfigManifest(t)
 
@@ -315,11 +396,6 @@ func TestPlatformJSON(t *testing.T) {
 		if _, ok := doc.Platform[key]; !ok {
 			t.Errorf("platform lacks %q: %v", key, doc.Platform)
 		}
-	}
-
-	var stdout, stderr bytes.Buffer
-	if code := runPlatform([]string{"--env", "--json"}, &stdout, &stderr, newApplyFake(t)); code != 2 || stdout.Len() != 0 {
-		t.Errorf("--env --json: code = %d, stdout = %q, want a usage error", code, stdout.String())
 	}
 }
 
