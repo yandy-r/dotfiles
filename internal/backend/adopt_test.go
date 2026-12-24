@@ -735,6 +735,21 @@ func TestToolchain_AdoptAndUpdateOrAdopt(t *testing.T) {
 			t.Fatalf("adopt(pipx fallback with uv on PATH) = %+v, %v; want AdoptAdopted", res, err)
 		}
 
+		// Failed uv tool list must fail closed instead of falling back to pipx.
+		fakeUVFail := exectest.NewFake()
+		fakeUVFail.AddPath("uv", "/usr/bin/uv")
+		fakeUVFail.AddPath("pipx", "/usr/bin/pipx")
+		fakeUVFail.AddPath("black", "/home/u/.local/bin/black")
+		fakeUVFail.AddCommand("uv", []string{"tool", "list"}, nil, errors.New("uv boom"))
+		fakeUVFail.AddCommand("pipx", []string{"list", "--json"},
+			[]byte(`{"venvs":{"black":{"metadata":{"main_package":{"package_version":"26.10.1"}}}}}`), nil)
+		bf := newToolchainBackend(fakeUVFail, "").(*toolchainBackend)
+		bf.receipts = tempReceipts(t)
+		res, err = bf.adopt(pkg, info)
+		if err != nil || res.Status != AdoptMismatch {
+			t.Fatalf("adopt(failed uv tool list) = %+v, %v; want AdoptMismatch (fail closed)", res, err)
+		}
+
 		// Neither uv nor pipx on PATH -> mismatch (not a hard error).
 		fakeNone := exectest.NewFake()
 		fakeNone.AddPath("black", "/usr/bin/black")

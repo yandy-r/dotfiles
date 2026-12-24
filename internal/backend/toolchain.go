@@ -695,11 +695,11 @@ func (b *toolchainBackend) verifyUVVersion(pkg manifest.Package) (bool, string, 
 
 	var uvReason string
 	if hasUV == nil {
-		matched, found, reason := b.verifyInUV(pkg, wantName, wantVer)
+		matched, canFallback, reason := b.verifyInUV(pkg, wantName, wantVer)
 		if matched {
 			return true, "", nil
 		}
-		if found || hasPipx != nil {
+		if !canFallback || hasPipx != nil {
 			return false, reason, nil
 		}
 		uvReason = reason
@@ -715,7 +715,10 @@ func (b *toolchainBackend) verifyUVVersion(pkg manifest.Package) (bool, string, 
 	return false, uvReason, nil
 }
 
-func (b *toolchainBackend) verifyInUV(pkg manifest.Package, wantName, wantVer string) (matched, found bool, reason string) {
+// verifyInUV checks `uv tool list` for wantName at wantVer. canFallback is true
+// only when `uv tool list` succeeded and does not list wantName — a failed uv
+// listing fails closed rather than falling back to pipx.
+func (b *toolchainBackend) verifyInUV(pkg manifest.Package, wantName, wantVer string) (matched, canFallback bool, reason string) {
 	out, err := b.r.Output("uv", "tool", "list")
 	if err != nil {
 		return false, false, fmt.Sprintf("uv tool list failed while verifying %q", pkg.Name)
@@ -731,12 +734,12 @@ func (b *toolchainBackend) verifyInUV(pkg manifest.Package, wantName, wantVer st
 		if normalizePyPkg(fields[0]) == wantName {
 			gotVer := strings.TrimPrefix(fields[1], "v")
 			if gotVer == wantVer {
-				return true, true, ""
+				return true, false, ""
 			}
-			return false, true, fmt.Sprintf("uv has %s %s installed, want %s", fields[0], gotVer, pkg.Tag)
+			return false, false, fmt.Sprintf("uv has %s %s installed, want %s", fields[0], gotVer, pkg.Tag)
 		}
 	}
-	return false, false, fmt.Sprintf("uv tool list does not contain %q", installName(pkg))
+	return false, true, fmt.Sprintf("uv tool list does not contain %q", installName(pkg))
 }
 
 func (b *toolchainBackend) verifyInPipx(pkg manifest.Package, wantName, wantVer string) (matched, found bool, reason string) {
