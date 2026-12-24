@@ -25,7 +25,7 @@ var ownsForegroundTTY = func() bool {
 	return err == nil && fg == syscall.Getpgrp()
 }
 
-// commandContext builds an exec.Cmd bound to ctx. WaitDelay bounds how long
+// CommandContext builds an exec.Cmd bound to ctx. WaitDelay bounds how long
 // Wait blocks on pipes still held open by dying descendants before the call
 // returns.
 //
@@ -40,7 +40,10 @@ var ownsForegroundTTY = func() bool {
 //
 // Without a foreground terminal nothing can stop the child for reading one, so
 // it runs in its own process group and a cancel SIGKILLs the whole group.
-func commandContext(ctx context.Context, name string, args ...string) *osexec.Cmd {
+//
+// Callers that need more SysProcAttr fields must set them on the existing value
+// when it is non-nil: replacing it would drop Setpgid and break the group kill.
+func CommandContext(ctx context.Context, name string, args ...string) *osexec.Cmd {
 	cmd := osexec.CommandContext(ctx, name, args...)
 	cmd.WaitDelay = 5 * time.Second
 	if ownsForegroundTTY() {

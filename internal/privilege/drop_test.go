@@ -3,12 +3,17 @@
 package privilege
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/user"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func stubGroupLookup(t *testing.T, fn func(uid uint32) ([]string, error)) {
@@ -116,7 +121,7 @@ func TestDropCommand_setsExplicitGroupsCredential(t *testing.T) {
 		return []string{"10"}, nil
 	})
 
-	cmd := dropCommand([]string{"true"}, "/home/alice", User{Name: "alice", UID: 1000, GID: 1000})
+	cmd := dropCommand(context.Background(), []string{"true"}, "/home/alice", User{Name: "alice", UID: 1000, GID: 1000})
 
 	if cmd.SysProcAttr == nil || cmd.SysProcAttr.Credential == nil {
 		t.Fatal("SysProcAttr.Credential is nil")
@@ -145,4 +150,99 @@ func TestLookupGroupIDs_currentUserIncludesPasswdGID(t *testing.T) {
 	if !slices.Contains(ids, acct.Gid) {
 		t.Errorf("lookupGroupIDs(%d) = %v, want it to contain passwd gid %s", os.Getuid(), ids, acct.Gid)
 	}
+}
+
+// TestDropper_cancelKillsCommand is the YAN-2539 regression pin: a canceled
+// context stops the in-flight command and its children promptly. As root (CI's
+// Fedora container job) it covers the credential drop; otherwise the direct run.
+func TestDropper_cancelKillsCommand(t *testing.T) {
+	dir := t.TempDir()
+	if os.Geteuid() == 0 {
+		t.Setenv("SUDO_USER", "nobody")
+		t.Setenv("SUDO_UID", "65534")
+		t.Setenv("SUDO_GID", "65534")
+		// The dropped shell must be able to write its pid file.
+		for _, d := range []string{filepath.Dir(dir), dir} {
+			if err := os.Chmod(d, 0o777); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	testCancelKills(t, dir, func(ctx context.Context, argv []string) error {
+		return NewDropper(ctx).Run(argv, dir)
+	})
+}
+
+// TestDropCommand_cancelKillsCommand runs the credential-dropping command
+// itself without root, by "dropping" to the current user.
+func TestDropCommand_cancelKillsCommand(t *testing.T) {
+	stubGroupLookup(t, func(uint32) ([]string, error) { return nil, nil })
+	u := User{Name: "self", UID: uint32(os.Getuid()), GID: uint32(os.Getgid())}
+	dir := t.TempDir()
+
+	testCancelKills(t, dir, func(ctx context.Context, argv []string) error {
+		cmd := dropCommand(ctx, argv, dir, u)
+		// setgroups(2) needs root; changing to one's own uid and gid does not.
+		cmd.SysProcAttr.Credential.NoSetGroups = true
+		return cmd.Run()
+	})
+}
+
+// testCancelKills runs a shell with a background sleep through run, cancels
+// the context, and requires run to return and the sleep to die promptly.
+func testCancelKills(t *testing.T, dir string, run func(context.Context, []string) error) {
+	t.Helper()
+	pidfile := filepath.Join(dir, "sleep.pid")
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"sh", "-c", `sleep 30 & echo $! > "$1"; wait`, "sh", pidfile})
+	}()
+
+	pid := 0
+	for deadline := time.Now().Add(5 * time.Second); pid == 0; time.Sleep(20 * time.Millisecond) {
+		select {
+		case err := <-done:
+			t.Fatalf("command exited before cancellation: %v", err)
+		default:
+		}
+		if data, err := os.ReadFile(pidfile); err == nil {
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(data)))
+		}
+		if pid == 0 && time.Now().After(deadline) {
+			t.Fatal("sleep child never started")
+		}
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+
+	cancel()
+	// Shorter than the command's 5s WaitDelay, which would otherwise hide a
+	// broken Cancel by killing only the direct child.
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("Run() error = nil, want a cancellation error")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("command still running 3s after cancel")
+	}
+
+	for deadline := time.Now().Add(2 * time.Second); !processGone(pid); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("sleep child %d survived the cancel", pid)
+		}
+	}
+}
+
+// processGone reports whether pid has exited. A Linux zombie counts: PID 1 of
+// a container may never reap an orphan.
+func processGone(pid int) bool {
+	if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		return true
+	}
+	stat, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	return err == nil && strings.Contains(string(stat), ") Z ")
 }

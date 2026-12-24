@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -205,7 +206,7 @@ func sortedBackendKeys(groups map[string][]string) []string {
 // app is offered once, as the variant that installs here. A probe error keeps
 // the package visible: hiding planned work is the dangerous direction.
 func wizardApplies(r exec.Runner) tui.Applies {
-	engine := backend.Default(r, privilege.NewDropper(), "", nil)
+	engine := backend.Default(r, privilege.NewDropper(context.Background()), "", nil)
 	return func(pkg manifest.Package, info platform.Info) bool {
 		ok, err := engine.Applicable(pkg, info)
 		return err != nil || ok

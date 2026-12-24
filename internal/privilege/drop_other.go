@@ -2,7 +2,10 @@
 
 package privilege
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 // ErrUnsupportedPlatform is returned when privilege drop is unavailable.
 var ErrUnsupportedPlatform = errors.New("privilege: drop not supported on this platform")
@@ -15,7 +18,7 @@ type Dropper interface {
 type stubDropper struct{}
 
 // NewDropper returns a Dropper stub on non-unix platforms.
-func NewDropper() Dropper {
+func NewDropper(context.Context) Dropper {
 	return stubDropper{}
 }
 

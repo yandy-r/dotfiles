@@ -203,7 +203,7 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		defer cancel()
 	}
 
-	drop := privilege.NewDropper()
+	drop := privilege.NewDropper(ctx)
 	engine := backend.Default(r, drop, resolveRepoRoot(), lock)
 
 	results := make([]installResult, 0, len(pkgs))

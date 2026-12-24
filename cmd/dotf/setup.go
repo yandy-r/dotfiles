@@ -148,7 +148,7 @@ func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	cancel := sudo.KeepAlive(ctx, r)
 	defer cancel()
 
-	engine := backend.Default(r, privilege.NewDropper(), resolveRepoRoot(), lock)
+	engine := backend.Default(r, privilege.NewDropper(ctx), resolveRepoRoot(), lock)
 	eng := &realStepEngines{m: m, engine: engine, repoRoot: resolveRepoRoot(), home: setupHome(stderr), r: r}
 
 	defer eng.unlockBackups()
