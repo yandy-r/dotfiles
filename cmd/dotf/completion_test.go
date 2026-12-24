@@ -341,11 +341,13 @@ func TestBuildCompletionModel_MatchesRegistry(t *testing.T) {
 	assertFlag("lock", "dry-run", false, false)
 	assertFlag("lock", "json", false, false)
 
-	// #53 self-update: flag-only surface, four booleans, no positional.
+	// #53 self-update: flag-only surface, no positional; --version is a value flag.
 	assertFlag("self-update", "check", false, false)
 	assertFlag("self-update", "force", false, false)
 	assertFlag("self-update", "dry-run", false, false)
 	assertFlag("self-update", "json", false, false)
+	assertFlag("self-update", "rollback", false, false)
+	assertFlag("self-update", "version", true, false)
 
 	// #55 setup: --manifest value flag; --dry-run/--yes booleans. Its <domain>
 	// positional is baked separately (completionModules), not a flag.

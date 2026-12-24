@@ -8,12 +8,14 @@ import (
 	"os"
 	"path"
 	"strings"
+
+	"github.com/yandy-r/dotfiles/internal/httpx"
 )
 
 // httpDo is the request-level HTTP entry point for the GitHub REST API (the
 // asset-list fetch, which needs Accept/Authorization headers). Tests replace it
 // to aim at an httptest.Server, mirroring download.go's httpGet var.
-var httpDo = http.DefaultClient.Do
+var httpDo = httpx.Do
 
 // listReleaseAssets returns the asset filenames published on repo's release
 // tagged tag, via the GitHub REST API. It is a package var so tests (and #46's
@@ -21,7 +23,7 @@ var httpDo = http.DefaultClient.Do
 // bearer token to lift the unauthenticated rate limit.
 var listReleaseAssets = func(repo, tag string) ([]string, error) {
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/tags/%s", repo, tag)
-	req, err := http.NewRequestWithContext(downloadCtx(), http.MethodGet, apiURL, nil)
+	req, err := http.NewRequestWithContext(httpx.Context(), http.MethodGet, apiURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("github-release: build asset-list request for %s@%s: %w", repo, tag, err)
 	}

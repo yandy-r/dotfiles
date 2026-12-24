@@ -15,6 +15,7 @@ import (
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/httpx"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -88,7 +89,7 @@ func runDriftWithCount(args []string, stdout, stderr io.Writer, r exec.Runner, o
 		engine.CheckSidecars()
 		ctx, cancel := context.WithTimeout(context.Background(), onlineTimeout)
 		defer cancel()
-		defer backend.WithDownloadContext(ctx)()
+		defer httpx.WithContext(ctx)()
 	}
 
 	driftCount, err := driftReport(stdout, m, engine, info, onlyMissing, *jsonOut, *counts)

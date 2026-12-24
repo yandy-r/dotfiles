@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/exec/exectest"
+	"github.com/yandy-r/dotfiles/internal/httpx"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -298,7 +299,7 @@ func TestEngine_State_OnlineSidecar(t *testing.T) {
 func TestListReleaseAssets_HonorsDownloadContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	t.Cleanup(WithDownloadContext(ctx))
+	t.Cleanup(httpx.WithContext(ctx))
 	orig := httpDo
 	httpDo = func(r *http.Request) (*http.Response, error) {
 		if err := r.Context().Err(); err != nil {

@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/yandy-r/dotfiles/internal/backend"
+	"github.com/yandy-r/dotfiles/internal/httpx"
 )
 
 // This file owns the INPUT side of the pipeline: turning the positional
@@ -32,12 +32,8 @@ const arNameSize = 16
 const debFirstMember = "debian-binary"
 
 // httpGet is the HTTP fetch seam; tests replace it to aim at an httptest.Server.
-// The default is a client with a total timeout.
-var httpGet = httpClient.Get
-
-// httpClient bounds the download, including the body read: the zero-value
-// net/http client has no timeout, so a stalled mirror would hang the CLI.
-var httpClient = &http.Client{Timeout: 10 * time.Minute}
+// The default bounds connect and idle time and honors Ctrl+C (see httpx).
+var httpGet = httpx.Get
 
 // ErrNotDeb reports that a file is not a Debian package. Callers match it with
 // errors.Is to distinguish a malformed input from an I/O failure.
