@@ -106,6 +106,99 @@ func TestGitHubRelease_AdoptBareBinary_NoDownload(t *testing.T) {
 	}
 }
 
+// TestGitHubRelease_AdoptArchivePlacedAtDest_NotBareAdopted proves an archive
+// sitting at ~/.local/bin/<target> is NOT accepted by the bare-binary fast path
+// even though its sha256 equals wantSHA; it is verified against the extracted
+// executable instead and rejected as a mismatch.
+func TestGitHubRelease_AdoptArchivePlacedAtDest_NotBareAdopted(t *testing.T) {
+	fx := newGHRFixture(t, "v1.0.0")
+	archiveBytes := fx.archives["v1.0.0"]
+
+	binDir := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binPath := filepath.Join(binDir, "tool")
+	if err := os.WriteFile(binPath, archiveBytes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := stampOldTime(t, binPath)
+
+	fake := exectest.NewFake()
+	fake.AddPath("tool", binPath)
+	b := newGitHubReleaseBackend(fake, nil)
+	b.installDir = func() (string, error) { return binDir, nil }
+	b.receipts = tempReceipts(t)
+	b.hashCache = tempHashCache(t)
+	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
+	pkg := manifest.Package{
+		Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v1.0.0",
+		Asset: "tool.tar.gz", SHA256: sha256Hex(archiveBytes),
+	}
+
+	res, err := b.adopt(pkg, info)
+	if err != nil {
+		t.Fatalf("adopt() error = %v", err)
+	}
+	if res.Status != AdoptMismatch {
+		t.Fatalf("adopt(archive at dest) = %+v, want AdoptMismatch", res)
+	}
+	assertNotReplaced(t, binPath, before)
+	if ps, _ := b.state(pkg, info); ps.State != StateUnknown {
+		t.Errorf("state = %+v, want unknown", ps)
+	}
+}
+
+// TestGitHubRelease_AdoptArchive_RehashesAfterDownload proves a binary swapped
+// on disk while the archive is downloading is never adopted from its stale
+// pre-download hash.
+func TestGitHubRelease_AdoptArchive_RehashesAfterDownload(t *testing.T) {
+	v1Archive := buildTarGz(t, map[string]tarEntry{"tool": {data: []byte("#!/bin/sh\necho v1.0.0\n"), mode: 0o755}})
+
+	binDir := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binPath := filepath.Join(binDir, "tool")
+	if err := os.WriteFile(binPath, []byte("#!/bin/sh\necho v1.0.0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// Simulate another process replacing the binary mid-download.
+		_ = os.WriteFile(binPath, []byte("#!/bin/sh\necho tampered\n"), 0o755)
+		_, _ = w.Write(v1Archive)
+	}))
+	t.Cleanup(srv.Close)
+
+	orig := httpGet
+	httpGet = func(string) (*http.Response, error) { return http.Get(srv.URL) }
+	t.Cleanup(func() { httpGet = orig })
+
+	fake := exectest.NewFake()
+	fake.AddPath("tool", binPath)
+	b := newGitHubReleaseBackend(fake, nil)
+	b.installDir = func() (string, error) { return binDir, nil }
+	b.receipts = tempReceipts(t)
+	b.hashCache = tempHashCache(t)
+	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
+	pkg := manifest.Package{
+		Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v1.0.0",
+		Asset: "tool.tar.gz", SHA256: sha256Hex(v1Archive),
+	}
+
+	res, err := b.adopt(pkg, info)
+	if err != nil {
+		t.Fatalf("adopt() error = %v", err)
+	}
+	if res.Status != AdoptMismatch {
+		t.Fatalf("adopt(modified mid-download) = %+v, want AdoptMismatch", res)
+	}
+	if ps, _ := b.state(pkg, info); ps.State != StateUnknown {
+		t.Errorf("state = %+v, want unknown (no receipt written)", ps)
+	}
+}
+
 // TestGitHubRelease_AdoptArchive_MatchesAndCaches verifies archive-backed
 // adoption: the first adopt verifies the extracted binary against disk without
 // replacing it and caches the extracted binary hash, so a subsequent adopt
@@ -649,9 +742,9 @@ func TestToolchain_AdoptAndUpdateOrAdopt(t *testing.T) {
 		b := newToolchainBackend(fake, "").(*toolchainBackend)
 		b.receipts = tempReceipts(t)
 		var inspectedPath string
-		b.readGoBuildInfo = func(path string) (string, string, string, bool, error) {
+		b.readGoBuildInfo = func(path string) (string, string, bool, error) {
 			inspectedPath = path
-			return "github.com/danielmiessler/fabric/cmd/fabric", "github.com/danielmiessler/fabric", "v1.4.585", false, nil
+			return "github.com/danielmiessler/fabric/cmd/fabric", "v1.4.585", false, nil
 		}
 
 		pkg := manifest.Package{
@@ -669,12 +762,22 @@ func TestToolchain_AdoptAndUpdateOrAdopt(t *testing.T) {
 			t.Errorf("state = %+v, want current", ps)
 		}
 
-		// Version mismatch or replaced module is rejected.
+		// Different command from the same module must NOT adopt even at the
+		// same version.
 		if err := b.receipts.remove("fabric"); err != nil {
 			t.Fatal(err)
 		}
-		b.readGoBuildInfo = func(string) (string, string, string, bool, error) {
-			return "github.com/danielmiessler/fabric/cmd/fabric", "github.com/danielmiessler/fabric", "v1.4.500", false, nil
+		b.readGoBuildInfo = func(string) (string, string, bool, error) {
+			return "github.com/danielmiessler/fabric/cmd/other", "v1.4.585", false, nil
+		}
+		res, err = b.adopt(pkg, info)
+		if err != nil || res.Status != AdoptMismatch {
+			t.Fatalf("adopt(different command in same module) = %+v, %v; want AdoptMismatch", res, err)
+		}
+
+		// Version mismatch or replaced module is rejected.
+		b.readGoBuildInfo = func(string) (string, string, bool, error) {
+			return "github.com/danielmiessler/fabric/cmd/fabric", "v1.4.500", false, nil
 		}
 		res, err = b.adopt(pkg, info)
 		if err != nil || res.Status != AdoptMismatch {
@@ -752,13 +855,23 @@ func TestGitClone_Adopt(t *testing.T) {
 		}
 	})
 
-	t.Run("unpinned ref is not adoptable", func(t *testing.T) {
+	t.Run("unpinned ref or post_install steps are not adoptable", func(t *testing.T) {
 		t.Parallel()
 		b, _, _ := newGitCloneTest(t)
 		unpinned := pkg
 		unpinned.Ref = ""
 		if b.canAdopt(unpinned, platform.Info{}) {
 			t.Error("canAdopt(unpinned git-clone) = true, want false")
+		}
+		withPost := pkg
+		withPost.PostInstall = []manifest.PostInstallStep{{Run: []string{"bin/install_plugins"}}}
+		if b.canAdopt(withPost, platform.Info{}) {
+			t.Error("canAdopt(git-clone with post_install) = true, want false")
+		}
+		_, err := b.adopt(withPost, platform.Info{})
+		var ue *ActionUnsupportedError
+		if !errors.As(err, &ue) || ue.Action != ActionAdopt {
+			t.Errorf("adopt(git-clone with post_install) err = %v, want *ActionUnsupportedError(adopt)", err)
 		}
 	})
 }

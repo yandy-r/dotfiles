@@ -201,12 +201,16 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 
 	if destSHA != "" {
 		// Bare-binary fast path: the pinned asset SHA-256 is the binary's own
-		// SHA-256, so a match verifies the binary with no download.
+		// SHA-256, so a match verifies the binary with no download. Require
+		// detectFormat(dest) == "binary" (matching fetchVerifyExtract) so an
+		// archive placed at dest never passes as an installed executable.
 		if strings.EqualFold(destSHA, wantSHA) {
-			if err := b.receipts.write(rec); err != nil {
-				return false, "", err
+			if format, fmtErr := detectFormat(dest); fmtErr == nil && format == "binary" {
+				if err := b.receipts.write(rec); err != nil {
+					return false, "", err
+				}
+				return true, "", nil
 			}
-			return true, "", nil
 		}
 		// Cached extracted-binary hash path: a prior verified extraction of
 		// this exact archive SHA-256 already recorded the binary's digest.
@@ -244,11 +248,20 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 	}
 	b.hashCache.put(wantSHA, target, extractedSHA)
 
-	if destSHA != "" && strings.EqualFold(destSHA, extractedSHA) {
-		if err := b.receipts.write(rec); err != nil {
-			return false, "", err
+	// Re-hash dest after the download and extraction window so a binary
+	// replaced concurrently while downloading is never certified by a stale
+	// pre-download digest.
+	if fi, statErr := os.Stat(dest); statErr == nil && fi.Mode().IsRegular() {
+		currentSHA, hashErr := fileSHA256(dest)
+		if hashErr != nil && !replaceOnMismatch {
+			return false, "", fmt.Errorf("hash installed binary %q: %w", dest, hashErr)
 		}
-		return true, "", nil
+		if hashErr == nil && strings.EqualFold(currentSHA, extractedSHA) {
+			if err := b.receipts.write(rec); err != nil {
+				return false, "", err
+			}
+			return true, "", nil
+		}
 	}
 	if !replaceOnMismatch {
 		return false, fmt.Sprintf("installed binary %q does not match pinned %s", target, tag), nil

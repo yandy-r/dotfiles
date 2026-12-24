@@ -254,15 +254,20 @@ func (b *gitCloneBackend) runPostInstall(pkg manifest.Package, dest string) erro
 }
 
 func (b *gitCloneBackend) canAdopt(pkg manifest.Package, _ platform.Info) bool {
-	return pkg.Ref != ""
+	// A receipt for a package with post_install steps also certifies that
+	// activation completed (Update skips post_install when HEAD did not move
+	// and the receipt is current). Because adopt only inspects the git
+	// checkout, packages with post_install steps cannot be safely adopted.
+	return pkg.Ref != "" && len(pkg.PostInstall) == 0
 }
 
 // adopt verifies that an existing clone is its own clean work tree whose origin
 // URL matches pkg.URL and whose HEAD equals the pinned tag refs/tags/<pkg.Ref>.
 // On a match it writes the receipt without fetching, resetting, or re-running
-// post_install.
+// post_install. Packages with post_install steps are rejected so an incomplete
+// activation stays retryable on --update.
 func (b *gitCloneBackend) adopt(pkg manifest.Package, _ platform.Info) (AdoptResult, error) {
-	if pkg.Ref == "" {
+	if pkg.Ref == "" || len(pkg.PostInstall) > 0 {
 		return AdoptResult{}, &ActionUnsupportedError{Action: ActionAdopt, Backend: manifest.BackendGitClone, Package: pkg.Name}
 	}
 	if strings.HasPrefix(pkg.Ref, "-") || strings.HasPrefix(pkg.URL, "-") {

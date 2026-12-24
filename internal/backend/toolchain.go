@@ -40,7 +40,7 @@ type toolchainBackend struct {
 	miseLinkPending bool
 	// readGoBuildInfo reads embedded Go module metadata from an installed
 	// binary for version-verified adoption; nil uses debug/buildinfo.ReadFile.
-	readGoBuildInfo func(path string) (pkgPath, modPath, version string, replaced bool, err error)
+	readGoBuildInfo func(path string) (pkgPath, version string, replaced bool, err error)
 }
 
 // ExpectMiseLink tells the toolchain backend that this run's symlink phase
@@ -755,12 +755,12 @@ func (b *toolchainBackend) verifyGoVersion(pkg manifest.Package) (bool, string, 
 	if reader == nil {
 		reader = defaultReadGoBuildInfo
 	}
-	pkgPath, modPath, ver, replaced, err := reader(binPath)
+	pkgPath, ver, replaced, err := reader(binPath)
 	if err != nil {
 		return false, fmt.Sprintf("could not read Go build info from %s", binPath), nil
 	}
 	wantPath := installName(pkg)
-	if !replaced && ver == pkg.Tag && (pkgPath == wantPath || modPath == wantPath) {
+	if !replaced && ver == pkg.Tag && pkgPath == wantPath {
 		return true, "", nil
 	}
 	return false, fmt.Sprintf("installed Go binary %s is %s@%s, want %s@%s", binPath, pkgPath, ver, wantPath, pkg.Tag), nil
@@ -797,12 +797,12 @@ func (b *toolchainBackend) locateGoBinary(bin string) string {
 	return ""
 }
 
-func defaultReadGoBuildInfo(path string) (pkgPath, modPath, version string, replaced bool, err error) {
+func defaultReadGoBuildInfo(path string) (pkgPath, version string, replaced bool, err error) {
 	bi, err := buildinfo.ReadFile(path)
 	if err != nil {
-		return "", "", "", false, err
+		return "", "", false, err
 	}
-	return bi.Path, bi.Main.Path, bi.Main.Version, bi.Main.Replace != nil, nil
+	return bi.Path, bi.Main.Version, bi.Main.Replace != nil, nil
 }
 
 var (
