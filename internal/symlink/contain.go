@@ -21,10 +21,12 @@ const maxDirDepth = 1024
 // once: what is checked is the directory that was opened, and everything done
 // through the returned Root stays in it even if the path is swapped for a
 // symlink into the repo afterwards. With create, missing dirs are made one at a
-// time, each inside an already checked parent. dest names the target in a
+// time, each inside an already checked parent. dir must be readable. dest names the target in a
 // *DestInRepoError. The caller closes the Root.
 func openOutsideRepo(dest, dir, rootReal string, create bool) (*os.Root, error) {
-	r, err := os.OpenRoot(dir)
+	// The trailing slash makes a FIFO or other non-directory at dir fail with
+	// ENOTDIR instead of blocking the open.
+	r, err := os.OpenRoot(dir + "/")
 	if parent := filepath.Dir(dir); create && errors.Is(err, fs.ErrNotExist) && parent != dir {
 		p, perr := openOutsideRepo(dest, parent, rootReal, true)
 		if perr != nil {
@@ -48,8 +50,10 @@ func openOutsideRepo(dest, dir, rootReal string, create bool) (*os.Root, error) 
 
 // checkOutsideRepo returns a *DestInRepoError when r's directory is the repo
 // root or lies below it. It walks ".." up from the open handle comparing device
-// and inode, so neither a swapped path nor a differently spelled one (a bind
-// mount, a case-insensitive filesystem) can fool it. dir is only for messages.
+// and inode, so neither a swapped path nor a differently spelled one (a
+// case-insensitive filesystem, a bind mount of the repo root) can fool it. A
+// bind mount of a dir below the repo root is not recognized. dir is only for
+// messages.
 func checkOutsideRepo(r *os.Root, dest, dir, rootReal string) error {
 	if rootReal == "" {
 		return nil

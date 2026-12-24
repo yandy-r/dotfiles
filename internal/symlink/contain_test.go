@@ -279,22 +279,27 @@ func TestApply_RequiredDirInsideRepo_Refused(t *testing.T) {
 }
 
 // TestApply_BackupDirInsideRepo_Refused covers the backup dir and its lock
-// file: with ~/.config resolving into the repo nothing may be created there.
+// file: nothing may be created or written where either resolves into the repo.
 func TestApply_BackupDirInsideRepo_Refused(t *testing.T) {
 	for _, tt := range []struct {
-		name  string
-		reuse bool
-	}{{"fresh", false}, {"reused", true}} {
+		name string
+		link string // $HOME-relative link into the repo
+		// reuse is Options.BackupDir relative to $HOME; empty for a fresh dir.
+		reuse string
+	}{
+		{name: "lock", link: ".config"},
+		{name: "reused", link: "alt", reuse: "alt/" + BackupDirPrefix + "1"},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
 			repoRoot, home := t.TempDir(), t.TempDir()
 			writeFile(t, filepath.Join(repoRoot, "bashrc"), []byte("repo"))
 			cfg := filepath.Join(repoRoot, "cfg")
 			writeFile(t, filepath.Join(cfg, "keep"), []byte("tracked"))
 			writeFile(t, filepath.Join(home, ".bashrc"), []byte("user"))
-			mkSymlink(t, cfg, filepath.Join(home, ".config"))
+			mkSymlink(t, cfg, filepath.Join(home, tt.link))
 			opts := Options{Backup: true}
-			if tt.reuse {
-				opts.BackupDir = filepath.Join(home, ".config", BackupDirPrefix+"1")
+			if tt.reuse != "" {
+				opts.BackupDir = filepath.Join(home, tt.reuse)
 				if err := os.Mkdir(opts.BackupDir, 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -313,6 +318,38 @@ func TestApply_BackupDirInsideRepo_Refused(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestBackupDirAndLock_InsideRepo_Refused calls the two creators directly:
+// through Apply the lock file's refusal always comes first.
+func TestBackupDirAndLock_InsideRepo_Refused(t *testing.T) {
+	repoRoot, home := t.TempDir(), t.TempDir()
+	cfg := filepath.Join(repoRoot, "cfg")
+	writeFile(t, filepath.Join(cfg, "keep"), []byte("tracked"))
+	mkSymlink(t, cfg, filepath.Join(home, ".config"))
+	want := snapshotTree(t, repoRoot)
+	eng := NewEngine(repoRoot, home)
+	rootReal, err := eng.resolveRepoRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, create := range map[string]func() error{
+		"backup dir": func() error {
+			_, err := createBackupDir(newBackupBase(home, time.Now()), rootReal)
+			return err
+		},
+		"lock": func() error {
+			_, err := eng.LockBackupWrites()
+			return err
+		},
+	} {
+		var inRepo *DestInRepoError
+		if err := create(); !errors.As(err, &inRepo) {
+			t.Errorf("%s error = %v, want *DestInRepoError", name, err)
+		}
+	}
+	assertTreeUnchanged(t, repoRoot, want)
 }
 
 // TestApply_SymlinkedParentOutsideRepo keeps the supported layout working:
@@ -345,6 +382,7 @@ func TestOpenOutsideRepo(t *testing.T) {
 	home := filepath.Join(base, "home")
 	mkSymlink(t, filepath.Join(repo, "zsh"), filepath.Join(home, "abs"))
 	mkSymlink(t, ".config/dotfiles", filepath.Join(home, "rel"))
+	mkfifo(t, filepath.Join(home, "fifo"))
 	mkSymlink(t, filepath.Join(repo, "gone"), filepath.Join(home, "dangling"))
 	if err := os.MkdirAll(filepath.Join(base, "home/.config/dotfiles2"), 0o755); err != nil {
 		t.Fatal(err)
@@ -369,6 +407,7 @@ func TestOpenOutsideRepo(t *testing.T) {
 		{dir: "abs/new", create: true, wantErr: true, inRepo: true},
 		{dir: "rel/new/sub", create: true, wantErr: true, inRepo: true},
 		{dir: "dangling", create: true, wantErr: true},
+		{dir: "fifo", create: true, wantErr: true},
 	} {
 		t.Run(tt.dir, func(t *testing.T) {
 			r, err := openOutsideRepo("dest", filepath.Join(home, tt.dir), repo, tt.create)

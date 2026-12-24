@@ -66,8 +66,8 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 		}
 		defer func() { _ = dir.Close() }()
 		backupRoot = dir
-		plan.BackupDir = dir.Name()
-		report.BackupDir = dir.Name()
+		plan.BackupDir = filepath.Clean(dir.Name())
+		report.BackupDir = plan.BackupDir
 		manifest = m
 		fresh = opts.BackupDir == ""
 	}

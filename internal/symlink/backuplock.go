@@ -46,6 +46,17 @@ func LockBackupWrites(home string) (release func(), err error) {
 	return lockBackups(home, syscall.LOCK_SH, backupWriteLockWait, "")
 }
 
+// LockBackupWrites is the package-level LockBackupWrites for a caller about to
+// Apply: like Apply it refuses, with a *DestInRepoError, to create the lock file
+// inside the repo.
+func (e *Engine) LockBackupWrites() (release func(), err error) {
+	rootReal, err := e.resolveRepoRoot()
+	if err != nil {
+		return nil, err
+	}
+	return lockBackups(e.home, syscall.LOCK_SH, backupWriteLockWait, rootReal)
+}
+
 // lockBackups flocks the backup lock file in mode how (LOCK_SH or LOCK_EX),
 // retrying for up to wait before giving up with a *BackupLockError. The kernel
 // drops the lock when the process dies, so it can never go stale. A lock file

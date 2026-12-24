@@ -690,7 +690,7 @@ func (e *Engine) safetyBackup(report *RestoreReport, rootReal string) error {
 		return err
 	}
 	defer func() { _ = dir.Close() }()
-	report.SafetyBackupDir = dir.Name()
+	report.SafetyBackupDir = filepath.Clean(dir.Name())
 	m := &BackupManifest{Version: backupManifestVersion, CreatedAt: now}
 	var errs []error
 	for _, item := range reals {
@@ -917,5 +917,5 @@ func BackupFiles(home string, dests []string) (string, error) {
 	if len(m.Entries) == 0 && os.Remove(dir.Name()) == nil {
 		return "", err
 	}
-	return dir.Name(), errors.Join(err, writeManifest(dir, m))
+	return filepath.Clean(dir.Name()), errors.Join(err, writeManifest(dir, m))
 }
