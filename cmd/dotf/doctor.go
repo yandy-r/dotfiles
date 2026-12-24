@@ -12,16 +12,19 @@ import (
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/omarchy"
 	"github.com/yandy-r/dotfiles/internal/platform"
+	"github.com/yandy-r/dotfiles/internal/snapper"
 	"github.com/yandy-r/dotfiles/internal/symlink"
 	"github.com/yandy-r/dotfiles/internal/sysconfig"
 )
 
 // runDoctor composes the existing read-only paths — platform.Detect, LookPath
 // prerequisite probes, the backend engine's Applicable/Installed probe, the
-// symlink engine's Plan/Validate, sysconfig support classification, and the
+// symlink engine's Plan/Validate, sysconfig's support level and Plan, the lock
+// file and snapper's config, and the
 // plasma engine's Support/Diff — into a single health report. It mutates nothing: no sudo, no writes, only reads and
 // pure classification. stdout carries sorted greppable "check.CATEGORY.NAME=..."
 // lines plus a summary line; stderr carries an actionable remedy per non-ok
@@ -60,7 +63,11 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 		engine := backend.Default(r, nil, os.Getenv("DOTFILES_ROOT"), nil)
 		checks = append(checks, checkPackages(m, engine, info))
 		checks = append(checks, checkSystemMise(m, engine, info)...)
+		checks = append(checks, checkSysconfigDrift(sysconfig.Default(doctorRunner(r), ""), manifestSysconfig(m), info)...)
 	}
+	lock, lockErr := lockfile.Resolve("", *manifestPath, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS)
+	checks = append(checks, checkLock(m, lock, lockErr, info, r)...)
+	checks = append(checks, checkSnapper(snapper.New(r, info), "")...)
 
 	home, _ := os.UserHomeDir()
 	repoRoot := resolveRepoRoot()
@@ -612,6 +619,8 @@ func doctorItemLine(it doctorItem) string {
 		return fmt.Sprintf("%s (backend=%s)", it.Name, it.Backend)
 	case "symlink":
 		return fmt.Sprintf("%s ~/%s", it.Action, it.Dest)
+	case "lock":
+		return fmt.Sprintf("%s: %s", it.Name, it.Action)
 	case "plasma", "t3":
 		return fmt.Sprintf("%s %s", it.Action, it.Dest)
 	case "omarchy":

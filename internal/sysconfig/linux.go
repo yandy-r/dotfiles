@@ -120,6 +120,7 @@ func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 		// than emit `chsh -s <path> ""`, which errors and exits 1 — the shell
 		// domain is left unmanaged, not fatally attempted.
 		p.Skipped = append(p.Skipped, "shell")
+		p.Unresolved = append(p.Unresolved, Unresolved{Domain: "shell", Reason: "no non-root user to check"})
 		return
 	}
 
@@ -127,6 +128,9 @@ func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 	if path == "" {
 		// No shell found — warn (via Skipped) and skip rather than fail.
 		p.Skipped = append(p.Skipped, "shell")
+		p.Unresolved = append(p.Unresolved, Unresolved{
+			Domain: "shell", Reason: fmt.Sprintf("shell %q is not installed", cfg.Shell), Drift: true,
+		})
 		return
 	}
 
@@ -237,6 +241,9 @@ func (c *linuxConfigurer) planSSHServerFirewallOpen(info platform.Info, p *Plan)
 	if info.OS == platform.OSRedHat || info.OS == platform.OSSUSE {
 		_, lookErr := c.r.LookPath("firewall-cmd")
 		allowed, known := c.firewalldSSHStatus(lookErr == nil)
+		if !known {
+			p.Unresolved = append(p.Unresolved, Unresolved{Domain: "ssh-server", Reason: firewalldUnreadable})
+		}
 		if !known || allowed {
 			return false
 		}
@@ -246,6 +253,9 @@ func (c *linuxConfigurer) planSSHServerFirewallOpen(info platform.Info, p *Plan)
 
 	_, lookErr := c.r.LookPath("ufw")
 	status, known := c.ufwStatus(lookErr == nil)
+	if !known {
+		p.Unresolved = append(p.Unresolved, Unresolved{Domain: "ssh-server", Reason: ufwUnreadable})
+	}
 	if !known || ufwHasSSHRule(status) {
 		return false
 	}

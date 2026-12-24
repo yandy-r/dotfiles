@@ -4,6 +4,7 @@
 package sysconfig
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -44,6 +45,13 @@ func (c *linuxConfigurer) planLocale(cfg Config, info platform.Info, p *Plan) {
 
 	if len(genSteps) == 0 && !needSet {
 		p.Skipped = append(p.Skipped, "locale")
+		if target != cfg.Locale {
+			p.Unresolved = append(p.Unresolved, Unresolved{
+				Domain: "locale",
+				Reason: fmt.Sprintf("locale %q is not available and cannot be generated; using %s", cfg.Locale, target),
+				Drift:  true,
+			})
+		}
 		return
 	}
 

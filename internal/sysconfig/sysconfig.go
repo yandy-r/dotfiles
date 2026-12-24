@@ -176,6 +176,25 @@ type Plan struct {
 
 	// Skipped lists domains that produced no Step.
 	Skipped []string
+
+	// Unresolved lists managed domains whose state the Steps do not fully
+	// describe, so a caller that reports drift does not read "no Step" as
+	// "converged". Execute ignores it.
+	Unresolved []Unresolved
+}
+
+// Unresolved explains why a managed domain is not known to be converged even
+// though the Plan has no Step for (part of) it.
+type Unresolved struct {
+	// Domain is the sysconfig domain, as in Step.Domain.
+	Domain string
+
+	// Reason is a one-line explanation.
+	Reason string
+
+	// Drift is true when the host is known to differ from the Config but no
+	// Step can fix it, and false when the state could not be read.
+	Drift bool
 }
 
 // StepResult records the outcome of executing a single Step. Err is non-nil

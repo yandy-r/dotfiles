@@ -24,6 +24,13 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 - `dotf self-update --version vX.Y.Z` installs a specific release, including an older one.
 - `dotf self-update` keeps the replaced binary as `dotf.prev`, and
   `dotf self-update --rollback` swaps it back without network access.
+- `dotf doctor` has three new read-only checks. None of them runs `sudo`:
+  - One `sysconfig.<field>` row per field the manifest's `[sysconfig]` table sets (timezone,
+    locale, shell, firewall, ssh-server) warns when the host differs.
+  - `lock.parse` fails when `dotf.lock` does not load. `lock.coverage` warns when a pinned
+    package is stale in the lock or has no entry for this platform.
+  - `snapper.config` warns on a btrfs root when snapper or its `root` config is missing, so
+    `dotf apply --snapper` could not take a snapshot.
 
 ### Fixes
 
