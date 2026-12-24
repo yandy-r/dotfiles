@@ -70,7 +70,7 @@ func TestPerformPackage_UpdateSkipsForeign(t *testing.T) {
 	if code := installExitCode([]installResult{res}); code != 0 {
 		t.Errorf("installExitCode = %d, want 0 (a skip is not a failure)", code)
 	}
-	if skip := updateGate(engine, pkg, archInfo(), true); skip != nil {
+	if skip, _ := updateGate(engine, pkg, archInfo(), true); skip != nil {
 		t.Errorf("updateGate(force) = %+v, want dispatch (force adopts a foreign install)", skip)
 	}
 }
@@ -88,7 +88,7 @@ func TestPerformPackage_UpdateSkipsUpToDate(t *testing.T) {
 	if res := performPackage(engine, backend.ActionUpdate, ghPkg("v1.0.0"), archInfo(), false); res.status != "up-to-date" {
 		t.Errorf("status = %q, want up-to-date (receipt matches the pin)", res.status)
 	}
-	if skip := updateGate(engine, ghPkg("v2.0.0"), archInfo(), false); skip != nil {
+	if skip, _ := updateGate(engine, ghPkg("v2.0.0"), archInfo(), false); skip != nil {
 		t.Errorf("updateGate(bumped tag) = %+v, want dispatch (outdated)", skip)
 	}
 }
@@ -171,15 +171,15 @@ func TestPerformPackage_UpdateSkipsUpToDateToolchain(t *testing.T) {
 	}
 	bumped := pkg
 	bumped.Tag = "26.11.0"
-	if skip := updateGate(engine, bumped, archInfo(), false); skip != nil {
+	if skip, _ := updateGate(engine, bumped, archInfo(), false); skip != nil {
 		t.Errorf("updateGate(bumped) = %+v, want dispatch (outdated)", skip)
 	}
 	unpinned := pkg
 	unpinned.Tag = ""
-	if skip := updateGate(engine, unpinned, archInfo(), false); skip != nil {
+	if skip, _ := updateGate(engine, unpinned, archInfo(), false); skip != nil {
 		t.Errorf("updateGate(unpinned) = %+v, want dispatch", skip)
 	}
-	if skip := updateGate(engine, pkg, archInfo(), true); skip != nil {
+	if skip, _ := updateGate(engine, pkg, archInfo(), true); skip != nil {
 		t.Errorf("updateGate(force) = %+v, want dispatch", skip)
 	}
 }
@@ -210,7 +210,7 @@ func TestUpdateGate_ToolchainMovingSelectorAlwaysDispatches(t *testing.T) {
 			if tt.tool == "go" {
 				pkg.Names = map[string]string{"go": "example.com/x/sc"}
 			}
-			skip := updateGate(engine, pkg, archInfo(), false)
+			skip, _ := updateGate(engine, pkg, archInfo(), false)
 			if gotSkip := skip != nil && skip.status == "up-to-date"; gotSkip != tt.wantSkip {
 				t.Errorf("updateGate() = %+v, want up-to-date skip %v", skip, tt.wantSkip)
 			}

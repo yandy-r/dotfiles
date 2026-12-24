@@ -19,9 +19,9 @@ var (
 	// errWithAndOnly rejects --with beside an explicit target set: --only (or a
 	// positional name) replaces the selection, so there is nothing to add to.
 	errWithAndOnly = errors.New("--with cannot be combined with --only or package names")
-	// errAddsWithAction rejects --with/--all on update or remove: those verbs
-	// act only on what they name, never on a widened selection.
-	errAddsWithAction = errors.New("--with and --all cannot be combined with --update or --remove")
+	// errAddsWithAction rejects --with/--all on update, remove, or adopt: those
+	// verbs never take a widened selection.
+	errAddsWithAction = errors.New("--with and --all cannot be combined with --update, --remove, or --adopt")
 )
 
 // additionNames returns the package names --all and --with add to a

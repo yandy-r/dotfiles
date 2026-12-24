@@ -17,6 +17,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	_ = os.Setenv("XDG_STATE_HOME", dir)
+	_ = os.Setenv("XDG_CACHE_HOME", dir+"/cache")
 	// Never read the host's real system mise config (Omarchy's /etc/mise/conf.d).
 	_ = os.Setenv(SystemMiseConfDirEnv, dir+"/system-mise")
 	code := m.Run()

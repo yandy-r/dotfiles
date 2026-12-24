@@ -253,8 +253,73 @@ func (b *gitCloneBackend) runPostInstall(pkg manifest.Package, dest string) erro
 	return nil
 }
 
+func (b *gitCloneBackend) canAdopt(pkg manifest.Package, _ platform.Info) bool {
+	// A receipt for a package with post_install steps also certifies that
+	// activation completed (Update skips post_install when HEAD did not move
+	// and the receipt is current). Because adopt only inspects the git
+	// checkout, packages with post_install steps cannot be safely adopted.
+	return pkg.Ref != "" && len(pkg.PostInstall) == 0
+}
+
+// adopt verifies that an existing clone is its own clean work tree whose origin
+// URL matches pkg.URL and whose HEAD equals the pinned tag refs/tags/<pkg.Ref>.
+// On a match it writes the receipt without fetching, resetting, or re-running
+// post_install. Packages with post_install steps are rejected so an incomplete
+// activation stays retryable on --update.
+func (b *gitCloneBackend) adopt(pkg manifest.Package, _ platform.Info) (AdoptResult, error) {
+	if pkg.Ref == "" || len(pkg.PostInstall) > 0 {
+		return AdoptResult{}, &ActionUnsupportedError{Action: ActionAdopt, Backend: manifest.BackendGitClone, Package: pkg.Name}
+	}
+	if strings.HasPrefix(pkg.Ref, "-") || strings.HasPrefix(pkg.URL, "-") {
+		return AdoptResult{}, fmt.Errorf("git-clone: package %q: ref and url must not start with '-'", pkg.Name)
+	}
+	dest, err := b.resolveDest(pkg.Dest)
+	if err != nil {
+		return AdoptResult{}, fmt.Errorf("git-clone: package %q: %w", pkg.Name, err)
+	}
+	if _, lookErr := b.r.LookPath("git"); lookErr != nil {
+		return AdoptResult{}, &GitNotFoundError{Package: pkg.Name}
+	}
+	if err := b.checkOwnWorkTree(pkg, dest); err != nil {
+		return AdoptResult{Status: AdoptMismatch, Reason: err.Error()}, nil
+	}
+	statusOut, err := b.r.Output("git", "-C", dest, "status", "--porcelain", "--untracked-files=no")
+	if err != nil {
+		return AdoptResult{Status: AdoptMismatch, Reason: fmt.Sprintf("%s is not a readable git work tree", dest)}, nil
+	}
+	if len(strings.TrimSpace(string(statusOut))) > 0 {
+		return AdoptResult{Status: AdoptMismatch, Reason: fmt.Sprintf("%s has local changes", dest)}, nil
+	}
+	remoteOut, err := b.r.Output("git", "-C", dest, "remote", "get-url", "origin")
+	if err != nil {
+		return AdoptResult{Status: AdoptMismatch, Reason: fmt.Sprintf("%s has no origin remote", dest)}, nil
+	}
+	gotURL := strings.TrimSuffix(strings.TrimSpace(string(remoteOut)), ".git")
+	wantURL := strings.TrimSuffix(strings.TrimSpace(pkg.URL), ".git")
+	if gotURL != wantURL {
+		return AdoptResult{Status: AdoptMismatch, Reason: fmt.Sprintf("origin URL %q differs from manifest %q", gotURL, wantURL)}, nil
+	}
+	headOut, err := b.r.Output("git", "-C", dest, "rev-parse", "HEAD")
+	if err != nil {
+		return AdoptResult{Status: AdoptMismatch, Reason: "could not read clone HEAD"}, nil
+	}
+	tagOut, err := b.r.Output("git", "-C", dest, "rev-parse", "--verify", "refs/tags/"+pkg.Ref+"^{commit}")
+	if err != nil {
+		return AdoptResult{Status: AdoptMismatch, Reason: fmt.Sprintf("clone does not have pinned tag %q", pkg.Ref)}, nil
+	}
+	head, tagCommit := strings.TrimSpace(string(headOut)), strings.TrimSpace(string(tagOut))
+	if head == "" || head != tagCommit {
+		return AdoptResult{Status: AdoptMismatch, Reason: fmt.Sprintf("clone HEAD does not match pinned tag %q", pkg.Ref)}, nil
+	}
+	if err := b.receipts.write(gitCloneReceipt(pkg)); err != nil {
+		return AdoptResult{}, err
+	}
+	return AdoptResult{Status: AdoptAdopted}, nil
+}
+
 var (
 	_ Backend     = (*gitCloneBackend)(nil)
 	_ Updater     = (*gitCloneBackend)(nil)
+	_ adopter     = (*gitCloneBackend)(nil)
 	_ stateProber = (*gitCloneBackend)(nil)
 )

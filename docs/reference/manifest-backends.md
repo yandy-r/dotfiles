@@ -253,15 +253,43 @@ error, and one run spends at most 30 seconds on these downloads. `dotf install -
 treats such a package as `up-to-date`: check why the release changed, then reinstall it
 with `dotf install --update --force <package>`.
 
-`dotf install --update` acts on the state: `outdated` and `unknown` packages are
-reinstalled (which records a receipt), a pinned package, downloaded font or tagged
-toolchain package that is `current` is skipped as `up-to-date` (rolling installers and
-git clones are always
-re-fetched), and a `foreign` one is skipped so a second copy never shadows the one
-another route owns. `--force` overrides both skips. A backend that cannot update a
-package (a `custom-script` entry that does not declare the `update` action) is skipped as
-`unsupported`, with its reason, instead of failing. A receipt that cannot be written (a
-read-only state directory) only warns: the install itself succeeded.
+`dotf install --update` acts on the state: `outdated` packages are reinstalled (which
+records a receipt), an `unknown` pinned install is verified against the pin first and
+records its receipt without replacing the binary (`adopted`) when it already matches (or
+replaces it in a single pass when it differs; `--force` always replaces), a pinned
+package, downloaded font or tagged toolchain package that is `current` is skipped as
+`up-to-date` (rolling installers and git clones are always re-fetched), and a `foreign`
+one is skipped so a second copy never shadows the one another route owns. `--force`
+overrides both skips. A backend that cannot update a package (a `custom-script` entry
+that does not declare the `update` action) is skipped as `unsupported`, with its reason,
+instead of failing. After a binary replacement, a receipt that cannot be written (a
+read-only state directory) only warns because the install itself succeeded; when
+`--update` matches an `unknown` install without replacing the binary, writing the
+receipt is the only action performed, so a write failure fails the package (exit 1).
+
+`dotf install --adopt` seeds receipts across a host with pre-receipt (`unknown`)
+installs in one command, without sudo and without replacing binaries. Bare
+`dotf install --adopt` checks every adoptable pinned package in the manifest (or scopes
+to `--intent`, `--only`, or positional names):
+
+- `github-release`: hashes `~/.local/bin/<binary>` against the locked or inline sha256
+  directly for bare executables (no download), checks the extracted-binary hash cache under
+  `$XDG_CACHE_HOME/dotf/extract-hashes/`, or verifies and extracts the pinned archive in
+  a temp dir and compares the extracted binary's sha256. On a match, writes the receipt
+  without replacing the binary (`adopted`); on a mismatch, leaves the binary untouched
+  (`mismatch`).
+- `font` (download route): verifies the extracted font directory matches the pinned zip
+  and writes the receipt without replacing files or running `fc-cache`.
+- `toolchain` (exact-version `mise`, `uv`/`pipx`, `go`): verifies the installed version
+  offline (`mise ls --installed --current --json`, `uv tool list`/`pipx list --json`, or
+  Go build info from `debug/buildinfo`) and writes the receipt without reinstalling.
+- `git-clone` (pinned `ref`, without `post_install` steps): verifies a clean checkout at
+  `refs/tags/<ref>` with a matching `origin` URL and writes the receipt without fetching
+  or resetting.
+
+Non-matching `unknown` packages stay `unknown` (`mismatch`) with a hint to run
+`dotf install --update <pkg>`. Like a matched `--update` adoption, receipt write
+failures in `--adopt` fail the package (exit 1) rather than warning.
 
 A lock row for an older tag than the manifest's is stale. dotf never installs the old
 locked release over the bump: a pinned package fails closed until `dotf lock` re-freezes

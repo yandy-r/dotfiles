@@ -1,6 +1,8 @@
 package backend
 
 import (
+	"debug/buildinfo"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -36,6 +38,9 @@ type toolchainBackend struct {
 	// symlink phase, which runs after packages, will link ~/.config/mise to
 	// <repoRoot>/mise. Off by default: a standalone `dotf install` never links.
 	miseLinkPending bool
+	// readGoBuildInfo reads embedded Go module metadata from an installed
+	// binary for version-verified adoption; nil uses debug/buildinfo.ReadFile.
+	readGoBuildInfo func(path string) (pkgPath, version string, replaced bool, err error)
 }
 
 // ExpectMiseLink tells the toolchain backend that this run's symlink phase
@@ -580,9 +585,260 @@ func (b *toolchainBackend) Installed(pkg manifest.Package, _ platform.Info) (boo
 	return probeInstalled(b.r, pkg)
 }
 
+func (b *toolchainBackend) canAdopt(pkg manifest.Package, _ platform.Info) bool {
+	return manifest.IsExactToolchainVersion(pkg.Tool, pkg.Tag)
+}
+
+func (b *toolchainBackend) adopt(pkg manifest.Package, info platform.Info) (AdoptResult, error) {
+	if !b.canAdopt(pkg, info) {
+		return AdoptResult{}, &ActionUnsupportedError{Action: ActionAdopt, Backend: manifest.BackendToolchain, Package: pkg.Name}
+	}
+	matched, reason, err := b.verifyInstalledVersion(pkg)
+	if err != nil {
+		return AdoptResult{}, err
+	}
+	if !matched {
+		return AdoptResult{Status: AdoptMismatch, Reason: reason}, nil
+	}
+	if err := b.receipts.write(Receipt{Package: pkg.Name, Backend: manifest.BackendToolchain, Version: pkg.Tag}); err != nil {
+		return AdoptResult{}, err
+	}
+	return AdoptResult{Status: AdoptAdopted}, nil
+}
+
+func (b *toolchainBackend) updateOrAdopt(pkg manifest.Package, info platform.Info) (bool, error) {
+	if b.canAdopt(pkg, info) {
+		if matched, _, err := b.verifyInstalledVersion(pkg); err == nil && matched {
+			if err := b.receipts.write(Receipt{Package: pkg.Name, Backend: manifest.BackendToolchain, Version: pkg.Tag}); err != nil {
+				return false, err
+			}
+			return true, nil
+		}
+	}
+	return false, b.Update(pkg, info)
+}
+
+func (b *toolchainBackend) verifyInstalledVersion(pkg manifest.Package) (matched bool, reason string, err error) {
+	switch pkg.Tool {
+	case "mise":
+		return b.verifyMiseVersion(pkg)
+	case "uv":
+		return b.verifyUVVersion(pkg)
+	case "go":
+		return b.verifyGoVersion(pkg)
+	default:
+		return false, "", &ActionUnsupportedError{Action: ActionAdopt, Backend: manifest.BackendToolchain, Package: pkg.Name}
+	}
+}
+
+func (b *toolchainBackend) verifyMiseVersion(pkg manifest.Package) (bool, string, error) {
+	if _, err := b.r.LookPath("mise"); err != nil {
+		return false, "mise not found on PATH to verify version", nil
+	}
+	home, err := b.home()
+	if err != nil {
+		return false, "", fmt.Errorf("resolve home directory: %w", err)
+	}
+	id := installName(pkg)
+	out, err := b.r.Output("mise", "-C", home, "ls", "--installed", "--current", "--json", id)
+	if err != nil {
+		return false, fmt.Sprintf("mise could not verify installed version of %q", id), nil
+	}
+	type miseEntry struct {
+		Version   string `json:"version"`
+		Installed bool   `json:"installed"`
+		Active    bool   `json:"active"`
+	}
+	var entries []miseEntry
+	if err := json.Unmarshal(out, &entries); err != nil {
+		// Older mise builds may wrap entries in a map keyed by tool id.
+		var byTool map[string][]miseEntry
+		if err2 := json.Unmarshal(out, &byTool); err2 != nil {
+			return false, fmt.Sprintf("could not parse mise ls output for %q", id), nil
+		}
+		for _, list := range byTool {
+			entries = append(entries, list...)
+		}
+	}
+	wantVer := strings.TrimPrefix(pkg.Tag, "v")
+	var foundVersions []string
+	for _, e := range entries {
+		if e.Installed && e.Active {
+			if strings.TrimPrefix(e.Version, "v") == wantVer {
+				return true, "", nil
+			}
+			foundVersions = append(foundVersions, e.Version)
+		}
+	}
+	if len(foundVersions) > 0 {
+		return false, fmt.Sprintf("mise active version for %q is %s, want %s", id, strings.Join(foundVersions, ","), pkg.Tag), nil
+	}
+	return false, fmt.Sprintf("mise has no active installed version for %q matching %s", id, pkg.Tag), nil
+}
+
+// pyPkgNorm collapses PEP 503 separators (-, _, .) to a single hyphen.
+var pyPkgNorm = regexp.MustCompile(`[-_.]+`)
+
+func normalizePyPkg(name string) string {
+	return pyPkgNorm.ReplaceAllString(strings.ToLower(strings.TrimSpace(name)), "-")
+}
+
+func (b *toolchainBackend) verifyUVVersion(pkg manifest.Package) (bool, string, error) {
+	wantName := normalizePyPkg(installName(pkg))
+	wantVer := strings.TrimPrefix(pkg.Tag, "v")
+
+	_, hasUV := b.r.LookPath("uv")
+	_, hasPipx := b.r.LookPath("pipx")
+	if hasUV != nil && hasPipx != nil {
+		return false, "neither uv nor pipx found on PATH to verify version", nil
+	}
+
+	var uvReason string
+	if hasUV == nil {
+		matched, canFallback, reason := b.verifyInUV(pkg, wantName, wantVer)
+		if matched {
+			return true, "", nil
+		}
+		if !canFallback || hasPipx != nil {
+			return false, reason, nil
+		}
+		uvReason = reason
+	}
+
+	matched, found, pipxReason := b.verifyInPipx(pkg, wantName, wantVer)
+	if matched {
+		return true, "", nil
+	}
+	if found || uvReason == "" {
+		return false, pipxReason, nil
+	}
+	return false, uvReason, nil
+}
+
+// verifyInUV checks `uv tool list` for wantName at wantVer. canFallback is true
+// only when `uv tool list` succeeded and does not list wantName — a failed uv
+// listing fails closed rather than falling back to pipx.
+func (b *toolchainBackend) verifyInUV(pkg manifest.Package, wantName, wantVer string) (matched, canFallback bool, reason string) {
+	out, err := b.r.Output("uv", "tool", "list")
+	if err != nil {
+		return false, false, fmt.Sprintf("uv tool list failed while verifying %q", pkg.Name)
+	}
+	for _, raw := range strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n") {
+		if raw == "" || strings.HasPrefix(raw, " ") || strings.HasPrefix(raw, "\t") || strings.HasPrefix(raw, "-") {
+			continue
+		}
+		fields := strings.Fields(raw)
+		if len(fields) < 2 {
+			continue
+		}
+		if normalizePyPkg(fields[0]) == wantName {
+			gotVer := strings.TrimPrefix(fields[1], "v")
+			if gotVer == wantVer {
+				return true, false, ""
+			}
+			return false, false, fmt.Sprintf("uv has %s %s installed, want %s", fields[0], gotVer, pkg.Tag)
+		}
+	}
+	return false, true, fmt.Sprintf("uv tool list does not contain %q", installName(pkg))
+}
+
+func (b *toolchainBackend) verifyInPipx(pkg manifest.Package, wantName, wantVer string) (matched, found bool, reason string) {
+	out, err := b.r.Output("pipx", "list", "--json")
+	if err != nil {
+		return false, false, fmt.Sprintf("pipx list failed while verifying %q", pkg.Name)
+	}
+	var payload struct {
+		Venvs map[string]struct {
+			Metadata struct {
+				MainPackage struct {
+					PackageVersion string `json:"package_version"`
+				} `json:"main_package"`
+			} `json:"metadata"`
+		} `json:"venvs"`
+	}
+	if err := json.Unmarshal(out, &payload); err != nil {
+		return false, false, fmt.Sprintf("could not parse pipx list output for %q", pkg.Name)
+	}
+	for name, venv := range payload.Venvs {
+		if normalizePyPkg(name) == wantName {
+			gotVer := strings.TrimPrefix(venv.Metadata.MainPackage.PackageVersion, "v")
+			if gotVer == wantVer {
+				return true, true, ""
+			}
+			return false, true, fmt.Sprintf("pipx has %s %s installed, want %s", name, gotVer, pkg.Tag)
+		}
+	}
+	return false, false, fmt.Sprintf("pipx list does not contain %q", installName(pkg))
+}
+
+func (b *toolchainBackend) verifyGoVersion(pkg manifest.Package) (bool, string, error) {
+	bin, err := goBinaryName(pkg)
+	if err != nil {
+		return false, err.Error(), nil
+	}
+	binPath := b.locateGoBinary(bin)
+	if binPath == "" {
+		return false, fmt.Sprintf("go binary %q not found", bin), nil
+	}
+	reader := b.readGoBuildInfo
+	if reader == nil {
+		reader = defaultReadGoBuildInfo
+	}
+	pkgPath, ver, replaced, err := reader(binPath)
+	if err != nil {
+		return false, fmt.Sprintf("could not read Go build info from %s", binPath), nil
+	}
+	wantPath := installName(pkg)
+	if !replaced && ver == pkg.Tag && pkgPath == wantPath {
+		return true, "", nil
+	}
+	return false, fmt.Sprintf("installed Go binary %s is %s@%s, want %s@%s", binPath, pkgPath, ver, wantPath, pkg.Tag), nil
+}
+
+// locateGoBinary prefers the real Go install directory (GOBIN or GOPATH/bin)
+// over PATH so a mise shim cannot shadow the compiled binary, falling back to
+// LookPath when go is not on PATH or the binary is elsewhere.
+func (b *toolchainBackend) locateGoBinary(bin string) string {
+	if _, err := b.r.LookPath("go"); err == nil {
+		if out, err := b.r.Output("go", "env", "GOBIN", "GOPATH", "GOEXE"); err == nil {
+			lines := strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
+			for len(lines) < 3 {
+				lines = append(lines, "")
+			}
+			gobin, gopath, goexe := strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1]), strings.TrimSpace(lines[2])
+			dir := gobin
+			if dir == "" {
+				if first := filepath.SplitList(gopath); len(first) > 0 && first[0] != "" {
+					dir = filepath.Join(first[0], "bin")
+				}
+			}
+			if dir != "" && filepath.IsAbs(dir) {
+				candidate := filepath.Join(filepath.Clean(dir), bin+goexe)
+				if fi, err := os.Stat(candidate); err == nil && fi.Mode().IsRegular() {
+					return candidate
+				}
+			}
+		}
+	}
+	if p, err := b.r.LookPath(bin); err == nil {
+		return p
+	}
+	return ""
+}
+
+func defaultReadGoBuildInfo(path string) (pkgPath, version string, replaced bool, err error) {
+	bi, err := buildinfo.ReadFile(path)
+	if err != nil {
+		return "", "", false, err
+	}
+	return bi.Path, bi.Main.Version, bi.Main.Replace != nil, nil
+}
+
 var (
-	_ Backend     = (*toolchainBackend)(nil)
-	_ Updater     = (*toolchainBackend)(nil)
-	_ Remover     = (*toolchainBackend)(nil)
-	_ stateProber = (*toolchainBackend)(nil)
+	_ Backend      = (*toolchainBackend)(nil)
+	_ Updater      = (*toolchainBackend)(nil)
+	_ Remover      = (*toolchainBackend)(nil)
+	_ adopter      = (*toolchainBackend)(nil)
+	_ adoptUpdater = (*toolchainBackend)(nil)
+	_ stateProber  = (*toolchainBackend)(nil)
 )

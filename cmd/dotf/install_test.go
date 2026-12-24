@@ -607,28 +607,32 @@ names = { pacman = "compose-extra", apt = "compose-extra" }
 	}
 }
 
-// TestResolveAction covers the --update/--remove → Action mapping and the
-// mutually-exclusive usage error.
+// TestResolveAction covers the --update/--remove/--adopt → Action mapping and
+// the mutually-exclusive usage error.
 func TestResolveAction(t *testing.T) {
 	tests := []struct {
-		name           string
-		update, remove bool
-		want           backend.Action
-		wantErr        bool
+		name                  string
+		update, remove, adopt bool
+		want                  backend.Action
+		wantErr               bool
 	}{
-		{"neither is install", false, false, backend.ActionInstall, false},
-		{"update", true, false, backend.ActionUpdate, false},
-		{"remove", false, true, backend.ActionRemove, false},
-		{"both is a usage error", true, true, backend.ActionInstall, true},
+		{"none is install", false, false, false, backend.ActionInstall, false},
+		{"update", true, false, false, backend.ActionUpdate, false},
+		{"remove", false, true, false, backend.ActionRemove, false},
+		{"adopt", false, false, true, backend.ActionAdopt, false},
+		{"update and remove is a usage error", true, true, false, backend.ActionInstall, true},
+		{"update and adopt is a usage error", true, false, true, backend.ActionInstall, true},
+		{"remove and adopt is a usage error", false, true, true, backend.ActionInstall, true},
+		{"all three is a usage error", true, true, true, backend.ActionInstall, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := resolveAction(tt.update, tt.remove)
+			got, err := resolveAction(tt.update, tt.remove, tt.adopt)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("resolveAction(%v,%v) err = %v, wantErr = %v", tt.update, tt.remove, err, tt.wantErr)
+				t.Fatalf("resolveAction(%v,%v,%v) err = %v, wantErr = %v", tt.update, tt.remove, tt.adopt, err, tt.wantErr)
 			}
 			if !tt.wantErr && got != tt.want {
-				t.Errorf("resolveAction(%v,%v) = %v, want %v", tt.update, tt.remove, got, tt.want)
+				t.Errorf("resolveAction(%v,%v,%v) = %v, want %v", tt.update, tt.remove, tt.adopt, got, tt.want)
 			}
 		})
 	}
