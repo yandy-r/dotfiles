@@ -4,3 +4,5 @@ usage.period.month:mod+alt+3
 usage.period.quarter:mod+alt+4
 thread.next:ctrl+tab
 thread.previous:ctrl+shift+tab
+thread.next:add-ctrl+tab
+thread.previous:add-ctrl+shift+tab
