@@ -33,6 +33,8 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 - Ctrl+C during a `self-update` or `deb` download removes the temporary files and exits 130.
 - Under `sudo dotf`, a SIGTERM or SIGHUP now stops an in-flight AUR build (`makepkg`/`yay`)
   instead of waiting for it to finish.
+- Without `sudo`, a SIGTERM or SIGHUP to `dotf` now stops an in-flight `sudo` command such as
+  `sudo pacman`. Before, the root-owned command kept running after `dotf` was canceled.
 - `self-update` and `deb` refuse a redirect to a non-https URL, as `install` already did.
 
 ## [1.0.0] - 2026-12-05
