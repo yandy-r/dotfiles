@@ -158,18 +158,22 @@ func TestGitHubRelease_ExtraBinaries_MissingFromArchive(t *testing.T) {
 	}
 }
 
-// TestGitHubRelease_ExtraBinaries_PrimaryLast: when an extra cannot be placed,
-// the primary binary is not installed either, so the next run retries.
-func TestGitHubRelease_ExtraBinaries_PrimaryLast(t *testing.T) {
-	f := newMultiFixture(t, uvArchive)
-	if err := os.MkdirAll(filepath.Join(f.binDir, "uvx", "blocker"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.b.Install(f.pkg, multiInfo); err == nil {
-		t.Fatal("Install() error = nil, want the uvx rename to fail")
-	}
-	if _, err := os.Stat(filepath.Join(f.binDir, "uv")); !os.IsNotExist(err) {
-		t.Errorf("uv stat err = %v, want not installed", err)
+// TestGitHubRelease_ExtraBinaries_BlockedDestination: a directory in the way of
+// either binary fails before the other is placed, so the next run retries.
+func TestGitHubRelease_ExtraBinaries_BlockedDestination(t *testing.T) {
+	for blocked, other := range map[string]string{"uv": "uvx", "uvx": "uv"} {
+		t.Run(blocked, func(t *testing.T) {
+			f := newMultiFixture(t, uvArchive)
+			if err := os.MkdirAll(filepath.Join(f.binDir, blocked), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.b.Install(f.pkg, multiInfo); err == nil || !strings.Contains(err.Error(), "is a directory") {
+				t.Fatalf("Install() error = %v, want the blocked destination", err)
+			}
+			if _, err := os.Stat(filepath.Join(f.binDir, other)); !os.IsNotExist(err) {
+				t.Errorf("%s stat err = %v, want not installed", other, err)
+			}
+		})
 	}
 }
 
@@ -185,23 +189,43 @@ func TestGitHubRelease_ExtraBinaries_InstalledNeedsAll(t *testing.T) {
 	}
 }
 
-// TestGitHubRelease_ExtraBinaries_State: a current receipt from a dotf that
-// installed only uv must not hide the missing uvx when another uvx is on PATH.
+// TestGitHubRelease_ExtraBinaries_State covers a host that has uv without dotf's
+// uvx, as a dotf from before extra_binaries left it.
 func TestGitHubRelease_ExtraBinaries_State(t *testing.T) {
-	f := newMultiFixture(t, uvArchive)
-	f.fake.AddPath("uv", filepath.Join(f.binDir, "uv"))
-	f.fake.AddPath("uvx", "/usr/bin/uvx")
-	if err := f.b.Install(f.pkg, multiInfo); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name     string
+		owned    []string // files in dotf's install dir
+		pathOnly []string // on PATH elsewhere
+		receipt  bool
+		want     InstallState
+	}{
+		{"both owned", []string{"uv", "uvx"}, nil, true, StateCurrent},
+		{"no uvx anywhere", []string{"uv"}, nil, true, StateOutdated},
+		{"another uvx on PATH", []string{"uv"}, []string{"uvx"}, true, StateOutdated},
+		{"no uvx, no receipt", []string{"uv"}, nil, false, StateUnknown},
+		{"foreign pair", nil, []string{"uv", "uvx"}, false, StateForeign},
+		{"foreign uv alone", nil, []string{"uv"}, false, StateMissing},
+		{"uvx alone", []string{"uvx"}, nil, true, StateMissing},
 	}
-	if ps, _ := f.b.state(f.pkg, multiInfo); ps.State != StateCurrent {
-		t.Fatalf("state after install = %+v, want current", ps)
-	}
-	if err := os.Remove(filepath.Join(f.binDir, "uvx")); err != nil {
-		t.Fatal(err)
-	}
-	if ps, _ := f.b.state(f.pkg, multiInfo); ps.State != StateOutdated {
-		t.Errorf("state without dotf's uvx = %+v, want outdated", ps)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newMultiFixture(t, uvArchive)
+			for _, name := range tt.owned {
+				f.write(t, name, uvInstalled[name])
+				f.fake.AddPath(name, filepath.Join(f.binDir, name))
+			}
+			for _, name := range tt.pathOnly {
+				f.fake.AddPath(name, "/usr/bin/"+name)
+			}
+			if tt.receipt {
+				if err := f.b.receipts.write(Receipt{Package: "uv", Backend: f.pkg.Backend, Version: "v1.0.0", SHA256: f.pkg.SHA256, Asset: f.pkg.Asset}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if ps, err := f.b.state(f.pkg, multiInfo); err != nil || ps.State != tt.want {
+				t.Errorf("state() = %+v, %v; want %s", ps, err, tt.want)
+			}
+		})
 	}
 }
 

@@ -164,7 +164,8 @@ Try these in order; the first that fits is the right one:
    must match a file in the archive by exact name, and the archive's one checksum
    covers them all. The package then counts as installed only when every binary is on
    PATH, so a host with `uv` but no `uvx` gets both on the next `dotf install` or
-   `dotf apply`. `--adopt` and `--update` verify every binary.
+   `dotf apply`. Where that `uv` is dotf's own, `dotf diff` reports it `outdated` and
+   `--update` adds `uvx` too. `--adopt` and `--update` verify every binary.
    `dotf install --update` re-installs that pinned or locked asset into
    `~/.local/bin` (replacing the file atomically, so a running binary can be
    updated). Changing the version means changing the manifest tag (and re-running

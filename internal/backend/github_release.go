@@ -391,12 +391,21 @@ func (b *githubReleaseBackend) Installed(pkg manifest.Package, _ platform.Info) 
 // The expected asset is the locked one, else the manifest's explicit template;
 // an auto-detected asset needs the release page, so it is not compared. A
 // binary away from ~/.local/bin/<Binary||Name> is foreign; a receipt-less one
-// there is a dotf install from before receipts (unknown). A current receipt with
-// an extra binary missing from that directory is outdated: the receipt predates
-// the extra_binaries entry, or the file was deleted.
+// there is a dotf install from before receipts (unknown).
+//
+// Presence follows the primary binary, so --update and --adopt still reach a
+// dotf install that lacks an extra (one from before the extra_binaries entry).
+// Its receipt reads as outdated, not current. A foreign primary without its
+// extras is missing, as Installed says: install then places dotf's own set.
 func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (PackageState, error) {
-	installed, err := probeInstalled(b.r, pkg)
+	primary := pkg
+	primary.ExtraBinaries = nil
+	installed, err := probeInstalled(b.r, primary)
 	if err != nil || !installed {
+		return PackageState{State: StateMissing}, err
+	}
+	complete, err := probeInstalled(b.r, pkg)
+	if err != nil {
 		return PackageState{State: StateMissing}, err
 	}
 
@@ -420,7 +429,10 @@ func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (
 		}
 	}
 	ps := b.receipts.state(pkg, want, loc)
-	if ps.State == StateCurrent && !extrasOwned {
+	switch {
+	case ps.State == StateForeign && !complete:
+		return PackageState{State: StateMissing}, nil
+	case ps.State == StateCurrent && !extrasOwned:
 		ps.State = StateOutdated
 	}
 	return ps, nil
@@ -541,11 +553,18 @@ func findReleaseBinaries(root string, pkg manifest.Package) ([]releaseBinary, er
 }
 
 // installReleaseBinaries puts binaries into installDir, creating it if needed.
-// The primary binary (first) goes last, so a failed first install never leaves
-// it on PATH without its extras.
+// A directory in the way of any of them fails before one is placed. The primary
+// binary (first) goes last, so a failed first install never leaves it on PATH
+// without its extras.
 func installReleaseBinaries(binaries []releaseBinary, installDir string) error {
 	if err := os.MkdirAll(installDir, 0o755); err != nil {
 		return fmt.Errorf("create install directory %q: %w", installDir, err)
+	}
+	for _, bin := range binaries {
+		dest := filepath.Join(installDir, bin.name)
+		if fi, err := os.Lstat(dest); err == nil && fi.IsDir() {
+			return fmt.Errorf("install %q: %q is a directory", bin.name, dest)
+		}
 	}
 	for _, bin := range slices.Backward(binaries) {
 		if err := replaceFile(bin.path, filepath.Join(installDir, bin.name), 0o755); err != nil {
