@@ -120,6 +120,10 @@ func TestCheckSysconfigDrift_PerField(t *testing.T) {
 		{"shell", "pending: usermod -s /usr/bin/zsh u", func(_ *testing.T, f *exectest.Fake, _ string, _ *sysconfig.Config) {
 			f.AddCommand("getent", []string{"passwd", "u"}, []byte("u:x:1000:1000::/home/u:/bin/bash\n"), nil)
 		}},
+		// passwd(5): an empty shell field means /bin/sh, not an unreadable shell.
+		{"shell", "pending: usermod -s /usr/bin/zsh u", func(_ *testing.T, f *exectest.Fake, _ string, _ *sysconfig.Config) {
+			f.AddCommand("getent", []string{"passwd", "u"}, []byte("u:x:1000:1000::/home/u:\n"), nil)
+		}},
 		{"shell", `shell "fish" is not installed`, func(_ *testing.T, _ *exectest.Fake, _ string, cfg *sysconfig.Config) {
 			cfg.Shell = "fish"
 		}},
@@ -361,7 +365,7 @@ func TestCheckSnapper(t *testing.T) {
 func TestRunDoctor_SysconfigAndLock(t *testing.T) {
 	t.Setenv("DOTFILES_ROOT", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	path := writeManifestFile(t, singlePkgManifest+"\n[sysconfig]\nshell = \"no-such-shell\"\nfirewall = \"ufw\"\n")
+	path := writeManifestFile(t, singlePkgManifest+"\n[sysconfig]\ntimezone = \"Nowhere/Land\"\nfirewall = \"ufw\"\n")
 	fake := healthyDoctorFake()
 	fake.AddPath("ufw", "/usr/bin/ufw")
 
@@ -375,7 +379,7 @@ func TestRunDoctor_SysconfigAndLock(t *testing.T) {
 	if code != 0 {
 		t.Errorf("code = %d, want 0 (drift only warns)", code)
 	}
-	for _, want := range []string{"check.sysconfig.shell=warn", "check.sysconfig.firewall=", "check.lock.parse=ok", "check.lock.coverage=ok"} {
+	for _, want := range []string{"check.sysconfig.timezone=warn", "check.sysconfig.firewall=", "check.lock.parse=ok", "check.lock.coverage=ok"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout missing %q:\n%s", want, out)
 		}

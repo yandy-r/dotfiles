@@ -346,6 +346,9 @@ func currentShellLinux(r exec.Runner, user string) string {
 	line := strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0]
 	fields := strings.Split(line, ":")
 	if len(fields) >= 7 {
+		if fields[6] == "" {
+			return "/bin/sh" // passwd(5): an empty field means /bin/sh
+		}
 		return fields[6]
 	}
 	return ""
