@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+
+	"github.com/yandy-r/dotfiles/internal/httpx"
 )
 
 // latestRelease resolves repo's latest published release tag. It is a package
@@ -59,13 +62,31 @@ func firstReleaseTag(repo string) (string, error) {
 	return tag, nil
 }
 
+// releaseByTag confirms repo has a published release for tag, so a pin to a
+// version that never shipped fails with a clear error before any download.
+func releaseByTag(repo, tag string) (string, error) {
+	tagURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/tags/%s", repo, url.PathEscape(tag))
+	got, status, err := fetchReleaseTag(tagURL, false)
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("self-update: fetch release %s for %s: %w", tag, repo, err)
+	case status == http.StatusNotFound:
+		return "", fmt.Errorf("self-update: %s has no published release %s", repo, tag)
+	case status != http.StatusOK:
+		return "", fmt.Errorf("self-update: release %s for %s: unexpected status %d", tag, repo, status)
+	case got != tag:
+		return "", fmt.Errorf("self-update: release lookup for %s returned %q", tag, got)
+	}
+	return tag, nil
+}
+
 // fetchReleaseTag performs one GitHub REST call via the httpDo seam and decodes
 // a tag_name. When listMode is true the body is a JSON array and the first
 // element's tag is returned; otherwise the body is a single release object. The
 // HTTP status is returned alongside the tag so the caller can drive the 404
 // fallback without treating a non-200 as a transport error.
 func fetchReleaseTag(apiURL string, listMode bool) (tag string, status int, err error) {
-	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
+	req, err := http.NewRequestWithContext(httpx.Context(), http.MethodGet, apiURL, nil)
 	if err != nil {
 		return "", 0, fmt.Errorf("build request: %w", err)
 	}

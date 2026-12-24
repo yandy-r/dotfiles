@@ -237,15 +237,18 @@ type doctorReport struct {
 // same writeJSON encoder. --dry-run and --check are read-only markers, omitted
 // on the default replace path.
 type selfUpdateReport struct {
-	Command   string `json:"command"` // always "self-update"
-	Current   string `json:"current"`
-	Latest    string `json:"latest"`
-	Available bool   `json:"update_available"`
-	Asset     string `json:"asset,omitempty"`
-	Target    string `json:"target,omitempty"`
-	Updated   bool   `json:"updated"`
-	DryRun    bool   `json:"dry_run,omitempty"`
-	Checked   bool   `json:"checked,omitempty"`
+	Command    string `json:"command"` // always "self-update"
+	Current    string `json:"current"`
+	Latest     string `json:"latest,omitempty"` // absent with --version and --rollback
+	Pinned     string `json:"pinned,omitempty"` // the --version release
+	Available  bool   `json:"update_available"`
+	Asset      string `json:"asset,omitempty"`
+	Target     string `json:"target,omitempty"`
+	Previous   string `json:"previous,omitempty"` // the kept dotf.prev
+	Updated    bool   `json:"updated"`
+	RolledBack bool   `json:"rolled_back,omitempty"`
+	DryRun     bool   `json:"dry_run,omitempty"`
+	Checked    bool   `json:"checked,omitempty"`
 }
 
 // writeJSON encodes v as indented JSON to w and returns the encode error. It is

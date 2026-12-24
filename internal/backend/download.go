@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"compress/bzip2"
 	"compress/gzip"
-	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -17,76 +16,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
+
+	"github.com/yandy-r/dotfiles/internal/httpx"
 )
 
 // httpGet is the HTTP fetch entry point; tests may replace it to aim at an
-// httptest.Server. The production fetch copies http.DefaultClient AT CALL TIME
-// (so a test-installed client/transport — e.g. one trusting an httptest TLS
-// cert — is honored) and layers a fail-closed CheckRedirect on top: a redirect
-// to a non-https target (https → http downgrade, or an http hop after the
-// first) is rejected, and the chain is capped at 5 redirects, so a misbehaving
-// mirror cannot loop or strip TLS.
-var httpGet = func(url string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(downloadCtx(), http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	// The client is copied from http.DefaultClient AT CALL TIME (test-installed
-	// transports honored); only the request is context-bound, so redirect
-	// handling and the default transport are unchanged.
-	c := *http.DefaultClient
-	c.CheckRedirect = checkRedirect
-	return c.Do(req)
-}
-
-// downloadCtxMu guards downloadCtxVar: WithDownloadContext is a package-level
-// restore-function seam, so concurrent mutation must not race. The CLI sets it
-// once per run; tests are non-parallel but stay race-detector-clean anyway.
-var downloadCtxMu sync.Mutex
-
-// downloadCtxVar is the context every backend HTTP fetch is bound to. nil
-// behaves exactly like context.Background(): no cancellation, identical wire
-// behavior to the previous plain c.Get(url).
-var downloadCtxVar context.Context
-
-// downloadCtx returns the active download context (Background when unset).
-func downloadCtx() context.Context {
-	downloadCtxMu.Lock()
-	defer downloadCtxMu.Unlock()
-	if downloadCtxVar == nil {
-		return context.Background()
-	}
-	return downloadCtxVar
-}
-
-// WithDownloadContext binds all subsequent backend HTTP fetches to ctx:
-// canceling ctx aborts the in-flight request (NewRequestWithContext). The
-// returned func restores the previous binding (Background when none). The
-// transport and redirect policy are untouched — only request lifetime changes.
-func WithDownloadContext(ctx context.Context) func() {
-	downloadCtxMu.Lock()
-	prev := downloadCtxVar
-	downloadCtxVar = ctx
-	downloadCtxMu.Unlock()
-	return func() {
-		downloadCtxMu.Lock()
-		downloadCtxVar = prev
-		downloadCtxMu.Unlock()
-	}
-}
-
-// checkRedirect is the shared fail-closed redirect policy: max 5 hops, and any
-// hop after the first must stay on https.
-func checkRedirect(req *http.Request, via []*http.Request) error {
-	if len(via) >= 5 {
-		return fmt.Errorf("stopped after 5 redirects")
-	}
-	if req.URL.Scheme != "https" && len(via) > 0 {
-		return fmt.Errorf("reject redirect to non-https URL %q", req.URL)
-	}
-	return nil
-}
+// httptest.Server. httpx owns the timeouts, redirect policy and cancellation.
+var httpGet = httpx.Get
 
 // fetchVerifyFile downloads url to a mode-0600 temp file, streaming through
 // io.TeeReader so the hasher sees every byte, and verifies the SHA-256 digest

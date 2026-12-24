@@ -19,6 +19,20 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
   - A dnf `.repo` file without dotf's marker line is always left untouched, even when it
     matches what an older `dotf` wrote.
 
+### Features
+
+- `dotf self-update --version vX.Y.Z` installs a specific release, including an older one.
+- `dotf self-update` keeps the replaced binary as `dotf.prev`, and
+  `dotf self-update --rollback` swaps it back without network access.
+
+### Fixes
+
+- Downloads by `dotf install`/`apply`, `self-update` and `deb` fail when the connection
+  stalls: 15 seconds to connect, 30 seconds for a response, 60 seconds without data. The
+  10-minute cap that also cut off slow but healthy `self-update` and `deb` downloads is gone.
+- Ctrl+C during a `self-update` or `deb` download removes the temporary files and exits 130.
+- `self-update` and `deb` refuse a redirect to a non-https URL, as `install` already did.
+
 ## [1.0.0] - 2026-12-05
 
 First major release of `dotf`. Adds `dotf t3`, `dotf orca`, `dotf omarchy` and

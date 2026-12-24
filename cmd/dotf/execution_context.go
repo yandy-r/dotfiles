@@ -8,13 +8,13 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/httpx"
 )
 
 // withExecutionSignals wires cancellation for the install/apply execution
 // phases: a context canceled by SIGINT/SIGTERM/SIGHUP is installed as the
-// backend download context, and r is wrapped with exec.WithContext so a cancel
+// httpx download context, and r is wrapped with exec.WithContext so a cancel
 // kills the in-flight child (and its process group) instead of leaving it
 // running. The returned stop restores signal delivery and download context, so
 // a later interactive prompt (sysconfig/firewall confirmations, deb prompts)
@@ -31,7 +31,7 @@ func withExecutionSignals(r exec.Runner) (context.Context, exec.Runner, func()) 
 		<-ctx.Done()
 		stop()
 	}()
-	restoreDownload := backend.WithDownloadContext(ctx)
+	restoreDownload := httpx.WithContext(ctx)
 	if r != nil {
 		// Orphans of a killed or interrupted command re-parent to dotf, so the
 		// abort sweep below can still reach them (Linux only; best effort).

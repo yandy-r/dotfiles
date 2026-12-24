@@ -745,10 +745,10 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 			[]string{"all", "desktop", "dry-run", "force", "gaming", "headless", "homebrew", "hyprland", "intent", "manifest", "no-backup", "no-user-config", "only", "plasma", "skip", "snapper", "t3", "with"}},
 		{"lock", func(fs *flag.FlagSet) { setLockFlags(fs); setNoUserConfigFlag(fs) },
 			[]string{"check", "dry-run", "json", "lock", "manifest", "no-user-config", "only", "platform", "skip"}},
-		// self-update is flag-only: four booleans, and deliberately NO
+		// self-update is flag-only, and deliberately NO
 		// --no-user-config (it never resolves the manifest overlay).
 		{"self-update", func(fs *flag.FlagSet) { setSelfUpdateFlags(fs) },
-			[]string{"check", "dry-run", "force", "json"}},
+			[]string{"check", "dry-run", "force", "json", "rollback", "version"}},
 		// setup resolves the manifest overlay, so it adds --no-user-config
 		// alongside its base flags.
 		{"setup", func(fs *flag.FlagSet) { setSetupFlags(fs); setNoUserConfigFlag(fs) },

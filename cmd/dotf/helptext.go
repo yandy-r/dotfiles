@@ -458,7 +458,7 @@ var helpRegistry = []commandHelp{
 	},
 	{
 		name:    "self-update",
-		summary: "Update the dotf binary in place to the latest release",
+		summary: "Update, pin, or roll back the dotf binary in place",
 		usage:   "dotf self-update [flags]",
 		long: "Discover the latest published dotf release on GitHub, download the release\n" +
 			"tarball for this host, verify it against the release checksums.txt with the\n" +
@@ -468,14 +468,23 @@ var helpRegistry = []commandHelp{
 			"deliberately no --manifest flag. Linux and macOS only; Windows is deferred and\n" +
 			"fails fast. --check reports whether an update exists and writes nothing;\n" +
 			"--dry-run additionally resolves the target path without downloading; --force\n" +
-			"replaces even when already current, newer, or an unparseable dev build. Exits\n" +
-			"0 when updated, already current, or reporting; 1 on a download/checksum/replace\n" +
-			"failure, permission denial, unsupported OS, or a dev build without --force.",
+			"replaces even when already current, newer, or an unparseable dev build.\n" +
+			"--version vX.Y.Z installs that release instead of the latest, including an\n" +
+			"older one. The replaced binary is kept next to the new one as dotf.prev, and\n" +
+			"--rollback swaps the two without network access; run it again to undo it. When\n" +
+			"the new binary does not start, or is a release without --rollback, run\n" +
+			"dotf.prev self-update --rollback instead. A download fails when the server\n" +
+			"sends nothing for 60 seconds. Exits 0 when updated, rolled back, already\n" +
+			"current, or reporting; 1 on a download/checksum/replace failure, permission\n" +
+			"denial, unsupported OS, a dev build without --force, or no dotf.prev to roll\n" +
+			"back to; 2 on usage errors; 130 when interrupted (the binary is unchanged).",
 		examples: []string{
 			"dotf self-update",
 			"dotf self-update --check",
 			"dotf self-update --dry-run",
 			"dotf self-update --force",
+			"dotf self-update --version v1.0.0",
+			"dotf self-update --rollback",
 		},
 		setFlags: func(fs *flag.FlagSet) { setSelfUpdateFlags(fs) },
 	},

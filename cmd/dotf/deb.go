@@ -86,7 +86,8 @@ func setDebFlags(fs *flag.FlagSet) *debOpts {
 //
 // Exit codes: 0 success, 1 soft failure (unsupported host, missing debtap, a
 // malformed or mismatched input, the precedence gate, a failed conversion or
-// install), 2 usage, 130 on a Ctrl+C at the install confirmation. Exit 3 is
+// install), 2 usage, 130 on a Ctrl+C during the download or at the install
+// confirmation. Exit 3 is
 // reserved for `dotf apply`'s hard aborts and this command never uses it.
 func runDeb(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	fs := flag.NewFlagSet("deb", flag.ContinueOnError)
@@ -207,7 +208,15 @@ func debPipeline(stdout, stderr io.Writer, o *debOpts, opts debtap.Options,
 	// the private path it was staged into.
 	res.Input = opts.Input
 
+	// Signal scope covers only the acquisition: the prompts and subprocesses
+	// after it keep their own Ctrl+C behavior.
+	ctx, _, stop := withExecutionSignals(nil)
 	local, source, sum, err := conv.Acquire(opts)
+	aborted := ctxAbortExitCode(ctx)
+	stop()
+	if aborted {
+		return reportAbort(stderr), nil
+	}
 	res.Source, res.SHA256 = source, sum
 	if err != nil {
 		return 1, err

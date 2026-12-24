@@ -15,13 +15,14 @@ import (
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/backend"
+	"github.com/yandy-r/dotfiles/internal/httpx"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
 // httpGet is the artifact-download seam (tarball + checksums.txt). Tests replace
-// it to aim at an httptest.Server. The default is a client with a total timeout
-// (net/http has none by default).
-var httpGet = httpClient.Get
+// it to aim at an httptest.Server. The default bounds connect and idle time and
+// honors Ctrl+C (see httpx).
+var httpGet = httpx.Get
 
 // executablePath is the running-binary seam so tests can point the replace at a
 // temp file instead of the test binary itself.
@@ -30,16 +31,15 @@ var executablePath = os.Executable
 // replaceBinary performs the verify-before-replace flow for the running dotf
 // binary: resolve its real path, fetch and parse checksums.txt (fail-fast when
 // the asset line is missing or empty), stream+verify+extract the tarball into a
-// staging dir, then atomically rename the new binary over the old one. It
+// staging dir, then swap it in, keeping the old one as dotf.prev. It
 // returns the resolved target path (populated even on failure, for reporting)
 // and the first error encountered. The original binary is untouched on any
 // pre-rename error (rollback-by-construction).
 func replaceBinary(repo, tag string, info platform.Info) (string, error) {
-	exe, err := resolveExecutable()
+	exe, err := resolveUpdateTarget()
 	if err != nil {
 		return exe, err
 	}
-	dir := filepath.Dir(exe)
 	asset := AssetName(info)
 
 	// Fail-fast on a missing/empty checksum BEFORE any download: VerifySHA256
@@ -65,15 +65,11 @@ func replaceBinary(repo, tag string, info platform.Info) (string, error) {
 		return exe, err
 	}
 
-	mode := os.FileMode(0o755)
-	if fi, statErr := os.Stat(exe); statErr == nil {
-		mode = fi.Mode().Perm()
+	// Last exit before the binary changes: a Ctrl+C during extraction lands here.
+	if err := httpx.Context().Err(); err != nil {
+		return exe, fmt.Errorf("self-update: %w", err)
 	}
-
-	if err := atomicReplace(exe, dir, newBinary, mode); err != nil {
-		return exe, err
-	}
-	return exe, nil
+	return exe, swapBinary(exe, newBinary)
 }
 
 // resolveExecutable returns the real path of the running binary, following a
@@ -89,6 +85,18 @@ func resolveExecutable() (string, error) {
 		return exe, fmt.Errorf("self-update: resolve running binary %q: %w", exe, err)
 	}
 	return resolved, nil
+}
+
+// resolveUpdateTarget is resolveExecutable for an update. It refuses dotf.prev:
+// updating from it would overwrite the known-good copy with the binary the user
+// is presumably running .prev to get away from.
+func resolveUpdateTarget() (string, error) {
+	exe, err := resolveExecutable()
+	if err == nil && strings.HasSuffix(exe, prevSuffix) {
+		err = fmt.Errorf("self-update: %s is the kept previous binary; "+
+			"run it with `self-update --rollback` first, then update", exe)
+	}
+	return exe, err
 }
 
 // fetchChecksum downloads checksums.txt for repo@tag and returns the hex sha256
@@ -178,56 +186,89 @@ func downloadVerifyExtract(repo, tag, asset, wantSHA, destDir string) error {
 	return backend.ExtractTarGz(tmpPath, destDir)
 }
 
-// atomicReplace writes newBinary's bytes to a temp file in dir (the SAME
-// filesystem as exe, so the rename is atomic), preserves mode, fsyncs, then
-// renames over exe. A permission failure on the create or the rename is
-// translated into a fail-fast unprivileged-reinstall hint (self-update never
-// escalates to sudo).
-func atomicReplace(exe, dir, newBinary string, mode os.FileMode) error {
-	tmpNew, err := os.CreateTemp(dir, ".dotf-update-*")
+// stageFile copies src to a temp file in exe's directory (the SAME filesystem,
+// so a later rename onto exe or its .prev sibling is atomic), with mode and an
+// fsync, and returns the temp path. A permission failure becomes the fail-fast
+// unprivileged-reinstall hint (self-update never escalates to sudo).
+func stageFile(exe, src string, mode os.FileMode) (_ string, err error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return "", fmt.Errorf("self-update: open %q: %w", src, err)
+	}
+	defer func() { _ = in.Close() }()
+
+	tmp, err := os.CreateTemp(filepath.Dir(exe), ".dotf-update-*")
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {
-			return permissionDeniedErr(exe)
+			return "", permissionDeniedErr(exe)
 		}
-		return fmt.Errorf("self-update: stage replacement next to %q: %w", exe, err)
+		return "", fmt.Errorf("self-update: stage replacement next to %q: %w", exe, err)
 	}
-	tmpPath := tmpNew.Name()
+	defer func() {
+		if err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
+		}
+	}()
 
-	src, err := os.Open(newBinary)
+	if _, err := io.Copy(tmp, in); err != nil {
+		return "", fmt.Errorf("self-update: stage copy of %q: %w", src, err)
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		return "", fmt.Errorf("self-update: chmod staged binary: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return "", fmt.Errorf("self-update: sync staged binary: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return "", fmt.Errorf("self-update: close staged binary: %w", err)
+	}
+	return tmp.Name(), nil
+}
+
+// swapBinary atomically replaces exe with a copy of newBinary, keeping exe's
+// mode, and keeps the replaced binary at previousPath(exe). Both copies are
+// staged before either rename, so any failure up to that point changes nothing.
+// exe is renamed first: newBinary may BE the .prev file (Rollback), which must
+// survive until exe holds its content. If the old binary cannot be kept, it is
+// put back, so a completed swap can always be rolled back.
+func swapBinary(exe, newBinary string) error {
+	fi, err := os.Stat(exe)
 	if err != nil {
-		_ = tmpNew.Close()
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("self-update: open extracted binary: %w", err)
+		return fmt.Errorf("self-update: stat %q: %w", exe, err)
 	}
-	if _, err := io.Copy(tmpNew, src); err != nil {
-		_ = src.Close()
-		_ = tmpNew.Close()
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("self-update: write replacement binary: %w", err)
-	}
-	_ = src.Close()
+	mode := fi.Mode().Perm()
 
-	if err := tmpNew.Chmod(mode); err != nil {
-		_ = tmpNew.Close()
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("self-update: chmod replacement binary: %w", err)
+	staged, err := stageFile(exe, newBinary, mode)
+	if err != nil {
+		return err
 	}
-	if err := tmpNew.Sync(); err != nil {
-		_ = tmpNew.Close()
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("self-update: sync replacement binary: %w", err)
+	defer func() { _ = os.Remove(staged) }() // gone already once renamed
+	old, err := stageFile(exe, exe, mode)
+	if err != nil {
+		return err
 	}
-	if err := tmpNew.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("self-update: close replacement binary: %w", err)
-	}
+	keepOld := false
+	defer func() {
+		if !keepOld {
+			_ = os.Remove(old)
+		}
+	}()
 
-	if err := os.Rename(tmpPath, exe); err != nil {
-		_ = os.Remove(tmpPath)
+	if err := os.Rename(staged, exe); err != nil {
 		if errors.Is(err, fs.ErrPermission) {
 			return permissionDeniedErr(exe)
 		}
 		return fmt.Errorf("self-update: replace %q: %w", exe, err)
+	}
+	if err := os.Rename(old, previousPath(exe)); err != nil {
+		err = fmt.Errorf("self-update: keep the previous binary: %w", err)
+		if undoErr := os.Rename(old, exe); undoErr != nil {
+			keepOld = true // the only copy left of the replaced binary
+			return errors.Join(err, fmt.Errorf("self-update: restore %q: %w; the replaced binary is at %s",
+				exe, undoErr, old))
+		}
+		return err
 	}
 	return nil
 }
