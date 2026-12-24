@@ -8,6 +8,9 @@ load test_helper
 TEST_BASH="${TEST_BASH:-$(command -v bash)}"
 
 setup() {
+	# Each case runs the whole driver (about 12 s on hosted macOS, whose job is
+	# close to its timeout) and the logic is OS-independent: Linux is enough.
+	[[ "$(uname -s)" == Linux ]] || skip "Linux only"
 	# The driver skips timing without $EPOCHREALTIME (bash < 5).
 	[[ -n "$(bash -c 'echo "${EPOCHREALTIME:-}"')" ]] || skip "needs bash 5 for timing"
 }

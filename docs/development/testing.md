@@ -112,7 +112,8 @@ Actions; samples and best-of-N are still logged, and every other check still
 fails. Both macOS CI smoke steps use it with a 1300 ms budget, because hosted
 runner speed alone can exceed any tight cap. Check the annotations there when
 changing startup code. Linux CI and local runs keep the hard 1000 ms budget.
-`tests/shell/startup-budget.bats` covers both modes.
+`tests/shell/startup-budget.bats` covers both modes (Linux only, to keep the macOS
+jobs inside their timeout).
 
 `npm run test:shell` (`scripts/run-shell-tests.sh`) runs the same set CI's
 `regression` job runs: every `scripts/test-*.sh` driver, then `bats tests/shell`.
