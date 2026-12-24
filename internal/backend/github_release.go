@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
@@ -17,6 +18,7 @@ type githubReleaseBackend struct {
 	lock       *lockfile.Lock
 	installDir func() (string, error)
 	receipts   receiptStore
+	hashCache  extractHashCache
 }
 
 // newGitHubReleaseBackend constructs the github-release backend. lock is
@@ -55,37 +57,12 @@ func releaseTokens(info platform.Info) (osToken, archToken string) {
 // sidecar). A Pinnable package that resolves no checksum fails fast, before any
 // download.
 func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info) error {
-	if err := validateGitHubRepo(pkg.Repo); err != nil {
+	tag, asset, wantSHA, err := b.resolveInstallCoords(pkg, info)
+	if err != nil {
 		return err
 	}
 
-	osToken, archToken := releaseTokens(info)
 	target := binaryName(pkg)
-
-	var asset, tag, wantSHA string
-	if art, lockedTag, ok := b.lockedArtifact(pkg, osToken, archToken); ok {
-		asset = art.Asset
-		wantSHA = art.SHA256
-		tag = lockedTag
-	} else if stale, ok := b.staleLockTag(pkg); ok && lockfile.Pinnable(pkg) {
-		// The lock froze this pinned package at another tag. Its checksum
-		// cannot vouch for the new release, and a same-origin sidecar is a
-		// weaker anchor than the lock it replaces, so fail closed.
-		return fmt.Errorf("pinned artifact %q is locked at %s but the manifest pins %s; run `dotf lock`", pkg.Name, stale, pkg.Tag)
-	} else {
-		ra, err := b.resolveAsset(pkg, info)
-		if err != nil {
-			return err
-		}
-		asset = ra.Asset
-		tag = ra.Tag
-		wantSHA = ra.SHA256
-	}
-
-	if lockfile.Pinnable(pkg) && wantSHA == "" {
-		return pinnedNoChecksumErr(pkg.Name, osToken, archToken)
-	}
-
 	downloadURL := githubReleaseURL(pkg.Repo, tag, asset)
 
 	stagingDir, err := os.MkdirTemp("", "dotf-ghr-*")
@@ -102,6 +79,11 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 	if err != nil {
 		return err
 	}
+	if wantSHA != "" {
+		if binSHA, err := fileSHA256(binaryPath); err == nil {
+			b.hashCache.put(wantSHA, target, binSHA)
+		}
+	}
 
 	installDir, err := b.installDir()
 	if err != nil {
@@ -117,6 +99,168 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 	}
 
 	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: tag, SHA256: wantSHA, Asset: asset})
+}
+
+// resolveInstallCoords resolves the concrete release coordinates (tag, asset,
+// expected archive sha256) Install/Adopt/UpdateOrAdopt verify and download.
+func (b *githubReleaseBackend) resolveInstallCoords(pkg manifest.Package, info platform.Info) (tag, asset, wantSHA string, err error) {
+	if err := validateGitHubRepo(pkg.Repo); err != nil {
+		return "", "", "", err
+	}
+
+	osToken, archToken := releaseTokens(info)
+	if art, lockedTag, ok := b.lockedArtifact(pkg, osToken, archToken); ok {
+		asset = art.Asset
+		wantSHA = art.SHA256
+		tag = lockedTag
+	} else if stale, ok := b.staleLockTag(pkg); ok && lockfile.Pinnable(pkg) {
+		// The lock froze this pinned package at another tag. Its checksum
+		// cannot vouch for the new release, and a same-origin sidecar is a
+		// weaker anchor than the lock it replaces, so fail closed.
+		return "", "", "", fmt.Errorf("pinned artifact %q is locked at %s but the manifest pins %s; run `dotf lock`", pkg.Name, stale, pkg.Tag)
+	} else {
+		ra, err := b.resolveAsset(pkg, info)
+		if err != nil {
+			return "", "", "", err
+		}
+		asset = ra.Asset
+		tag = ra.Tag
+		wantSHA = ra.SHA256
+	}
+
+	if lockfile.Pinnable(pkg) && wantSHA == "" {
+		return "", "", "", pinnedNoChecksumErr(pkg.Name, osToken, archToken)
+	}
+	return tag, asset, wantSHA, nil
+}
+
+func (b *githubReleaseBackend) canAdopt(pkg manifest.Package, _ platform.Info) bool {
+	return lockfile.Pinnable(pkg)
+}
+
+func (b *githubReleaseBackend) adopt(pkg manifest.Package, info platform.Info) (AdoptResult, error) {
+	adopted, reason, err := b.verifyOrInstall(pkg, info, false)
+	if err != nil {
+		return AdoptResult{}, err
+	}
+	if adopted {
+		return AdoptResult{Status: AdoptAdopted}, nil
+	}
+	return AdoptResult{Status: AdoptMismatch, Reason: reason}, nil
+}
+
+func (b *githubReleaseBackend) updateOrAdopt(pkg manifest.Package, info platform.Info) (bool, error) {
+	if !lockfile.Pinnable(pkg) {
+		return false, b.Update(pkg, info)
+	}
+	adopted, _, err := b.verifyOrInstall(pkg, info, true)
+	return adopted, err
+}
+
+// verifyOrInstall checks whether ~/.local/bin/<target> already matches the
+// pinned release binary. When it matches (directly against wantSHA for bare
+// binaries, via the extracted-binary hash cache, or after downloading and
+// verifying the archive in staging), it writes the receipt without replacing
+// the installed binary and returns adopted=true. On a mismatch it either
+// returns AdoptMismatch (replaceOnMismatch=false) or replaces the binary from
+// the already-extracted staging tree in a single pass (replaceOnMismatch=true).
+func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platform.Info, replaceOnMismatch bool) (adopted bool, reason string, err error) {
+	tag, asset, wantSHA, err := b.resolveInstallCoords(pkg, info)
+	if err != nil {
+		return false, "", err
+	}
+	if wantSHA == "" {
+		if !replaceOnMismatch {
+			return false, "", &ActionUnsupportedError{Action: ActionAdopt, Backend: manifest.BackendGitHubRelease, Package: pkg.Name}
+		}
+		return false, "", b.Install(pkg, info)
+	}
+
+	target := binaryName(pkg)
+	installDir, err := b.installDir()
+	if err != nil {
+		return false, "", err
+	}
+	dest := filepath.Join(installDir, target)
+	rec := Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: tag, SHA256: wantSHA, Asset: asset}
+
+	var destSHA string
+	if fi, statErr := os.Stat(dest); statErr == nil && fi.Mode().IsRegular() {
+		sum, hashErr := fileSHA256(dest)
+		if hashErr != nil {
+			if !replaceOnMismatch {
+				return false, "", fmt.Errorf("hash installed binary %q: %w", dest, hashErr)
+			}
+		} else {
+			destSHA = sum
+		}
+	}
+	if destSHA == "" && !replaceOnMismatch {
+		return false, fmt.Sprintf("installed binary %q not found at %s", target, dest), nil
+	}
+
+	if destSHA != "" {
+		// Bare-binary fast path: the pinned asset SHA-256 is the binary's own
+		// SHA-256, so a match verifies the binary with no download.
+		if strings.EqualFold(destSHA, wantSHA) {
+			if err := b.receipts.write(rec); err != nil {
+				return false, "", err
+			}
+			return true, "", nil
+		}
+		// Cached extracted-binary hash path: a prior verified extraction of
+		// this exact archive SHA-256 already recorded the binary's digest.
+		if cachedSHA, ok := b.hashCache.get(wantSHA, target); ok {
+			if strings.EqualFold(destSHA, cachedSHA) {
+				if err := b.receipts.write(rec); err != nil {
+					return false, "", err
+				}
+				return true, "", nil
+			}
+			if !replaceOnMismatch {
+				return false, fmt.Sprintf("installed binary %q does not match pinned %s", target, tag), nil
+			}
+		}
+	}
+
+	downloadURL := githubReleaseURL(pkg.Repo, tag, asset)
+	stagingDir, err := os.MkdirTemp("", "dotf-ghr-*")
+	if err != nil {
+		return false, "", fmt.Errorf("create staging directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(stagingDir) }()
+
+	if err := fetchVerifyExtract(downloadURL, wantSHA, stagingDir, asset); err != nil {
+		return false, "", err
+	}
+
+	binaryPath, err := findReleaseBinary(stagingDir, target)
+	if err != nil {
+		return false, "", err
+	}
+	extractedSHA, err := fileSHA256(binaryPath)
+	if err != nil {
+		return false, "", fmt.Errorf("hash extracted binary %q: %w", target, err)
+	}
+	b.hashCache.put(wantSHA, target, extractedSHA)
+
+	if destSHA != "" && strings.EqualFold(destSHA, extractedSHA) {
+		if err := b.receipts.write(rec); err != nil {
+			return false, "", err
+		}
+		return true, "", nil
+	}
+	if !replaceOnMismatch {
+		return false, fmt.Sprintf("installed binary %q does not match pinned %s", target, tag), nil
+	}
+
+	if err := os.MkdirAll(installDir, 0o755); err != nil {
+		return false, "", fmt.Errorf("create install directory %q: %w", installDir, err)
+	}
+	if err := replaceFile(binaryPath, dest, 0o755); err != nil {
+		return false, "", fmt.Errorf("install %q: %w", target, err)
+	}
+	return false, "", b.receipts.record(rec)
 }
 
 // Update re-installs the package: it re-downloads the pinned (or locked) asset,
@@ -170,6 +314,8 @@ func (b *githubReleaseBackend) staleLockTag(pkg manifest.Package) (string, bool)
 var (
 	_ Backend       = (*githubReleaseBackend)(nil)
 	_ Updater       = (*githubReleaseBackend)(nil)
+	_ adopter       = (*githubReleaseBackend)(nil)
+	_ adoptUpdater  = (*githubReleaseBackend)(nil)
 	_ stateProber   = (*githubReleaseBackend)(nil)
 	_ sidecarProber = (*githubReleaseBackend)(nil)
 )

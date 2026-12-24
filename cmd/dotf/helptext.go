@@ -120,19 +120,27 @@ var helpRegistry = []commandHelp{
 			"Failures are collected non-fatally and the run\n" +
 			"exits 1 if any package failed.\n" +
 			"\n" +
-			"--update updates named package(s) in place and --remove removes them; both\n" +
-			"dispatch only to backends that declare support (custom-script packages must\n" +
-			"list the action in their manifest actions). An update the backend cannot\n" +
-			"perform is skipped as \"unsupported\" with its reason; a remove fails that\n" +
-			"package (exit 1). --update and\n" +
-			"--remove are mutually exclusive and require an explicit target (a name,\n" +
-			"--only, or --intent) — they never operate on the implicit whole-manifest set.\n" +
+			"--update updates named package(s) in place, --remove removes them, and\n" +
+			"--adopt verifies pre-receipt (unknown) installs against their manifest/lock\n" +
+			"pin and records receipts without replacing binaries; all three are mutually\n" +
+			"exclusive and dispatch only to backends that declare support (custom-script\n" +
+			"packages must list the action in their manifest actions). An update or adopt\n" +
+			"the backend cannot perform is skipped as \"unsupported\" with its reason; a\n" +
+			"remove fails that package (exit 1). --update and --remove require an explicit\n" +
+			"target (a name, --only, or --intent) — they never operate on the implicit\n" +
+			"whole-manifest set. Bare --adopt checks every adoptable package in the\n" +
+			"manifest without sudo, or narrows to --intent/--only/names; matching unknown\n" +
+			"installs become \"adopted\" (now state=current) without touching installed\n" +
+			"files, and non-matching ones are skipped as \"mismatch\" untouched.\n" +
 			"--update skips a package that is not installed, a pinned package (or a\n" +
 			"downloaded font, or a toolchain package with a tag) whose install\n" +
 			"receipt already matches its pin\n" +
 			"(\"up-to-date\"), and one found outside dotf's install location\n" +
-			"(\"foreign\"); --force overrides the last two. Rolling installers and\n" +
-			"git clones are always re-fetched. --remove skips a package already absent.",
+			"(\"foreign\"); --force overrides the last two. When --update (without --force)\n" +
+			"runs on an unknown pinned install whose on-disk version already matches the\n" +
+			"pin, it records the receipt without replacing the binary (\"adopted\").\n" +
+			"Rolling installers and git clones are always re-fetched. --remove skips a\n" +
+			"package already absent.",
 		examples: []string{
 			"dotf install",
 			"dotf install --dry-run",
@@ -142,6 +150,8 @@ var helpRegistry = []commandHelp{
 			"dotf install --with obsidian",
 			"dotf install claude",
 			"dotf install --only claude-desktop --only espanso",
+			"dotf install --adopt",
+			"dotf install --adopt --dry-run",
 			"dotf install claude --update",
 			"dotf install claude --remove",
 		},

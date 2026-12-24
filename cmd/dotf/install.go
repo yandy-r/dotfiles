@@ -68,14 +68,18 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		rest = fs.Args()[1:]
 	}
 
-	action, err := resolveAction(o.update, o.remove)
+	action, err := resolveAction(o.update, o.remove, o.adopt)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, err)
 		return 2
 	}
+	if action == backend.ActionAdopt && o.force {
+		_, _ = fmt.Fprintf(stderr, "%s: install: --force cannot be combined with --adopt\n", progName)
+		return 2
+	}
 
 	// --with adds to a selection, so it has nothing to add to beside an
-	// explicit target set; and update/remove never take a widened selection.
+	// explicit target set; and update/remove/adopt never take a widened selection.
 	// Checked before the target rule below, so --all is never mistaken for
 	// the target update/remove require.
 	if len(o.with) > 0 && (len(o.only) > 0 || len(names) > 0) {
@@ -90,7 +94,9 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 	// update/remove are scoped, imperative verbs: they must name a target
 	// (positional, --only, or --intent) and never operate on the implicit
 	// whole-manifest set — "update/remove the world" is deliberately unreachable.
-	if action != backend.ActionInstall && len(o.intents) == 0 && len(o.only) == 0 && len(names) == 0 {
+	// --adopt is read-only toward installed binaries (writes receipts only) and
+	// defaults to every adoptable package in the manifest when no target is given.
+	if (action == backend.ActionUpdate || action == backend.ActionRemove) && len(o.intents) == 0 && len(o.only) == 0 && len(names) == 0 {
 		_, _ = fmt.Fprintf(stderr, "%s: install --update/--remove requires a package name, --only, or --intent\n", progName)
 		return 2
 	}
@@ -116,7 +122,7 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 
 	forceDesktop(o.desktop)
 	info := platform.Detect(r)
-	pkgs := packagesForInstall(m, o.intents, o.all)
+	pkgs := packagesForInstall(m, o.intents, o.all || (action == backend.ActionAdopt && len(o.intents) == 0))
 	// Selection order: intents (or the default set), then --all/--with, then --skip and requires
 	// (filterPackagesForAction). An unknown --with name exits 2 like --only.
 	pkgs, err = withAdditions(m, pkgs, o.intents, o.all, o.with)
@@ -135,13 +141,23 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, err)
 		return 2
 	}
+	// When --adopt runs without explicit package names, narrow to packages
+	// whose backend supports verified receipt adoption so the output isn't
+	// flooded with presence-only (pkg/aur/npm) packages. Explicitly named
+	// packages still reach performPackage and report "unsupported" clearly.
+	if action == backend.ActionAdopt && len(only) == 0 {
+		probe := backend.Default(r, nil, resolveRepoRoot(), lock)
+		pkgs = slices.DeleteFunc(slices.Clone(pkgs), func(pkg manifest.Package) bool {
+			return !probe.CanAdopt(pkg, info)
+		})
+	}
 
 	if o.dryRun {
 		// Split off the packages the real run would skip as not-applicable on
 		// this host, as apply's preview does, so the dry run never plans work
 		// the real run skips. Applicable is a read-only gate: no sudo, no
 		// commands beyond probes.
-		probe := backend.Default(r, nil, resolveRepoRoot(), nil)
+		probe := backend.Default(r, nil, resolveRepoRoot(), lock)
 		pkgs, notApplicable := partitionApplicableForPreview(stderr, probe, pkgs, info)
 		if err := printInstallDryRun(stdout, probe, action, pkgs, notApplicable); err != nil {
 			return reportErr(stderr, err)
@@ -158,9 +174,15 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		applyUserToolPath(home)
 	}
 
-	sudo := privilege.NewSudo()
-	if err := sudo.Prime(r); err != nil {
-		return reportErr(stderr, fmt.Errorf("sudo prime: %w", err))
+	// --adopt never invokes root package managers or mutates system files (it
+	// only verifies existing installs and writes receipts under XDG_STATE_HOME),
+	// so skip sudo priming for it.
+	var sudo *privilege.Sudo
+	if action != backend.ActionAdopt {
+		sudo = privilege.NewSudo()
+		if err := sudo.Prime(r); err != nil {
+			return reportErr(stderr, fmt.Errorf("sudo prime: %w", err))
+		}
 	}
 
 	// Execution phase: signal context wraps r (cancel kills in-flight children)
@@ -176,8 +198,10 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		}
 	}()
 
-	cancel := sudo.KeepAlive(ctx, r)
-	defer cancel()
+	if sudo != nil {
+		cancel := sudo.KeepAlive(ctx, r)
+		defer cancel()
+	}
 
 	drop := privilege.NewDropper()
 	engine := backend.Default(r, drop, resolveRepoRoot(), lock)
@@ -254,17 +278,30 @@ func printNotApplicableReasons(stderr io.Writer, results []installResult) {
 	}
 }
 
-// resolveAction maps the --update/--remove booleans to a backend.Action. At most
-// one may be set; both together is a usage error (exit 2). Neither set defaults
-// to ActionInstall, so the classic `dotf install` path is unchanged.
-func resolveAction(update, remove bool) (backend.Action, error) {
+// resolveAction maps the --update/--remove/--adopt booleans to a backend.Action.
+// At most one may be set; combining any two is a usage error (exit 2). None set
+// defaults to ActionInstall, so the classic `dotf install` path is unchanged.
+func resolveAction(update, remove, adopt bool) (backend.Action, error) {
+	count := 0
+	if update {
+		count++
+	}
+	if remove {
+		count++
+	}
+	if adopt {
+		count++
+	}
+	if count > 1 {
+		return backend.ActionInstall, fmt.Errorf("install: --update, --remove, and --adopt are mutually exclusive")
+	}
 	switch {
-	case update && remove:
-		return backend.ActionInstall, fmt.Errorf("install: --update and --remove are mutually exclusive")
 	case update:
 		return backend.ActionUpdate, nil
 	case remove:
 		return backend.ActionRemove, nil
+	case adopt:
+		return backend.ActionAdopt, nil
 	default:
 		return backend.ActionInstall, nil
 	}
@@ -334,10 +371,17 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 		return res
 	}
 
+	if action == backend.ActionAdopt {
+		return performAdopt(engine, pkg, info)
+	}
+
+	var updateState backend.InstallState
 	if action == backend.ActionUpdate {
-		if skip := updateGate(engine, pkg, info, force); skip != nil {
+		skip, st := updateGate(engine, pkg, info, force)
+		if skip != nil {
 			return *skip
 		}
+		updateState = st
 	} else if action != backend.ActionInstall || !force {
 		// Only probe when the gate can act on the result: Install consults it
 		// unless forced; Remove always consults it (force cannot bypass it).
@@ -357,6 +401,27 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 		}
 	}
 
+	if action == backend.ActionUpdate && !force && updateState == backend.StateUnknown {
+		adopted, err := engine.UpdateOrAdopt(pkg, info)
+		if err != nil {
+			var unsupported *backend.ActionUnsupportedError
+			if errors.As(err, &unsupported) {
+				res.status = "unsupported"
+				res.err = err
+				return res
+			}
+			res.status = "failed"
+			res.err = err
+			return res
+		}
+		if adopted {
+			res.status = "adopted"
+			return res
+		}
+		res.status = actionSuccessStatus(action)
+		return res
+	}
+
 	if err := engine.Perform(action, pkg, info); err != nil {
 		var unsupported *backend.ActionUnsupportedError
 		if action == backend.ActionUpdate && errors.As(err, &unsupported) {
@@ -371,6 +436,60 @@ func performPackage(engine *backend.Engine, action backend.Action, pkg manifest.
 		return res
 	}
 	res.status = actionSuccessStatus(action)
+	return res
+}
+
+// performAdopt probes pkg's version-aware state and, for a receipt-less
+// (StateUnknown) install, verifies it against the manifest/lock pin and records
+// its receipt without replacing any binaries. Every other state is skipped with
+// a truthful status and without mutating the host.
+func performAdopt(engine *backend.Engine, pkg manifest.Package, info platform.Info) installResult {
+	res := installResult{name: pkg.Name, backend: pkg.Backend}
+	ps, err := engine.State(pkg, info)
+	if err != nil {
+		res.status = "failed"
+		res.err = err
+		return res
+	}
+	switch ps.State {
+	case backend.StateMissing, "":
+		res.status = "not-installed"
+		return res
+	case backend.StateCurrent:
+		res.status = "up-to-date"
+		return res
+	case backend.StateOutdated:
+		res.status = "outdated"
+		res.err = fmt.Errorf("already has a receipt (%s != %s); run `dotf install --update %s`", versionToken(ps.Have), versionToken(ps.Want), pkg.Name)
+		return res
+	case backend.StateForeign:
+		res.status = "foreign"
+		res.err = errors.New("installed outside dotf's install location; not adopted")
+		return res
+	case backend.StateInstalled:
+		res.status = "unsupported"
+		res.err = &backend.ActionUnsupportedError{Action: backend.ActionAdopt, Backend: pkg.Backend, Package: pkg.Name}
+		return res
+	}
+
+	out, err := engine.Adopt(pkg, info)
+	if err != nil {
+		var unsupported *backend.ActionUnsupportedError
+		if errors.As(err, &unsupported) {
+			res.status = "unsupported"
+			res.err = err
+			return res
+		}
+		res.status = "failed"
+		res.err = err
+		return res
+	}
+	if out.Status == backend.AdoptAdopted {
+		res.status = "adopted"
+		return res
+	}
+	res.status = "mismatch"
+	res.err = fmt.Errorf("%s; run `dotf install --update %s` to replace it", out.Reason, pkg.Name)
 	return res
 }
 
@@ -400,10 +519,10 @@ func pinnedByReceipt(pkg manifest.Package) bool {
 //
 // Outdated and unknown (receipt-less, predating receipts) packages, and
 // packages whose backend has no version to compare, are dispatched. A probe error never skips (the flaky-probe rule).
-func updateGate(engine *backend.Engine, pkg manifest.Package, info platform.Info, force bool) *installResult {
+func updateGate(engine *backend.Engine, pkg manifest.Package, info platform.Info, force bool) (*installResult, backend.InstallState) {
 	ps, err := engine.State(pkg, info)
 	if err != nil {
-		return nil
+		return nil, ""
 	}
 	res := installResult{name: pkg.Name, backend: pkg.Backend}
 	switch {
@@ -415,9 +534,9 @@ func updateGate(engine *backend.Engine, pkg manifest.Package, info platform.Info
 	case ps.State == backend.StateCurrent && pinnedByReceipt(pkg) && !force:
 		res.status = "up-to-date"
 	default:
-		return nil
+		return nil, ps.State
 	}
-	return &res
+	return &res, ps.State
 }
 
 // actionSuccessStatus is the result status for a successful dispatch of action.
@@ -427,6 +546,8 @@ func actionSuccessStatus(action backend.Action) string {
 		return "updated"
 	case backend.ActionRemove:
 		return "removed"
+	case backend.ActionAdopt:
+		return "adopted"
 	default:
 		return "ok"
 	}
@@ -439,6 +560,7 @@ type installOpts struct {
 	force    bool
 	update   bool
 	remove   bool
+	adopt    bool
 	desktop  bool
 	all      bool
 	intents  multiFlag
@@ -458,6 +580,7 @@ func setInstallFlags(fs *flag.FlagSet) *installOpts {
 	fs.BoolVar(&o.force, "force", false, "reinstall packages even when already installed; with --update, also replace foreign and up-to-date installs")
 	fs.BoolVar(&o.update, "update", false, "update the named package(s) in place (backend must support it)")
 	fs.BoolVar(&o.remove, "remove", false, "remove the named package(s) (backend must support it)")
+	fs.BoolVar(&o.adopt, "adopt", false, "verify receipt-less (unknown) installs against their pin and record receipts without replacing binaries")
 	fs.BoolVar(&o.desktop, "desktop", false, desktopFlagUsage)
 	fs.Var(&o.intents, "intent", "install this intent's automatic members instead of the default set (repeatable)")
 	fs.Var(&o.only, "only", "install only these named packages, independent of --intent (repeatable)")
@@ -804,7 +927,7 @@ func findRepoRootFromCWD() string {
 
 // printInstallDryRun writes the would-apply package set as greppable key=value
 // lines to stdout without mutating the host. The leading action= line reflects
-// the lifecycle verb (install|update|remove) so the plan is unambiguous. pkgs
+// the lifecycle verb (install|update|remove|adopt) so the plan is unambiguous. pkgs
 // is already applicability-filtered; the names that filter excluded go on a
 // single plan.not-applicable= line, matching apply's preview.
 func printInstallDryRun(stdout io.Writer, engine *backend.Engine, action backend.Action, pkgs []manifest.Package, notApplicable []string) error {
@@ -883,7 +1006,7 @@ func printInstallResults(stdout io.Writer, results []installResult) error {
 // to stderr. Platform-inapplicable, already-installed, and no-op skip
 // (already-absent/not-installed/system-provided) packages are counted in their own buckets so
 // they are never reported as succeeded or failed. The succeeded bucket spans the
-// action success statuses (ok/updated/removed).
+// action success statuses (ok/updated/removed/adopted).
 func printInstallSummary(stderr io.Writer, results []installResult) {
 	var failed, succeeded, notApplicable, alreadyInstalled, skipped int
 	var failures, notes, systemProvided []installResult
@@ -898,13 +1021,13 @@ func printInstallSummary(stderr io.Writer, results []installResult) {
 			alreadyInstalled++
 		case "already-absent", "not-installed", "up-to-date":
 			skipped++
-		case "foreign", "unsupported":
+		case "foreign", "unsupported", "mismatch", "outdated":
 			skipped++
 			notes = append(notes, res)
 		case "system-provided":
 			skipped++
 			systemProvided = append(systemProvided, res)
-		default: // ok, updated, removed
+		default: // ok, updated, removed, adopted
 			succeeded++
 		}
 	}

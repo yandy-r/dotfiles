@@ -723,7 +723,7 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		// registration — while the bare "read"/"manifest" cases below stay pure,
 		// proving setReadFlags/setDriftFlags return arities are UNCHANGED.
 		{"install", func(fs *flag.FlagSet) { setInstallFlags(fs); setNoUserConfigFlag(fs) },
-			[]string{"all", "desktop", "dry-run", "force", "intent", "manifest", "no-user-config", "only", "remove", "skip", "update", "with"}},
+			[]string{"adopt", "all", "desktop", "dry-run", "force", "intent", "manifest", "no-user-config", "only", "remove", "skip", "update", "with"}},
 		{"manifest", func(fs *flag.FlagSet) { setManifestFlag(fs) },
 			[]string{"manifest"}},
 		{"read", func(fs *flag.FlagSet) { setReadFlags(fs) },

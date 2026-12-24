@@ -22,15 +22,20 @@ const (
 	ActionUpdate
 	// ActionRemove removes an installed package.
 	ActionRemove
+	// ActionAdopt verifies a receipt-less (StateUnknown) install against the
+	// manifest/lock pin and records its receipt without replacing files.
+	ActionAdopt
 )
 
-// String renders the action as its CLI verb ("install" | "update" | "remove").
+// String renders the action as its CLI verb ("install" | "update" | "remove" | "adopt").
 func (a Action) String() string {
 	switch a {
 	case ActionUpdate:
 		return "update"
 	case ActionRemove:
 		return "remove"
+	case ActionAdopt:
+		return "adopt"
 	default:
 		return "install"
 	}
@@ -107,14 +112,19 @@ func (e *Engine) Remove(pkg manifest.Package, info platform.Info) error {
 // Perform is the action-parametric entry the cmd layer calls; it routes to the
 // matching Engine method. ActionInstall (including the zero value) routes to the
 // existing Engine.Install path, so callers that don't opt into a lifecycle are
-// unaffected.
+// unaffected. ActionAdopt returns a richer AdoptResult and must be invoked via
+// Engine.Adopt, so Perform fails closed rather than silently running Install.
 func (e *Engine) Perform(action Action, pkg manifest.Package, info platform.Info) error {
 	switch action {
+	case ActionInstall:
+		return e.Install(pkg, info)
 	case ActionUpdate:
 		return e.Update(pkg, info)
 	case ActionRemove:
 		return e.Remove(pkg, info)
+	case ActionAdopt:
+		return fmt.Errorf("backend: use Engine.Adopt for ActionAdopt (package %q)", pkg.Name)
 	default:
-		return e.Install(pkg, info)
+		return fmt.Errorf("backend: unknown action %d (package %q)", action, pkg.Name)
 	}
 }

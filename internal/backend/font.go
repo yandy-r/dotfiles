@@ -167,17 +167,28 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 		return err
 	}
 
+	if err := promoteFontStaging(staging, dest); err != nil {
+		return err
+	}
+
+	// Best-effort cache refresh: a missing or failing fc-cache is never an
+	// install failure, since the fonts are on disk and the cache rebuilds at
+	// next login.
+	if _, err := b.r.LookPath("fc-cache"); err == nil {
+		_ = b.r.Run("fc-cache", "-f", dir)
+	}
+	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendFont, Version: pkg.Tag, SHA256: wantSHA, Asset: archive})
+}
+
+// promoteFontStaging atomically promotes staging into dest (same filesystem),
+// moving any previous install aside and restoring it if the rename fails.
+func promoteFontStaging(staging, dest string) error {
 	// MkdirTemp creates the staging directory 0o700; restore the 0o755 extractZip
 	// gives every directory it creates itself, so the promoted family stays
 	// readable the way a direct extraction would have left it.
 	if err := os.Chmod(staging, 0o755); err != nil {
 		return fmt.Errorf("set permissions on %q: %w", staging, err)
 	}
-	// Rename cannot replace a non-empty directory, so the previous install is
-	// first moved aside (same filesystem) and restored if the promotion fails.
-	// Only a kill between the two renames can leave the family missing (with
-	// the old copy in a hidden .dotf-font-*.old); a re-run reinstalls it. A
-	// partial dest left by an earlier interrupted run is replaced the same way.
 	old := ""
 	if _, err := os.Lstat(dest); err == nil {
 		old = staging + ".old"
@@ -196,14 +207,99 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 	if old != "" {
 		_ = os.RemoveAll(old)
 	}
+	return nil
+}
 
-	// Best-effort cache refresh: a missing or failing fc-cache is never an
-	// install failure, since the fonts are on disk and the cache rebuilds at
-	// next login.
+func (b *fontBackend) canAdopt(pkg manifest.Package, info platform.Info) bool {
+	route, _ := fontRouteFor(pkg, info)
+	return route == fontRouteDownload
+}
+
+func (b *fontBackend) adopt(pkg manifest.Package, info platform.Info) (AdoptResult, error) {
+	route, archiveBase := fontRouteFor(pkg, info)
+	if route != fontRouteDownload {
+		return AdoptResult{}, &ActionUnsupportedError{Action: ActionAdopt, Backend: manifest.BackendFont, Package: pkg.Name}
+	}
+	adopted, reason, err := b.verifyOrInstallArchive(pkg, info, archiveBase, false)
+	if err != nil {
+		return AdoptResult{}, err
+	}
+	if adopted {
+		return AdoptResult{Status: AdoptAdopted}, nil
+	}
+	return AdoptResult{Status: AdoptMismatch, Reason: reason}, nil
+}
+
+func (b *fontBackend) updateOrAdopt(pkg manifest.Package, info platform.Info) (bool, error) {
+	route, archiveBase := fontRouteFor(pkg, info)
+	if route != fontRouteDownload {
+		return false, b.Update(pkg, info)
+	}
+	adopted, _, err := b.verifyOrInstallArchive(pkg, info, archiveBase, true)
+	return adopted, err
+}
+
+func (b *fontBackend) verifyOrInstallArchive(pkg manifest.Package, info platform.Info, archiveBase string, replaceOnMismatch bool) (adopted bool, reason string, err error) {
+	archive := archiveBase + ".zip"
+
+	wantSHA, err := fontChecksum(pkg, archive)
+	if err != nil {
+		return false, "", err
+	}
+	if wantSHA == "" {
+		return false, "", &FontNoChecksumError{Package: pkg.Name, Archive: archive}
+	}
+
+	dir, err := b.fontsDir(info)
+	if err != nil {
+		return false, "", err
+	}
+	dest := filepath.Join(dir, archiveBase)
+	if !replaceOnMismatch && !b.extracted(info, archiveBase) {
+		return false, fmt.Sprintf("font directory %s is missing or empty", dest), nil
+	}
+
+	stagingParent := ""
+	stagingPattern := "dotf-font-adopt-*"
+	if replaceOnMismatch {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return false, "", fmt.Errorf("create fonts directory %q: %w", dir, err)
+		}
+		stagingParent = dir
+		stagingPattern = ".dotf-font-*"
+	}
+	staging, err := os.MkdirTemp(stagingParent, stagingPattern)
+	if err != nil {
+		return false, "", fmt.Errorf("create staging directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(staging) }()
+
+	if err := fetchVerifyExtract(githubReleaseURL(pkg.Repo, pkg.Tag, archive), wantSHA, staging, archive); err != nil {
+		return false, "", err
+	}
+
+	rec := Receipt{Package: pkg.Name, Backend: manifest.BackendFont, Version: pkg.Tag, SHA256: wantSHA, Asset: archive}
+	matched, err := dirTreesMatch(staging, dest)
+	if err != nil {
+		return false, "", err
+	}
+	if matched {
+		if err := b.receipts.write(rec); err != nil {
+			return false, "", err
+		}
+		return true, "", nil
+	}
+	if !replaceOnMismatch {
+		return false, fmt.Sprintf("installed fonts in %s do not match pinned %s", dest, pkg.Tag), nil
+	}
+
+	if err := promoteFontStaging(staging, dest); err != nil {
+		return false, "", err
+	}
 	if _, err := b.r.LookPath("fc-cache"); err == nil {
 		_ = b.r.Run("fc-cache", "-f", dir)
 	}
-	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendFont, Version: pkg.Tag, SHA256: wantSHA, Asset: archive})
+	return false, "", b.receipts.record(rec)
 }
 
 // Update converges the family to the declared version through the route
@@ -362,6 +458,8 @@ var (
 	_ Backend       = (*fontBackend)(nil)
 	_ platformGated = (*fontBackend)(nil)
 	_ Updater       = (*fontBackend)(nil)
+	_ adopter       = (*fontBackend)(nil)
+	_ adoptUpdater  = (*fontBackend)(nil)
 	_ stateProber   = (*fontBackend)(nil)
 	_ sidecarProber = (*fontBackend)(nil)
 )
