@@ -59,7 +59,12 @@ func makeBackup(t *testing.T, home, id string, created time.Time, files map[stri
 	}
 	if entries != nil {
 		m := &BackupManifest{Version: 1, CreatedAt: created, Entries: entries}
-		if err := writeManifest(dir, m); err != nil {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatalf("OpenRoot(%q) error = %v", dir, err)
+		}
+		defer func() { _ = root.Close() }()
+		if err := writeManifest(root, m); err != nil {
 			t.Fatalf("writeManifest error = %v", err)
 		}
 	}

@@ -1,7 +1,9 @@
 package symlink
 
 import (
+	"bytes"
 	"cmp"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -280,60 +282,53 @@ func readManifest(dir string) (*BackupManifest, error) {
 	return &m, nil
 }
 
-// writeManifest atomically replaces dir's manifest: it writes a temp file in
-// dir, then renames it over BackupManifestName, so readers never observe a
-// partial document.
-func writeManifest(dir string, m *BackupManifest) error {
+// writeManifest atomically replaces the manifest in the open backup dir: it
+// writes a temp file there, then renames it over BackupManifestName, so readers
+// never observe a partial document.
+func writeManifest(dir *os.Root, m *BackupManifest) error {
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return fmt.Errorf("symlink: encode backup manifest: %w", err)
 	}
 	data = append(data, '\n')
-	tmp, err := os.CreateTemp(dir, BackupManifestName+".*.tmp")
-	if err != nil {
-		return fmt.Errorf("symlink: write backup manifest in %q: %w", dir, err)
+	tmpName := BackupManifestName + "." + rand.Text() + ".tmp"
+	if err := writeFileIn(dir, tmpName, bytes.NewReader(data), 0o644); err != nil {
+		_ = dir.Remove(tmpName)
+		return fmt.Errorf("symlink: write backup manifest in %q: %w", dir.Name(), err)
 	}
-	tmpName := tmp.Name()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("symlink: write backup manifest %q: %w", tmpName, err)
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("symlink: write backup manifest %q: %w", tmpName, err)
-	}
-	if err := os.Chmod(tmpName, 0o644); err != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("symlink: chmod backup manifest %q: %w", tmpName, err)
-	}
-	final := filepath.Join(dir, BackupManifestName)
-	if err := os.Rename(tmpName, final); err != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("symlink: write backup manifest %q: %w", final, err)
+	if err := dir.Rename(tmpName, BackupManifestName); err != nil {
+		_ = dir.Remove(tmpName)
+		return fmt.Errorf("symlink: write backup manifest %q: %w", filepath.Join(dir.Name(), BackupManifestName), err)
 	}
 	return nil
 }
 
-// backupInto copies the real file or directory tree at srcAbs to
-// backupDir/dest, preserving permission bits, and returns the entry kind.
-// srcAbs must not be a symlink (os.Stat follows links).
-func backupInto(srcAbs, backupDir, dest string) (string, error) {
-	info, err := os.Stat(srcAbs)
+// backupInto copies the real file or directory tree name in src to dest in the
+// open backup dir, preserving permission bits, and returns the entry kind. name
+// must not be a symlink.
+func backupInto(src *os.Root, name string, backupRoot *os.Root, dest string) (string, error) {
+	srcPath := filepath.Join(src.Name(), name)
+	info, err := src.Lstat(name)
 	if err != nil {
-		return "", fmt.Errorf("symlink: stat backup source %q: %w", srcAbs, err)
+		return "", fmt.Errorf("symlink: stat backup source %q: %w", srcPath, err)
 	}
-	dst := filepath.Join(backupDir, filepath.FromSlash(dest))
+	if err := copyIn(src, name, backupRoot, filepath.FromSlash(dest), true); err != nil {
+		return "", fmt.Errorf("symlink: backup %q: %w", srcPath, err)
+	}
 	if info.IsDir() {
-		if err := copyTree(srcAbs, dst); err != nil {
-			return "", fmt.Errorf("symlink: backup %q: %w", srcAbs, err)
-		}
 		return BackupKindDir, nil
 	}
-	if err := copyFile(srcAbs, dst, info.Mode().Perm()); err != nil {
-		return "", fmt.Errorf("symlink: backup %q: %w", srcAbs, err)
-	}
 	return BackupKindFile, nil
+}
+
+// backupPath is backupInto for a source given by path.
+func backupPath(srcAbs string, backupRoot *os.Root, dest string) (string, error) {
+	src, err := os.OpenRoot(filepath.Dir(srcAbs))
+	if err != nil {
+		return "", fmt.Errorf("symlink: open backup source dir: %w", err)
+	}
+	defer func() { _ = src.Close() }()
+	return backupInto(src, filepath.Base(srcAbs), backupRoot, dest)
 }
 
 // RestoreOptions select and gate a Restore.
@@ -454,7 +449,7 @@ func (e *Engine) Restore(id string, opts RestoreOptions) (*RestoreReport, error)
 	// A failure from here on returns only the items actually restored (none
 	// when the safety backup fails), plus SafetyBackupDir, so callers never
 	// report an unperformed restore.
-	if err := e.safetyBackup(report); err != nil {
+	if err := e.safetyBackup(report, rootReal); err != nil {
 		report.Items = report.Items[:0]
 		return report, err
 	}
@@ -677,8 +672,9 @@ func checkBackupSource(setPath, srcAbs, kind string) error {
 
 // safetyBackup copies every replace-real dest into a fresh backup dir with a
 // manifest before Restore removes it, recording the dir in the report. It is
-// a no-op when nothing real is replaced.
-func (e *Engine) safetyBackup(report *RestoreReport) error {
+// a no-op when nothing real is replaced. A backup dir inside the repo
+// (rootReal) is refused.
+func (e *Engine) safetyBackup(report *RestoreReport, rootReal string) error {
 	var reals []RestoreItem
 	for _, item := range report.Items {
 		if item.Action == RestoreActionReplaceReal {
@@ -689,15 +685,16 @@ func (e *Engine) safetyBackup(report *RestoreReport) error {
 		return nil
 	}
 	now := time.Now().UTC()
-	dir, err := createBackupDir(newBackupBase(e.home, now))
+	dir, err := createBackupDir(newBackupBase(e.home, now), rootReal)
 	if err != nil {
 		return err
 	}
-	report.SafetyBackupDir = dir
+	defer func() { _ = dir.Close() }()
+	report.SafetyBackupDir = dir.Name()
 	m := &BackupManifest{Version: backupManifestVersion, CreatedAt: now}
 	var errs []error
 	for _, item := range reals {
-		kind, err := backupInto(item.DestAbs, dir, item.Dest)
+		kind, err := backupPath(item.DestAbs, dir, item.Dest)
 		if err != nil {
 			errs = append(errs, err)
 			break
@@ -759,7 +756,7 @@ func restoreItem(item RestoreItem, rootReal string) error {
 		return fmt.Errorf("symlink: create parent dir for %q: %w", item.DestAbs, err)
 	}
 	if item.Kind == BackupKindDir {
-		if err := copyTreeWith(item.SrcAbs, item.DestAbs, copyFileAtomic); err != nil {
+		if err := copyTree(item.SrcAbs, item.DestAbs); err != nil {
 			return fmt.Errorf("symlink: restore %q: %w", item.DestAbs, err)
 		}
 		return nil
@@ -898,21 +895,27 @@ func BackupFiles(home string, dests []string) (string, error) {
 		return "", err
 	}
 	defer release()
-	dir, err := createBackupDir(newBackupBase(home, time.Now()))
+	dir, err := createBackupDir(newBackupBase(home, time.Now()), "")
 	if err != nil {
 		return "", err
 	}
+	defer func() { _ = dir.Close() }()
 	m := &BackupManifest{Version: backupManifestVersion, CreatedAt: time.Now().UTC()}
 	for _, d := range dests {
-		kind, berr := backupInto(filepath.Join(home, filepath.FromSlash(d)), dir, d)
+		src, berr := filepath.EvalSymlinks(filepath.Join(home, filepath.FromSlash(d)))
+		if berr != nil {
+			err = fmt.Errorf("symlink: resolve backup source %q: %w", d, berr)
+			break
+		}
+		kind, berr := backupPath(src, dir, d)
 		if berr != nil {
 			err = berr
 			break
 		}
 		m.Entries = append(m.Entries, BackupEntry{Dest: path.Clean(d), Kind: kind, BackedUpAt: time.Now().UTC()})
 	}
-	if len(m.Entries) == 0 && os.Remove(dir) == nil {
+	if len(m.Entries) == 0 && os.Remove(dir.Name()) == nil {
 		return "", err
 	}
-	return dir, errors.Join(err, writeManifest(dir, m))
+	return dir.Name(), errors.Join(err, writeManifest(dir, m))
 }

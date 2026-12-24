@@ -43,18 +43,17 @@ func (e *BackupLockError) Error() string {
 // take it themselves; a caller needs it only to keep one backup set safe across
 // several of those calls (shared holds nest freely).
 func LockBackupWrites(home string) (release func(), err error) {
-	return lockBackups(home, syscall.LOCK_SH, backupWriteLockWait)
+	return lockBackups(home, syscall.LOCK_SH, backupWriteLockWait, "")
 }
 
 // lockBackups flocks the backup lock file in mode how (LOCK_SH or LOCK_EX),
 // retrying for up to wait before giving up with a *BackupLockError. The kernel
-// drops the lock when the process dies, so it can never go stale.
-func lockBackups(home string, how int, wait time.Duration) (func(), error) {
+// drops the lock when the process dies, so it can never go stale. A lock file
+// that would lie inside the repo (rootReal; empty disables the check) is refused
+// with a *DestInRepoError.
+func lockBackups(home string, how int, wait time.Duration, rootReal string) (func(), error) {
 	p := filepath.Join(BackupRoot(home), BackupLockName)
-	if err := os.MkdirAll(filepath.Dir(p), dirPerm); err != nil {
-		return nil, fmt.Errorf("symlink: create backup lock parent %q: %w", filepath.Dir(p), err)
-	}
-	f, err := os.OpenFile(p, os.O_RDONLY|os.O_CREATE, 0o644)
+	f, err := openBackupLock(p, rootReal)
 	if err != nil {
 		// Without write access to BackupRoot the lock file may not be
 		// creatable. A shared holder goes on unlocked, so a restore still works
@@ -83,6 +82,26 @@ func lockBackups(home string, how int, wait time.Duration) (func(), error) {
 	}
 }
 
+// openBackupLock opens the lock file at p, creating it and its parent dirs as
+// needed. Creation is exclusive, so a symlink at p is never created through.
+func openBackupLock(p, rootReal string) (*os.File, error) {
+	dir, err := openOutsideRepo(p, filepath.Dir(p), rootReal, true)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
+	f, err := dir.Open(BackupLockName)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return f, err
+	}
+	f, err = dir.OpenFile(BackupLockName, os.O_RDONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		// Another dotf created it in between.
+		return dir.Open(BackupLockName)
+	}
+	return f, err
+}
+
 // PruneBackups deletes the selected sets while holding the backup lock
 // exclusively, so a set that a concurrent link, apply, setup or restore is
 // using is never removed. It waits up to wait for the lock, then fails with a
@@ -93,7 +112,7 @@ func PruneBackups(home string, sets []BackupSet, wait time.Duration) ([]BackupSe
 	if len(sets) == 0 {
 		return nil, nil
 	}
-	release, err := lockBackups(home, syscall.LOCK_EX, wait)
+	release, err := lockBackups(home, syscall.LOCK_EX, wait, "")
 	if err != nil {
 		return nil, err
 	}

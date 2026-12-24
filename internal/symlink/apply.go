@@ -1,6 +1,7 @@
 package symlink
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -35,6 +37,10 @@ const (
 // Whenever anything was backed up — including when Apply fails partway — it
 // writes (or, for a reused dir, merges into) the dir's BackupManifestName
 // atomically, one entry per completed ActionBackup.
+// Every mutation goes through a directory handle checked to lie outside the repo
+// (see openOutsideRepo), so a parent dir swapped for a symlink into the repo
+// while Apply runs cannot redirect a write there; a parent found inside the repo
+// fails Apply with a *DestInRepoError.
 // Applied records only the mutations actually performed — ActionSkip no-ops
 // are excluded, so a converged run reports applied=0; Planned always reflects
 // the full plan (skips included). Applied is empty under DryRun.
@@ -45,9 +51,10 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 	}
 
 	var manifest *BackupManifest
+	var backupRoot *os.Root
 	fresh := false
 	if plan.HasBackups() {
-		release, lerr := LockBackupWrites(e.home)
+		release, lerr := lockBackups(e.home, syscall.LOCK_SH, backupWriteLockWait, plan.rootReal)
 		if lerr != nil {
 			return report, lerr
 		}
@@ -57,8 +64,10 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 		if berr != nil {
 			return report, berr
 		}
-		plan.BackupDir = dir
-		report.BackupDir = dir
+		defer func() { _ = dir.Close() }()
+		backupRoot = dir
+		plan.BackupDir = dir.Name()
+		report.BackupDir = dir.Name()
 		manifest = m
 		fresh = opts.BackupDir == ""
 	}
@@ -69,17 +78,17 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 			if len(manifest.Entries) == before {
 				// Nothing was backed up (ensureRequiredDirs or the first copy
 				// failed): drop a dir this run created rather than leave a
-				// manifest-less dir. os.Remove only succeeds when it is
+				// manifest-less dir. Removal only succeeds when it is
 				// empty, so a partial copy is never discarded.
-				if fresh && os.Remove(plan.BackupDir) == nil {
+				if fresh && removeEmptyBackupDir(plan.BackupDir, plan.rootReal) == nil {
 					report.BackupDir = ""
 				}
 				return
 			}
-			err = errors.Join(err, writeManifest(plan.BackupDir, manifest))
+			err = errors.Join(err, writeManifest(backupRoot, manifest))
 		}()
 	}
-	if err := e.ensureRequiredDirs(); err != nil {
+	if err := e.ensureRequiredDirs(plan.rootReal); err != nil {
 		return report, err
 	}
 
@@ -89,13 +98,13 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 		// removed: a dir without a manifest is not listed, so an interrupted
 		// run must not leave the only copies in one.
 		if act.Kind != ActionBackup && !flushed && manifest != nil && len(manifest.Entries) > before {
-			if werr := writeManifest(plan.BackupDir, manifest); werr != nil {
+			if werr := writeManifest(backupRoot, manifest); werr != nil {
 				return report, werr
 			}
 			flushed = true
 		}
 		if act.Kind == ActionBackup {
-			if berr := e.backupAction(act, plan.BackupDir, plan.rootReal, manifest); berr != nil {
+			if berr := e.backupAction(act, backupRoot, plan.rootReal, manifest); berr != nil {
 				return report, berr
 			}
 		} else if err := e.applyAction(act, plan.rootReal); err != nil {
@@ -108,29 +117,30 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 	return report, nil
 }
 
-// prepareBackupDir returns the backup dir for plan and the manifest to extend.
+// prepareBackupDir returns the open backup dir for plan (its Name is the path)
+// and the manifest to extend. A dir inside the repo is refused.
 // With reuse empty it exclusively creates plan.BackupDir (or a _N sibling) and
 // starts a fresh manifest. Otherwise reuse must be an existing real dir; its
 // manifest (if any) is loaded and every planned backup dest is checked against
 // it, so an earlier copy is never overwritten.
-func prepareBackupDir(plan *Plan, reuse string) (string, *BackupManifest, error) {
+func prepareBackupDir(plan *Plan, reuse string) (*os.Root, *BackupManifest, error) {
 	if reuse == "" {
-		dir, err := createBackupDir(plan.BackupDir)
+		dir, err := createBackupDir(plan.BackupDir, plan.rootReal)
 		if err != nil {
-			return "", nil, err
+			return nil, nil, err
 		}
 		return dir, &BackupManifest{Version: backupManifestVersion, CreatedAt: time.Now().UTC()}, nil
 	}
 	fi, err := os.Lstat(reuse)
 	if err != nil {
-		return "", nil, fmt.Errorf("symlink: reuse backup dir %q: %w", reuse, err)
+		return nil, nil, fmt.Errorf("symlink: reuse backup dir %q: %w", reuse, err)
 	}
 	if !fi.IsDir() {
-		return "", nil, fmt.Errorf("symlink: reuse backup dir %q: not a real directory", reuse)
+		return nil, nil, fmt.Errorf("symlink: reuse backup dir %q: not a real directory", reuse)
 	}
 	m, err := readManifest(reuse)
 	if err != nil {
-		return "", nil, err
+		return nil, nil, err
 	}
 	if m == nil {
 		m = &BackupManifest{Version: backupManifestVersion, CreatedAt: time.Now().UTC()}
@@ -145,11 +155,15 @@ func prepareBackupDir(plan *Plan, reuse string) (string, *BackupManifest, error)
 		}
 		dest := path.Clean(act.Spec.Dest)
 		if seen[dest] {
-			return "", nil, fmt.Errorf("symlink: backup dir %q already holds a copy of %q", reuse, act.Spec.Dest)
+			return nil, nil, fmt.Errorf("symlink: backup dir %q already holds a copy of %q", reuse, act.Spec.Dest)
 		}
 		seen[dest] = true
 	}
-	return reuse, m, nil
+	dir, err := openOutsideRepo(reuse, reuse, plan.rootReal, false)
+	if err != nil {
+		return nil, nil, fmt.Errorf("symlink: reuse backup dir %q: %w", reuse, err)
+	}
+	return dir, m, nil
 }
 
 // maxBackupDirSuffix bounds the _N suffixes createBackupDir tries before
@@ -158,23 +172,50 @@ func prepareBackupDir(plan *Plan, reuse string) (string, *BackupManifest, error)
 const maxBackupDirSuffix = 1000
 
 // createBackupDir creates base, or base_1, base_2, … when it already exists,
-// with os.Mkdir so an existing dir is never reused, and returns the path it
-// created. The parent dir is created as needed.
-func createBackupDir(base string) (string, error) {
-	if err := os.MkdirAll(filepath.Dir(base), dirPerm); err != nil {
-		return "", fmt.Errorf("symlink: create backup dir parent %q: %w", filepath.Dir(base), err)
+// with Mkdir so an existing dir is never reused, and returns it open; its Name
+// is the path created. The parent dir is created as needed. A dir that would
+// lie inside the repo (rootReal; empty disables the check) is refused with a
+// *DestInRepoError before anything is created there.
+func createBackupDir(base, rootReal string) (*os.Root, error) {
+	parentPath := filepath.Dir(base)
+	parent, err := openOutsideRepo(base, parentPath, rootReal, true)
+	if err != nil {
+		return nil, fmt.Errorf("symlink: create backup dir parent %q: %w", parentPath, err)
 	}
-	dir := base
+	defer func() { _ = parent.Close() }()
+	name := filepath.Base(base)
 	for i := 1; ; i++ {
-		err := os.Mkdir(dir, dirPerm)
+		err := parent.Mkdir(name, dirPerm)
 		if err == nil {
-			return dir, nil
+			break
 		}
 		if !errors.Is(err, fs.ErrExist) || i > maxBackupDirSuffix {
-			return "", fmt.Errorf("symlink: create backup dir %q: %w", dir, err)
+			return nil, fmt.Errorf("symlink: create backup dir %q: %w", filepath.Join(parentPath, name), err)
 		}
-		dir = base + "_" + strconv.Itoa(i)
+		name = filepath.Base(base) + "_" + strconv.Itoa(i)
 	}
+	dir, err := parent.OpenRoot(name)
+	if err == nil {
+		// The new dir may have been swapped for a symlink before it was opened.
+		if err = checkOutsideRepo(dir, base, filepath.Join(parentPath, name), rootReal); err != nil {
+			_ = dir.Close()
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("symlink: open backup dir %q: %w", filepath.Join(parentPath, name), err)
+	}
+	return dir, nil
+}
+
+// removeEmptyBackupDir removes the backup dir at p if it is empty, through its
+// checked parent like every other mutation.
+func removeEmptyBackupDir(p, rootReal string) error {
+	parent, err := openOutsideRepo(p, filepath.Dir(p), rootReal, false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = parent.Close() }()
+	return parent.Remove(filepath.Base(p))
 }
 
 // HasBackups reports whether the plan contains at least one ActionBackup.
@@ -189,50 +230,58 @@ func (p *Plan) HasBackups() bool {
 
 // applyAction executes a single non-backup planned action against the
 // filesystem; Apply routes ActionBackup through backupAction so it can record
-// the manifest entry. Before any mutating step it re-checks that the dest does
-// not resolve inside the repo (rootReal), closing the window in which a dest's
-// parent could be swapped for a symlink into the repo after Plan ran.
+// the manifest entry. The mutation runs inside the dest's parent dir, opened
+// once and checked to lie outside the repo (rootReal), so neither a parent
+// swapped since Plan nor one swapped during the action can redirect it.
 func (e *Engine) applyAction(act Action, rootReal string) error {
-	if act.Kind != ActionSkip {
-		if err := guardOutsideRepo(act.Spec.Dest, act.DestAbs, rootReal); err != nil {
-			return err
-		}
+	if act.Kind == ActionSkip {
+		return nil
 	}
+	if err := guardOutsideRepo(act.Spec.Dest, act.DestAbs, rootReal); err != nil {
+		return err
+	}
+	dir, err := openOutsideRepo(act.Spec.Dest, filepath.Dir(act.DestAbs), rootReal, act.Kind != ActionRemove)
+	if err != nil {
+		if act.Kind == ActionRemove && errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("symlink: open parent dir of %q: %w", act.DestAbs, err)
+	}
+	defer func() { _ = dir.Close() }()
 	switch act.Kind {
-
 	case ActionRemove:
-		if err := os.RemoveAll(act.DestAbs); err != nil {
+		if err := dir.RemoveAll(filepath.Base(act.DestAbs)); err != nil {
 			return fmt.Errorf("symlink: remove %q: %w", act.DestAbs, err)
 		}
 		return nil
 	case ActionLink:
-		return e.doLink(act)
+		return doLink(act, dir)
 	case ActionCopy:
-		return e.doCopy(act)
-	case ActionSkip:
-		return nil
+		return doCopy(act, dir)
 	default:
 		return fmt.Errorf("symlink: unknown action kind %d", act.Kind)
 	}
 }
 
-// backupAction copies act's real file or dir tree into backupDir via
+// backupAction copies act's real file or dir tree into the open backup dir via
 // backupInto and appends its manifest entry, so every engine backup — link
 // blockers and the differing Zed copy dest alike — is restorable. Like
-// applyAction it first re-checks that neither the dest nor its backup copy
-// resolves inside the repo.
+// applyAction it reads the dest through its checked parent dir; the backup dir
+// was checked when it was opened.
 //
 // ActionBackup is planned only for a dest Plan's Lstat saw as neither missing
 // nor a symlink: the link default: arm, or a differing regular file at a Copy
-// dest. DestAbs is therefore never a symlink, satisfying backupInto.
-func (e *Engine) backupAction(act Action, backupDir, rootReal string, manifest *BackupManifest) error {
+// dest. A dest that became a symlink since is an error.
+func (e *Engine) backupAction(act Action, backupRoot *os.Root, rootReal string, manifest *BackupManifest) error {
 	if err := guardOutsideRepo(act.Spec.Dest, act.DestAbs, rootReal); err != nil {
 		return err
 	}
-	if err := guardOutsideRepo(act.Spec.Dest, filepath.Join(backupDir, act.Spec.Dest), rootReal); err != nil {
-		return err
+	dir, err := openOutsideRepo(act.Spec.Dest, filepath.Dir(act.DestAbs), rootReal, false)
+	if err != nil {
+		return fmt.Errorf("symlink: open parent dir of %q: %w", act.DestAbs, err)
 	}
-	kind, err := backupInto(act.DestAbs, backupDir, act.Spec.Dest)
+	defer func() { _ = dir.Close() }()
+	kind, err := backupInto(dir, filepath.Base(act.DestAbs), backupRoot, act.Spec.Dest)
 	if err != nil {
 		return err
 	}
@@ -245,7 +294,10 @@ func (e *Engine) backupAction(act Action, backupDir, rootReal string, manifest *
 // guardOutsideRepo returns a DestInRepoError when path, with its parent dirs
 // symlink-resolved, lies inside rootReal. Plan already skips a dest that is its
 // own source, so any planned mutation that now lands in the repo is refused.
-// An empty rootReal (a Plan not built by Engine.Plan) disables the check.
+// An empty rootReal (a Plan not built by Engine.Plan) disables the check. The
+// answer can be stale by the time it is used, so it only fails early with the
+// exact location (and covers a dest that is the repo root itself); Apply's
+// mutations rely on openOutsideRepo.
 func guardOutsideRepo(dest, path, rootReal string) error {
 	if rootReal == "" {
 		return nil
@@ -256,47 +308,62 @@ func guardOutsideRepo(dest, path, rootReal string) error {
 	return nil
 }
 
-// doLink creates or repoints a symlink Dest -> Src. By link time any real file
-// has already been removed (Remove phase), so an existing Dest is a symlink
-// that is unlinked before relinking.
-func (e *Engine) doLink(act Action) error {
-	if err := os.MkdirAll(filepath.Dir(act.DestAbs), dirPerm); err != nil {
-		return fmt.Errorf("symlink: create parent dir for %q: %w", act.DestAbs, err)
-	}
-	if _, err := os.Lstat(act.DestAbs); err == nil {
-		if err := os.Remove(act.DestAbs); err != nil {
+// doLink creates or repoints a symlink Dest -> Src in dir, the dest's open
+// parent. By link time any real file has already been removed (Remove phase),
+// so an existing Dest is a symlink that is unlinked before relinking.
+func doLink(act Action, dir *os.Root) error {
+	name := filepath.Base(act.DestAbs)
+	if _, err := dir.Lstat(name); err == nil {
+		if err := dir.Remove(name); err != nil {
 			return fmt.Errorf("symlink: remove existing link %q: %w", act.DestAbs, err)
 		}
 	}
-	if err := os.Symlink(act.SrcAbs, act.DestAbs); err != nil {
+	if err := dir.Symlink(act.SrcAbs, name); err != nil {
 		return fmt.Errorf("symlink: link %q -> %q: %w", act.DestAbs, act.SrcAbs, err)
 	}
 	return nil
 }
 
 // doCopy implements the Zed exception: unlink a legacy symlink at the dest,
-// then copy Src -> Dest (overwrite, 0644). Plan schedules it only for a dest
-// that is missing, a symlink, or differing; a differing real file has already
-// been saved by the Backup phase when backups are on.
-func (e *Engine) doCopy(act Action) error {
-	if fi, err := os.Lstat(act.DestAbs); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-		if err := os.Remove(act.DestAbs); err != nil {
+// then copy Src -> Dest (overwrite, 0644) in dir, the dest's open parent. Plan
+// schedules it only for a dest that is missing, a symlink, or differing; a
+// differing real file has already been saved by the Backup phase when backups
+// are on.
+func doCopy(act Action, dir *os.Root) error {
+	name := filepath.Base(act.DestAbs)
+	data, err := os.ReadFile(act.SrcAbs)
+	if err != nil {
+		return fmt.Errorf("symlink: copy %q -> %q: %w", act.SrcAbs, act.DestAbs, err)
+	}
+	if fi, err := dir.Lstat(name); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if err := dir.Remove(name); err != nil {
 			return fmt.Errorf("symlink: remove legacy symlink %q: %w", act.DestAbs, err)
 		}
 	}
-	if err := copyFile(act.SrcAbs, act.DestAbs, zedMode); err != nil {
+	if err := writeFileIn(dir, name, bytes.NewReader(data), zedMode); err != nil {
 		return fmt.Errorf("symlink: copy %q -> %q: %w", act.SrcAbs, act.DestAbs, err)
 	}
 	return nil
 }
 
 // ensureRequiredDirs creates the load-bearing parent directories the linker
-// depends on (os.Symlink does not create missing parents).
-func (e *Engine) ensureRequiredDirs() error {
+// depends on. One that would be created inside the repo is refused with a
+// *DestInRepoError; one that already exists needs no write, so a supported
+// parent-dir link (~/.config/zed -> $REPO/zed) is left alone.
+func (e *Engine) ensureRequiredDirs(rootReal string) error {
 	for _, dir := range requiredDirs(e.home) {
-		if err := os.MkdirAll(dir, dirPerm); err != nil {
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+			continue
+		}
+		dest, err := filepath.Rel(e.home, dir)
+		if err != nil {
+			dest = dir
+		}
+		r, err := openOutsideRepo(filepath.ToSlash(dest), dir, rootReal, true)
+		if err != nil {
 			return fmt.Errorf("symlink: create required dir %q: %w", dir, err)
 		}
+		_ = r.Close()
 	}
 	return nil
 }
@@ -317,31 +384,10 @@ func requiredDirs(home string) []string {
 	}
 }
 
-// copyFile copies src to dst with the given mode, creating dst's parent
-// directory. It overwrites an existing regular file at dst. Chmod enforces the
-// mode exactly, independent of the process umask that WriteFile is subject to.
-func copyFile(src, dst string, mode os.FileMode) error {
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(dst), dirPerm); err != nil {
-		return err
-	}
-	if err := os.WriteFile(dst, data, mode); err != nil {
-		return err
-	}
-	return os.Chmod(dst, mode)
-}
-
-// copyTree recursively copies the directory tree at src to dst, recreating
-// directories, regular files (with their permission bits) and symlinks. It is
-// the ActionBackup path for directory destinations (ADR-11).
-func copyTree(src, dst string) error { return copyTreeWith(src, dst, copyFile) }
-
-// copyTreeWith is copyTree with the regular-file copier injected, so restore
-// can write files atomically while link/apply keep copyFile.
-func copyTreeWith(src, dst string, copyRegular func(src, dst string, mode os.FileMode) error) error {
+// copyTree recursively copies the directory tree at src to dst for Restore,
+// recreating directories, regular files (atomically, with their permission
+// bits) and symlinks.
+func copyTree(src, dst string) error {
 	// Directories are created with dirPerm during the walk (WalkDir visits a
 	// parent before its children, so recreating a restrictive mode such as
 	// 0500 up front would make copying that dir's children fail) and given
@@ -380,7 +426,7 @@ func copyTreeWith(src, dst string, copyRegular func(src, dst string, mode os.Fil
 			}
 			return os.Symlink(link, target)
 		case info.Mode().IsRegular():
-			return copyRegular(p, target, info.Mode().Perm())
+			return copyFileAtomic(p, target, info.Mode().Perm())
 		default:
 			// Sockets, fifos and device nodes carry no configuration state and
 			// cannot be meaningfully recreated; skip them.

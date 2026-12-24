@@ -78,7 +78,7 @@ type Plan struct {
 	// _N-suffixed sibling (and updating this field) if the dir already exists.
 	BackupDir string
 	// rootReal is the symlink-resolved repo root Plan checked containment
-	// against; Apply re-checks it before each mutation (empty disables it).
+	// against; Apply checks every dir it mutates against it (empty disables it).
 	rootReal string
 }
 
@@ -173,14 +173,17 @@ func (e *UnsafeDestError) Error() string {
 	return fmt.Sprintf("symlink: unsafe dest %q must be relative to $HOME and free of ..", e.Dest)
 }
 
-// DestInRepoError is returned by Plan when a dest, resolved through any
+// DestInRepoError is returned by Plan, Apply and Restore when a dest, resolved through any
 // symlinked parent directories, lands inside the dotfiles repo without being
 // that spec's own source. Acting on it would back up, remove, or overwrite a
-// tracked repo file, so Plan refuses before anything is mutated.
+// tracked repo file, so Plan refuses before anything is mutated. Apply also returns
+// it for a required dir or the backup dir or its lock file.
 type DestInRepoError struct {
-	// Dest is the $HOME-relative dest from the LinkSpec.
+	// Dest is the $HOME-relative dest from the LinkSpec or required dir, or the
+	// absolute path of the backup dir or lock file.
 	Dest string
-	// Resolved is the dest's real location inside the repo.
+	// Resolved is the real location inside the repo: the dest's, or its parent
+	// dir's when only that was opened.
 	Resolved string
 }
 
