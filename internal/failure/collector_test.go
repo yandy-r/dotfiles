@@ -1,6 +1,7 @@
 package failure
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -89,5 +90,24 @@ func TestCollector_NilErrIgnored(t *testing.T) {
 	c.WriteSummary(&sb, "dotf")
 	if got, want := sb.String(), "dotf: apply summary: steps=1 ok=1 failed=0\n"; got != want {
 		t.Fatalf("WriteSummary() = %q, want %q", got, want)
+	}
+}
+
+func TestCollector_JSONAndFailedPhase(t *testing.T) {
+	var c Collector
+	c.Record("symlinks", nil)
+	if b, err := json.Marshal(&c); err != nil || string(b) != "[]" {
+		t.Fatalf("Marshal() = %s, %v, want []", b, err)
+	}
+
+	c.Record("packages:rg", errors.New("boom"))
+	b, err := json.Marshal(&c)
+	if want := `[{"step":"packages:rg","error":"boom"}]`; err != nil || string(b) != want {
+		t.Fatalf("Marshal() = %s, %v, want %s", b, err, want)
+	}
+	for phase, want := range map[string]bool{"packages": true, "packages:rg": true, "pack": false, "symlinks": false} {
+		if got := c.FailedPhase(phase); got != want {
+			t.Errorf("FailedPhase(%q) = %v, want %v", phase, got, want)
+		}
 	}
 }

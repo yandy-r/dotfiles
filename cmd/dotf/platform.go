@@ -13,7 +13,7 @@ import (
 
 // platformOpts holds the parsed flag values for `dotf platform`.
 type platformOpts struct {
-	env, write bool
+	env, write, jsonOut bool
 }
 
 // setPlatformFlags registers platform's flags on fs and returns the opts
@@ -26,6 +26,7 @@ func setPlatformFlags(fs *flag.FlagSet) *platformOpts {
 		"print the platform as shell export KEY=VALUE lines (the platform env cache format)")
 	fs.BoolVar(&o.write, "write", false,
 		"atomically write the platform env cache to ${XDG_CACHE_HOME:-~/.cache}/dotfiles/platform.env")
+	fs.BoolVar(&o.jsonOut, "json", false, jsonFlagUsage)
 	return o
 }
 
@@ -33,7 +34,8 @@ func setPlatformFlags(fs *flag.FlagSet) *platformOpts {
 // machine-greppable key=value pairs (a machine-greppable analogue of
 // common/platform.sh:print_platform_info). --env prints the platform env
 // cache lines instead; --write writes them to the cache file (silently on
-// success); both together write and print.
+// success); both together write and print. --json prints the shared run report
+// with every detected field and cannot be combined with --env.
 func runPlatform(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	fs := flag.NewFlagSet("platform", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -41,15 +43,34 @@ func runPlatform(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintf(stderr, "%s platform: unexpected argument %q\n", progName, fs.Arg(0))
-		return 2
-	}
+	return withRunReport("platform", o.jsonOut, false, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		if fs.NArg() > 0 {
+			_, _ = fmt.Fprintf(stderr, "%s platform: unexpected argument %q\n", progName, fs.Arg(0))
+			return 2
+		}
+		if o.env && o.jsonOut {
+			_, _ = fmt.Fprintf(stderr, "%s: platform: --env cannot be combined with --json\n", progName)
+			return 2
+		}
+		return platformRun(o, stdout, stderr, r, rep)
+	})
+}
 
+// platformRun is runPlatform after flag parsing.
+func platformRun(o *platformOpts, stdout, stderr io.Writer, r exec.Runner, rep *runReport) int {
 	info := platform.Detect(r)
+	p := platformReport{
+		OS: info.OS, Arch: info.Arch, Pkg: info.PkgMgr, Container: info.Container, Distro: info.Distro,
+		Codename: info.Codename, VersionID: info.VersionID, UbuntuCodename: info.UbuntuCodename,
+		BaseDistro: info.BaseDistro, BaseCodename: info.BaseCodename, Desktop: info.Desktop, Omarchy: info.Omarchy,
+	}
+	rep.Platform = &p
 	if !o.env && !o.write {
-		if _, err := fmt.Fprintf(stdout, "os=%s arch=%s pkg=%s container=%s distro=%s\n",
-			info.OS, info.Arch, info.PkgMgr, info.Container, info.Distro); err != nil {
+		// New fields go at the end: scripts match the leading ones.
+		if _, err := fmt.Fprintf(stdout, "os=%s arch=%s pkg=%s container=%s distro=%s"+
+			" codename=%s version_id=%s ubuntu_codename=%s base_distro=%s base_codename=%s desktop=%t omarchy=%t\n",
+			p.OS, p.Arch, p.Pkg, p.Container, p.Distro,
+			p.Codename, p.VersionID, p.UbuntuCodename, p.BaseDistro, p.BaseCodename, p.Desktop, p.Omarchy); err != nil {
 			return reportErr(stderr, err)
 		}
 		return 0

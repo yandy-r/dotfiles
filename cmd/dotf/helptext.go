@@ -26,7 +26,7 @@ const tagline = "dotfiles provisioning CLI"
 // conventions is the stdout/stderr contract and exit-code legend, shown in
 // global help.
 const conventions = "Conventions:\n" +
-	"  stdout carries machine-greppable key=value data; stderr carries diagnostics.\n" +
+	"  stdout carries machine-greppable key=value data (JSON with --json); stderr carries diagnostics.\n" +
 	"  Flags: shown with double dashes (--name); a single dash (-name) is equivalent.\n" +
 	"  Exit codes: 0 success; 1 completed-with-failures or soft error;\n" +
 	"              2 usage error (bad flag); 3 hard abort (apply preconditions)."
@@ -59,10 +59,12 @@ var helpRegistry = []commandHelp{
 	{
 		name:    "platform",
 		summary: "Print detected platform facts (os, arch, package manager, distro)",
-		usage:   "dotf platform [--env] [--write]",
+		usage:   "dotf platform [--env | --json] [--write]",
 		long: "Print the detected host platform as machine-greppable key=value pairs:\n" +
-			"operating system, CPU architecture, package manager, container status, and\n" +
-			"Linux distro. Without flags it reads only and changes nothing.\n\n" +
+			"operating system, CPU architecture, package manager, container status, Linux\n" +
+			"distro and release, the Debian/Ubuntu base, and whether a desktop session or\n" +
+			"Omarchy was found. Without flags it reads only and changes nothing.\n\n" +
+			"--json prints the same fields as a document; it cannot be combined with --env.\n" +
 			"--env prints the platform as shell export lines instead (schema, host, os,\n" +
 			"arch, container, package manager, distro, codename, Homebrew prefix).\n" +
 			"--write atomically writes those lines to the platform env cache, which\n" +
@@ -70,6 +72,7 @@ var helpRegistry = []commandHelp{
 			"nothing on success. apply and link refresh the cache after a successful run.",
 		examples: []string{
 			"dotf platform",
+			"dotf platform --json",
 			"dotf platform --env",
 			"dotf platform --write",
 		},
@@ -141,11 +144,13 @@ var helpRegistry = []commandHelp{
 			"runs on an unknown pinned install whose on-disk version already matches the\n" +
 			"pin, it records the receipt without replacing the binary (\"adopted\").\n" +
 			"Rolling installers and git clones are always re-fetched. --remove skips a\n" +
-			"package already absent.",
+			"package already absent. --json prints one report document instead of the\n" +
+			"result lines.",
 		examples: []string{
 			"dotf install",
 			"dotf install --dry-run",
 			"dotf install --all --dry-run",
+			"dotf install --dry-run --json",
 			"dotf install --intent ai --intent desktop",
 			"dotf install --intent desktop --all",
 			"dotf install --with obsidian",
@@ -301,12 +306,14 @@ var helpRegistry = []commandHelp{
 			"removed. To remove managed links on purpose, use dotf unlink. The opt-in\n" +
 			"desktop set is the Hyprland/wlroots stack and is not what a KDE/Plasma host\n" +
 			"wants\n" +
-			"(that is dotf plasma).",
+			"(that is dotf plasma). --json prints one report document instead of the\n" +
+			"link.* lines.",
 		examples: []string{
 			"dotf link --dry-run",
 			"dotf link",
 			"dotf link --no-backup",
 			"dotf link --dry-run --hyprland",
+			"dotf link --dry-run --json",
 			"dotf link --prune --dry-run",
 			"dotf link --prune",
 		},
@@ -389,9 +396,12 @@ var helpRegistry = []commandHelp{
 			"timezone, locale, login shell, firewall, and ssh server via the sysconfig\n" +
 			"engine's plan/apply split. The apply path is gated behind an interactive\n" +
 			"confirmation unless --yes is given, and refuses to apply non-interactively\n" +
-			"without --yes. --dry-run previews the plan and never primes sudo.",
+			"without --yes. --dry-run previews the plan and never primes sudo.\n" +
+			"--json prints one report document and never prompts, so it needs --yes or\n" +
+			"--dry-run.",
 		examples: []string{
 			"dotf sysconfig --dry-run",
+			"dotf sysconfig --dry-run --json",
 			"dotf sysconfig --ssh-server on --dry-run",
 			"dotf sysconfig --timezone America/New_York --yes",
 			"dotf sysconfig --hostname workstation --firewall ufw --yes",
@@ -420,12 +430,15 @@ var helpRegistry = []commandHelp{
 			"selected intents. --only selects exactly the named packages and --skip\n" +
 			"excludes names last. --dry-run never opens the wizard: it previews the set\n" +
 			"a headless apply with the same flags would install.\n\n" +
+			"--json prints one report document (phases and failures) instead of the result\n" +
+			"lines and never prompts, so it needs --headless or --dry-run.\n\n" +
 			"Exit codes:\n" +
 			"0 converged, 1 completed-with-failures, 2 usage error, 3 hard abort.",
 		examples: []string{
 			"dotf apply",
 			"dotf apply --headless",
 			"dotf apply --dry-run",
+			"dotf apply --dry-run --json",
 			"dotf apply --headless --gaming --snapper",
 			"dotf apply --dry-run --intent ai --all",
 			"dotf apply --headless --with obsidian",
@@ -510,12 +523,14 @@ var helpRegistry = []commandHelp{
 			"are collected non-fatally into a run-wide summary. --dry-run prints the ordered\n" +
 			"step plan and never primes sudo; executing non-interactively requires --yes.\n" +
 			"All symlink steps of one run share a single backup dir, named once on stderr\n" +
-			"(recover with dotf backup restore <id>).\n" +
+			"(recover with dotf backup restore <id>). --json prints one report document\n" +
+			"instead of the result lines.\n" +
 			"Exit codes: 0 converged, 1 step failures, 2 usage, 3 hard abort (sudo prime\n" +
 			"failure), 130 interrupted (Ctrl+C, SIGTERM or SIGHUP while steps run).",
 		examples: []string{
 			"dotf setup fingerprint",
 			"dotf setup onedrive --dry-run",
+			"dotf setup onedrive --dry-run --json",
 		},
 		setFlags: func(fs *flag.FlagSet) { setSetupFlags(fs); setNoUserConfigFlag(fs) },
 	},

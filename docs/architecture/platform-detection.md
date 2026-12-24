@@ -27,7 +27,7 @@ The Go detector owns the vocabulary — the OS/arch/package-manager/container to
 | `Codename`   | `string`    | os-release `VERSION_CODENAME`, falling back to `UBUNTU_CODENAME` | e.g. `noble`. Empty on non-Debian-family hosts and macOS                          |
 | `VersionID`  | `string`    | os-release `VERSION_ID`, raw                                     | e.g. `42` on Fedora 42, `24.04` on Ubuntu. Empty on rolling distros that set none |
 
-`Codename` and `VersionID` are populated but deliberately **not** printed by `dotf platform` — see [the output contract](#dotf-platform-output-contract).
+`dotf platform` prints every `Info` field — see [the output contract](#dotf-platform-output-contract).
 
 ### `detectOSFrom`
 
@@ -138,16 +138,18 @@ The divergence is intentional. The exported predicate answers "does the single s
 With no flags, `cmd/dotf/platform.go` emits exactly one line, a machine-greppable analogue of the shell's `print_platform_info`:
 
 ```text
-os=%s arch=%s pkg=%s container=%s distro=%s
+os=%s arch=%s pkg=%s container=%s distro=%s codename=%s version_id=%s ubuntu_codename=%s base_distro=%s base_codename=%s desktop=%t omarchy=%t
 ```
 
-A Fedora example, as measured in the `fedora` CI job against `fedora:latest`:
+For example, in an `ubuntu:24.04` container:
 
 ```text
-os=redhat arch=x86_64 pkg=dnf container=docker distro=fedora
+os=debian arch=x86_64 pkg=apt container=docker distro=ubuntu codename=noble version_id=24.04 ubuntu_codename=noble base_distro=ubuntu base_codename=noble desktop=false omarchy=false
 ```
 
-`Codename` and `VersionID` are deliberately **not** printed — they are consumed programmatically (`VersionID` is the `$releasever` the repo backend's `dnf_repo` templating uses), not surfaced on this line. The shape is anchored from both ends: `cmd/dotf/main_test.go` asserts the regexp `^os=\S+ arch=\S+ pkg=\S+ container=\S+ distro=\S+\n$`, and the Fedora CI smoke step (critical test #6) greps the same line on a real Fedora userspace. Adding a field breaks both.
+Every field is always printed; one that was not detected is empty (`codename=`). `cmd/dotf/main_test.go` pins the shape, and the Fedora CI smoke step (critical test #6) checks `os=` and `pkg=` on a real Fedora userspace. Add new fields at the end so scripts that match the leading ones keep working.
+
+`--json` prints the same fields under `platform` in the [shared run report](../reference/json-output.md).
 
 ### Platform env cache (`--env` / `--write`)
 
@@ -509,6 +511,7 @@ echo "Package Manager: $(detect_package_manager)"
 echo "Module dirs: $(os_module_dirs | tr '\n' ' ')"
 
 dotf platform
+dotf platform --json
 dotf platform --env
 ```
 

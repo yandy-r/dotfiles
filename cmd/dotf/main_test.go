@@ -117,7 +117,8 @@ func TestRun_Platform(t *testing.T) {
 		t.Errorf("run([platform]) stderr = %q, want empty", stderr)
 	}
 
-	want := regexp.MustCompile(`^os=\S+ arch=\S+ pkg=\S+ container=\S+ distro=\S+\n$`)
+	want := regexp.MustCompile(`^os=\S+ arch=\S+ pkg=\S+ container=\S+ distro=\S+ ` +
+		`codename=\S* version_id=\S* ubuntu_codename=\S* base_distro=\S* base_codename=\S* desktop=(true|false) omarchy=(true|false)\n$`)
 	if !want.MatchString(stdout) {
 		t.Errorf("run([platform]) stdout = %q, want match of %q", stdout, want.String())
 	}

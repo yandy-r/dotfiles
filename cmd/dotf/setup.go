@@ -24,6 +24,7 @@ type setupOpts struct {
 	manifest string
 	dryRun   bool
 	yes      bool
+	jsonOut  bool
 }
 
 // setSetupFlags registers setup's flags on fs and returns the opts pointer they
@@ -34,6 +35,7 @@ func setSetupFlags(fs *flag.FlagSet) *setupOpts {
 	fs.StringVar(&o.manifest, "manifest", "", manifestFlagUsage)
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the ordered step plan without executing")
 	fs.BoolVar(&o.yes, "yes", false, "run non-interactively; required to execute without a terminal")
+	fs.BoolVar(&o.jsonOut, "json", false, jsonFlagUsage)
 	return o
 }
 
@@ -48,7 +50,7 @@ func setSetupFlags(fs *flag.FlagSet) *setupOpts {
 // converged, 1 step failures (or a non-interactive run without --yes), 2 usage
 // (missing/unknown/too-many module names or a bad flag), 3 hard abort (sudo
 // prime failure), 130 interrupted.
-func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) (code int) {
+func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -72,8 +74,15 @@ func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 		rest = fs.Args()[1:]
 	}
 
+	return withRunReport("setup", o.jsonOut, o.dryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		return setupRun(o, noUserConfigEnabled(*noUserConfig), positionals, stdout, stderr, r, rep)
+	})
+}
+
+// setupRun is runSetup after flag parsing.
+func setupRun(o *setupOpts, noUserConfig bool, positionals []string, stdout, stderr io.Writer, r exec.Runner, rep *runReport) (code int) {
 	m, err := manifest.Resolve(o.manifest, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS,
-		manifestOverlayOptions(noUserConfigEnabled(*noUserConfig), stderr))
+		manifestOverlayOptions(noUserConfig, stderr))
 	if err != nil {
 		return reportErr(stderr, err)
 	}
@@ -111,6 +120,7 @@ func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	}
 
 	if o.dryRun {
+		rep.addPhase(mod.Name, setupPlanItems(mod))
 		if err := printSetupDryRun(stdout, mod); err != nil {
 			return reportErr(stderr, err)
 		}
@@ -157,6 +167,10 @@ func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// Named once per run, before anything that can fail: every symlink step
 	// shares one backup dir.
 	printSetupBackupDir(stderr, eng.backupDir)
+	rep.addPhase(mod.Name, setupResultItems(results)).BackupDir = eng.backupDir
+	for _, res := range results {
+		rep.Failures.Record(fmt.Sprintf("%s:%d", mod.Name, res.index), res.err)
+	}
 
 	if err := printSetupResults(stdout, mod.Name, results); err != nil {
 		return reportErr(stderr, err)

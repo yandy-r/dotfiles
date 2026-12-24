@@ -38,14 +38,20 @@ func runLink(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if rejectStrayArgs(fs, "link", stderr) {
-		return 2
-	}
-	if o.backup && o.noBackup {
-		_, _ = fmt.Fprintf(stderr, "%s: link: --backup cannot be combined with --no-backup\n", progName)
-		return 2
-	}
+	return withRunReport("link", o.jsonOut, o.dryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		if rejectStrayArgs(fs, "link", stderr) {
+			return 2
+		}
+		if o.backup && o.noBackup {
+			_, _ = fmt.Fprintf(stderr, "%s: link: --backup cannot be combined with --no-backup\n", progName)
+			return 2
+		}
+		return linkRun(o, stdout, stderr, r, rep)
+	})
+}
 
+// linkRun is runLink after flag parsing.
+func linkRun(o *linkOpts, stdout, stderr io.Writer, r exec.Runner, rep *runReport) int {
 	repoRoot := resolveRepoRoot()
 	if repoRoot == "" {
 		return reportErr(stderr, errors.New("could not locate the dotfiles repo root (set DOTFILES_ROOT)"))
@@ -88,17 +94,19 @@ func runLink(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	}
 
 	if o.dryRun {
-		return linkDryRun(stdout, stderr, eng, specs, info, opts, validate, plan, staleDests(stale))
+		return linkDryRun(stdout, stderr, eng, specs, info, opts, validate, plan, stale, rep)
 	}
 
 	// Prune before Apply, then re-plan: removing a link can change what Plan
 	// would do at (or beneath) that path, so the earlier plan is stale.
 	if len(stale) > 0 {
 		removed, perr := eng.Prune(stale)
+		rep.addPhase("prune", staleItems(removed))
 		if werr := printLinkPrune(stdout, staleDests(removed)); werr != nil {
 			return reportErr(stderr, werr)
 		}
 		if perr != nil {
+			rep.Failures.Record("prune", perr)
 			return reportErr(stderr, perr)
 		}
 		if len(removed) > 0 {
@@ -112,7 +120,9 @@ func runLink(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	// Name the backup dir even when Apply fails partway: real files may already
 	// be removed, and their copies are exactly what the user needs to find.
 	printLinkBackupDir(stderr, report)
+	rep.addLinkPhase(report)
 	if err != nil {
+		rep.Failures.Record("symlinks", err)
 		return reportErr(stderr, err)
 	}
 	if err := printLinkResults(stdout, report.Applied); err != nil {
@@ -122,7 +132,7 @@ func runLink(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 
 	code := 0
 	if validate {
-		code = linkValidate(stderr, eng, specs, info, opts)
+		code = linkValidate(stderr, eng, specs, info, opts, rep)
 	}
 	// A clean link run refreshes the shell's platform env cache; a write
 	// failure is only a warning and never changes the exit code.
@@ -159,7 +169,7 @@ func printLinkPrune(stdout io.Writer, dests []string) error {
 // non-failing preview: broken dests are surfaced on stdout as `link.broken=`
 // rather than through a non-zero exit, so a preview never signals drift via the
 // exit code (the real apply path still exits 1 on a broken link).
-func linkDryRun(stdout, stderr io.Writer, eng *symlink.Engine, specs []symlink.LinkSpec, info platform.Info, opts symlink.Options, validate bool, plan *symlink.Plan, prune []string) int {
+func linkDryRun(stdout, stderr io.Writer, eng *symlink.Engine, specs []symlink.LinkSpec, info platform.Info, opts symlink.Options, validate bool, plan *symlink.Plan, stale []symlink.StaleLink, rep *runReport) int {
 	broken := []string(nil)
 	if validate {
 		if _, verr := eng.Validate(specs, info, opts); verr != nil {
@@ -172,7 +182,14 @@ func linkDryRun(stdout, stderr io.Writer, eng *symlink.Engine, specs []symlink.L
 		}
 	}
 
-	if err := printLinkDryRun(stdout, plan, broken, prune); err != nil {
+	if len(stale) > 0 {
+		rep.addPhase("prune", staleItems(stale))
+	}
+	rep.addPhase("symlinks", linkItems(plan.Actions))
+	if validate {
+		rep.addPhase("validate", brokenItems(broken))
+	}
+	if err := printLinkDryRun(stdout, plan, broken, staleDests(stale)); err != nil {
 		return reportErr(stderr, err)
 	}
 	return 0
@@ -180,13 +197,18 @@ func linkDryRun(stdout, stderr io.Writer, eng *symlink.Engine, specs []symlink.L
 
 // linkValidate runs post-apply validation, printing any broken dests to stderr
 // and returning exit code 1 when validation fails (the not-converged signal).
-func linkValidate(stderr io.Writer, eng *symlink.Engine, specs []symlink.LinkSpec, info platform.Info, opts symlink.Options) int {
+func linkValidate(stderr io.Writer, eng *symlink.Engine, specs []symlink.LinkSpec, info platform.Info, opts symlink.Options, rep *runReport) int {
 	_, verr := eng.Validate(specs, info, opts)
 	if verr == nil {
+		rep.addPhase("validate", nil)
 		return 0
 	}
 	var ble *symlink.BrokenLinkError
 	if errors.As(verr, &ble) {
+		rep.addPhase("validate", brokenItems(ble.Dests))
+		for _, dest := range sortedCopy(ble.Dests) {
+			rep.Failures.Record("validate:"+dest, errors.New("broken link"))
+		}
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, ble)
 		return 1
 	}
@@ -196,7 +218,7 @@ func linkValidate(stderr io.Writer, eng *symlink.Engine, specs []symlink.LinkSpe
 // linkOpts holds the parsed flag values for `dotf link`. Backups are on by default: backup is the explicit (redundant) spelling of
 // the default, kept so existing scripts keep working, and noBackup opts out.
 type linkOpts struct {
-	dryRun, backup, noBackup, noValidate, hyprland, prune bool
+	dryRun, backup, noBackup, noValidate, hyprland, prune, jsonOut bool
 }
 
 // setLinkFlags registers link's flags on fs and returns the opts pointer they
@@ -211,6 +233,7 @@ func setLinkFlags(fs *flag.FlagSet) *linkOpts {
 	fs.BoolVar(&o.prune, "prune", false,
 		"remove stale symlinks into the repo (dangling, or a managed source at an old location; table links whose source is gone)")
 	fs.BoolVar(&o.hyprland, "hyprland", false, "manage the opt-in Hyprland/wlroots desktop config set")
+	fs.BoolVar(&o.jsonOut, "json", false, jsonFlagUsage)
 	return o
 }
 

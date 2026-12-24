@@ -31,6 +31,11 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
     package is stale in the lock or has no entry for this platform.
   - `snapper.config` warns on a btrfs root when snapper or its `root` config is missing, so
     `dotf apply --snapper` could not take a snapshot.
+- `dotf apply`, `install`, `link`, `sysconfig`, `setup` and `platform` accept `--json` and share one
+  report: `command`, `ok`, `phases` and `failures`. `dotf apply --dry-run --json` prints the full
+  plan. See `docs/reference/json-output.md`.
+- `dotf platform` also prints `codename`, `version_id`, `ubuntu_codename`, `base_distro`,
+  `base_codename`, `desktop` and `omarchy`, after the existing fields on the same line.
 
 ### Fixes
 

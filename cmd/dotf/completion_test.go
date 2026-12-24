@@ -355,6 +355,10 @@ func TestBuildCompletionModel_MatchesRegistry(t *testing.T) {
 	assertFlag("setup", "dry-run", false, false)
 	assertFlag("setup", "yes", false, false)
 
+	for _, cmd := range []string{"apply", "install", "link", "sysconfig", "setup", "platform"} {
+		assertFlag(cmd, "json", false, false)
+	}
+
 	// The read-only reporting commands share --manifest (value) and --json
 	// (boolean) via setReadFlags, so completions offer --json under each. #52
 	// doctor uses the same setReadFlags surface.
