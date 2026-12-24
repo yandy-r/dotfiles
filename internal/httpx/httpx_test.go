@@ -77,9 +77,10 @@ func TestGet_SlowButSteadyBodySucceeds(t *testing.T) {
 
 // Time the caller spends between reads is not idle time.
 func TestGet_SlowConsumerDoesNotStall(t *testing.T) {
-	setIdle(t, 50*time.Millisecond)
+	setIdle(t, 200*time.Millisecond)
+	const size = 20 << 20 // more than the socket buffers hold, so later reads hit the network
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "body")
+		_, _ = w.Write(make([]byte, size))
 	}))
 	defer srv.Close()
 
@@ -88,9 +89,12 @@ func TestGet_SlowConsumerDoesNotStall(t *testing.T) {
 		t.Fatalf("Get err = %v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	time.Sleep(150 * time.Millisecond)
-	if got, err := io.ReadAll(resp.Body); err != nil || string(got) != "body" {
-		t.Fatalf("body = %q, err = %v", got, err)
+	if _, err := io.ReadFull(resp.Body, make([]byte, 16)); err != nil {
+		t.Fatalf("first read err = %v", err)
+	}
+	time.Sleep(500 * time.Millisecond) // a timer left running would fire here
+	if n, err := io.Copy(io.Discard, resp.Body); err != nil || n != size-16 {
+		t.Fatalf("read %d more bytes, err = %v; want %d and no error", n, err, size-16)
 	}
 }
 
@@ -152,5 +156,26 @@ func TestGet_RejectsPlaintextRedirect(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "non-https") {
 		t.Errorf("err = %v, want a non-https redirect refusal", err)
+	}
+}
+
+func TestGet_CapsRedirects(t *testing.T) {
+	hits := 0 // requests are sequential
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Redirect(w, r, "/again", http.StatusFound)
+	}))
+	defer srv.Close()
+	orig := http.DefaultClient
+	http.DefaultClient = srv.Client()
+	t.Cleanup(func() { http.DefaultClient = orig })
+
+	resp, err := Get(srv.URL)
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("Get err = nil, want the redirect loop stopped")
+	}
+	if !strings.Contains(err.Error(), "stopped after 5 redirects") || hits != maxRedirects {
+		t.Errorf("err = %v after %d requests, want a stop after %d", err, hits, maxRedirects)
 	}
 }

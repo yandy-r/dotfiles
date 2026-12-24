@@ -36,15 +36,9 @@ var executablePath = os.Executable
 // and the first error encountered. The original binary is untouched on any
 // pre-rename error (rollback-by-construction).
 func replaceBinary(repo, tag string, info platform.Info) (string, error) {
-	exe, err := resolveExecutable()
+	exe, err := resolveUpdateTarget()
 	if err != nil {
 		return exe, err
-	}
-	// Updating from dotf.prev would overwrite the known-good copy with the binary
-	// the user is presumably running .prev to get away from.
-	if strings.HasSuffix(exe, prevSuffix) {
-		return exe, fmt.Errorf("self-update: %s is the kept previous binary; "+
-			"run it with `self-update --rollback` first, then update", exe)
 	}
 	asset := AssetName(info)
 
@@ -91,6 +85,18 @@ func resolveExecutable() (string, error) {
 		return exe, fmt.Errorf("self-update: resolve running binary %q: %w", exe, err)
 	}
 	return resolved, nil
+}
+
+// resolveUpdateTarget is resolveExecutable for an update. It refuses dotf.prev:
+// updating from it would overwrite the known-good copy with the binary the user
+// is presumably running .prev to get away from.
+func resolveUpdateTarget() (string, error) {
+	exe, err := resolveExecutable()
+	if err == nil && strings.HasSuffix(exe, prevSuffix) {
+		err = fmt.Errorf("self-update: %s is the kept previous binary; "+
+			"run it with `self-update --rollback` first, then update", exe)
+	}
+	return exe, err
 }
 
 // fetchChecksum downloads checksums.txt for repo@tag and returns the hex sha256

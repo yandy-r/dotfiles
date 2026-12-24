@@ -171,7 +171,7 @@ func Run(opts Options, info platform.Info) (Result, error) {
 	// even on a dev build (only the actual replace path enforces ErrDevBuild).
 	if opts.Check || opts.DryRun {
 		if opts.DryRun {
-			target, tErr := resolveExecutable()
+			target, tErr := resolveUpdateTarget()
 			if tErr != nil {
 				return res, tErr
 			}

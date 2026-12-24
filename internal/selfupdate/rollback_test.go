@@ -137,6 +137,9 @@ func TestRunningAsPrevious(t *testing.T) {
 	if _, err := Run(Options{}, linuxAMD64); err == nil || !strings.Contains(err.Error(), "--rollback") {
 		t.Errorf("Run from dotf.prev err = %v, want a --rollback hint", err)
 	}
+	if _, err := Run(Options{DryRun: true}, linuxAMD64); err == nil {
+		t.Error("--dry-run from dotf.prev promised an update the real run refuses")
+	}
 	if rs.assetHits.Load() != 0 {
 		t.Error("Run from dotf.prev downloaded the release")
 	}

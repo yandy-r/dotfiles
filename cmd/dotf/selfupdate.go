@@ -94,7 +94,7 @@ func runSelfUpdate(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	info := platform.Detect(r)
 	// Binds the downloads to Ctrl+C: a cancel unwinds through the engine, which
 	// removes its temp files and leaves the binary alone.
-	_, _, stop := withExecutionSignals(nil)
+	ctx, _, stop := withExecutionSignals(nil)
 	defer stop()
 
 	var res selfupdate.Result
@@ -110,7 +110,10 @@ func runSelfUpdate(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 		}, info)
 	}
 	switch {
-	case errors.Is(err, context.Canceled):
+	// net/http returns the signal cause, which matches context.Canceled only from
+	// Go 1.26.5 on. Matching the error, not just ctx, keeps a failed swap visible
+	// when a late Ctrl+C raced it.
+	case err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.Cause(ctx))):
 		return reportAbort(stderr)
 	case errors.Is(err, selfupdate.ErrInvalidVersion):
 		reportErr(stderr, err)
