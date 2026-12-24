@@ -320,6 +320,28 @@ func TestApply_BackupDirInsideRepo_Refused(t *testing.T) {
 	}
 }
 
+// TestApply_BackupDirContainsRepo_Refused: a reused backup dir above the repo
+// is outside it, yet a copy's path below that dir can still land on a repo file.
+func TestApply_BackupDirContainsRepo_Refused(t *testing.T) {
+	home := t.TempDir()
+	outer := filepath.Join(home, "outer")
+	repoRoot := filepath.Join(outer, "app")
+	writeFile(t, filepath.Join(repoRoot, "bashrc"), []byte("tracked"))
+	writeFile(t, filepath.Join(home, "app/bashrc"), []byte("user"))
+	want := snapshotTree(t, repoRoot)
+
+	eng := NewEngine(repoRoot, home)
+	opts := Options{Backup: true, BackupDir: outer}
+	_, err := eng.Apply(mustPlan(t, eng, []LinkSpec{{Src: "bashrc", Dest: "app/bashrc"}}, opts), opts)
+	if err == nil {
+		t.Error("Apply() error = nil, want refusal")
+	}
+	assertTreeUnchanged(t, repoRoot, want)
+	if got := readString(t, filepath.Join(home, "app/bashrc")); got != "user" {
+		t.Errorf("dest = %q, want untouched", got)
+	}
+}
+
 // TestBackupDirAndLock_InsideRepo_Refused calls the two creators directly:
 // through Apply the lock file's refusal always comes first.
 func TestBackupDirAndLock_InsideRepo_Refused(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// maxDirDepth bounds checkOutsideRepo's walk to "/". Deeper dirs are refused.
+// maxDirDepth bounds isWithin's walk to "/". Deeper dirs are refused.
 const maxDirDepth = 1024
 
 // openOutsideRepo opens dir for mutation and proves, on the opened handle, that
@@ -49,45 +49,83 @@ func openOutsideRepo(dest, dir, rootReal string, create bool) (*os.Root, error) 
 }
 
 // checkOutsideRepo returns a *DestInRepoError when r's directory is the repo
-// root or lies below it. It walks ".." up from the open handle comparing device
-// and inode, so neither a swapped path nor a differently spelled one (a
-// case-insensitive filesystem, a bind mount of the repo root) can fool it. A
-// bind mount of a dir below the repo root is not recognized. dir is only for
-// messages.
+// root or lies below it, judged by the open handle (see isWithin), so neither a
+// swapped path nor a differently spelled one (a case-insensitive filesystem, a
+// bind mount of the repo root) can fool it. A bind mount of a dir below the repo
+// root is not recognized. dir is only for messages.
 func checkOutsideRepo(r *os.Root, dest, dir, rootReal string) error {
 	if rootReal == "" {
 		return nil
 	}
-	var repo, top unix.Stat_t
-	if err := unix.Stat(rootReal, &repo); err != nil {
-		return fmt.Errorf("stat repo root %q: %w", rootReal, err)
-	}
-	if err := unix.Stat("/", &top); err != nil {
-		return fmt.Errorf("stat /: %w", err)
-	}
-	f, err := r.Open(".")
+	repo, err := os.OpenRoot(rootReal)
 	if err != nil {
+		return fmt.Errorf("open repo root %q: %w", rootReal, err)
+	}
+	defer func() { _ = repo.Close() }()
+	in, err := isWithin(r, repo)
+	if err != nil || !in {
 		return err
 	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		resolved = dir
+	}
+	return &DestInRepoError{Dest: dest, Resolved: resolved}
+}
+
+// checkBackupRoot is checkOutsideRepo for a backup dir, which must not contain
+// the repo either: copies are written at nested paths below it, and os.Root
+// stops those from leaving the backup dir, not from entering a repo inside it.
+func checkBackupRoot(r *os.Root, dir, rootReal string) error {
+	if err := checkOutsideRepo(r, dir, dir, rootReal); err != nil || rootReal == "" {
+		return err
+	}
+	repo, err := os.OpenRoot(rootReal)
+	if err != nil {
+		return fmt.Errorf("open repo root %q: %w", rootReal, err)
+	}
+	defer func() { _ = repo.Close() }()
+	if in, err := isWithin(repo, r); err != nil {
+		return err
+	} else if in {
+		return fmt.Errorf("%q contains the dotfiles repo; refusing to write backups there", dir)
+	}
+	return nil
+}
+
+// isWithin reports whether r's directory is top's or lies below it. It walks
+// ".." up from the open handle to "/", comparing device and inode.
+func isWithin(r, top *os.Root) (bool, error) {
+	f, err := r.Open(".")
+	if err != nil {
+		return false, err
+	}
 	defer func() { _ = f.Close() }()
+	t, err := top.Open(".")
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = t.Close() }()
+	var want, slash unix.Stat_t
+	if err := unix.Fstat(int(t.Fd()), &want); err != nil {
+		return false, fmt.Errorf("stat %q: %w", top.Name(), err)
+	}
+	if err := unix.Stat("/", &slash); err != nil {
+		return false, fmt.Errorf("stat /: %w", err)
+	}
 	for depth := range maxDirDepth {
 		var st unix.Stat_t
-		up := "." + strings.Repeat("/..", depth)
-		if err := unix.Fstatat(int(f.Fd()), up, &st, 0); err != nil {
-			return fmt.Errorf("stat ancestor of %q: %w", dir, err)
+		if err := unix.Fstatat(int(f.Fd()), "."+strings.Repeat("/..", depth), &st, 0); err != nil {
+			return false, fmt.Errorf("stat ancestor of %q: %w", r.Name(), err)
 		}
-		if st.Dev == repo.Dev && st.Ino == repo.Ino {
-			resolved, rerr := filepath.EvalSymlinks(dir)
-			if rerr != nil {
-				resolved = dir
-			}
-			return &DestInRepoError{Dest: dest, Resolved: resolved}
+		if st.Dev == want.Dev && st.Ino == want.Ino {
+			return true, nil
 		}
-		if st.Dev == top.Dev && st.Ino == top.Ino {
-			return nil
+		if st.Dev == slash.Dev && st.Ino == slash.Ino {
+			return false, nil
 		}
 	}
-	return fmt.Errorf("%q is nested too deeply to check against the repo", dir)
+	return false, fmt.Errorf("%q is nested too deeply to check against the repo", r.Name())
 }
 
 // openForWrite opens the regular file name in dir for writing without ever

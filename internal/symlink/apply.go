@@ -118,7 +118,8 @@ func (e *Engine) Apply(plan *Plan, opts Options) (report *Report, err error) {
 }
 
 // prepareBackupDir returns the open backup dir for plan (its Name is the path)
-// and the manifest to extend. A dir inside the repo is refused.
+// and the manifest to extend. A dir inside the repo, or containing it, is
+// refused.
 // With reuse empty it exclusively creates plan.BackupDir (or a _N sibling) and
 // starts a fresh manifest. Otherwise reuse must be an existing real dir; its
 // manifest (if any) is loaded and every planned backup dest is checked against
@@ -159,7 +160,12 @@ func prepareBackupDir(plan *Plan, reuse string) (*os.Root, *BackupManifest, erro
 		}
 		seen[dest] = true
 	}
-	dir, err := openOutsideRepo(reuse, reuse, plan.rootReal, false)
+	dir, err := os.OpenRoot(reuse)
+	if err == nil {
+		if err = checkBackupRoot(dir, reuse, plan.rootReal); err != nil {
+			_ = dir.Close()
+		}
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("symlink: reuse backup dir %q: %w", reuse, err)
 	}
@@ -197,7 +203,7 @@ func createBackupDir(base, rootReal string) (*os.Root, error) {
 	dir, err := parent.OpenRoot(name)
 	if err == nil {
 		// The new dir may have been swapped for a symlink before it was opened.
-		if err = checkOutsideRepo(dir, base, filepath.Join(parentPath, name), rootReal); err != nil {
+		if err = checkBackupRoot(dir, filepath.Join(parentPath, name), rootReal); err != nil {
 			_ = dir.Close()
 		}
 	}
