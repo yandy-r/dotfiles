@@ -41,7 +41,7 @@ func (c ctxRunner) LookPath(name string) (string, error) {
 func (c ctxRunner) Run(name string, args ...string) error {
 	cmd := CommandContext(c.ctx, name, args...)
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = ChildStdout()
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }
@@ -60,7 +60,7 @@ func (c ctxRunner) RunDir(dir, name string, args ...string) error {
 	cmd := CommandContext(c.ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = ChildStdout()
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }

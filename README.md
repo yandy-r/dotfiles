@@ -148,6 +148,7 @@ idempotent plan/apply split (a second run on a converged host is a no-op).
 | `--firewall <mode>` | Enable a firewall backend: `ufw`, `firewalld`, `auto`, `off` |
 | `--dry-run`         | Print the plan without executing                             |
 | `--yes`             | Apply without an interactive confirmation prompt             |
+| `--json`            | Print one JSON report; needs `--yes` or `--dry-run`          |
 
 ```bash
 dotf sysconfig --hostname web01 --timezone America/New_York \
@@ -275,6 +276,7 @@ failures (1), a usage error (2), and a hard abort (3).
 | `--intent <name>`                     | Narrow the headless intent set (repeatable)                             |
 | `--dry-run`                           | Compose the plan without executing; never primes sudo                   |
 | `--no-backup`                         | Replace real files in `$HOME` without backing them up (flag only)       |
+| `--json`                              | Print one JSON report on stdout; needs `--headless` or `--dry-run`      |
 
 ```bash
 dotf apply --dry-run                     # preview the composed plan, mutate nothing
@@ -282,6 +284,9 @@ dotf apply --headless --snapper          # unattended run with a rollback snapsh
 dotf apply --plasma                      # include the KDE Plasma config phase
 NON_INTERACTIVE=true dotf apply          # env-only headless (parity with bootstrap.sh)
 ```
+
+`apply`, `install`, `link`, `sysconfig`, `setup` and `platform` share one `--json` report; see
+[`docs/reference/json-output.md`](docs/reference/json-output.md).
 
 The `--plasma` phase is deliberately narrower than the standalone `dotf plasma apply`: it never
 prompts, never reloads running KDE components, and never layers `plasma/recommended/`. Backups are

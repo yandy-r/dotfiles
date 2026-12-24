@@ -12,6 +12,7 @@ package exec
 import (
 	"io"
 	"os"
+	"sync/atomic"
 
 	osexec "os/exec"
 )
@@ -33,7 +34,7 @@ type Runner interface {
 	LookPath(name string) (string, error)
 
 	// Run executes name with args, wiring stdin/stdout/stderr to the
-	// process's standard streams.
+	// process's standard streams (stdout: see ChildStdout).
 	Run(name string, args ...string) error
 
 	// RunDir is Run with the command's working directory set to dir, so a
@@ -60,6 +61,29 @@ func RunWithStdout(r Runner, stdout io.Writer, name string, args ...string) erro
 	return r.Run(name, args...)
 }
 
+// childStdout overrides where commands' standard output goes; nil means
+// os.Stdout. It is atomic because the sudo keep-alive runs commands from its
+// own goroutine.
+var childStdout atomic.Pointer[os.File]
+
+// ChildStdout is the file commands wired to the process's streams write their
+// standard output to: os.Stdout unless RedirectStdout is in effect.
+func ChildStdout() *os.File {
+	if f := childStdout.Load(); f != nil {
+		return f
+	}
+	return os.Stdout
+}
+
+// RedirectStdout sends the standard output of every command started from now
+// on to f, until the returned restore is called. A --json run uses it so a
+// package manager's output cannot end up inside the JSON document on stdout.
+// Output and RunStdout, which name their own destination, are unaffected.
+func RedirectStdout(f *os.File) (restore func()) {
+	prev := childStdout.Swap(f)
+	return func() { childStdout.Store(prev) }
+}
+
 // osRunner is the real Runner implementation backed by os/exec.
 type osRunner struct{}
 
@@ -83,7 +107,7 @@ func (osRunner) LookPath(name string) (string, error) {
 func (osRunner) Run(name string, args ...string) error {
 	cmd := osexec.Command(name, args...)
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = ChildStdout()
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }
@@ -103,7 +127,7 @@ func (osRunner) RunDir(dir, name string, args ...string) error {
 	cmd := osexec.Command(name, args...)
 	cmd.Dir = dir
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = ChildStdout()
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }

@@ -381,40 +381,49 @@ func applySymlinkOptions(opts applyOptions) symlink.Options {
 // whole run.
 func mergeSysconfigResults(results ...sysconfig.Result) sysconfig.Result {
 	merged := sysconfig.Result{}
-	skippedTotal := 0
+	skipped := make([][]string, 0, len(results))
 	for _, r := range results {
 		merged.Applied = append(merged.Applied, r.Applied...)
-		skippedTotal += len(r.Skipped)
+		skipped = append(skipped, r.Skipped)
 	}
+	steps := make([]sysconfig.Step, 0, len(merged.Applied))
+	for _, sr := range merged.Applied {
+		steps = append(steps, sr.Step)
+	}
+	merged.Skipped = skippedDomains(steps, skipped...)
+	return merged
+}
 
+// skippedDomains unions the skipped domains of several sysconfig passes, less
+// the ones that have a step.
+func skippedDomains(steps []sysconfig.Step, passes ...[]string) []string {
 	// A domain applied in any pass must not also be reported as skipped. The
 	// domain-only passes (firewall, ssh-server) plan with every identity field
 	// zeroed, so their Configurer re-lists hostname/timezone/locale/shell as
 	// skipped even though the identity pass (P2) already applied them. Excluding
 	// applied domains keeps the greppable summary from claiming a domain is both
 	// converged and skipped.
-	applied := make(map[string]struct{}, len(merged.Applied))
-	for _, sr := range merged.Applied {
-		applied[sr.Step.Domain] = struct{}{}
+	applied := make(map[string]struct{}, len(steps))
+	for _, s := range steps {
+		applied[s.Domain] = struct{}{}
 	}
-	skipped := make([]string, 0, skippedTotal)
-	for _, r := range results {
-		for _, domain := range r.Skipped {
+	var skipped []string
+	for _, pass := range passes {
+		for _, domain := range pass {
 			if _, ok := applied[domain]; ok {
 				continue
 			}
 			skipped = append(skipped, domain)
 		}
 	}
-	merged.Skipped = dedupeStrings(skipped)
-	return merged
+	return dedupeStrings(skipped)
 }
 
 // applyDryRun composes each engine's read-only preview and prints it to stdout,
 // mutating nothing and never priming sudo. It returns exit 0 on success. Plan
 // errors surface as soft (exit 1) diagnostics, matching the sibling dry-run
 // paths in install.go/sysconfig.go.
-func applyDryRun(stdout, stderr io.Writer, r exec.Runner, m *manifest.Manifest, opts applyOptions, info platform.Info, home, repoRoot string, fwMode sysconfig.FirewallMode, sshMode sysconfig.SSHServerMode) int {
+func applyDryRun(stdout, stderr io.Writer, r exec.Runner, m *manifest.Manifest, opts applyOptions, info platform.Info, home, repoRoot string, fwMode sysconfig.FirewallMode, sshMode sysconfig.SSHServerMode, rep *runReport) int {
 	intents := resolveIntents(m, opts)
 	pkgs, aerr := withAdditions(m, packagesForIntents(m, intents), intents, opts.All, opts.With)
 	if aerr != nil {
@@ -468,6 +477,27 @@ func applyDryRun(stdout, stderr io.Writer, r exec.Runner, m *manifest.Manifest, 
 
 	t3Plan := applyT3DryRunPlan(stderr, r, opts, repoRoot, home)
 
+	if rep.jsonOut {
+		rep.Intents = intents
+		cfg := identityConfig(m)
+		cfg.Firewall, cfg.SSHServer = fwMode, sshMode
+		steps := slices.Concat(idPlan.Steps, fwPlan.Steps, sshPlan.Steps)
+		rep.addPhase("sysconfig", sysconfigPlanItems(cfg, steps, skippedDomains(steps, idPlan.Skipped, fwPlan.Skipped, sshPlan.Skipped)))
+		rep.addPhase("packages", packagePlanItems(engine, backend.ActionInstall, pkgs, notApplicable))
+		rep.addPhase("symlinks", linkItems(linkPlan.Actions))
+		if opts.Plasma {
+			phase := rep.addPhase("plasma", nil)
+			if plasmaPlan != nil {
+				phase.Items = plasmaItems(plasmaPlan.Files)
+			} else {
+				phase.Skipped = true
+			}
+		}
+		if opts.T3 {
+			rep.addPhase("t3", t3Items(t3Plan)).Skipped = t3Plan == nil
+		}
+		return 0
+	}
 	if err := printApplyDryRun(stdout, intents, pkgs, notApplicable, idPlan, fwPlan, sshPlan, linkPlan, plasmaPlan, t3Plan); err != nil {
 		return reportErr(stderr, err)
 	}

@@ -31,7 +31,7 @@ import (
 // prompt with Ctrl+C or interrupts the execute step (SIGINT/SIGTERM/SIGHUP),
 // which runs under the same signal context as install/apply: the in-flight
 // child is killed and no further step is dispatched.
-func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) (code int) {
+func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	fs := flag.NewFlagSet("sysconfig", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -45,8 +45,15 @@ func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) (code 
 		return 2
 	}
 
+	return withRunReport("sysconfig", o.jsonOut, o.dryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		return sysconfigRun(o, noUserConfigEnabled(*noUserConfig), stdout, stderr, r, rep)
+	})
+}
+
+// sysconfigRun is runSysconfig after flag parsing.
+func sysconfigRun(o *sysconfigOpts, noUserConfig bool, stdout, stderr io.Writer, r exec.Runner, rep *runReport) (code int) {
 	m, err := manifest.Resolve(o.manifest, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS,
-		manifestOverlayOptions(noUserConfigEnabled(*noUserConfig), stderr))
+		manifestOverlayOptions(noUserConfig, stderr))
 	if err != nil {
 		return reportErr(stderr, err)
 	}
@@ -90,6 +97,7 @@ func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) (code 
 	}
 
 	if o.dryRun {
+		rep.addPhase("sysconfig", sysconfigPlanItems(cfg, plan.Steps, plan.Skipped))
 		if err := printSysconfigDryRun(stdout, cfg, plan); err != nil {
 			return reportErr(stderr, err)
 		}
@@ -97,6 +105,7 @@ func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) (code 
 	}
 
 	if len(plan.Steps) == 0 {
+		rep.addPhase("sysconfig", sysconfigResultItems(sysconfig.Result{Skipped: plan.Skipped}))
 		if _, err := io.WriteString(stdout, "sysconfig=converged\n"); err != nil {
 			return reportErr(stderr, err)
 		}
@@ -128,6 +137,10 @@ func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) (code 
 	}()
 
 	res := sysconfig.Default(execR, "").ExecuteContext(ctx, plan)
+	rep.addPhase("sysconfig", sysconfigResultItems(res))
+	for _, sr := range res.Applied {
+		rep.Failures.Record("sysconfig:"+sr.Step.Domain, sr.Err)
+	}
 	if err := printSysconfigResults(stdout, res); err != nil {
 		return reportErr(stderr, err)
 	}
@@ -139,7 +152,7 @@ func runSysconfig(args []string, stdout, stderr io.Writer, r exec.Runner) (code 
 // sysconfigOpts holds the parsed flag values for `dotf sysconfig`.
 type sysconfigOpts struct {
 	manifest, hostname, timezone, locale, shell, firewall, sshServer string
-	dryRun, yes                                                      bool
+	dryRun, yes, jsonOut                                             bool
 }
 
 // setSysconfigFlags registers sysconfig's flags on fs and returns the opts
@@ -157,6 +170,7 @@ func setSysconfigFlags(fs *flag.FlagSet) *sysconfigOpts {
 	fs.StringVar(&o.sshServer, "ssh-server", "", "install & enable the OpenSSH server: on|off")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the plan without executing")
 	fs.BoolVar(&o.yes, "yes", false, "apply without an interactive confirmation prompt")
+	fs.BoolVar(&o.jsonOut, "json", false, jsonFlagUsage)
 	return o
 }
 

@@ -41,7 +41,7 @@ type installResult struct {
 // HTTP download, waits for the current package call to unwind (deferred temp
 // cleanup runs), then exits 130 (Unix SIGINT convention) instead of dying
 // mid-cleanup. Loops stop before dispatching the next package once canceled.
-func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code int) {
+func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -68,6 +68,14 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		rest = fs.Args()[1:]
 	}
 
+	return withRunReport("install", o.jsonOut, o.dryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		return installRun(o, noUserConfigEnabled(*noUserConfig), names, stdout, stderr, r, rep)
+	})
+}
+
+// installRun is runInstall after flag parsing; names are the positional
+// package names.
+func installRun(o *installOpts, noUserConfig bool, names []string, stdout, stderr io.Writer, r exec.Runner, rep *runReport) (code int) {
 	action, err := resolveAction(o.update, o.remove, o.adopt)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", progName, err)
@@ -102,7 +110,7 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 	}
 
 	m, err := manifest.Resolve(o.manifest, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS,
-		manifestOverlayOptions(noUserConfigEnabled(*noUserConfig), stderr))
+		manifestOverlayOptions(noUserConfig, stderr))
 	if err != nil {
 		return reportErr(stderr, err)
 	}
@@ -159,6 +167,10 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		// commands beyond probes.
 		probe := backend.Default(r, nil, resolveRepoRoot(), lock)
 		pkgs, notApplicable := partitionApplicableForPreview(stderr, probe, pkgs, info)
+		if rep.jsonOut {
+			rep.addPhase("packages", packagePlanItems(probe, action, pkgs, notApplicable))
+			return 0
+		}
 		if err := printInstallDryRun(stdout, probe, action, pkgs, notApplicable); err != nil {
 			return reportErr(stderr, err)
 		}
@@ -224,6 +236,12 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) (code in
 		statuses[pkg.Name] = res.status
 	}
 
+	rep.addPhase("packages", packageResultItems(action, results))
+	for _, res := range results {
+		if res.status == "failed" {
+			rep.Failures.Record("packages:"+res.name, res.err)
+		}
+	}
 	if err := printInstallResults(stdout, results); err != nil {
 		return reportErr(stderr, err)
 	}
@@ -569,6 +587,7 @@ type installOpts struct {
 	adopt    bool
 	desktop  bool
 	all      bool
+	jsonOut  bool
 	intents  multiFlag
 	only     multiFlag
 	with     multiFlag
@@ -593,6 +612,7 @@ func setInstallFlags(fs *flag.FlagSet) *installOpts {
 	fs.Var(&o.with, "with", withFlagUsage)
 	fs.BoolVar(&o.all, "all", false, installAllFlagUsage)
 	fs.Var(&o.skip, "skip", "exclude these named packages after intent/only/with selection (repeatable)")
+	fs.BoolVar(&o.jsonOut, "json", false, jsonFlagUsage)
 	return o
 }
 

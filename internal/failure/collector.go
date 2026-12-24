@@ -10,8 +10,10 @@
 package failure
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // Failure records a single failed step and its cause. Step is a short,
@@ -20,6 +22,18 @@ import (
 type Failure struct {
 	Step string
 	Err  error
+}
+
+// MarshalJSON encodes the failure as {"step": ..., "error": ...}.
+func (f Failure) MarshalJSON() ([]byte, error) {
+	msg := ""
+	if f.Err != nil {
+		msg = f.Err.Error()
+	}
+	return json.Marshal(struct {
+		Step  string `json:"step"`
+		Error string `json:"error"`
+	}{f.Step, msg})
 }
 
 // Collector accumulates step outcomes for a provisioning run. The zero value is
@@ -42,6 +56,25 @@ func (c *Collector) Record(step string, err error) {
 // Failed reports whether any recorded step failed.
 func (c *Collector) Failed() bool {
 	return len(c.failures) > 0
+}
+
+// FailedPhase reports whether a step of the named phase failed: the step named
+// phase itself, or any "phase:..." step.
+func (c *Collector) FailedPhase(phase string) bool {
+	for _, f := range c.failures {
+		if f.Step == phase || strings.HasPrefix(f.Step, phase+":") {
+			return true
+		}
+	}
+	return false
+}
+
+// MarshalJSON encodes the failures in run order, always as an array.
+func (c *Collector) MarshalJSON() ([]byte, error) {
+	if len(c.failures) == 0 {
+		return []byte("[]"), nil
+	}
+	return json.Marshal(c.failures)
 }
 
 // WriteSummary writes the run's aggregate line to w, followed by one line per

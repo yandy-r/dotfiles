@@ -19,6 +19,7 @@ type applyFlags struct {
 	T3                 bool
 	Desktop            bool // applied via forceDesktop (DOTF_DESKTOP), not applyOptions
 	DryRun             bool
+	JSON               bool // replaces stdout via withRunReport, not in applyOptions
 	NoBackup           bool
 	NoUserConfig       bool
 	All                bool      // add every optional member of the selected intents
@@ -56,6 +57,7 @@ func setApplyFlags(fs *flag.FlagSet) *applyFlags {
 	fs.Var(&f.With, "with", withFlagUsage)
 	fs.BoolVar(&f.All, "all", false, allFlagUsage)
 	fs.Var(&f.Skip, "skip", "exclude these named packages after intent/only/with selection (repeatable)")
+	fs.BoolVar(&f.JSON, "json", false, jsonFlagUsage)
 	return f
 }
 

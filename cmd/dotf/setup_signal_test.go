@@ -97,3 +97,26 @@ func TestRunSysconfig_SignalDuringExecuteExits130(t *testing.T) {
 		t.Errorf("stderr = %q, want dotf: aborted", stderr.String())
 	}
 }
+
+// An interrupted --json run still writes its document, with the steps that ran
+// and the abort as a failure.
+func TestSetupJSON_Interrupted(t *testing.T) {
+	repoRoot := t.TempDir()
+	t.Setenv("DOTFILES_ROOT", repoRoot)
+	writeScript(t, repoRoot, "bin/first.sh")
+	writeScript(t, repoRoot, "bin/second.sh")
+	path := writeTestManifest(t, `[[module]]
+name = "two"
+steps = [{ custom-script = "bin/first.sh" }, { custom-script = "bin/second.sh" }]
+`)
+	r := &sigintOnFirst{Fake: exectest.NewFake(), match: func(name string, _ []string) bool { return name == "env" }}
+	doc := runJSON(t, runSetup, abortExitCode, r, "--manifest", path, "--no-user-config", "--yes", "two")
+
+	if n := len(doc.phase(t, "two").Items); n != 1 {
+		t.Errorf("items = %d, want the one step that ran", n)
+	}
+	last := doc.Failures[len(doc.Failures)-1]
+	if last.Step != "setup" || last.Error != "aborted" {
+		t.Errorf("last failure = %+v, want setup: aborted", last)
+	}
+}

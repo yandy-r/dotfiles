@@ -60,7 +60,7 @@ func dropCommand(ctx context.Context, argv []string, home string, u User) *osexe
 	cmd.SysProcAttr.Credential = dropCredential(u)
 	cmd.Env = dropEnv(u.Name, home)
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = exec.ChildStdout()
 	cmd.Stderr = os.Stderr
 	return cmd
 }

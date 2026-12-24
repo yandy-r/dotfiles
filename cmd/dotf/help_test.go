@@ -712,7 +712,7 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		names []string
 	}{
 		{"link", func(fs *flag.FlagSet) { setLinkFlags(fs) },
-			[]string{"backup", "dry-run", "hyprland", "no-backup", "no-validate", "prune"}},
+			[]string{"backup", "dry-run", "hyprland", "json", "no-backup", "no-validate", "prune"}},
 		{"unlink", func(fs *flag.FlagSet) { setUnlinkFlags(fs) },
 			[]string{"all", "dry-run", "restore"}},
 		{"omarchy", func(fs *flag.FlagSet) { setOmarchyFlags(fs) },
@@ -723,7 +723,7 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		// registration — while the bare "read"/"manifest" cases below stay pure,
 		// proving setReadFlags/setDriftFlags return arities are UNCHANGED.
 		{"install", func(fs *flag.FlagSet) { setInstallFlags(fs); setNoUserConfigFlag(fs) },
-			[]string{"adopt", "all", "desktop", "dry-run", "force", "intent", "manifest", "no-user-config", "only", "remove", "skip", "update", "with"}},
+			[]string{"adopt", "all", "desktop", "dry-run", "force", "intent", "json", "manifest", "no-user-config", "only", "remove", "skip", "update", "with"}},
 		{"manifest", func(fs *flag.FlagSet) { setManifestFlag(fs) },
 			[]string{"manifest"}},
 		{"read", func(fs *flag.FlagSet) { setReadFlags(fs) },
@@ -738,11 +738,11 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		{"diff", func(fs *flag.FlagSet) { setDriftFlags(fs); setNoUserConfigFlag(fs) },
 			[]string{"counts", "json", "manifest", "no-user-config", "online"}},
 		{"sysconfig", func(fs *flag.FlagSet) { setSysconfigFlags(fs); setNoUserConfigFlag(fs) },
-			[]string{"dry-run", "firewall", "hostname", "locale", "manifest", "no-user-config", "shell", "ssh-server", "timezone", "yes"}},
+			[]string{"dry-run", "firewall", "hostname", "json", "locale", "manifest", "no-user-config", "shell", "ssh-server", "timezone", "yes"}},
 		// apply registers --no-user-config inside setApplyFlags (its own env-twin
 		// path), so this case does not wrap and just expects the name.
 		{"apply", func(fs *flag.FlagSet) { setApplyFlags(fs) },
-			[]string{"all", "desktop", "dry-run", "force", "gaming", "headless", "homebrew", "hyprland", "intent", "manifest", "no-backup", "no-user-config", "only", "plasma", "skip", "snapper", "t3", "with"}},
+			[]string{"all", "desktop", "dry-run", "force", "gaming", "headless", "homebrew", "hyprland", "intent", "json", "manifest", "no-backup", "no-user-config", "only", "plasma", "skip", "snapper", "t3", "with"}},
 		{"lock", func(fs *flag.FlagSet) { setLockFlags(fs); setNoUserConfigFlag(fs) },
 			[]string{"check", "dry-run", "json", "lock", "manifest", "no-user-config", "only", "platform", "skip"}},
 		// self-update is flag-only, and deliberately NO
@@ -752,7 +752,7 @@ func TestSetFlags_ExactFlagNames(t *testing.T) {
 		// setup resolves the manifest overlay, so it adds --no-user-config
 		// alongside its base flags.
 		{"setup", func(fs *flag.FlagSet) { setSetupFlags(fs); setNoUserConfigFlag(fs) },
-			[]string{"dry-run", "manifest", "no-user-config", "yes"}},
+			[]string{"dry-run", "json", "manifest", "no-user-config", "yes"}},
 		// plasma is flag-only and deliberately has NO --manifest and NO
 		// --no-user-config: the managed set is the built-in DefaultFiles table,
 		// so it never resolves the manifest overlay (like link and self-update).

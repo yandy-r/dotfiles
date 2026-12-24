@@ -444,6 +444,7 @@ dotf link
 - `internal/sysconfig` + `cmd/dotf/sysconfig.go`: per-OS system config (`dotf sysconfig`) — hostname/timezone/locale/shell/firewall/ssh-server
 - `internal/plasma` + `cmd/dotf/plasma.go`: native KConfig codec and KDE Plasma 6 sync engine (`dotf plasma`) — `internal/plasma/table.go` is the governed managed-file/strip table
 - `internal/debtap` + `cmd/dotf/deb.go`: verified `.deb` → pacman conversion (`dotf deb`), wrapping the AUR `debtap` tool
+- `cmd/dotf/runreport.go`: the `--json` run report shared by `apply`, `install`, `link`, `sysconfig`, `setup` and `platform` (see `docs/reference/json-output.md`); new phases and fields go here
 - `internal/orca` + `cmd/dotf/orca.go`: back up and sync Orca IDE settings (`dotf orca export|apply|diff|status`) — reads the `settings`/`ui` rows of Orca's SQLite profile DB through a private copy, filters them through the governed key table `internal/orca/table.go`, writes back per key only while Orca is quit (or seeds a never-launched profile via `orca-data.json`), and copies `~/.orca/keybindings.json` verbatim; see `docs/reference/orca.md`
 - `orca/files/`: `dotf orca export` snapshot of the portable Orca preferences (`settings.json`, `ui.json`, `meta.json`) — written by `export`, hand-editable; `orca/keybindings.json` is the keybinding overrides copy
 - `internal/omarchy` + `cmd/dotf/omarchy.go`: replace Omarchy built-in tools (`dotf omarchy`; first: Satty screenshots) and manage capture folders; `internal/omarchy/assets/dotf-capture-satty.sh` is the embedded capture script

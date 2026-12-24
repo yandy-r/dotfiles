@@ -38,7 +38,7 @@ import (
 // extension over the sibling 0/1/2 convention (via the local reportFatal), and
 // 130 is the Unix SIGINT convention (via wizardExit/reportAbort), so CI can
 // distinguish a hard abort and a user cancellation from a soft failure.
-func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int) {
+func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -51,6 +51,13 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 		return 2
 	}
 
+	return withRunReport("apply", f.JSON, f.DryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
+		return applyRun(f, stdout, stderr, r, rep)
+	})
+}
+
+// applyRun is runApply after flag parsing.
+func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runReport) (code int) {
 	forceDesktop(f.Desktop)
 	opts := resolveApplyOptions(*f, os.Getenv)
 
@@ -133,7 +140,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	var osOverride platform.OS // set when the guided wizard overrides the detected OS
 	switch {
 	case opts.DryRun:
-		return applyDryRun(stdout, stderr, r, m, opts, info, home, repoRoot, fwMode, sshMode)
+		return applyDryRun(stdout, stderr, r, m, opts, info, home, repoRoot, fwMode, sshMode, rep)
 	case opts.Headless:
 		intents := resolveIntents(m, opts)
 		pkgs, err = withAdditions(m, packagesForIntents(m, intents), intents, opts.All, opts.With)
@@ -213,7 +220,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 		applySnapshot(stderr, r, info)
 	}
 
-	var coll failure.Collector
+	coll := rep.Failures
 	var (
 		idRes, fwRes, sshRes sysconfig.Result
 		results              []installResult
@@ -225,7 +232,8 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// P1b: ensure the standard XDG/dev directories exist before symlinks and
 	// tooling reference them. Idempotent; a failure is recorded, not fatal.
 	if !interrupted() {
-		applyDirs(home, &coll)
+		applyDirs(home, coll)
+		rep.addPhase("directories", nil)
 	}
 
 	// P1c: put the user-level tool directories on this process's PATH before any
@@ -236,8 +244,11 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// P2..P5: identity sysconfig, packages, symlinks, firewall. Each phase
 	// records its sub-outcomes into coll without aborting the run.
 	eng := sysconfig.Default(r, "")
+	// Holds the identity, firewall and ssh-server results, as on stdout.
+	var sysPhase *phaseReport
 	if !interrupted() {
-		idRes = applyIdentity(eng, m, info, &coll)
+		sysPhase = rep.addPhase("sysconfig", nil)
+		idRes = applyIdentity(eng, m, info, coll)
 	}
 
 	// P3b: bootstrap Homebrew before packages so the pkg backend's `brew install`
@@ -245,7 +256,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// install is put on PATH and the platform re-detected so PkgMgrHomebrew is
 	// selected for the packages phase; a bootstrap failure is non-fatal.
 	if !interrupted() {
-		info = applyBrew(r, stderr, info, opts, &coll)
+		info = applyBrew(r, stderr, info, opts, coll)
 		// A fresh Homebrew install re-detects the platform; keep the user's
 		// wizard OS override (and the re-detected brew manager) across it.
 		if osOverride != "" {
@@ -261,13 +272,15 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 			// packages; a mise fragment written first must land in the repo.
 			engine.ExpectMiseLink()
 		}
-		results = applyPackages(ctx, engine, pkgs, info, opts.Force, &coll)
+		results = applyPackages(ctx, engine, pkgs, info, opts.Force, coll)
+		rep.addPhase("packages", packageResultItems(backend.ActionInstall, results))
 	}
 
 	if !interrupted() {
 		se := symlink.NewEngine(repoRoot, home)
 		sopts := applySymlinkOptions(opts)
-		report = applySymlinks(se, specs, info, sopts, &coll)
+		report = applySymlinks(se, specs, info, sopts, coll)
+		rep.addLinkPhase(report)
 	}
 
 	// P5b: the opt-in KDE Plasma merge. It runs AFTER symlinks — plasma writes
@@ -276,24 +289,40 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 	// privileged system work and stays last. It is unprivileged $HOME work, so
 	// no extra sudo prime is needed.
 	if opts.Plasma && !interrupted() {
-		plasmaReport = applyPlasmaPhase(r, info, opts, repoRoot, home, stderr, &coll)
+		plasmaReport = applyPlasmaPhase(r, info, opts, repoRoot, home, stderr, coll)
+		phase := rep.addPhase("plasma", nil)
+		if plasmaReport != nil {
+			phase.Items = plasmaItems(plasmaReport.Applied)
+		} else {
+			phase.Skipped = !coll.FailedPhase("plasma")
+		}
 	}
 
 	// P5c: the opt-in T3 Code merge, unprivileged $HOME work like plasma. It
 	// reuses nothing from the symlink phase: the two own different files.
 	if opts.T3 && !interrupted() {
-		t3Result = applyT3Phase(r, opts, repoRoot, home, stderr, &coll)
+		t3Result = applyT3Phase(r, opts, repoRoot, home, stderr, coll)
+		phase := rep.addPhase("t3", nil)
+		if t3Result != nil {
+			phase.Items, phase.BackupDir = t3Items(t3Result.Actions), t3Result.BackupDir
+		} else {
+			phase.Skipped = !coll.FailedPhase("t3")
+		}
 	}
 
 	if !interrupted() {
-		fwRes = applyFirewall(eng, fwMode, info, &coll)
+		fwRes = applyFirewall(eng, fwMode, info, coll)
 	}
 	if !interrupted() {
-		sshRes = applySSHServer(eng, sshMode, info, &coll)
+		sshRes = applySSHServer(eng, sshMode, info, coll)
 	}
 
 	// P6: greppable stdout results, then the single stderr summary + exit code.
-	code = applySummary(stdout, stderr, mergeSysconfigResults(idRes, fwRes, sshRes), results, report, plasmaReport, t3Result, &coll, sudo)
+	sysRes := mergeSysconfigResults(idRes, fwRes, sshRes)
+	if sysPhase != nil {
+		sysPhase.Items = sysconfigResultItems(sysRes)
+	}
+	code = applySummary(stdout, stderr, sysRes, results, report, plasmaReport, t3Result, coll, sudo)
 	// P7: a clean run refreshes the shell's platform env cache from the final
 	// (post-brew-bootstrap) detection; a write failure is only a warning.
 	// The cache records detection, never the wizard's OS override, which is
