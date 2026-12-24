@@ -14,6 +14,9 @@
 #      (bash 5); when the driver's bash lacks it the budget check is skipped
 #      with a message (macOS bash 3.2 has no sub-second clock that is portable
 #      across the tools there). The shells under test are unaffected.
+#      SHELL_STARTUP_BUDGET_ADVISORY=1 (default 0) turns a budget miss into a
+#      warning (a ::warning:: annotation under GitHub Actions); every other
+#      check still fails the run.
 #   5. POSIX login shells: `dash -n bash/profile`; non-login dash sourcing
 #      ~/.profile (-> bash/profile) prints only `ok` with empty stderr; and
 #      `dash -l -c 'echo ok'` matches an empty-HOME `dash -l` baseline (so the
@@ -195,6 +198,8 @@ fi
 # userland, so the check degrades to a skip with a message.
 BUDGET_MS="${SHELL_STARTUP_BUDGET_MS:-1000}"
 RUNS="${SHELL_STARTUP_RUNS:-5}"
+ADVISORY="${SHELL_STARTUP_BUDGET_ADVISORY:-0}"
+OVER_BUDGET=""
 
 now_s() {
 	echo "${EPOCHREALTIME:-}"
@@ -216,14 +221,29 @@ timed_case() {
 		if [[ -z "$best" ]] || ((ms < best)); then best=$ms; fi
 	done
 	echo "  $label: best of ${RUNS}: ${best}ms (budget ${BUDGET_MS}ms)"
-	((best <= BUDGET_MS)) || fail "$label: best startup ${best}ms exceeds budget ${BUDGET_MS}ms"
+	((best <= BUDGET_MS)) || budget_miss "$label: best startup ${best}ms exceeds budget ${BUDGET_MS}ms"
+}
+
+# budget_miss <message>: fail, or only warn when the budget is advisory.
+budget_miss() {
+	[[ "$ADVISORY" == 1 ]] || fail "$1"
+	OVER_BUDGET=1
+	if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+		echo "::warning::$1 (advisory)"
+	else
+		echo "WARN: $1 (advisory)" >&2
+	fi
 }
 
 if [[ -n "$(now_s)" ]]; then
 	[[ -z "$HAVE_ZSH" ]] ||
 		timed_case "zsh -i -c exit" zsh "$TMP_DIR/t-zsh" -i -c
 	timed_case "bash -i -c exit" "$TEST_BASH" "$TMP_DIR/t-bash" -i -c
-	echo "ok: startup time budget (${BUDGET_MS}ms; best of ${RUNS})"
+	if [[ -z "$OVER_BUDGET" ]]; then
+		echo "ok: startup time budget (${BUDGET_MS}ms; best of ${RUNS})"
+	else
+		echo "WARN: startup time budget exceeded (${BUDGET_MS}ms; best of ${RUNS}); advisory, not failing"
+	fi
 else
 	echo "SKIP: \$EPOCHREALTIME unavailable (bash ${BASH_VERSION}); cannot measure sub-second startup portably"
 fi
