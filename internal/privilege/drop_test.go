@@ -161,11 +161,15 @@ func TestDropper_cancelKillsCommand(t *testing.T) {
 		t.Setenv("SUDO_USER", "nobody")
 		t.Setenv("SUDO_UID", "65534")
 		t.Setenv("SUDO_GID", "65534")
-		// The dropped shell must be able to write its pid file.
-		for _, d := range []string{filepath.Dir(dir), dir} {
-			if err := os.Chmod(d, 0o777); err != nil {
-				t.Fatal(err)
-			}
+		// Only the dropped uid may write the pid file: root signals that pid.
+		if err := os.Chmod(filepath.Dir(dir), 0o711); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(dir, 65534, 65534); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Fatal(err)
 		}
 	}
 
@@ -210,7 +214,9 @@ func testCancelKills(t *testing.T, dir string, run func(context.Context, []strin
 		default:
 		}
 		if data, err := os.ReadFile(pidfile); err == nil {
-			pid, _ = strconv.Atoi(strings.TrimSpace(string(data)))
+			if n, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && n > 0 {
+				pid = n
+			}
 		}
 		if pid == 0 && time.Now().After(deadline) {
 			t.Fatal("sleep child never started")
