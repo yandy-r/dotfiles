@@ -489,6 +489,8 @@ names = { pacman = "kate", apt = "kate", dnf = "kate", homebrew = "kate", zypper
 # (2) Auto-detect (omit `asset`): list the tag's assets and match the host's
 #     OS/arch tokens. `binary` overrides the installed exe name when the asset's
 #     binary basename differs from `name` (e.g. hadolint-Linux-x86_64 -> hadolint).
+#     `extra_binaries` installs more executables from the same archive, by exact
+#     name (e.g. uvx beside uv); the archive checksum covers them all.
 #     `checksums` pins a sha per "<ReleaseOS>/<canonical-arch>" target so one
 #     entry can cover every platform; `match` tunes detection (libc = gnu|musl,
 #     exclude = look-alike substrings like "completions").
@@ -539,8 +541,8 @@ checksums_asset = "checksums.txt"
 # so the shas are pinned inline per target. Keys are
 # "<ReleaseOS>/<canonical-arch>" (internal/backend/github_release.go targetKey),
 # hence x86_64 rather than amd64. CAVEAT: the upstream archive also ships `ya`,
-# yazi's plugin manager; the single-binary github-release backend installs only
-# `yazi`.
+# yazi's plugin manager; these entries install only `yazi` (extra_binaries could
+# add it).
 [[package]]
 name = "yazi-bin"
 backend = "github-release"
@@ -564,16 +566,16 @@ checksums = { "linux/arm64" = "f5a85771f06bb0e8c488136ae0aedaec8d341a7cee995549d
 # same layout: <tool>-<target-triple>.tar.gz plus a sha256.sum sidecar whose
 # `sha256 *filename` lines checksumFor reads (it strips the `*`). match.libc =
 # gnu prefers the glibc tarball over musl on Linux; darwin assets carry no libc
-# token, so it never affects macOS selection. The archives also ship `uvx`; the
-# single-binary github-release backend installs only `uv` (`uv tool run` is the
-# equivalent). uv is the provider every tool = "uv" toolchain package
-# implicitly requires.
+# token, so it never affects macOS selection. The uv archives also ship `uvx`,
+# installed through extra_binaries. uv is the provider every tool = "uv"
+# toolchain package implicitly requires.
 [[package]]
 name = "uv"
 backend = "github-release"
 repo = "astral-sh/uv"
 tag = "0.13.10"
 binary = "uv"
+extra_binaries = ["uvx"]
 checksums_asset = "sha256.sum"
 match = { libc = "gnu" }
 

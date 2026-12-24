@@ -202,6 +202,74 @@ func TestToolchain_UV_PipxFallback(t *testing.T) {
 	}
 }
 
+// TestEngine_PerformForced_Argv pins that dotf's --force reaches uv, pipx and
+// mise as their own --force on install and update, and that a remove or a tool
+// outside that set keeps its plain argv.
+func TestEngine_PerformForced_Argv(t *testing.T) {
+	t.Parallel()
+
+	npm := manifest.Package{Name: "vercel", Backend: manifest.BackendToolchain, Tool: "npm"}
+	tests := []struct {
+		name   string
+		exe    string
+		action Action
+		pkg    manifest.Package
+		want   []string // "<F>" stands for the mise fragment path
+	}{
+		{"uv install tag", "uv", ActionInstall, uvPkg("26.10.1"), []string{"tool", "install", "--force", "black==26.10.1"}},
+		{"uv install latest", "uv", ActionInstall, uvPkg(""), []string{"tool", "install", "--force", "black"}},
+		{"uv update", "uv", ActionUpdate, uvPkg("26.10.1"), []string{"tool", "install", "--force", "black==26.10.1"}},
+		{"uv remove", "uv", ActionRemove, uvPkg("26.10.1"), []string{"tool", "uninstall", "black"}},
+		{"pipx install tag", "pipx", ActionInstall, uvPkg("26.10.1"), []string{"install", "--force", "black==26.10.1"}},
+		{"pipx install latest", "pipx", ActionInstall, uvPkg(""), []string{"install", "--force", "black"}},
+		{"pipx update", "pipx", ActionUpdate, uvPkg("26.10.1"), []string{"install", "--force", "black==26.10.1"}},
+		{"mise install tag", "mise", ActionInstall, misePkg("0.10.0"), []string{"use", "--yes", "--force", "--path", "<F>", "shellcheck@0.10.0"}},
+		{"mise install latest", "mise", ActionInstall, misePkg(""), []string{"use", "--yes", "--force", "--path", "<F>", "shellcheck@latest"}},
+		{"mise update", "mise", ActionUpdate, misePkg("0.10.0"), []string{"use", "--yes", "--force", "--path", "<F>", "shellcheck@0.10.0"}},
+		{"mise remove", "mise", ActionRemove, misePkg("0.10.0"), []string{"unuse", "--yes", "--path", "<F>", "shellcheck"}},
+		{"npm install", "npm", ActionInstall, npm, []string{"install", "-g", "vercel"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := exectest.NewFake()
+			fake.AddPath(tt.exe, "/usr/bin/"+tt.exe)
+			b := newTestToolchainBackend(t, fake)
+			home, _ := b.home()
+			engine := NewEngine(map[manifest.Backend]Backend{manifest.BackendToolchain: b})
+
+			if err := engine.PerformForced(tt.action, tt.pkg, platform.Info{OS: platform.OSArch}); err != nil {
+				t.Fatalf("PerformForced() error = %v", err)
+			}
+			want := slices.Clone(tt.want)
+			if i := slices.Index(want, "<F>"); i >= 0 {
+				want[i] = filepath.Join(home, "mise-config/conf.d/dotf-managed.toml")
+			}
+			got, _ := firstNonReshim(fake.CallsSnapshot())
+			if got.Name != tt.exe || !slices.Equal(got.Args, want) {
+				t.Errorf("command = %s %v, want %s %v", got.Name, got.Args, tt.exe, want)
+			}
+		})
+	}
+}
+
+// TestEngine_PerformForced_HostGate: like Perform, an off-platform package is a
+// no-op.
+func TestEngine_PerformForced_HostGate(t *testing.T) {
+	t.Parallel()
+	fake := exectest.NewFake()
+	fake.AddPath("uv", "/usr/bin/uv")
+	engine := NewEngine(map[manifest.Backend]Backend{manifest.BackendToolchain: newTestToolchainBackend(t, fake)})
+	pkg := uvPkg("26.10.1")
+	pkg.OS = "macos"
+	if err := engine.PerformForced(ActionInstall, pkg, platform.Info{OS: platform.OSArch}); err != nil {
+		t.Fatalf("PerformForced() error = %v", err)
+	}
+	if calls := fake.CallsSnapshot(); len(calls) != 0 {
+		t.Errorf("calls = %+v, want none", calls)
+	}
+}
+
 // TestToolchain_UV_PrefersUVOverPipx: with both on PATH, uv runs.
 func TestToolchain_UV_PrefersUVOverPipx(t *testing.T) {
 	t.Parallel()

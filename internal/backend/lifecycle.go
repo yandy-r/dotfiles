@@ -56,6 +56,12 @@ type Remover interface {
 	Remove(pkg manifest.Package, info platform.Info) error
 }
 
+// forcer is implemented by backends whose installer has its own force flag, so
+// dotf's --force must reach it. Same optional-interface shape as Updater.
+type forcer interface {
+	performForced(action Action, pkg manifest.Package, info platform.Info) error
+}
+
 // ActionUnsupportedError is the fail-fast returned when a backend does not
 // implement the requested lifecycle action (mirrors the "not lockable" error). It
 // names the action, backend, and package so the caller can report exactly what
@@ -127,4 +133,19 @@ func (e *Engine) Perform(action Action, pkg manifest.Package, info platform.Info
 	default:
 		return fmt.Errorf("backend: unknown action %d (package %q)", action, pkg.Name)
 	}
+}
+
+// PerformForced is Perform for a run with dotf's --force. An install or update
+// on a backend that implements forcer passes force on to its installer; every
+// other action or backend behaves exactly like Perform.
+func (e *Engine) PerformForced(action Action, pkg manifest.Package, info platform.Info) error {
+	if action == ActionInstall || action == ActionUpdate {
+		if f, ok := e.backends[pkg.Backend].(forcer); ok {
+			if !HostAllows(pkg, info) {
+				return nil
+			}
+			return f.performForced(action, pkg, info)
+		}
+	}
+	return e.Perform(action, pkg, info)
 }

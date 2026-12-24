@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -289,6 +290,10 @@ func validatePackage(p Package) []error {
 		})
 	}
 
+	if len(p.ExtraBinaries) > 0 && p.Backend != BackendGitHubRelease {
+		errs = append(errs, &ValidationError{Package: p.Name, Msg: "extra_binaries is only valid for the github-release backend"})
+	}
+
 	switch p.Backend {
 	case BackendGitHubRelease:
 		errs = append(errs, validateGitHubRelease(p)...)
@@ -562,7 +567,9 @@ func validatePostInstall(p Package) []error {
 // artifact never installs unverified (fail-closed), and Tag is required whenever
 // any checksum source is set (a checksum pinned against releases/latest breaks on
 // the next upstream release). Every Checksums value must be 64-char lowercase hex
-// under a non-empty key, and Match.Libc, when present, must be gnu or musl.
+// under a non-empty key, and Match.Libc, when present, must be gnu or musl. Each
+// ExtraBinaries entry must be a bare filename (it names a file in the install
+// directory) and differ from the primary binary and the other entries.
 func validateGitHubRelease(p Package) []error {
 	var errs []error
 
@@ -589,6 +596,17 @@ func validateGitHubRelease(p Package) []error {
 
 	if p.Match != nil && !validLibc[p.Match.Libc] {
 		errs = append(errs, &ValidationError{Package: p.Name, Msg: fmt.Sprintf("github-release match.libc %q must be one of gnu, musl (or empty)", p.Match.Libc)})
+	}
+
+	seen := map[string]bool{cmp.Or(p.Binary, p.Name): true}
+	for _, bin := range p.ExtraBinaries {
+		switch {
+		case !bareBinaryPattern.MatchString(bin):
+			errs = append(errs, &ValidationError{Package: p.Name, Msg: fmt.Sprintf("extra_binaries entry %q must be a bare executable filename", bin)})
+		case seen[bin]:
+			errs = append(errs, &ValidationError{Package: p.Name, Msg: fmt.Sprintf("extra_binaries entry %q duplicates another binary of the package", bin)})
+		}
+		seen[bin] = true
 	}
 
 	return errs

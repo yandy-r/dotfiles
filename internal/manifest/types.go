@@ -149,6 +149,13 @@ type Package struct {
 	// skipping a /vN major-version suffix).
 	Binary string `toml:"binary"`
 
+	// ExtraBinaries lists further executables to install from the same
+	// "github-release" archive as Binary (e.g. "uvx" beside "uv"). The archive's
+	// one checksum covers them all. Each must match a file in the archive by
+	// exact name. The default installed-state probe then needs every binary on
+	// PATH. Rejected on every other backend.
+	ExtraBinaries []string `toml:"extra_binaries"`
+
 	// Checksums is a per-target sha256 map for the "github-release" backend,
 	// keyed by "<ReleaseOS>/<canonical-arch>" (e.g. "linux/x86_64",
 	// "darwin/arm64"). It lets a single templated/auto-detected package carry a

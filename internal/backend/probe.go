@@ -12,7 +12,8 @@ import (
 // declares one (Provides / ProvidesAny / InstalledWhen), falling back to a PATH
 // lookup of the effective binary name (binaryName: the github-release Binary
 // override, else pkg.Name — so a Binary!=Name package is probed under the name
-// it was installed as). It is the shared Installed() body for the backends that
+// it was installed as) and of every ExtraBinaries name, all of which must
+// resolve. It is the shared Installed() body for the backends that
 // install a binary onto PATH (custom-script, github-release, script-url,
 // toolchain), whose default name-based probe lies about bundle/group packages
 // whose manifest name is not itself a binary. A failed lookup/stat means "not
@@ -52,8 +53,10 @@ func probeInstalled(r exec.Runner, pkg manifest.Package) (bool, error) {
 		}
 		return true, nil
 	default:
-		if _, err := r.LookPath(binaryName(pkg)); err != nil {
-			return false, nil
+		for _, bin := range binaryNames(pkg) {
+			if _, err := r.LookPath(bin); err != nil {
+				return false, nil
+			}
 		}
 		return true, nil
 	}

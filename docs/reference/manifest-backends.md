@@ -128,10 +128,10 @@ Try these in order; the first that fits is the right one:
    are reported `not-applicable` with a reason on stderr instead of running. Commands are
    literal argv run as the user — never `sudo`. An update is a reinstall: a pinned
    `tag` reinstalls the pin, an empty one moves to latest (for uv via `--force`,
-   for mise by rewriting the fragment entry as `@latest`). dotf's own `--force` only
-   decides which packages are dispatched (it overrides the already-installed,
-   `up-to-date` and `foreign` skips); it is not passed through to uv/pipx/mise as a
-   tool flag.
+   for mise by rewriting the fragment entry as `@latest`). dotf's own `--force`
+   overrides the already-installed, `up-to-date` and `foreign` skips, and is also
+   passed on as `--force` to `uv tool install`, `pipx install` and `mise use`, so an
+   already installed version is reinstalled. cargo, npm and go get no extra flag.
    When `go`/`npm` is missing but mise is present, dotf first runs
    `mise install --yes go|node`, which installs the version the mise config requests
    without writing config. On a first `dotf apply` the packages phase runs before
@@ -159,6 +159,12 @@ Try these in order; the first that fits is the right one:
    `.tar.zst` and `.7z` assets are not supported: auto-detection skips them, and a
    pinned `asset` in those formats fails with an unsupported-format error instead of
    being installed still compressed.
+   `binary` names the installed executable (default: `name`). `extra_binaries` lists
+   more executables to install from the same archive (`uv` also installs `uvx`): each
+   must match a file in the archive by exact name, and the archive's one checksum
+   covers them all. The package then counts as installed only when every binary is on
+   PATH, so a host with `uv` but no `uvx` gets both on the next `dotf install` or
+   `dotf apply`. `--adopt` and `--update` verify every binary.
    `dotf install --update` re-installs that pinned or locked asset into
    `~/.local/bin` (replacing the file atomically, so a running binary can be
    updated). Changing the version means changing the manifest tag (and re-running
@@ -272,7 +278,7 @@ installs in one command, without sudo and without replacing binaries. Bare
 `dotf install --adopt` checks every adoptable pinned package in the manifest (or scopes
 to `--intent`, `--only`, or positional names):
 
-- `github-release`: hashes `~/.local/bin/<binary>` against the locked or inline sha256
+- `github-release`: hashes `~/.local/bin/<binary>` (and any `extra_binaries`) against the locked or inline sha256
   directly for bare executables (no download), checks the extracted-binary hash cache under
   `$XDG_CACHE_HOME/dotf/extract-hashes/`, or verifies and extracts the pinned archive in
   a temp dir and compares the extracted binary's sha256. On a match, writes the receipt
