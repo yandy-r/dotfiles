@@ -31,8 +31,17 @@ func (e *Engine) LockGap(pkg manifest.Package, info platform.Info, lock *lockfil
 		}
 	}
 	osTok, archTok := releaseTokens(info)
-	if _, ok := lock.Artifact(pkg.Name, osTok, archTok); ok || offlineChecksum(pkg, info) != "" {
+	if _, ok := lock.Artifact(pkg.Name, osTok, archTok); ok || inlineChecksum(pkg, info) != "" {
 		return ""
 	}
 	return fmt.Sprintf("no locked artifact for %s/%s", osTok, archTok)
+}
+
+// inlineChecksum is the checksum the manifest itself gives pkg on this host.
+// Only the repo route reads the per-target checksums map (see resolveArtifact).
+func inlineChecksum(pkg manifest.Package, info platform.Info) string {
+	if pkg.Repo == "" {
+		return pkg.SHA256
+	}
+	return offlineChecksum(pkg, info)
 }

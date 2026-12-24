@@ -65,7 +65,7 @@ func convergedConfig() sysconfig.Config {
 func driftRows(t *testing.T, fake *exectest.Fake, root string, cfg sysconfig.Config, info platform.Info) map[string]doctorCheck {
 	t.Helper()
 	rows := map[string]doctorCheck{}
-	for _, c := range checkSysconfigDrift(sysconfig.Default(noSudoRunner{fake}, root), cfg, info) {
+	for _, c := range checkSysconfigDrift(sysconfig.Default(noSudoRunner{Runner: fake}, root), cfg, info, "") {
 		if c.Category != "sysconfig" {
 			t.Errorf("category = %q, want sysconfig", c.Category)
 		}
@@ -129,7 +129,7 @@ func TestCheckSysconfigDrift_PerField(t *testing.T) {
 			}
 		}},
 		{"ssh-server", "pending: enable sshd", func(_ *testing.T, f *exectest.Fake, _ string, _ *sysconfig.Config) {
-			f.AddCommand("systemctl", []string{"is-active", "sshd"}, nil, errors.New("inactive"))
+			f.AddCommand("systemctl", []string{"is-active", "sshd"}, []byte("inactive\n"), errors.New("exit status 3"))
 		}},
 	}
 	for _, tt := range tests {
@@ -137,7 +137,11 @@ func TestCheckSysconfigDrift_PerField(t *testing.T) {
 			fake, root := convergedSysconfig(t)
 			cfg := convergedConfig()
 			tt.drift(t, fake, root, &cfg)
-			for name, c := range driftRows(t, fake, root, cfg, archInfo()) {
+			rows := driftRows(t, fake, root, cfg, archInfo())
+			if len(rows) != 5 {
+				t.Fatalf("rows = %v, want the 5 managed fields", rows)
+			}
+			for name, c := range rows {
 				want := checkOK
 				if name == tt.field {
 					want = checkWarn
@@ -150,6 +154,63 @@ func TestCheckSysconfigDrift_PerField(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestCheckSysconfigDrift_Unreadable covers a host whose current values cannot
+// be read (no systemd): that is not drift, and `dotf sysconfig` could not fix it.
+func TestCheckSysconfigDrift_Unreadable(t *testing.T) {
+	converged, root := convergedSysconfig(t)
+	fake := exectest.NewFake()
+	fake.Found = converged.Found
+	for name, c := range driftRows(t, fake, root, convergedConfig(), archInfo()) {
+		if c.Status != checkOK || !strings.Contains(c.Detail, "not fully checked") {
+			t.Errorf("%s = %s (%s), want ok and not fully checked", name, c.Status, c.Detail)
+		}
+	}
+}
+
+// TestCheckSysconfigDrift_NoFirewallTool: without a firewall installed or
+// managed, ssh-server needs no firewall rule, so a running sshd is converged.
+func TestCheckSysconfigDrift_NoFirewallTool(t *testing.T) {
+	for _, info := range []platform.Info{archInfo(), {OS: platform.OSRedHat}} {
+		fake, root := convergedSysconfig(t)
+		delete(fake.Found, "ufw")
+		c := driftRows(t, fake, root, sysconfig.Config{SSHServer: sysconfig.SSHServerOn}, info)["ssh-server"]
+		if c.Status != checkOK || !strings.Contains(c.Detail, "matches") {
+			t.Errorf("%s: ssh-server = %s (%s), want a match", info.OS, c.Status, c.Detail)
+		}
+	}
+}
+
+// TestCheckSysconfigDrift_UfwOffPath: Debian keeps /usr/sbin out of a normal
+// user's PATH, so ufw there is installed, not missing.
+func TestCheckSysconfigDrift_UfwOffPath(t *testing.T) {
+	fake, root := convergedSysconfig(t)
+	delete(fake.Found, "ufw")
+	if err := os.WriteFile(filepath.Join(root, "usr/sbin/ufw"), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if c := driftRows(t, fake, root, convergedConfig(), archInfo())["firewall"]; c.Status != checkOK {
+		t.Errorf("firewall = %s (%s), want ok", c.Status, c.Detail)
+	}
+}
+
+// TestNoSudoRunner_Root: root reads the firewall rules directly, still without
+// sudo, so the row is a full verdict.
+func TestNoSudoRunner_Root(t *testing.T) {
+	fake, root := convergedSysconfig(t)
+	fake.AddCommand("ufw", []string{"status"}, []byte("Status: active\n\nOpenSSH ALLOW Anywhere\n"), nil)
+	eng := sysconfig.Default(noSudoRunner{Runner: fake, root: true}, root)
+	for _, c := range checkSysconfigDrift(eng, convergedConfig(), archInfo(), "") {
+		if c.Status != checkOK || !strings.Contains(c.Detail, "matches") {
+			t.Errorf("%s = %s (%s), want a full match", c.Name, c.Status, c.Detail)
+		}
+	}
+	for _, call := range fake.CallsSnapshot() {
+		if call.Name == "sudo" {
+			t.Errorf("doctor ran sudo %v", call.Args)
+		}
 	}
 }
 
@@ -205,7 +266,7 @@ func toolLock(tag, os string) *lockfile.Lock {
 func TestCheckLock(t *testing.T) {
 	m := parsePkgManifest(t, lockedPkgManifest)
 	run := func(l *lockfile.Lock, err error) []doctorCheck {
-		return checkLock(m, l, err, archInfo(), exectest.NewFake())
+		return checkLock(m, l, err, archInfo(), exectest.NewFake(), "/tmp/my m/packages.toml")
 	}
 
 	t.Run("covered", func(t *testing.T) {
@@ -225,8 +286,16 @@ func TestCheckLock(t *testing.T) {
 			t.Errorf("item line = %q", got)
 		}
 		// The command must keep the platform the lock already has.
-		if want := "`dotf lock --platform debian/amd64 --platform arch/amd64`"; !strings.Contains(c.Remedy, want) {
+		if want := "`dotf lock --platform debian/amd64 --platform arch/amd64 --manifest '/tmp/my m/packages.toml'`"; !strings.Contains(c.Remedy, want) {
 			t.Errorf("remedy = %q, want %s", c.Remedy, want)
+		}
+	})
+	t.Run("embedded lock", func(t *testing.T) {
+		t.Setenv("DOTF_MANIFEST", "")
+		checks := checkLock(m, toolLock("v2", "debian"), nil, archInfo(), exectest.NewFake(), "")
+		c, _ := findCheck(checks, "lock", "coverage")
+		if strings.Contains(c.Remedy, "--manifest") || !strings.Contains(c.Remedy, "built or released with that lock") {
+			t.Errorf("remedy = %q, want it to say the lock is compiled in", c.Remedy)
 		}
 	})
 	t.Run("stale tag", func(t *testing.T) {
@@ -237,12 +306,12 @@ func TestCheckLock(t *testing.T) {
 	})
 	t.Run("does not load", func(t *testing.T) {
 		checks := run(nil, errors.New("lockfile: decode: boom"))
-		if len(checks) != 1 || checks[0].Name != "parse" || checks[0].Status != checkFail || checks[0].Remedy == "" {
+		if len(checks) != 1 || checks[0].Name != "parse" || checks[0].Status != checkFail || !strings.Contains(checks[0].Remedy, "--manifest '/tmp/my m/packages.toml'") {
 			t.Errorf("checks = %+v, want only a failing lock.parse", checks)
 		}
 	})
 	t.Run("no manifest", func(t *testing.T) {
-		if got := checkLock(nil, toolLock("v2", "arch"), nil, archInfo(), exectest.NewFake()); got != nil {
+		if got := checkLock(nil, toolLock("v2", "arch"), nil, archInfo(), exectest.NewFake(), ""); got != nil {
 			t.Errorf("checks = %+v, want none", got)
 		}
 	})
@@ -290,9 +359,6 @@ func TestCheckSnapper(t *testing.T) {
 // drift stays a warning, that a corrupt lock fails the run, and that a managed
 // firewall never makes doctor run sudo.
 func TestRunDoctor_SysconfigAndLock(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("as root doctor reads the firewall through sudo")
-	}
 	t.Setenv("DOTFILES_ROOT", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	path := writeManifestFile(t, singlePkgManifest+"\n[sysconfig]\nshell = \"no-such-shell\"\nfirewall = \"ufw\"\n")

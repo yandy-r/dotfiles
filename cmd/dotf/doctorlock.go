@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -17,12 +18,12 @@ import (
 // checksum for this platform. It is offline, so it does not replace
 // `dotf lock --check`, which resolves every release again. Without a manifest
 // (m nil) only a load error is reported.
-func checkLock(m *manifest.Manifest, lock *lockfile.Lock, lockErr error, info platform.Info, r exec.Runner) []doctorCheck {
+func checkLock(m *manifest.Manifest, lock *lockfile.Lock, lockErr error, info platform.Info, r exec.Runner, manifestPath string) []doctorCheck {
 	if lockErr != nil {
 		return []doctorCheck{{
 			Category: "lock", Name: "parse", Status: checkFail,
 			Detail: lockErr.Error(),
-			Remedy: "restore dotf.lock from git, or regenerate it with `dotf lock`",
+			Remedy: "restore dotf.lock from git, or regenerate it with `dotf lock" + manifestArg(manifestPath) + "`",
 		}}
 	}
 	if m == nil {
@@ -45,7 +46,12 @@ func checkLock(m *manifest.Manifest, lock *lockfile.Lock, lockErr error, info pl
 	if len(gaps) > 0 {
 		coverage.Status = checkWarn
 		coverage.Detail = fmt.Sprintf("%d pinned package(s) without a current lock entry for %s", len(gaps), host)
-		coverage.Remedy = "run `" + lockHostCommand(lock, info) + "`"
+		coverage.Remedy = "run `" + lockHostCommand(lock, info) + manifestArg(manifestPath) + "`"
+		if lockfile.ResolvePath("", manifestPath, os.Getenv("DOTF_MANIFEST")) == "" {
+			// The default lock is compiled into the binary; `dotf lock` writes
+			// the repo's copy.
+			coverage.Remedy += " in the dotfiles repo, then use a dotf built or released with that lock"
+		}
 		coverage.Items = gaps
 	}
 	return []doctorCheck{

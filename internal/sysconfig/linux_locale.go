@@ -23,7 +23,12 @@ func (c *linuxConfigurer) planLocale(cfg Config, info platform.Info, p *Plan) {
 		return
 	}
 
-	avail, _ := c.r.Output("locale", "-a")
+	avail, availErr := c.r.Output("locale", "-a")
+	current, currentErr := currentLocaleLinux(c.r)
+	if cfg.Compare && (availErr != nil || currentErr != nil) {
+		p.unread("locale", "locale")
+		return
+	}
 
 	target := cfg.Locale
 	var genSteps []Step
@@ -35,7 +40,6 @@ func (c *linuxConfigurer) planLocale(cfg Config, info platform.Info, p *Plan) {
 		target = resolveLocale(cfg.Locale, avail)
 	}
 
-	current := currentLocaleLinux(c.r)
 	needSet := normalizeLocale(current) != normalizeLocale(target)
 	if len(genSteps) > 0 {
 		// A freshly generated locale must be set even if the reported current
@@ -120,19 +124,19 @@ func (c *linuxConfigurer) localeGenSteps(target string, info platform.Info) []St
 }
 
 // currentLocaleLinux reads the current system LANG via localectl status,
-// returning "" when it cannot be read.
-func currentLocaleLinux(r exec.Runner) string {
+// returning "" when none is set.
+func currentLocaleLinux(r exec.Runner) (string, error) {
 	out, err := r.Output("localectl", "status")
 	if err != nil {
-		return ""
+		return "", err
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		if idx := strings.Index(line, "LANG="); idx >= 0 {
 			fields := strings.Fields(line[idx+len("LANG="):])
 			if len(fields) > 0 {
-				return fields[0]
+				return fields[0], nil
 			}
 		}
 	}
-	return ""
+	return "", nil
 }

@@ -45,13 +45,13 @@ func (c *linuxConfigurer) planFirewall(cfg Config, info platform.Info, p *Plan) 
 		c.planFirewalld(info, p)
 		return
 	case FirewallUfw:
-		c.planUfw(info, p)
+		c.planUfw(cfg, info, p)
 		return
 	case FirewallAuto:
 		if info.OS == platform.OSRedHat || info.OS == platform.OSSUSE {
 			c.planFirewalld(info, p)
 		} else {
-			c.planUfw(info, p)
+			c.planUfw(cfg, info, p)
 		}
 		return
 	default:
@@ -67,9 +67,8 @@ func (c *linuxConfigurer) planFirewall(cfg Config, info platform.Info, p *Plan) 
 // inactive firewall — fabricating would emit allow+enable on every run and
 // break idempotency. The apply path primes sudo before Plan (see
 // FirewallPlanNeedsSudo) so a converged host still yields an empty Plan.
-func (c *linuxConfigurer) planUfw(info platform.Info, p *Plan) {
-	_, lookErr := c.r.LookPath("ufw")
-	installed := lookErr == nil
+func (c *linuxConfigurer) planUfw(cfg Config, info platform.Info, p *Plan) {
+	installed := c.ufwInstalled(cfg)
 	if !installed {
 		p.Steps = append(p.Steps, Step{
 			Domain: "firewall",
@@ -107,6 +106,15 @@ func (c *linuxConfigurer) planUfw(info platform.Info, p *Plan) {
 			Argv:   []string{"sudo", "ufw", "--force", "enable"},
 		})
 	}
+}
+
+// ufwInstalled reports whether ufw is on PATH. A Compare plan also accepts
+// /usr/sbin/ufw, because a normal user's PATH on Debian leaves /usr/sbin out.
+func (c *linuxConfigurer) ufwInstalled(cfg Config) bool {
+	if _, err := c.r.LookPath("ufw"); err == nil {
+		return true
+	}
+	return cfg.Compare && c.fs.Exists("/usr/sbin/ufw")
 }
 
 // ufwStatus reads the current ufw status via a non-interactive

@@ -505,8 +505,8 @@ func TestLinux_Firewall_UfwExistingRules(t *testing.T) {
 			info := platform.Info{OS: platform.OSDebian}
 
 			var firewall, sshServer Plan
-			c.planUfw(info, &firewall)
-			c.planSSHServerFirewallOpen(info, &sshServer)
+			c.planUfw(Config{}, info, &firewall)
+			c.planSSHServerFirewallOpen(Config{}, info, &sshServer)
 			for name, plan := range map[string]Plan{"firewall": firewall, "ssh-server": sshServer} {
 				if len(plan.Steps) != tt.want {
 					t.Fatalf("%s steps = %d, want %d:\n%s", name, len(plan.Steps), tt.want, formatSteps(plan.Steps))

@@ -100,3 +100,40 @@ func TestDarwin_Timezone_RefusedRead(t *testing.T) {
 		t.Errorf("Plan() steps = %s, want none", formatSteps(plan.Steps))
 	}
 }
+
+// TestPlan_CompareOnlyChangesReports pins that a failed read still plans its
+// Step for the callers that execute the Plan, and is Unresolved only in Compare.
+func TestPlan_CompareOnlyChangesReports(t *testing.T) {
+	root := t.TempDir()
+	seedFile(t, root, "usr/share/zoneinfo/UTC", nil)
+	seedFile(t, root, "etc/shells", []byte("/usr/bin/zsh\n"))
+	for _, tt := range []struct {
+		domain string
+		os     platform.OS
+		cfg    Config
+	}{
+		{"timezone", platform.OSArch, Config{Timezone: "UTC"}},
+		{"timezone", platform.OSMacOS, Config{Timezone: "UTC"}},
+		{"locale", platform.OSArch, Config{Locale: "en_US.UTF-8"}},
+		{"shell", platform.OSArch, Config{Shell: "zsh", User: "u"}},
+		{"shell", platform.OSMacOS, Config{Shell: "zsh", User: "u"}},
+		{"firewall", platform.OSMacOS, Config{Firewall: FirewallAuto}},
+	} {
+		t.Run(tt.domain+"/"+string(tt.os), func(t *testing.T) {
+			fake := exectest.NewFake() // every read fails
+			fake.AddPath("zsh", "/usr/bin/zsh")
+			eng := Default(fake, root)
+			info := platform.Info{OS: tt.os}
+
+			plan, err := eng.Plan(tt.cfg, info)
+			if err != nil || len(plan.Steps) == 0 {
+				t.Errorf("Plan() steps = %s, err = %v; want a Step", formatSteps(plan.Steps), err)
+			}
+			tt.cfg.Compare = true
+			plan, err = eng.Plan(tt.cfg, info)
+			if err != nil || len(plan.Steps) != 0 || len(plan.Unresolved) != 1 || plan.Unresolved[0].Drift {
+				t.Errorf("Compare Plan() = %+v, err = %v; want one unread domain", plan, err)
+			}
+		})
+	}
+}

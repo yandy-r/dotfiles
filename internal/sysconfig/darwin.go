@@ -84,6 +84,10 @@ func (c *darwinConfigurer) planTimezone(cfg Config, p *Plan) {
 	}
 
 	current := c.currentTimezone()
+	if current == "" && cfg.Compare {
+		p.unread("timezone", "timezone")
+		return
+	}
 	if current == cfg.Timezone {
 		p.Skipped = append(p.Skipped, "timezone")
 		return
@@ -160,7 +164,9 @@ func (c *darwinConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 		changed = true
 	}
 
-	if currentShellDarwin(c.r, cfg.User) != path {
+	if current := currentShellDarwin(c.r, cfg.User); current == "" && cfg.Compare {
+		p.unread("shell", "login shell")
+	} else if current != path {
 		p.Steps = append(p.Steps, Step{
 			Domain: "shell",
 			Desc:   "chsh " + cfg.User + " " + path,
@@ -182,7 +188,11 @@ func (c *darwinConfigurer) planFirewall(cfg Config, p *Plan) {
 		return
 	}
 
-	out, _ := c.r.Output(socketfilterfwPath, "--getglobalstate")
+	out, err := c.r.Output(socketfilterfwPath, "--getglobalstate")
+	if err != nil && cfg.Compare {
+		p.unread("firewall", "firewall state")
+		return
+	}
 	if strings.Contains(string(out), "State = 1") {
 		p.Skipped = append(p.Skipped, "firewall")
 		return

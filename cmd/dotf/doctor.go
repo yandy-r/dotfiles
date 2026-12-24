@@ -63,10 +63,10 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 		engine := backend.Default(r, nil, os.Getenv("DOTFILES_ROOT"), nil)
 		checks = append(checks, checkPackages(m, engine, info))
 		checks = append(checks, checkSystemMise(m, engine, info)...)
-		checks = append(checks, checkSysconfigDrift(sysconfig.Default(doctorRunner(r), ""), manifestSysconfig(m), info)...)
+		checks = append(checks, checkSysconfigDrift(doctorSysconfigEngine(r), manifestSysconfig(m), info, *manifestPath)...)
 	}
 	lock, lockErr := lockfile.Resolve("", *manifestPath, os.Getenv("DOTF_MANIFEST"), dotfiles.ManifestFS)
-	checks = append(checks, checkLock(m, lock, lockErr, info, r)...)
+	checks = append(checks, checkLock(m, lock, lockErr, info, r, *manifestPath)...)
 	checks = append(checks, checkSnapper(snapper.New(r, info), "")...)
 
 	home, _ := os.UserHomeDir()

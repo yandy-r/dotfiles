@@ -24,6 +24,10 @@ func TestLockGap(t *testing.T) {
 	inline.SHA256 = "abc"
 	perTarget := ghr
 	perTarget.Checksums = map[string]string{targetKey(host): "abc"}
+	urlOnly := manifest.Package{
+		Name: name, Backend: manifest.BackendAppArtifact, URL: "https://x.test/a", Class: manifest.ClassPinned,
+		Checksums: perTarget.Checksums,
+	}
 	macOnly := ghr
 	macOnly.OS = "macos"
 
@@ -41,6 +45,8 @@ func TestLockGap(t *testing.T) {
 		{"stale tag wins over inline checksum", inline, row("v1", "redhat"), "locked at v1"},
 		{"inline checksum", inline, nil, ""},
 		{"per-target checksum", perTarget, nil, ""},
+		// The URL route verifies only sha256, never the per-target map.
+		{"per-target checksum on a url", urlOnly, nil, "no locked artifact"},
 		{"not for this host", macOnly, nil, ""},
 		{"rolling script", manifest.Package{Name: name, Backend: manifest.BackendScriptURL, URL: "https://x.test/i.sh"}, nil, ""},
 		{"pinned but not lockable", manifest.Package{Name: name, Backend: manifest.BackendCustomScript, Class: manifest.ClassPinned}, nil, ""},

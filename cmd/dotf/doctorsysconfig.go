@@ -8,33 +8,45 @@ import (
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
+	"github.com/yandy-r/dotfiles/internal/rc"
 	"github.com/yandy-r/dotfiles/internal/sysconfig"
 )
 
-// noSudoRunner refuses every sudo command. The sysconfig planner reads firewall
-// rules with `sudo -n`, and doctor must never elevate: even -n can start a PAM
-// prompt such as a fingerprint reader. The planner treats the refusal like an
-// unprimed sudo and reports the rules as unreadable.
-type noSudoRunner struct{ exec.Runner }
+// noSudoRunner never runs sudo. The sysconfig planner reads firewall rules with
+// `sudo -n CMD`, and doctor must not elevate: even -n can start a PAM prompt
+// such as a fingerprint reader. Root runs CMD directly. For anyone else the call
+// fails, which the planner treats like an unprimed sudo: the rules are unreadable.
+type noSudoRunner struct {
+	exec.Runner
+	root bool
+}
 
 // errNoSudo is what noSudoRunner returns for a refused command.
 var errNoSudo = errors.New("doctor does not run sudo")
 
 // Output implements exec.Runner.
 func (n noSudoRunner) Output(name string, args ...string) ([]byte, error) {
-	if name == "sudo" {
-		return nil, errNoSudo
+	if name != "sudo" {
+		return n.Runner.Output(name, args...)
 	}
-	return n.Runner.Output(name, args...)
+	if n.root && len(args) > 1 && args[0] == "-n" {
+		return n.Runner.Output(args[1], args[2:]...)
+	}
+	return nil, errNoSudo
 }
 
-// doctorRunner is the runner doctor plans sysconfig with: r itself for root,
-// for whom sudo elevates nothing and never prompts, else r without sudo.
-func doctorRunner(r exec.Runner) exec.Runner {
-	if os.Geteuid() == 0 {
-		return r
+// doctorSysconfigEngine is the sysconfig engine doctor plans with.
+func doctorSysconfigEngine(r exec.Runner) *sysconfig.Engine {
+	return sysconfig.Default(noSudoRunner{Runner: r, root: os.Geteuid() == 0}, "")
+}
+
+// manifestArg is the " --manifest PATH" a remedy needs to act on the manifest
+// doctor was given, or "" for the default one ($DOTF_MANIFEST applies by itself).
+func manifestArg(path string) string {
+	if path == "" {
+		return ""
 	}
-	return noSudoRunner{r}
+	return " --manifest " + rc.ShellQuote(path)
 }
 
 // manifestSysconfig is the full desired state of the manifest's [sysconfig]
@@ -80,22 +92,25 @@ func managedSysconfigFields(cfg sysconfig.Config, info platform.Info) []sysconfi
 // read in part says so in its detail. Each field is planned alone, so an
 // invalid timezone cannot hide the rest. A manifest that manages no field, or
 // an OS sysconfig does not support, yields no row.
-func checkSysconfigDrift(eng *sysconfig.Engine, cfg sysconfig.Config, info platform.Info) []doctorCheck {
+func checkSysconfigDrift(eng *sysconfig.Engine, cfg sysconfig.Config, info platform.Info, manifestPath string) []doctorCheck {
 	if sysconfig.Support(info) != sysconfig.SupportSupported {
 		return nil
 	}
 	var checks []doctorCheck
 	for _, f := range managedSysconfigFields(cfg, info) {
-		checks = append(checks, sysconfigFieldCheck(eng, f, info))
+		checks = append(checks, sysconfigFieldCheck(eng, f, info, manifestPath))
 	}
 	return checks
 }
 
 // sysconfigFieldCheck builds the row for one managed field.
-func sysconfigFieldCheck(eng *sysconfig.Engine, f sysconfigField, info platform.Info) doctorCheck {
+func sysconfigFieldCheck(eng *sysconfig.Engine, f sysconfigField, info platform.Info, manifestPath string) doctorCheck {
 	c := doctorCheck{Category: "sysconfig", Name: f.domain, Status: checkOK}
 	fix := "fix " + strings.ReplaceAll(f.domain, "-", "_") + " in the manifest's [sysconfig] table"
 
+	apply := "run `dotf sysconfig" + manifestArg(manifestPath) + "`"
+
+	f.cfg.Compare = true
 	plan, err := eng.Plan(f.cfg, info)
 	if err != nil {
 		c.Status, c.Detail, c.Remedy = checkWarn, err.Error(), fix
@@ -118,13 +133,13 @@ func sysconfigFieldCheck(eng *sysconfig.Engine, f sysconfigField, info platform.
 	case len(pending) > 0:
 		c.Status = checkWarn
 		c.Detail = "host differs from the manifest (" + f.want + "); pending: " + strings.Join(pending, ", ")
-		c.Remedy = "run `dotf sysconfig`"
+		c.Remedy = apply
 	case len(drift) > 0:
 		c.Status = checkWarn
 		c.Detail = "host differs from the manifest (" + f.want + "): " + strings.Join(drift, ", ")
 		c.Remedy = "install it on this host, or " + fix
 		if f.domain == "firewall" {
-			c.Remedy = "run `dotf sysconfig`"
+			c.Remedy = apply
 		}
 	case len(unread) > 0:
 		c.Detail = "no difference found from the manifest (" + f.want + "), but not fully checked: " + strings.Join(unread, ", ")
