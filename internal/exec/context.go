@@ -24,12 +24,12 @@ func WithContext(ctx context.Context, r Runner) Runner {
 	return ctxRunner{ctx: ctx}
 }
 
-// ctxRunner implements Runner by building each command via commandContext.
+// ctxRunner implements Runner by building each command via CommandContext.
 type ctxRunner struct{ ctx context.Context }
 
-// Output runs commandContext(ctx, name, args...).Output().
+// Output runs CommandContext(ctx, name, args...).Output().
 func (c ctxRunner) Output(name string, args ...string) ([]byte, error) {
-	return commandContext(c.ctx, name, args...).Output()
+	return CommandContext(c.ctx, name, args...).Output()
 }
 
 // LookPath calls os/exec.LookPath (not cancelable, mirroring osRunner).
@@ -39,7 +39,7 @@ func (c ctxRunner) LookPath(name string) (string, error) {
 
 // Run is osRunner.Run under ctx.
 func (c ctxRunner) Run(name string, args ...string) error {
-	cmd := commandContext(c.ctx, name, args...)
+	cmd := CommandContext(c.ctx, name, args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -48,7 +48,7 @@ func (c ctxRunner) Run(name string, args ...string) error {
 
 // RunStdout is osRunner.RunStdout under ctx.
 func (c ctxRunner) RunStdout(stdout io.Writer, name string, args ...string) error {
-	cmd := commandContext(c.ctx, name, args...)
+	cmd := CommandContext(c.ctx, name, args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = os.Stderr
@@ -57,7 +57,7 @@ func (c ctxRunner) RunStdout(stdout io.Writer, name string, args ...string) erro
 
 // RunDir is osRunner.RunDir under ctx.
 func (c ctxRunner) RunDir(dir, name string, args ...string) error {
-	cmd := commandContext(c.ctx, name, args...)
+	cmd := CommandContext(c.ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout

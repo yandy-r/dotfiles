@@ -255,7 +255,7 @@ func runApply(args []string, stdout, stderr io.Writer, r exec.Runner) (code int)
 
 	specs := symlink.DefaultTable()
 	if !interrupted() {
-		engine := backend.Default(r, privilege.NewDropper(), repoRoot, lock)
+		engine := backend.Default(r, privilege.NewDropper(ctx), repoRoot, lock)
 		if linksMiseDir(specs) {
 			// The symlink phase below links ~/.config/mise to the repo after
 			// packages; a mise fragment written first must land in the repo.

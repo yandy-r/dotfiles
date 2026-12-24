@@ -157,7 +157,7 @@ func TestDropper_nonRootNoOps(t *testing.T) {
 		t.Skip("requires non-root euid")
 	}
 
-	d := NewDropper()
+	d := NewDropper(context.Background())
 	if err := d.Run([]string{"true"}, t.TempDir()); err != nil {
 		t.Fatalf("Run(true) error = %v, want nil", err)
 	}

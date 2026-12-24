@@ -31,6 +31,8 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
   stalls: 15 seconds to connect, 30 seconds for a response, 60 seconds without data. The
   10-minute cap that also cut off slow but healthy `self-update` and `deb` downloads is gone.
 - Ctrl+C during a `self-update` or `deb` download removes the temporary files and exits 130.
+- Under `sudo dotf`, a SIGTERM or SIGHUP now stops an in-flight AUR build (`makepkg`/`yay`)
+  instead of waiting for it to finish.
 - `self-update` and `deb` refuse a redirect to a non-https URL, as `install` already did.
 
 ## [1.0.0] - 2026-12-05

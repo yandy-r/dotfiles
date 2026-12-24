@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -392,7 +393,7 @@ func TestPackagesForIntents(t *testing.T) {
 // wizardApplies) without a runner: Engine.Applicable only reads the manifest
 // entry and host info.
 func engineApplies() Applies {
-	engine := backend.Default(nil, privilege.NewDropper(), "", nil)
+	engine := backend.Default(nil, privilege.NewDropper(context.Background()), "", nil)
 	return func(pkg manifest.Package, info platform.Info) bool {
 		ok, err := engine.Applicable(pkg, info)
 		return err != nil || ok
