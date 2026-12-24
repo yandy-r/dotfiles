@@ -58,6 +58,12 @@ type Config struct {
 	// command layer sets this from privilege.RealUser().Name so root's shell
 	// is never changed by accident.
 	User string
+
+	// Compare asks Plan what differs instead of what to run, for a caller that
+	// only reports. A current value that cannot be read becomes an Unresolved
+	// entry, not a Step that assumes a mismatch, and the ssh-server domain wants
+	// no SSH rule in a firewall that is not installed. Never Execute such a Plan.
+	Compare bool
 }
 
 // FirewallMode selects the firewall backend. "auto" resolves per OS family.
@@ -176,6 +182,30 @@ type Plan struct {
 
 	// Skipped lists domains that produced no Step.
 	Skipped []string
+
+	// Unresolved lists managed domains whose state the Steps do not fully
+	// describe, so a caller that reports drift does not read "no Step" as
+	// "converged". Execute ignores it.
+	Unresolved []Unresolved
+}
+
+// Unresolved explains why a managed domain is not known to be converged even
+// though the Plan has no Step for (part of) it.
+type Unresolved struct {
+	// Domain is the sysconfig domain, as in Step.Domain.
+	Domain string
+
+	// Reason is a one-line explanation.
+	Reason string
+
+	// Drift is true when the host is known to differ from the Config but no
+	// Step can fix it, and false when the state could not be read.
+	Drift bool
+}
+
+// unread records that domain's current value (what) could not be read.
+func (p *Plan) unread(domain, what string) {
+	p.Unresolved = append(p.Unresolved, Unresolved{Domain: domain, Reason: "could not read the current " + what})
 }
 
 // StepResult records the outcome of executing a single Step. Err is non-nil

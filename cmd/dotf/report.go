@@ -176,7 +176,8 @@ const (
 type doctorItem struct {
 	// Kind discriminates the item: "package", "symlink", "plasma", "t3", "omarchy",
 	// "system-mise" (packages.system-mise: Name is the package, Dest a leftover
-	// dotf-installed path, Action "duplicate"), or "binary" (dotf.path: Name and Dest are an absolute binary path, Action
+	// dotf-installed path, Action "duplicate"), "lock" (lock.coverage: Name is the
+	// package, Action the reason), or "binary" (dotf.path: Name and Dest are an absolute binary path, Action
 	// "runs" or "shadowed").
 	Kind string `json:"kind"`
 	// Name is the manifest package name (package kind).

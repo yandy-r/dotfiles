@@ -1,6 +1,7 @@
 package sysconfig
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -83,6 +84,10 @@ func (c *darwinConfigurer) planTimezone(cfg Config, p *Plan) {
 	}
 
 	current := c.currentTimezone()
+	if current == "" && cfg.Compare {
+		p.unread("timezone", "timezone")
+		return
+	}
 	if current == cfg.Timezone {
 		p.Skipped = append(p.Skipped, "timezone")
 		return
@@ -98,7 +103,8 @@ func (c *darwinConfigurer) planTimezone(cfg Config, p *Plan) {
 // currentTimezone reads the current macOS timezone, preferring systemsetup and
 // falling back to the /etc/localtime symlink target.
 func (c *darwinConfigurer) currentTimezone() string {
-	if out, err := c.r.Output("systemsetup", "-gettimezone"); err == nil {
+	// Without admin rights systemsetup can print a refusal and still exit 0.
+	if out, err := c.r.Output("systemsetup", "-gettimezone"); err == nil && strings.Contains(string(out), "Time Zone:") {
 		return parseSystemsetupTimezone(string(out))
 	}
 	if out, err := c.r.Output("readlink", "/etc/localtime"); err == nil {
@@ -133,12 +139,16 @@ func (c *darwinConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 		// than emit `chsh -s <path> ""`, which errors and exits 1 — the shell
 		// domain is left unmanaged, not fatally attempted.
 		p.Skipped = append(p.Skipped, "shell")
+		p.Unresolved = append(p.Unresolved, Unresolved{Domain: "shell", Reason: "no non-root user to check"})
 		return
 	}
 
 	path := resolveShellPath(c.r, cfg.Shell, info)
 	if path == "" {
 		p.Skipped = append(p.Skipped, "shell")
+		p.Unresolved = append(p.Unresolved, Unresolved{
+			Domain: "shell", Reason: fmt.Sprintf("shell %q is not installed", cfg.Shell), Drift: true,
+		})
 		return
 	}
 
@@ -154,7 +164,9 @@ func (c *darwinConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 		changed = true
 	}
 
-	if currentShellDarwin(c.r, cfg.User) != path {
+	if current := currentShellDarwin(c.r, cfg.User); current == "" && cfg.Compare {
+		p.unread("shell", "login shell")
+	} else if current != path {
 		p.Steps = append(p.Steps, Step{
 			Domain: "shell",
 			Desc:   "chsh " + cfg.User + " " + path,
@@ -176,7 +188,11 @@ func (c *darwinConfigurer) planFirewall(cfg Config, p *Plan) {
 		return
 	}
 
-	out, _ := c.r.Output(socketfilterfwPath, "--getglobalstate")
+	out, err := c.r.Output(socketfilterfwPath, "--getglobalstate")
+	if err != nil && cfg.Compare {
+		p.unread("firewall", "firewall state")
+		return
+	}
 	if strings.Contains(string(out), "State = 1") {
 		p.Skipped = append(p.Skipped, "firewall")
 		return

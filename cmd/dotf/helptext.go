@@ -214,14 +214,15 @@ var helpRegistry = []commandHelp{
 	},
 	{
 		name:    "doctor",
-		summary: "Diagnose host health: platform, prerequisites, packages, symlinks, sysconfig",
+		summary: "Diagnose host health: platform, prerequisites, packages, lock, symlinks, sysconfig",
 		usage:   "dotf doctor [flags]",
 		long: "Run read-only health checks over the host and print one\n" +
 			"\"check.CATEGORY.NAME=ok|warn|fail\" line per check to stdout, followed by a\n" +
 			"\"doctor.total/ok/warn/fail\" summary line. stdout is status-only and stable\n" +
 			"(greppable check.*=status lines only); all human detail goes to stderr. Every\n" +
 			"non-ok check prints an aggregate remedy line on stderr, and — for\n" +
-			"packages.drift, symlinks.pending, symlinks.stale and plasma.drift — one\n" +
+			"packages.drift, lock.coverage, symlinks.pending, symlinks.stale and\n" +
+			"plasma.drift — one\n" +
 			"indented \"  - item\" line per missing package (name, backend, class), pending\n" +
 			"link (action + dest), stale link (reason + dest) or drifted plasma file\n" +
 			"(action + dest). A failed package probe fails packages.drift and gets its own\n" +
@@ -236,7 +237,14 @@ var helpRegistry = []commandHelp{
 			"health (broken, not-yet-created, and stale links into the repo — the latter\n" +
 			"warn with a dotf link --prune remedy), the symlink backup dirs (count and\n" +
 			"size; warns above 10 with a dotf backup prune remedy), sysconfig support for\n" +
-			"this OS, whether pacman's [multilib] repo is enabled (Arch x86_64 only; warns\n" +
+			"this OS plus one sysconfig.FIELD row per field the manifest's [sysconfig]\n" +
+			"table manages (warns when the host differs; doctor never runs sudo, so\n" +
+			"firewall rules only root can read are reported as not fully checked, with\n" +
+			"--verbose), dotf.lock (lock.parse fails when it does not load; lock.coverage\n" +
+			"warns when a pinned package is stale in it or missing for this platform; use\n" +
+			"dotf lock --check for the full online check), snapper.config (Linux with a\n" +
+			"btrfs root only; warns when snapper or its root config is missing, so dotf\n" +
+			"apply --snapper would take no snapshot), whether pacman's [multilib] repo is enabled (Arch x86_64 only; warns\n" +
 			"on a desktop host, since steam and the lib32-* gaming packages need it), and KDE\n" +
 			"Plasma drift plus whether plasma/files/ has been exported\n" +
 			"(both omitted on an OS plasma does not target or without plasmashell), and on an Omarchy\n" +
@@ -252,7 +260,7 @@ var helpRegistry = []commandHelp{
 			"dotf.path warns when the first `dotf` on PATH is not the running binary (a\n" +
 			"stale copy shadowing a fresh install, whose completions go stale with it).\n" +
 			"Applies nothing. The symlink checks use the built-in link table, so\n" +
-			"--manifest affects only the package/sysconfig checks. Exits 1 when any check\n" +
+			"--manifest affects only the package/lock/sysconfig checks. Exits 1 when any check\n" +
 			"fails; warnings (e.g. an un-provisioned host) stay green. --json emits the\n" +
 			"full report — including the additive per-check items array — to stdout; the\n" +
 			"default --json shape is unchanged for checks that carry no items.",

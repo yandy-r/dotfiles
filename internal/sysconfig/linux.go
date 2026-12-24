@@ -90,8 +90,12 @@ func (c *linuxConfigurer) planTimezone(cfg Config, p *Plan) error {
 	}
 
 	current := ""
-	if out, err := c.r.Output("timedatectl", "show", "-p", "Timezone", "--value"); err == nil {
+	out, err := c.r.Output("timedatectl", "show", "-p", "Timezone", "--value")
+	if err == nil {
 		current = strings.TrimSpace(string(out))
+	} else if cfg.Compare {
+		p.unread("timezone", "timezone")
+		return nil
 	}
 	if current == cfg.Timezone {
 		p.Skipped = append(p.Skipped, "timezone")
@@ -120,6 +124,7 @@ func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 		// than emit `chsh -s <path> ""`, which errors and exits 1 — the shell
 		// domain is left unmanaged, not fatally attempted.
 		p.Skipped = append(p.Skipped, "shell")
+		p.Unresolved = append(p.Unresolved, Unresolved{Domain: "shell", Reason: "no non-root user to check"})
 		return
 	}
 
@@ -127,6 +132,9 @@ func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 	if path == "" {
 		// No shell found — warn (via Skipped) and skip rather than fail.
 		p.Skipped = append(p.Skipped, "shell")
+		p.Unresolved = append(p.Unresolved, Unresolved{
+			Domain: "shell", Reason: fmt.Sprintf("shell %q is not installed", cfg.Shell), Drift: true,
+		})
 		return
 	}
 
@@ -142,7 +150,9 @@ func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 		changed = true
 	}
 
-	if currentShellLinux(c.r, cfg.User) != path {
+	if current := currentShellLinux(c.r, cfg.User); current == "" && cfg.Compare {
+		p.unread("shell", "login shell")
+	} else if current != path {
 		p.Steps = append(p.Steps, loginShellStep(c.r, cfg.User, path))
 		changed = true
 	}
@@ -210,10 +220,15 @@ func (c *linuxConfigurer) planSSHServer(cfg Config, info platform.Info, p *Plan)
 
 	unit := sshServiceName(info)
 	active := ""
-	if out, err := c.r.Output("systemctl", "is-active", unit); err == nil {
+	// is-active exits non-zero for a stopped unit but still names its state;
+	// no output at all means systemd did not answer.
+	out, err := c.r.Output("systemctl", "is-active", unit)
+	if err == nil {
 		active = strings.TrimSpace(string(out))
 	}
-	if active != "active" {
+	if cfg.Compare && err != nil && len(out) == 0 {
+		p.unread("ssh-server", "state of the "+unit+" service")
+	} else if active != "active" {
 		p.Steps = append(p.Steps, Step{
 			Domain: "ssh-server",
 			Desc:   "enable " + unit,
@@ -222,7 +237,7 @@ func (c *linuxConfigurer) planSSHServer(cfg Config, info platform.Info, p *Plan)
 		changed = true
 	}
 
-	if c.planSSHServerFirewallOpen(info, p) {
+	if c.planSSHServerFirewallOpen(cfg, info, p) {
 		changed = true
 	}
 
@@ -233,10 +248,16 @@ func (c *linuxConfigurer) planSSHServer(cfg Config, info platform.Info, p *Plan)
 
 // planSSHServerFirewallOpen appends firewalld or ufw SSH-allow steps when the
 // resolved backend lacks an ssh rule. Returns true when any step was appended.
-func (c *linuxConfigurer) planSSHServerFirewallOpen(info platform.Info, p *Plan) bool {
+func (c *linuxConfigurer) planSSHServerFirewallOpen(cfg Config, info platform.Info, p *Plan) bool {
 	if info.OS == platform.OSRedHat || info.OS == platform.OSSUSE {
 		_, lookErr := c.r.LookPath("firewall-cmd")
+		if cfg.Compare && lookErr != nil {
+			return false
+		}
 		allowed, known := c.firewalldSSHStatus(lookErr == nil)
+		if !known {
+			p.Unresolved = append(p.Unresolved, Unresolved{Domain: "ssh-server", Reason: firewalldUnreadable})
+		}
 		if !known || allowed {
 			return false
 		}
@@ -244,8 +265,14 @@ func (c *linuxConfigurer) planSSHServerFirewallOpen(info platform.Info, p *Plan)
 		return true
 	}
 
-	_, lookErr := c.r.LookPath("ufw")
-	status, known := c.ufwStatus(lookErr == nil)
+	installed := c.ufwInstalled(cfg)
+	if cfg.Compare && !installed {
+		return false
+	}
+	status, known := c.ufwStatus(installed)
+	if !known {
+		p.Unresolved = append(p.Unresolved, Unresolved{Domain: "ssh-server", Reason: ufwUnreadable})
+	}
 	if !known || ufwHasSSHRule(status) {
 		return false
 	}
@@ -319,6 +346,9 @@ func currentShellLinux(r exec.Runner, user string) string {
 	line := strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0]
 	fields := strings.Split(line, ":")
 	if len(fields) >= 7 {
+		if fields[6] == "" {
+			return "/bin/sh" // passwd(5): an empty field means /bin/sh
+		}
 		return fields[6]
 	}
 	return ""

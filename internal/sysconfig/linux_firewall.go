@@ -13,6 +13,27 @@ import (
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
+// Unresolved reasons for firewall rules an unprivileged Plan cannot read.
+const (
+	ufwUnreadable       = "ufw rules need root to read"
+	firewalldUnreadable = "firewalld rules need root to read"
+)
+
+// ufwConfPath is ufw's world-readable on/off switch.
+const ufwConfPath = "/etc/ufw/ufw.conf"
+
+// ufwConfDisabled reports whether a ufw.conf body turns ufw off. ufw reads
+// the value case-insensitively; a body without the key is not a verdict.
+func ufwConfDisabled(content []byte) bool {
+	for line := range strings.Lines(string(content)) {
+		key, val, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if ok && key == "ENABLED" {
+			return strings.EqualFold(strings.Trim(val, `"'`), "no")
+		}
+	}
+	return false
+}
+
 // planFirewall dispatches to ufw or firewalld based on the resolved firewall
 // mode and OS family.
 func (c *linuxConfigurer) planFirewall(cfg Config, info platform.Info, p *Plan) {
@@ -24,13 +45,13 @@ func (c *linuxConfigurer) planFirewall(cfg Config, info platform.Info, p *Plan) 
 		c.planFirewalld(info, p)
 		return
 	case FirewallUfw:
-		c.planUfw(info, p)
+		c.planUfw(cfg, info, p)
 		return
 	case FirewallAuto:
 		if info.OS == platform.OSRedHat || info.OS == platform.OSSUSE {
 			c.planFirewalld(info, p)
 		} else {
-			c.planUfw(info, p)
+			c.planUfw(cfg, info, p)
 		}
 		return
 	default:
@@ -46,9 +67,8 @@ func (c *linuxConfigurer) planFirewall(cfg Config, info platform.Info, p *Plan) 
 // inactive firewall — fabricating would emit allow+enable on every run and
 // break idempotency. The apply path primes sudo before Plan (see
 // FirewallPlanNeedsSudo) so a converged host still yields an empty Plan.
-func (c *linuxConfigurer) planUfw(info platform.Info, p *Plan) {
-	_, lookErr := c.r.LookPath("ufw")
-	installed := lookErr == nil
+func (c *linuxConfigurer) planUfw(cfg Config, info platform.Info, p *Plan) {
+	installed := c.ufwInstalled(cfg)
 	if !installed {
 		p.Steps = append(p.Steps, Step{
 			Domain: "firewall",
@@ -62,6 +82,13 @@ func (c *linuxConfigurer) planUfw(info platform.Info, p *Plan) {
 		// Firewall state is unreadable without privilege on this read-only
 		// path. Do not fabricate an inactive firewall.
 		p.Skipped = append(p.Skipped, "firewall")
+		u := Unresolved{Domain: "firewall", Reason: ufwUnreadable}
+		if content, err := c.fs.ReadFile(ufwConfPath); err == nil && ufwConfDisabled(content) {
+			// Reported, never planned: enabling ufw without knowing whether
+			// SSH is allowed could lock the user out.
+			u = Unresolved{Domain: "firewall", Reason: "ufw is installed but not enabled", Drift: true}
+		}
+		p.Unresolved = append(p.Unresolved, u)
 		return
 	}
 
@@ -79,6 +106,15 @@ func (c *linuxConfigurer) planUfw(info platform.Info, p *Plan) {
 			Argv:   []string{"sudo", "ufw", "--force", "enable"},
 		})
 	}
+}
+
+// ufwInstalled reports whether ufw is on PATH. A Compare plan also accepts
+// /usr/sbin/ufw, because a normal user's PATH on Debian leaves /usr/sbin out.
+func (c *linuxConfigurer) ufwInstalled(cfg Config) bool {
+	if _, err := c.r.LookPath("ufw"); err == nil {
+		return true
+	}
+	return cfg.Compare && c.fs.Exists("/usr/sbin/ufw")
 }
 
 // ufwStatus reads the current ufw status via a non-interactive
@@ -169,6 +205,7 @@ func (c *linuxConfigurer) planFirewalld(info platform.Info, p *Plan) {
 		// Do not fabricate a missing rule — that would re-add + reload on
 		// every run and break idempotency (same contract as planUfw).
 		p.Skipped = append(p.Skipped, "firewall")
+		p.Unresolved = append(p.Unresolved, Unresolved{Domain: "firewall", Reason: firewalldUnreadable})
 		return
 	}
 	if !allowed {

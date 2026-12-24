@@ -125,7 +125,8 @@ These are live, understood and accepted for now; each ships with the mitigation 
   `LookPath("snapper")` — no btrfs check, no snapper-config check — and emits `sudo snapper create` with no `-c`
   argument. Fedora ships no snapper and no config, and its btrfs layout uses bare `root`/`home` subvolumes rather than
   openSUSE's `@`. Snapshot failures are never recorded in the failure collector, so `dotf apply --snapper` exits **0**
-  having protected nothing. _Mitigation:_ `--snapper` is on the Fedora first-run checklist's DO-NOT-USE list; a
+  having protected nothing. _Mitigation:_ `dotf doctor` warns (`check.snapper.config`) when snapper or its `root`
+  config is missing on a btrfs root; `--snapper` is on the Fedora first-run checklist's DO-NOT-USE list; a
   preflight tarball is the real rollback.
 
 ## Proposing a change
