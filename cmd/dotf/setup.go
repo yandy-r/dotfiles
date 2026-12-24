@@ -307,7 +307,7 @@ func (e *realStepEngines) symlink(src string, info platform.Info) error {
 		return err
 	}
 	if e.releaseBackups == nil && plan.HasBackups() {
-		release, err := symlink.LockBackupWrites(e.home)
+		release, err := se.LockBackupWrites()
 		if err != nil {
 			return err
 		}

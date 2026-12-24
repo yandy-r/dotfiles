@@ -123,7 +123,7 @@ func TestBackupWriters_RefuseWhilePruning(t *testing.T) {
 	id := filepath.Base(mustBackupFiles(t, home, ".one"))
 	writeFile(t, user, []byte("user one, edited"))
 
-	release, err := lockBackups(home, syscall.LOCK_EX, 0)
+	release, err := lockBackups(home, syscall.LOCK_EX, 0, "")
 	if err != nil {
 		t.Fatalf("lockBackups error = %v", err)
 	}
