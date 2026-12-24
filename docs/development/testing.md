@@ -105,8 +105,15 @@ login shells read it as `~/.profile`; its `dash -l` check is compared against
 an empty-`HOME` baseline so host `/etc/profile` output cancels out. `TEST_BASH=/bin/bash`
 points the bash under test at another binary; `SHELL_STARTUP_BUDGET_MS`
 (default 1000) and `SHELL_STARTUP_RUNS` (default 5) tune the time budget.
-Both macOS CI smoke steps use a 1300 ms budget to account for hosted runner
-variability. Linux CI and local runs keep the 1000 ms default budget.
+
+A best run over the budget fails the script. `SHELL_STARTUP_BUDGET_ADVISORY=1`
+(default `0`) only warns instead, as a `::warning::` annotation under GitHub
+Actions; samples and best-of-N are still logged, and every other check still
+fails. Both macOS CI smoke steps use it with a 1300 ms budget, because hosted
+runner speed alone can exceed any tight cap. Check the annotations there when
+changing startup code. Linux CI and local runs keep the hard 1000 ms budget.
+`tests/shell/startup-budget.bats` covers both modes (Linux only, to keep the macOS
+jobs inside their timeout).
 
 `npm run test:shell` (`scripts/run-shell-tests.sh`) runs the same set CI's
 `regression` job runs: every `scripts/test-*.sh` driver, then `bats tests/shell`.
