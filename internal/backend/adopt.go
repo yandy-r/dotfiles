@@ -179,6 +179,11 @@ func dirTreesMatch(wantDir, haveDir string) (bool, error) {
 		}
 		wantSum, ok := wantFiles[rel]
 		if !ok {
+			// fontconfig (e.g. fc-cache on Ubuntu) writes a .uuid file inside
+			// font directories; ignore it when the archive itself has none.
+			if d.Name() == ".uuid" {
+				return nil
+			}
 			mismatch = true
 			return filepath.SkipAll
 		}

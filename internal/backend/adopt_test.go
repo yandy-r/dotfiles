@@ -545,6 +545,10 @@ func TestFont_AdoptAndUpdateOrAdopt(t *testing.T) {
 	if err := os.WriteFile(fontFile, []byte("font-v1"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Simulate a fontconfig-generated .uuid file left by fc-cache.
+	if err := os.WriteFile(filepath.Join(destDir, ".uuid"), []byte("1234-5678\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	before := stampOldTime(t, fontFile)
 
 	fake := exectest.NewFake()
@@ -714,6 +718,21 @@ func TestToolchain_AdoptAndUpdateOrAdopt(t *testing.T) {
 		res, err = bp.adopt(pkg, info)
 		if err != nil || res.Status != AdoptAdopted {
 			t.Fatalf("adopt(pipx match) = %+v, %v; want AdoptAdopted", res, err)
+		}
+
+		// pipx fallback when uv is on PATH but does not own the package.
+		fakeBoth := exectest.NewFake()
+		fakeBoth.AddPath("uv", "/usr/bin/uv")
+		fakeBoth.AddPath("pipx", "/usr/bin/pipx")
+		fakeBoth.AddPath("black", "/home/u/.local/bin/black")
+		fakeBoth.AddCommand("uv", []string{"tool", "list"}, []byte("ruff v0.17.6\n- ruff\n"), nil)
+		fakeBoth.AddCommand("pipx", []string{"list", "--json"},
+			[]byte(`{"venvs":{"black":{"metadata":{"main_package":{"package_version":"26.10.1"}}}}}`), nil)
+		bb := newToolchainBackend(fakeBoth, "").(*toolchainBackend)
+		bb.receipts = tempReceipts(t)
+		res, err = bb.adopt(pkg, info)
+		if err != nil || res.Status != AdoptAdopted {
+			t.Fatalf("adopt(pipx fallback with uv on PATH) = %+v, %v; want AdoptAdopted", res, err)
 		}
 
 		// Neither uv nor pipx on PATH -> mismatch (not a hard error).

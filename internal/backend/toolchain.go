@@ -684,39 +684,65 @@ func normalizePyPkg(name string) string {
 }
 
 func (b *toolchainBackend) verifyUVVersion(pkg manifest.Package) (bool, string, error) {
-	exe, err := b.pythonExecutor()
-	if err != nil {
-		return false, "neither uv nor pipx found on PATH to verify version", nil
-	}
 	wantName := normalizePyPkg(installName(pkg))
 	wantVer := strings.TrimPrefix(pkg.Tag, "v")
-	if exe == "uv" {
-		out, err := b.r.Output("uv", "tool", "list")
-		if err != nil {
-			return false, fmt.Sprintf("uv tool list failed while verifying %q", pkg.Name), nil
-		}
-		for _, raw := range strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n") {
-			if raw == "" || strings.HasPrefix(raw, " ") || strings.HasPrefix(raw, "\t") || strings.HasPrefix(raw, "-") {
-				continue
-			}
-			fields := strings.Fields(raw)
-			if len(fields) < 2 {
-				continue
-			}
-			if normalizePyPkg(fields[0]) == wantName {
-				gotVer := strings.TrimPrefix(fields[1], "v")
-				if gotVer == wantVer {
-					return true, "", nil
-				}
-				return false, fmt.Sprintf("uv has %s %s installed, want %s", fields[0], gotVer, pkg.Tag), nil
-			}
-		}
-		return false, fmt.Sprintf("uv tool list does not contain %q", installName(pkg)), nil
+
+	_, hasUV := b.r.LookPath("uv")
+	_, hasPipx := b.r.LookPath("pipx")
+	if hasUV != nil && hasPipx != nil {
+		return false, "neither uv nor pipx found on PATH to verify version", nil
 	}
 
+	var uvReason string
+	if hasUV == nil {
+		matched, found, reason := b.verifyInUV(pkg, wantName, wantVer)
+		if matched {
+			return true, "", nil
+		}
+		if found || hasPipx != nil {
+			return false, reason, nil
+		}
+		uvReason = reason
+	}
+
+	matched, found, pipxReason := b.verifyInPipx(pkg, wantName, wantVer)
+	if matched {
+		return true, "", nil
+	}
+	if found || uvReason == "" {
+		return false, pipxReason, nil
+	}
+	return false, uvReason, nil
+}
+
+func (b *toolchainBackend) verifyInUV(pkg manifest.Package, wantName, wantVer string) (matched, found bool, reason string) {
+	out, err := b.r.Output("uv", "tool", "list")
+	if err != nil {
+		return false, false, fmt.Sprintf("uv tool list failed while verifying %q", pkg.Name)
+	}
+	for _, raw := range strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n") {
+		if raw == "" || strings.HasPrefix(raw, " ") || strings.HasPrefix(raw, "\t") || strings.HasPrefix(raw, "-") {
+			continue
+		}
+		fields := strings.Fields(raw)
+		if len(fields) < 2 {
+			continue
+		}
+		if normalizePyPkg(fields[0]) == wantName {
+			gotVer := strings.TrimPrefix(fields[1], "v")
+			if gotVer == wantVer {
+				return true, true, ""
+			}
+			return false, true, fmt.Sprintf("uv has %s %s installed, want %s", fields[0], gotVer, pkg.Tag)
+		}
+	}
+	return false, false, fmt.Sprintf("uv tool list does not contain %q", installName(pkg))
+}
+
+func (b *toolchainBackend) verifyInPipx(pkg manifest.Package, wantName, wantVer string) (matched, found bool, reason string) {
 	out, err := b.r.Output("pipx", "list", "--json")
 	if err != nil {
-		return false, fmt.Sprintf("pipx list failed while verifying %q", pkg.Name), nil
+		return false, false, fmt.Sprintf("pipx list failed while verifying %q", pkg.Name)
 	}
 	var payload struct {
 		Venvs map[string]struct {
@@ -728,18 +754,18 @@ func (b *toolchainBackend) verifyUVVersion(pkg manifest.Package) (bool, string, 
 		} `json:"venvs"`
 	}
 	if err := json.Unmarshal(out, &payload); err != nil {
-		return false, fmt.Sprintf("could not parse pipx list output for %q", pkg.Name), nil
+		return false, false, fmt.Sprintf("could not parse pipx list output for %q", pkg.Name)
 	}
 	for name, venv := range payload.Venvs {
 		if normalizePyPkg(name) == wantName {
 			gotVer := strings.TrimPrefix(venv.Metadata.MainPackage.PackageVersion, "v")
 			if gotVer == wantVer {
-				return true, "", nil
+				return true, true, ""
 			}
-			return false, fmt.Sprintf("pipx has %s %s installed, want %s", name, gotVer, pkg.Tag), nil
+			return false, true, fmt.Sprintf("pipx has %s %s installed, want %s", name, gotVer, pkg.Tag)
 		}
 	}
-	return false, fmt.Sprintf("pipx list does not contain %q", installName(pkg)), nil
+	return false, false, fmt.Sprintf("pipx list does not contain %q", installName(pkg))
 }
 
 func (b *toolchainBackend) verifyGoVersion(pkg manifest.Package) (bool, string, error) {
