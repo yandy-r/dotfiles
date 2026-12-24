@@ -164,7 +164,11 @@ func Run(opts Options, info platform.Info) (Result, error) {
 		if cmpErr != nil {
 			return res, fmt.Errorf("self-update: compare %q and %q: %w", current, wanted, cmpErr)
 		}
-		res.Available = cmp < 0 || (pinned && cmp != 0)
+		res.Available = cmp < 0
+		if pinned {
+			// Identity, not precedence: +build metadata does not affect precedence.
+			res.Available = current != wanted
+		}
 	}
 
 	// --check and --dry-run are pure reports: no download, no replace, exit 0 —

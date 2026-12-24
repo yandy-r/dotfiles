@@ -248,7 +248,12 @@ func swapBinary(exe, newBinary string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(old) }()
+	keepOld := false
+	defer func() {
+		if !keepOld {
+			_ = os.Remove(old)
+		}
+	}()
 
 	if err := os.Rename(staged, exe); err != nil {
 		if errors.Is(err, fs.ErrPermission) {
@@ -259,7 +264,9 @@ func swapBinary(exe, newBinary string) error {
 	if err := os.Rename(old, previousPath(exe)); err != nil {
 		err = fmt.Errorf("self-update: keep the previous binary: %w", err)
 		if undoErr := os.Rename(old, exe); undoErr != nil {
-			return errors.Join(err, fmt.Errorf("self-update: restore %q: %w", exe, undoErr))
+			keepOld = true // the only copy left of the replaced binary
+			return errors.Join(err, fmt.Errorf("self-update: restore %q: %w; the replaced binary is at %s",
+				exe, undoErr, old))
 		}
 		return err
 	}

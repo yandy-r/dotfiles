@@ -93,10 +93,19 @@ func Do(req *http.Request) (*http.Response, error) {
 	if c.Transport == nil {
 		c.Transport = transport
 	}
+	c.Transport = idleTransport{c.Transport}
 	c.CheckRedirect = checkRedirect
+	return c.Do(req)
+}
 
+// idleTransport puts the idle timeout on every response body. It wraps the
+// transport, not the client, because the client drains redirect bodies itself.
+// Each hop has its own cancel, so closing one body never affects the next hop.
+type idleTransport struct{ base http.RoundTripper }
+
+func (t idleTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancelCause(req.Context())
-	resp, err := c.Do(req.WithContext(ctx))
+	resp, err := t.base.RoundTrip(req.WithContext(ctx))
 	if err != nil {
 		cancel(nil)
 		return nil, err

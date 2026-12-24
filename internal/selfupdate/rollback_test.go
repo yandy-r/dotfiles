@@ -169,7 +169,7 @@ func TestRun_UndoesSwapWhenPreviousCannotBeKept(t *testing.T) {
 }
 
 func TestRun_PinnedVersion(t *testing.T) {
-	serveTags(t, "v0.1.0", "v0.2.0", "v0.3.0")
+	serveTags(t, "v0.1.0", "v0.2.0", "v0.3.0", "v0.2.0+build.2")
 	withVersion(t, "0.2.0")
 	orig := latestRelease
 	latestRelease = func(string) (string, error) {
@@ -184,6 +184,7 @@ func TestRun_PinnedVersion(t *testing.T) {
 	}{
 		{"v0.1.0", "0.1.0", true}, // downgrade, no --force needed
 		{"0.3.0", "0.3.0", true},  // the leading v is optional
+		{"v0.2.0+build.2", "0.2.0+build.2", true},
 		{"v0.2.0", "0.2.0", false},
 	} {
 		t.Run(tc.pin, func(t *testing.T) {

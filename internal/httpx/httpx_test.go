@@ -179,3 +179,36 @@ func TestGet_CapsRedirects(t *testing.T) {
 		t.Errorf("err = %v after %d requests, want a stop after %d", err, hits, maxRedirects)
 	}
 }
+
+// The client drains a redirect's body before following it, so a stall there
+// must be bounded too.
+func TestGet_StalledRedirectBodyDoesNotHang(t *testing.T) {
+	setIdle(t, 100*time.Millisecond)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/final" {
+			_, _ = io.WriteString(w, "body")
+			return
+		}
+		w.Header().Set("Location", "/final")
+		w.Header().Set("Content-Length", "1")
+		w.WriteHeader(http.StatusFound)
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	orig := http.DefaultClient
+	http.DefaultClient = srv.Client()
+	t.Cleanup(func() { http.DefaultClient = orig })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	t.Cleanup(WithContext(ctx))
+
+	resp, err := Get(srv.URL)
+	if err != nil {
+		t.Fatalf("Get err = %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if got, err := io.ReadAll(resp.Body); err != nil || string(got) != "body" {
+		t.Errorf("body = %q, err = %v", got, err)
+	}
+}
