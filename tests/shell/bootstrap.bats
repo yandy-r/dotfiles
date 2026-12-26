@@ -5,7 +5,7 @@ load test_helper
 
 # exec_dotf is bootstrap.sh's last step. These tests lift that function out of
 # the real script and run it under POSIX sh against a stub dotf that reports
-# DOTFILES_ROOT and its argv, so nothing downloads or builds (YAN-1299).
+# DOTFILES_ROOT and its argv, so nothing downloads or builds.
 setup() {
 	STUB_TMP="$BATS_TEST_TMPDIR/tmp"
 	CLONE="$BATS_TEST_TMPDIR/clone"
@@ -55,7 +55,7 @@ run_exec_dotf() {
 }
 
 # set_repo parses --repo. Lift it, validate_repo_slug and die out of the real
-# script and run them under POSIX sh (YAN-1334).
+# script and run them under POSIX sh.
 run_set_repo() {
 	sed -n -e '/^die() {$/,/^}$/p' -e '/^validate_repo_slug() {$/,/^}$/p' -e '/^set_repo() {$/,/^}$/p' \
 		"$REPO_ROOT/bootstrap.sh" >"$BATS_TEST_TMPDIR/set_repo.sh"

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # extract decompresses single-file formats (.gz, .bz2, .xz, .Z) into the
-# new folder and keeps the original archive (YAN-2490).
+# new folder and keeps the original archive.
 
 load test_helper
 

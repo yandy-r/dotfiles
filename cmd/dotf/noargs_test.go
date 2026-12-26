@@ -11,7 +11,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/exec/exectest"
 )
 
-// TestNoArgCommands_RejectStrayArgument covers YAN-2728: a command that takes
+// TestNoArgCommands_RejectStrayArgument covers that a command taking
 // no positional arguments must exit 2 on one before it reads or changes
 // anything. Before the fix the flag parser stopped at the stray word, so
 // `dotf link extra --dry-run` dropped --dry-run and linked for real.

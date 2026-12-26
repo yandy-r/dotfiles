@@ -7,7 +7,7 @@
 // DOTFILES_CONTAINER, ...): `dotf platform --write` renders it to the platform
 // env cache that common/platform.sh loads. The shell detect_* functions are
 // only the fallback when dotf and the cache are absent, so the string values
-// here and theirs MUST stay identical (see issue #4).
+// here and theirs MUST stay identical.
 package platform
 
 // OS identifies the canonical operating system / distro family, mirroring

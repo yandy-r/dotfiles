@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # scripts/secrets-policy-check.sh fails on the retired encrypted-env tool, its
 # key variables and key file, tracked env files, and op/*.env templates holding
-# literal values; it passes on op:// references (YAN-2498). Each case runs the
+# literal values; it passes on op:// references. Each case runs the
 # check against a throwaway git repository.
 
 load test_helper

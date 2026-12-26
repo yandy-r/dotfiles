@@ -26,7 +26,7 @@ func TestWithContext_Cancel_KillsProcessGroup(t *testing.T) {
 
 // TestWithContext_Cancel_ForegroundTTY_KillsDescendants is the same check in
 // the foreground-terminal mode, where the child shares dotf's process group
-// and a cancel kills the process tree instead (YAN-1325).
+// and a cancel kills the process tree instead.
 func TestWithContext_Cancel_ForegroundTTY_KillsDescendants(t *testing.T) {
 	forceForegroundTTY(t, true)
 	testCancelKillsGrandchild(t)
@@ -110,7 +110,7 @@ func testCancelKillsGrandchild(t *testing.T) {
 	}
 }
 
-// TestWithContext_Cancel_SudoRelaysSIGTERM is the YAN-2538 regression pin: a
+// TestWithContext_Cancel_SudoRelaysSIGTERM is the regression pin: a
 // canceled sudo child gets SIGTERM, which it relays to its root-owned command,
 // before any SIGKILL. A fake sudo stands in for the real one, which
 // TestWithContext_Cancel_RealSudo covers.

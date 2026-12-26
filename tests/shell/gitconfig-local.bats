@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Regression tests for common/gitconfig host-only settings (YAN-2751):
+# Regression tests for common/gitconfig host-only settings:
 # machine-specific values such as coderabbit.machineId must never be committed
 # in common/gitconfig; hosts set them in ~/.gitconfig.local via [include].
 

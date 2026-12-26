@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# --lua-version / --rocks-version used to abort on readonly defaults (YAN-1395).
+# --lua-version / --rocks-version used to abort on readonly defaults.
 
 load test_helper
 
@@ -58,7 +58,7 @@ run_installer() {
 	[[ $output == *"--rocks-version requires a value"* ]] || fail "$output"
 }
 
-# macOS: install and uninstall share one formula list (YAN-1397). brew is a
+# macOS: install and uninstall share one formula list. brew is a
 # stub over a fake installed set ($INSTALLED); every call is logged.
 run_macos() {
 	INSTALLED="${INSTALLED-}" FAIL="${FAIL-}" run bash -c '

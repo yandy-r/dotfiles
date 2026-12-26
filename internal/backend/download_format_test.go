@@ -41,7 +41,7 @@ func serveVerified(t *testing.T, payload []byte, asset string) (string, error) {
 	return destDir, fetchVerifyExtract(srv.URL+"/"+asset, sha256Hex(payload), destDir, asset)
 }
 
-// TestDownload_UnsupportedArchiveFailsClosed is the YAN-1409 regression: an
+// TestDownload_UnsupportedArchiveFailsClosed is the regression: an
 // xz/zstd/7z archive (or unrecognized content) used to be classified "binary"
 // and installed verbatim, still compressed, as an executable. It must now fail
 // with *UnsupportedFormatError and leave nothing in destDir.

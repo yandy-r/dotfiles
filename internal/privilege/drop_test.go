@@ -152,7 +152,7 @@ func TestLookupGroupIDs_currentUserIncludesPasswdGID(t *testing.T) {
 	}
 }
 
-// TestDropper_cancelKillsCommand is the YAN-2539 regression pin: a canceled
+// TestDropper_cancelKillsCommand is the regression pin: a canceled
 // context stops the in-flight command and its children promptly. As root (CI's
 // Fedora container job) it covers the credential drop; otherwise the direct run.
 func TestDropper_cancelKillsCommand(t *testing.T) {

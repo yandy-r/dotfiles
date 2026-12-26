@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Tests for bin/install-tmux-sessionizer.sh (YAN-1402): without cargo the
+# Tests for bin/install-tmux-sessionizer.sh: without cargo the
 # installer must fail, so the custom-script backend does not report tms as
 # installed; an existing tms and an available cargo keep working.
 # Hermetic: HOME is the test tmpdir and PATH holds only stub tools.

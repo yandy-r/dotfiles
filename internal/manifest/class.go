@@ -6,7 +6,7 @@ import (
 )
 
 // Class is a package's update-policy bucket: the governance vocabulary the
-// lockfile (#46) and a future update verb consume to decide whether an artifact
+// lockfile and a future update verb consume to decide whether an artifact
 // is checksum-locked, re-resolved to latest, or deferred to an external
 // authority. The vocabulary is intentionally capped at three values.
 type Class string

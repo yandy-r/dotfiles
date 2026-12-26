@@ -75,7 +75,7 @@ func assertUnchangedBinary(t *testing.T, path string, before os.FileInfo) {
 	}
 }
 
-// TestRunInstall_Adopt_EndToEnd_SingleCommand is the YAN-2531 acceptance test:
+// TestRunInstall_Adopt_EndToEnd_SingleCommand is the acceptance test:
 // on a host with pre-receipt installs across multiple intents (bare binary,
 // archive binary, exact-version uv and mise toolchain packages, plus an older
 // mismatched binary, a foreign binary, a missing package, and a non-receipt

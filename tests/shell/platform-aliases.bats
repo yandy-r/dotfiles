@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Tests for aliases in common/aliases.sh that were wrong on one platform or
-# shadowed a real command (YAN-1433): topc/topm and free branch on the
+# shadowed a real command: topc/topm and free branch on the
 # platform, rmdir and dd are left alone, and chrome passes its arguments on.
-# Also cleanup-temp, which must never glob /tmp (YAN-1440).
+# Also cleanup-temp, which must never glob /tmp.
 
 load test_helper
 

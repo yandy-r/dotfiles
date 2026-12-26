@@ -168,7 +168,7 @@ func DefaultTable() []LinkSpec {
 		{Src: "launchers/applications/gedit-float.desktop", Dest: ".local/share/applications/gedit-float.desktop", Facet: FacetHyprland},
 		{Src: "launchers/applications/wifi-tui.desktop", Dest: ".local/share/applications/wifi-tui.desktop", Facet: FacetHyprland},
 
-		// linux_configs (Linux family — ADR-12: the unit is not Arch-specific)
+		// linux_configs (Linux family: the unit is not Arch-specific)
 		{Src: "common/systemd/user/tmux.service", Dest: ".config/systemd/user/tmux.service", Facet: FacetLinux},
 		{Src: "claude-desktop/claude-desktop-flags.conf", Dest: ".config/claude-desktop-flags.conf", Facet: FacetLinux},
 		{Src: "launchers/applications/securecrt-url.desktop", Dest: ".local/share/applications/securecrt-url.desktop", Facet: FacetLinux},

@@ -255,7 +255,7 @@ func TestRunLink_NoPruneLeavesOrphan(t *testing.T) {
 	}
 }
 
-// TestRunLink_ReplaceBucket pins YAN-1336: a link that replaces a real file is
+// TestRunLink_ReplaceBucket pins that a link that replaces a real file is
 // reported on link.replace=, and only a symlink retarget lands on link.repoint=.
 func TestRunLink_ReplaceBucket(t *testing.T) {
 	repoRoot := t.TempDir()

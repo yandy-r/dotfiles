@@ -9,7 +9,7 @@ import (
 )
 
 // jsonFieldPkg is a pinned release-API package: url is a JSON endpoint whose
-// download_url field names the real artifact (YAN-1412).
+// download_url field names the real artifact.
 func jsonFieldPkg(sha string) manifest.Package {
 	return manifest.Package{
 		Name:         "app",

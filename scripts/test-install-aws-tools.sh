@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic failure-propagation tests for bin/install-aws-tools.sh (YAN-1388).
+# Hermetic failure-propagation tests for bin/install-aws-tools.sh.
 # Never downloads anything or touches the host: curl, unzip, sudo and uname are
 # stubs on a PATH that excludes any real aws/sam/ecs-cli and package managers.
 set -euo pipefail

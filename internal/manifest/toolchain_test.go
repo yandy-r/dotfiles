@@ -367,7 +367,7 @@ func repoMiseTools(t *testing.T) map[string]any {
 // provides, or the package name) is also a key of the repo config's [tools].
 // mise installs every repo pin on every host, so such a command would have two
 // installers with independent versions, and shim order would decide which one
-// runs (YAN-1375: railway and stripe).
+// runs (railway and stripe).
 func npmDoubleOwned(pkgs []manifest.Package, tools map[string]any) []string {
 	var out []string
 	for _, p := range pkgs {

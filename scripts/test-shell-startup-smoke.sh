@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic shell startup smoke tests (YAN-1346):
+# Hermetic shell startup smoke tests:
 #   1. syntax: bash -n over the bash rc files, zsh -n over the zsh rc files.
 #   2. startup stderr is empty for zsh -i, bash -i and bash -l -i under env -i
 #      with a temp HOME whose rc files symlink this checkout (the same links
@@ -21,7 +21,7 @@
 #      ~/.profile (-> bash/profile) prints only `ok` with empty stderr; and
 #      `dash -l -c 'echo ok'` matches an empty-HOME `dash -l` baseline (so the
 #      host's /etc/profile cannot fail it). Both without and with
-#      ~/.atuin/bin/env (YAN-1559).
+#      ~/.atuin/bin/env.
 # zsh cases are skipped when zsh is absent; dash cases when dash is absent.
 #
 # TEST_BASH (optional): absolute path of the bash binary under test; defaults

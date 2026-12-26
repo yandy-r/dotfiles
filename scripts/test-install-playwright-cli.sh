@@ -188,7 +188,7 @@ test_dry_run_changes_nothing() {
 
 # setup_mise_case simulates a host with no usable Node: the node on PATH is an
 # unconfigured mise shim that fails, and a fake mise installs a working node
-# under $TMP_DIR/mise-node when asked (YAN-2737).
+# under $TMP_DIR/mise-node when asked.
 setup_mise_case() {
   setup_case
   export DOTFILES_MISE_CONFIG="$TMP_DIR/repo/mise/config.toml"

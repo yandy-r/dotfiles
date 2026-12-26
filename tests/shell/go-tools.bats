@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Tests for the .golangci.yml template written by bin/go-tools.sh --generate
-# (also used by `style.sh init --go`) (YAN-1406):
+# (also used by `style.sh init --go`):
 #   - the template declares version "2" and keeps the _test.go errcheck
 #     exclusion under the v2 key linters.exclusions.rules, not the v1-only
 #     issues.exclude-rules that golangci-lint v2 rejects;

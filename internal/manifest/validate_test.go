@@ -964,7 +964,7 @@ names = { pacman = "tool" }
 os = "omarchy"`, wantErr: ""},
 		// The lock records only os/arch and an Omarchy host locks as plain
 		// arch, so a pinned package gated on os = "omarchy" could never get a
-		// lock entry and would fail closed at install (YAN-3528).
+		// lock entry and would fail closed at install.
 		{name: "omarchy rejected on a pinned package", pkg: `
 name = "tool"
 backend = "github-release"

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared setup for the tests/shell bats suite (YAN-1346). Loaded by every
+# Shared setup for the tests/shell bats suite. Loaded by every
 # *.bats file via `load test_helper`.
 #
 # The suite is hermetic: it never depends on the host OS. Platform behaviour is

@@ -1,14 +1,14 @@
 name: Close external PRs
 
 # dotfiles is a personal setup: pull requests from anyone but the owner are
-# closed with a pointer to forking (YAN-2620). Bots (Dependabot and other
+# closed with a pointer to forking. Bots (Dependabot and other
 # [bot] users) are left alone, and so is a PR the owner reopens by hand.
 #
 # pull_request_target runs in the base repo with a write token, so this job
 # never checks out or runs PR code, and no PR-controlled text (title, body,
 # branch) reaches the shell: only the PR number and repo name, via env.
 #
-# Repo setting this workflow needs (YAN-3139): since Dec 2 2026 GitHub blocks
+# Repo setting this workflow needs: since Dec 2 2026 GitHub blocks
 # pull_request_target in public repos unless an Actions event policy allows
 # it. A blocked run ends in startup_failure with 0 jobs and adds no check to
 # the PR, so the PR still looks green while this guard never runs. The YAML

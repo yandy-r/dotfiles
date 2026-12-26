@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression tests for the cached platform predicates (YAN-1340):
+# Regression tests for the cached platform predicates:
 #   - common/platform.sh's is_macos, is_linux, is_wsl, is_container, is_arm64
 #     and is_x86_64 answer from DOTFILES_OS / DOTFILES_CONTAINER / DOTFILES_ARCH
 #     (exported by setup_platform_env) without calling any detect_* function.

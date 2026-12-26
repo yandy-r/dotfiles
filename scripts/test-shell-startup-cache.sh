@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression tests for shell startup cost (YAN-1339, YAN-1451):
+# Regression tests for shell startup cost:
 #   - common/cached-eval.sh: tool init output (zoxide, atuin, starship, direnv,
 #     thefuck) is generated once, sourced from the cache on later starts, and
 #     regenerated only for the tool whose binary or config changed. Failures
@@ -12,7 +12,7 @@
 #     ~/.docker/completions, ~/.grok/completions/zsh) are registered and win.
 #     A second home simulates Debian/Ubuntu's system-rc compinit: the dotfiles
 #     re-run it once into ~/.zcompdump-dotfiles, which then stays stable.
-#   - carapace (YAN-1536): `_carapace` output is cached too, its completions are
+#   - carapace: `_carapace` output is cached too, its completions are
 #     registered on cached starts, and it is regenerated when the binary, specs,
 #     choices, CARAPACE_* variables or the date change. Its shim dir is on PATH
 #     exactly once, in nested shells too.

@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Probe code expands in the child shell, not in Bats.
 # shellcheck disable=SC2016
-# YAN-1427: python_venv (common/tools.sh) activates the nearest ancestor .venv,
+# python_venv (common/tools.sh) activates the nearest ancestor .venv,
 # keeps it active in project subdirectories, deactivates it only after leaving
 # the project, and never deactivates a venv the user activated by hand.
 # Hermetic: the venvs are fixture activate scripts under $BATS_TEST_TMPDIR.

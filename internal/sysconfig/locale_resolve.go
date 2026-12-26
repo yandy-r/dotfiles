@@ -5,8 +5,8 @@ import "strings"
 // normalizeLocale canonicalizes a locale string for comparison: it lowercases,
 // strips all whitespace, and treats "utf-8" == "utf8", so
 // "en_us.utf-8" == "en_US.UTF-8". This mirrors the case/hyphen-insensitive
-// matching common/exports.sh:locale_exists performs (see WS-SHELL / ADR-14,
-// which fixed the shell side to collapse the codeset separator the same way).
+// matching common/exports.sh:locale_exists performs (which collapses
+// the codeset separator the same way).
 func normalizeLocale(s string) string {
 	n := strings.ToLower(s)
 	n = strings.Join(strings.Fields(n), "")
@@ -62,7 +62,7 @@ func resolveLocale(requested string, avail []byte) string {
 // Only real entries are candidates: a single "#", then at most one space, then
 // exactly "<locale> <charset>". Arch writes entries as "#en_US.UTF-8 UTF-8"
 // and Debian as "# en_US.UTF-8 UTF-8"; Arch's header examples
-// ("#  en_US.UTF-8 UTF-8", two spaces) never match (YAN-1333). The unspaced
+// ("#  en_US.UTF-8 UTF-8", two spaces) never match. The unspaced
 // form wins over the spaced one, and only the first entry of that form is
 // uncommented, so the file never gains a duplicate active line. When target
 // is already active the file is left alone.

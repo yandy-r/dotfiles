@@ -101,7 +101,7 @@ if [[ "${BASH_VERSION%%.*}" -ge 4 ]] 2>/dev/null || [[ -n "$ZSH_VERSION" ]]; the
     )
     fi
 
-# Print the keys of the named associative array, one per line (YAN-1437).
+# Print the keys of the named associative array, one per line.
 # Key expansion differs by shell: bash uses ${!ARRAY[@]}, which zsh rejects
 # as a bad substitution; zsh uses ${(k)ARRAY}. An unset or empty array prints
 # nothing. Callers iterate with: for key in $(_tools_keys ARRAY); do ...
@@ -429,7 +429,7 @@ setup_modern_alternatives() {
     # Enhanced diff. The git side (core.pager, interactive.diffFilter, [delta])
     # lives in common/gitconfig; never write it from here: ~/.gitconfig is a
     # symlink to that tracked file, and a `git config --global` on every shell
-    # start rewrites it and races on its lock file (YAN-1436).
+    # start rewrites it and races on its lock file.
     if tool_exists delta; then
         export GIT_PAGER="delta"
     fi

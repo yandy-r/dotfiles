@@ -39,7 +39,7 @@ var rollbackInfo = platform.Info{
 	Codename: "trixie", UbuntuCodename: "trixie", BaseDistro: "debian", BaseCodename: "trixie",
 }
 
-// TestRepoBackend_Install_AptUpdateFailureRollsBack is the YAN-1411 repro
+// TestRepoBackend_Install_AptUpdateFailureRollsBack is the repro
 // (TestZZ_AptUpdateFailureLeavesSources): when apt-get update fails, the
 // sources file and keyring installAPT just wrote must not stay behind, or every
 // later apt-get update on the host (and every following apt-repo package in
@@ -260,8 +260,8 @@ func TestRepoBackend_Install_AptInstallFailureKeepsRepo(t *testing.T) {
 
 // TestEmbeddedManifest_AptRepoSuitesPerDistro renders the real docker-ce and
 // dropbox repo lines for each supported apt host and pins the URL + suite:
-// every one must name a dists/<suite> the vendor publishes (verified live for
-// YAN-1411), never an Ubuntu path with a Debian or Mint codename.
+// every one must name a dists/<suite> the vendor publishes (verified
+// live), never an Ubuntu path with a Debian or Mint codename.
 func TestEmbeddedManifest_AptRepoSuitesPerDistro(t *testing.T) {
 	t.Parallel()
 

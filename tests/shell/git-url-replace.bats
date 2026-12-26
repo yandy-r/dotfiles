@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Tests for bin/git-url-replace.sh (YAN-1407): only remote.<name>.url and
+# Tests for bin/git-url-replace.sh: only remote.<name>.url and
 # pushurl values are rewritten, every supported URL form becomes a valid
 # scp-like URL, and "Modified" counts only files whose values changed.
 # Hermetic: every config lives in the test tmpdir.

@@ -163,7 +163,7 @@ func fetchSHA256(url string) (string, error) {
 // callers that must fail closed (e.g. self-update) MUST reject an empty want
 // BEFORE calling this. It is exported so internal/selfupdate reuses the exact
 // same digest-compare primitive bootstrap.sh mirrors, keeping the checksum
-// contract in one Go place (issue #53).
+// contract in one Go place.
 func VerifySHA256(hasher hash.Hash, wantSHA256 string) error {
 	if wantSHA256 == "" {
 		return nil
@@ -394,7 +394,7 @@ func bz2OutputName(assetName string) string {
 // ExtractTarGz extracts the gzip-compressed tar archive at archivePath into
 // destDir, applying the same path-traversal guard (safeExtractPath) as every
 // other extractor here. It is exported so internal/selfupdate reuses this exact
-// extraction primitive rather than duplicating archive handling (issue #53).
+// extraction primitive rather than duplicating archive handling.
 func ExtractTarGz(archivePath, destDir string) error {
 	f, err := os.Open(archivePath)
 	if err != nil {

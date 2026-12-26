@@ -288,7 +288,7 @@ func TestVerifyRPMSignatureParsing(t *testing.T) {
 }
 
 // TestPkgURLFormatInference checks the backend infers format exactly as the
-// validator does (YAN-1415): a query string or uppercase extension on the url
+// validator does: a query string or uppercase extension on the url
 // must still resolve rpm/deb, so a validated entry is not silently skipped.
 // An explicit format always wins.
 func TestPkgURLFormatInference(t *testing.T) {

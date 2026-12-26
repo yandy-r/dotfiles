@@ -3,9 +3,8 @@
 # GNU utilities (macOS) installer
 # ================================================================
 # Installs GNU coreutils/findutils and friends via Homebrew on macOS so the
-# shell config's GNU-tool assumptions hold, mirroring the legacy bootstrap.sh
-# install_gnu_utilities() step. A no-op on non-macOS / non-Homebrew hosts, where
-# these tools are already the system default. Idempotent: already-installed
+# shell config's GNU-tool assumptions hold.
+# A no-op on non-macOS / non-Homebrew hosts, where these tools are already the system default. Idempotent: already-installed
 # formulae are skipped.
 # ================================================================
 

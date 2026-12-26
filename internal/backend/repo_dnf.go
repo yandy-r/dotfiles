@@ -325,7 +325,7 @@ func (b *repoBackend) installRepoTempFile(dest string, body []byte) error {
 // enableCOPR installs the copr plugin the host's dnf generation ships under
 // and enables the project. The plugin package was renamed between dnf4
 // (dnf-plugins-core) and dnf5 (dnf5-plugins), so the generation is probed
-// first (ADR-7).
+// first.
 func (b *repoBackend) enableCOPR(slug string, info platform.Info) error {
 	plugin := "dnf-plugins-core"
 	if b.dnfMajor(info) >= 5 {

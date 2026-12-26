@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Tests for cleanup_shell_config_modifications in bin/lib/installer.sh
-# (YAN-1392). The function used to be copy-pasted into install-claude.sh,
+# Tests for cleanup_shell_config_modifications in bin/lib/installer.sh.
+# The function used to be copy-pasted into install-claude.sh,
 # install-atuin.sh and install-coderabbit.sh as
 #   sed -i.tmp ... "$config" || grep -v ... > "$config.tmp" && mv "$config.tmp" "$config"
 # which bash parses as (sed || grep) && mv: on success mv put sed's backup of

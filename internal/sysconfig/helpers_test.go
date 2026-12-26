@@ -21,7 +21,7 @@ func TestHostsNeedsUpdate(t *testing.T) {
 		{name: "wrong hostname", content: "127.0.0.1 localhost\n127.0.1.1 old\n", host: "web01", want: true},
 		{name: "already correct", content: "127.0.0.1 localhost\n127.0.1.1 web01\n", host: "web01", want: false},
 		{name: "tab separated correct", content: "127.0.1.1\tweb01\n", host: "web01", want: false},
-		// YAN-1332: the Debian installer writes the FQDN first and the short
+		// The Debian installer writes the FQDN first and the short
 		// name as an alias; that line already carries the hostname.
 		{name: "fqdn first short alias", content: "127.0.1.1\tweb01.example.lan web01\n", host: "web01", want: false},
 		{name: "name only in comment", content: "127.0.1.1\told # web01\n", host: "web01", want: true},
@@ -61,7 +61,7 @@ func TestRenderHosts_ReplacesNotDuplicates(t *testing.T) {
 	}
 }
 
-// TestRenderHosts_PreservesFQDNAlias pins YAN-1332: a rewrite of the
+// TestRenderHosts_PreservesFQDNAlias pins that a rewrite of the
 // 127.0.1.1 line keeps the host's domain instead of collapsing the line to the
 // bare short name, so `hostname -f` keeps resolving.
 func TestRenderHosts_PreservesFQDNAlias(t *testing.T) {
@@ -332,7 +332,7 @@ func TestUncommentLocaleGen(t *testing.T) {
 		}
 	})
 
-	// YAN-1333: Arch's stock header lists examples as "#  en_US.UTF-8 UTF-8"
+	// Arch's stock header lists examples as "#  en_US.UTF-8 UTF-8"
 	// (hash, two spaces); only the real "#en_US.UTF-8 UTF-8" entry may change.
 	t.Run("arch header examples stay commented", func(t *testing.T) {
 		t.Parallel()

@@ -12,7 +12,7 @@ import (
 // A lock row is keyed by package name only. resolveArtifactLocked must honor it
 // only while its backend, tag and URL still describe the manifest package;
 // otherwise a tag bump or an overlay would install the lock's old (or a hybrid)
-// artifact (YAN-1408).
+// artifact.
 func TestResolveArtifactLocked_StaleRow(t *testing.T) {
 	info := platform.Info{OS: platform.OSRedHat, Arch: platform.ArchX86_64}
 	osTok, archTok := releaseTokens(info)

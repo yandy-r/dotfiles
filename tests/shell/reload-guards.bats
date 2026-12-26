@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Tests for the per-process rc reload guards in bash/bashrc, bash/bash_profile
-# and bash/profile (YAN-1346):
+# and bash/profile:
 #   - a nested `bash -i` (or `bash -l`) started from an interactive bash that
 #     already ran the rc files still loads its own config (the guards are
 #     per-PID and never exported, so no inherited value can block a child);

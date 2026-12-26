@@ -2,10 +2,9 @@
 # ================================================================
 # tmux-sessionizer (tms) installer
 # ================================================================
-# Installs the `tms` tmux-sessionizer binary via cargo, mirroring the legacy
-# bootstrap.sh install_tmux_sessionizer() step. Requires the Rust toolchain
-# (provisioned by the `runtimes` intent / bin/install-rust.sh). Idempotent: a
-# present `tms` is left untouched.
+# Installs the `tms` tmux-sessionizer binary via cargo.
+# Requires the Rust toolchain (provisioned by the `runtimes` intent /
+# bin/install-rust.sh). Idempotent: a present `tms` is left untouched.
 # https://github.com/jrmoulton/tmux-sessionizer
 # ================================================================
 
@@ -35,7 +34,7 @@ main() {
     fi
 
     # Fail, not skip: a 0 exit makes the custom-script backend report the
-    # package ok although tms was never installed (YAN-1402).
+    # package ok although tms was never installed.
     if ! ensure_cargo; then
         log "cargo not found; install the Rust toolchain first (--intent runtimes)."
         return 1

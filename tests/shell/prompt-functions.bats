@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # extract and killall_name prompt and act the same way in bash and zsh:
 # zsh's `read -p` means "read from the coprocess", and zsh does not
-# word-split an unquoted PID list (YAN-1424).
+# word-split an unquoted PID list.
 
 load test_helper
 

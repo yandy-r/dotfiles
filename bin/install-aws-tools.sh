@@ -141,7 +141,7 @@ install_aws_cli() {
     fi
 
     # main() calls this as `if ! install_tool ...`, which disables errexit
-    # inside the function, so every step must check its own status (YAN-1388).
+    # inside the function, so every step must check its own status.
     local arch url temp_dir
     arch=$(detect_arch)
 

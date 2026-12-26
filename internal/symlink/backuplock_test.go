@@ -15,7 +15,7 @@ import (
 // flock conflicts between two opens of the same file even inside one process,
 // so these tests exercise the real lock without spawning a second dotf.
 
-// TestPruneBackups_CannotRemoveSetApplyIsWriting runs the race from YAN-1448:
+// TestPruneBackups_CannotRemoveSetApplyIsWriting runs this race:
 // prune --keep 0 while Apply sits between creating its backup dir and writing
 // the manifest. A FIFO at the second dest holds Apply there, inside its copy.
 func TestPruneBackups_CannotRemoveSetApplyIsWriting(t *testing.T) {

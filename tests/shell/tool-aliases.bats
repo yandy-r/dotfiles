@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Tests for guarded tool aliases and Debian/Ubuntu tool names (YAN-1345):
+# Tests for guarded tool aliases and Debian/Ubuntu tool names:
 #   - kubectl aliases exist only when kubectl is on PATH;
 #   - bat/fd resolve through batcat/fdfind when only those names exist;
 #   - with real bat/fd present the alias text and env values are unchanged,

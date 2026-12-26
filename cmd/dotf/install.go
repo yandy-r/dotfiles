@@ -700,7 +700,7 @@ func packagesForIntents(m *manifest.Manifest, intents []string) []manifest.Packa
 }
 
 // filterPackages narrows a package set with the package-level --only/--skip
-// flags so a single tool can be provisioned or verified in isolation (#42). Its
+// flags so a single tool can be provisioned or verified in isolation. Its
 // semantics, in order:
 //
 //   - Validate: every name in only and in skip must name a package the manifest

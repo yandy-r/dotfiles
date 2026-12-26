@@ -465,8 +465,8 @@ func TestApply_Zed_CopyNotSymlink(t *testing.T) {
 	})
 }
 
-// TestApply_SymlinkedParentIntoRepo_RepoFileUntouched reproduces YAN-1328:
-// with ~/.config/zed -> $REPO/zed, a full apply must leave the repo's keymap
+// TestApply_SymlinkedParentIntoRepo_RepoFileUntouched reproduces a
+// linked parent: with ~/.config/zed -> $REPO/zed, a full apply must leave the repo's keymap
 // and settings as regular files with their original bytes, and Validate must
 // agree with Plan that the dest is already correct (no BrokenLinkError).
 func TestApply_SymlinkedParentIntoRepo_RepoFileUntouched(t *testing.T) {
@@ -550,7 +550,7 @@ func TestApply_ParentSwappedAfterPlan_Refused(t *testing.T) {
 	}
 }
 
-// TestApply_ZedCopy_BackupAndIdempotence covers YAN-1327/YAN-1369: a differing
+// TestApply_ZedCopy_BackupAndIdempotence covers that a differing
 // user settings file is backed up before overwrite, and a converged rerun
 // reports zero applied actions.
 func TestApply_ZedCopy_BackupAndIdempotence(t *testing.T) {
@@ -613,7 +613,7 @@ func TestApply_ZedCopy_BackupAndIdempotence(t *testing.T) {
 	}
 }
 
-// TestApply_RelativeRepoRoot_AbsoluteLinks reproduces YAN-1329: a relative
+// TestApply_RelativeRepoRoot_AbsoluteLinks covers that a relative
 // repo root must still produce absolute link targets that resolve from $HOME.
 func TestApply_RelativeRepoRoot_AbsoluteLinks(t *testing.T) {
 	base := t.TempDir()

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Every scripts/test-*.sh driver runs both locally (scripts/run-shell-tests.sh,
-# `npm run test:shell`) and in CI (.github/workflows/shell.yml) (YAN-1442).
+# `npm run test:shell`) and in CI (.github/workflows/shell.yml).
 
 load test_helper
 

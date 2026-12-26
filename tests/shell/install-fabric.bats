@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Tests for bin/install-fabric.sh (YAN-1398): on Arch, --update and
+# Tests for bin/install-fabric.sh: on Arch, --update and
 # --uninstall pass the headless flags to paru/yay when NON_INTERACTIVE is set
 # (--noconfirm, plus --needed for -S), matching the install path, and leave the
 # argv unchanged for interactive runs.

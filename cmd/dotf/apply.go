@@ -188,7 +188,7 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 		return 2
 	}
 
-	// P0b: prime sudo ONCE for the whole run (snapper needs root), keep it warm
+	// Prime sudo ONCE for the whole run (snapper needs root), keep it warm
 	// across every phase, and always cancel the keep-alive on return.
 	sudo := privilege.NewSudo()
 	if err := sudo.Prime(r); err != nil {
@@ -213,7 +213,7 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 	// runner as spurious "failed" steps.
 	interrupted := applyInterruptGate(ctx, stderr)
 
-	// P1: best-effort snapper snapshot. Its outcome is a warning only — never
+	// Best-effort snapper snapshot. Its outcome is a warning only — never
 	// recorded in the collector, mirroring bootstrap's log_warning.
 	if opts.Snapper && !interrupted() {
 		applySnapshot(stderr, r, info)
@@ -228,19 +228,19 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 		t3Result             *t3config.ApplyResult
 	)
 
-	// P1b: ensure the standard XDG/dev directories exist before symlinks and
+	// Ensure the standard XDG/dev directories exist before symlinks and
 	// tooling reference them. Idempotent; a failure is recorded, not fatal.
 	if !interrupted() {
 		applyDirs(home, coll)
 		rep.addPhase("directories", nil)
 	}
 
-	// P1c: put the user-level tool directories on this process's PATH before any
+	// Put the user-level tool directories on this process's PATH before any
 	// package work. dotf inherits the invoking shell's PATH, which on a fresh
 	// machine predates every directory the run is about to populate.
 	applyUserToolPath(home)
 
-	// P2..P5: identity sysconfig, packages, symlinks, firewall. Each phase
+	// Identity sysconfig, packages, symlinks, firewall. Each phase
 	// records its sub-outcomes into coll without aborting the run.
 	eng := sysconfig.Default(r, "")
 	// Holds the identity, firewall and ssh-server results, as on stdout.
@@ -250,7 +250,7 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 		idRes = applyIdentity(eng, m, info, coll)
 	}
 
-	// P3b: bootstrap Homebrew before packages so the pkg backend's `brew install`
+	// Bootstrap Homebrew before packages so the pkg backend's `brew install`
 	// has a working brew (macOS always; linuxbrew when --homebrew=true). A fresh
 	// install is put on PATH and the platform re-detected so PkgMgrHomebrew is
 	// selected for the packages phase; a bootstrap failure is non-fatal.
@@ -282,7 +282,7 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 		rep.addLinkPhase(report)
 	}
 
-	// P5b: the opt-in KDE Plasma merge. It runs AFTER symlinks — plasma writes
+	// The opt-in KDE Plasma merge. It runs AFTER symlinks — plasma writes
 	// into $HOME/.config, exactly where symlinks were just provisioned, and the
 	// two engines never claim the same path — and BEFORE firewall, which is
 	// privileged system work and stays last. It is unprivileged $HOME work, so
@@ -297,7 +297,7 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 		}
 	}
 
-	// P5c: the opt-in T3 Code merge, unprivileged $HOME work like plasma. It
+	// The opt-in T3 Code merge, unprivileged $HOME work like plasma. It
 	// reuses nothing from the symlink phase: the two own different files.
 	if opts.T3 && !interrupted() {
 		t3Result = applyT3Phase(r, opts, repoRoot, home, stderr, coll)
@@ -316,13 +316,13 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 		sshRes = applySSHServer(eng, sshMode, info, coll)
 	}
 
-	// P6: greppable stdout results, then the single stderr summary + exit code.
+	// Greppable stdout results, then the single stderr summary + exit code.
 	sysRes := mergeSysconfigResults(idRes, fwRes, sshRes)
 	if sysPhase != nil {
 		sysPhase.Items = sysconfigResultItems(sysRes)
 	}
 	code = applySummary(stdout, stderr, sysRes, results, report, plasmaReport, t3Result, coll, sudo)
-	// P7: a clean run refreshes the shell's platform env cache from the final
+	// A clean run refreshes the shell's platform env cache from the final
 	// (post-brew-bootstrap) detection; a write failure is only a warning.
 	// The cache records detection, never the wizard's OS override, which is
 	// scoped to this run.

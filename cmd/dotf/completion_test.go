@@ -324,7 +324,7 @@ func TestBuildCompletionModel_MatchesRegistry(t *testing.T) {
 	assertFlag("install", "skip", true, true)
 	assertFlag("apply", "only", true, true)
 	assertFlag("apply", "skip", true, true)
-	// YAN-2757 additions: --with is a repeatable value flag, --all a boolean.
+	// Also: --with is a repeatable value flag, --all a boolean.
 	assertFlag("install", "with", true, true)
 	assertFlag("install", "all", false, false)
 	assertFlag("apply", "with", true, true)

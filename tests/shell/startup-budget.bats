@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Startup time budget modes of scripts/test-shell-startup-smoke.sh (YAN-2459):
+# Startup time budget modes of scripts/test-shell-startup-smoke.sh:
 # a miss fails by default and only warns with SHELL_STARTUP_BUDGET_ADVISORY=1;
 # functional checks stay hard in both modes. A 0 ms budget forces the miss.
 

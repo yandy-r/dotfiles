@@ -72,7 +72,7 @@ validate_arch() {
 # require_root [args...]: return when already root; otherwise re-run this
 # script as root through sudo with the same args. `dotf setup fingerprint` runs
 # its steps as the user with sudo already primed, so this does not prompt there;
-# a bare run asks for the password as sudo always does (YAN-1401). The prompt
+# a bare run asks for the password as sudo always does. The prompt
 # switches travel through env(1) rather than sudo's env policy, which may strip
 # them.
 require_root() {

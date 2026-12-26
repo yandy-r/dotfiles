@@ -354,7 +354,7 @@ func printSetupBackupDir(stderr io.Writer, dir string) {
 // sysconfig.Config/engine cannot carry a per-domain value from a module step
 // (the step names only a domain, and its firewall domain is a mode not a port
 // list), and its apply is confirmation-gated. It fails fast with a typed error
-// until that wiring lands (the aspirational firewall/ssh module is gated on #34).
+// until that wiring lands.
 func (e *realStepEngines) sysconfig(domain string, ports []string, _ platform.Info) error {
 	return &moduleStepUnsupportedError{kind: manifest.StepSysconfig, target: domain, ports: ports}
 }

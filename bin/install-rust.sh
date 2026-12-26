@@ -3,8 +3,7 @@
 # Rust toolchain (rustup + cargo) installer
 # ================================================================
 # Bootstraps the Rust toolchain via the official rustup installer so the
-# manifest's toolchain-backend crates become installable, mirroring the legacy
-# bootstrap.sh install_rust() step. Idempotent: a host that already has rustup
+# manifest's toolchain-backend crates become installable. Idempotent: a host that already has rustup
 # is left untouched (a self-update is best-effort). Non-interactive by design —
 # the installer is driven with `-y`, independent of NON_INTERACTIVE.
 # https://rustup.rs/
@@ -19,7 +18,7 @@ readonly LOG_PREFIX="[RUST]"
 # shellcheck source=bin/lib/installer.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
-# Extra crates the legacy install_rust() provisioned. Installed best-effort so a
+# Extra crates installed alongside the toolchain, best-effort so a
 # single crate's build failure never fails the toolchain bootstrap.
 readonly CARGO_CRATES=(neocmakelsp bws)
 

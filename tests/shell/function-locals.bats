@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared helpers must not shadow zsh's special parameters (YAN-1422).
+# Shared helpers must not shadow zsh's special parameters.
 
 load test_helper
 

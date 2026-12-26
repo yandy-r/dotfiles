@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Tests that bin/lint.sh --staged (bin/style.sh lint) checks the staged
 # content, which is what `git commit` records, and not the working-tree copy
-# of the staged files (YAN-1385). When the working tree differs from the
+# of the staged files. When the working tree differs from the
 # index, the lint runs in a temporary checkout of the index.
 #
 # Hermetic: each test builds a throwaway git repo in the bats tmpdir and puts

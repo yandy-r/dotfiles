@@ -247,7 +247,7 @@ list_modified_repo_paths() {
 # list_changed_repo_paths <scope> <prefix> [suffix...]
 # Like list_modified_repo_paths, but deleted files count too (diff filter
 # ACMRD). Use it to decide whether a package-wide check must run: deleting a
-# file can break the code that still uses it (YAN-1386). Never hand its output
+# file can break the code that still uses it. Never hand its output
 # to a per-file tool, since deleted paths no longer exist.
 list_changed_repo_paths() {
   local scope="$1"

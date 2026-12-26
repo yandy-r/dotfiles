@@ -226,7 +226,7 @@ jobs:
       - name: Shell startup smoke
         env:
           # Slow macOS hosted runners have measured over 1600 ms on unchanged
-          # startup paths (YAN-2459), so a miss there only warns. The Linux
+          # startup paths, so a miss there only warns. The Linux
           # budget stays a hard failure.
           SHELL_STARTUP_BUDGET_MS: ${{ runner.os == 'macOS' && '1300' || '1000' }}
           SHELL_STARTUP_BUDGET_ADVISORY: ${{ runner.os == 'macOS' && '1' || '0' }}
@@ -290,7 +290,7 @@ jobs:
 
   bats-bash32:
     # The bats suite under the stock macOS /bin/bash 3.2, split out of the
-    # macOS regression job (YAN-3071): running both full bats suites plus the
+    # macOS regression job: running both full bats suites plus the
     # startup/parity steps in one job overran its 10-minute timeout on slow
     # macOS runners with every test passing.
     name: bats (macos-latest, system bash 3.2)

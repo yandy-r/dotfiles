@@ -57,7 +57,7 @@ func openPTY(t *testing.T) (*os.File, string) {
 	return master, fmt.Sprintf("/dev/pts/%d", n)
 }
 
-// TestWithContext_ChildCanReadControllingTTY is the YAN-1325 regression pin:
+// TestWithContext_ChildCanReadControllingTTY is the regression pin:
 // when dotf owns the terminal, a child run through WithContext must stay in the
 // terminal's foreground process group. In a background group its read of
 // /dev/tty raises SIGTTIN, the child stops, and Wait blocks forever.
@@ -123,7 +123,7 @@ func TestWithContext_ChildCanReadControllingTTY(t *testing.T) {
 	}
 }
 
-// TestKillDescendants_ReapsOrphanedBackgroundJob is the PR #98 review pin: on
+// TestKillDescendants_ReapsOrphanedBackgroundJob is a regression pin: on
 // a terminal Ctrl+C the child shell can exit before cancellation walks its
 // tree, and its background job (which ignores SIGINT) is re-parented. With the
 // subreaper set it is re-parented to dotf, so KillDescendants still finds it.

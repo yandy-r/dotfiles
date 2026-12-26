@@ -209,7 +209,7 @@ func TestLinux_Locale_ArchUncommentThenGen(t *testing.T) {
 	assertStepArgv(t, plan.Steps[2], []string{"sudo", "localectl", "set-locale", "LANG=de_DE.UTF-8"})
 }
 
-// TestLinux_Locale_DebianUncommentThenGen covers YAN-1330: Debian's locale-gen
+// TestLinux_Locale_DebianUncommentThenGen covers that Debian's locale-gen
 // ignores locale arguments and regenerates only the uncommented entries of
 // /etc/locale.gen, so Debian and its non-Ubuntu derivatives (BaseDistro
 // "debian") take the Arch strategy: uncomment the target, then run bare
