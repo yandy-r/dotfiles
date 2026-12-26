@@ -48,6 +48,17 @@
           ]
         }
       ]
+    },
+    {
+      "host": "ubsrv",
+      "args": [],
+      "projects": [
+        {
+          "paths": [
+            "/home/yandy/Projects/github.com/yandy-r/rfmedia-apps"
+          ]
+        }
+      ]
     }
   ],
   "context_servers": {
@@ -68,6 +79,9 @@
     },
   },
   "agent_servers": {
+    "antigravity-acp": {
+      "type": "registry"
+    },
     "muse-code": {
       "type": "registry"
     },
