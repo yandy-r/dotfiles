@@ -556,8 +556,9 @@ dotf link --dry-run
 
 # Optional diagnostics for platform/tool detection
 source common/platform.sh && echo "OS: $DOTFILES_OS, Arch: $DOTFILES_ARCH, PKG: $DOTFILES_PKG_MGR"
-source common/tools.sh && system_health && list_missing_tools
-# Trace mode: bash -x common/platform.sh | DOTFILES_DEBUG=1 source common/tools.sh
+source common/tools.sh && { system_health; list_missing_tools; }
+# Trace mode: bash -x common/platform.sh
+# Debug mode: DOTFILES_DEBUG=1 source common/tools.sh
 ```
 
 Shell config (bash/, zsh/, common/) changes must also pass the hermetic
