@@ -10,7 +10,6 @@ This directory contains comprehensive documentation for the dotfiles repository.
 | [Features](features/)         | Guides for specific features and tools                   |
 | [Reference](reference/)       | Complete reference for aliases, functions, and variables |
 | [Development](development/)   | Testing tiers and verification workflow                  |
-| [Plans](plans/)               | Documentation strategy and roadmap                       |
 
 ## Documentation Overview
 
