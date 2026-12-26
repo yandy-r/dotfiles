@@ -77,7 +77,7 @@ func sidecarFont(archive string) manifest.Package {
 	}
 }
 
-// TestFont_ArchiveChangeIsOutdatedThenUpdated is the YAN-2530 acceptance path:
+// TestFont_ArchiveChangeIsOutdatedThenUpdated is the acceptance path:
 // font.archive changes at the same tag, so the extract directory the new
 // archive would use does not exist yet, and the family is still dotf's own.
 func TestFont_ArchiveChangeIsOutdatedThenUpdated(t *testing.T) {

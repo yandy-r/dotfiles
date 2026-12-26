@@ -399,7 +399,7 @@ func TestScriptURL_Install_RollingUnverified(t *testing.T) {
 	}
 }
 
-// TestGitHubRelease_Resolve_UncoveredTargetErrors is the YAN-1417 repro: a
+// TestGitHubRelease_Resolve_UncoveredTargetErrors is the repro: a
 // pinned package whose checksums table covers only linux/x86_64 must not
 // resolve debian/arm64 to an empty sha256 with a nil error. The covered target
 // still resolves to its declared checksum.

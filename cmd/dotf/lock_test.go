@@ -100,7 +100,7 @@ func TestRunLock_WritesPinnableOnly(t *testing.T) {
 	}
 
 	// The lock lands next to the --manifest, where install/apply read it, and
-	// the repo's committed manifest/dotf.lock is untouched (YAN-1298).
+	// the repo's committed manifest/dotf.lock is untouched.
 	data, err := os.ReadFile(lockfile.SiblingPath(manifestPath))
 	if err != nil {
 		t.Fatalf("reading written lock: %v", err)
@@ -544,7 +544,7 @@ sha256 = "%s"
 	}
 }
 
-// TestLockOutputPath pins the YAN-1298 precedence: the writer resolves the
+// TestLockOutputPath pins the precedence: the writer resolves the
 // same path lockfile.Resolve reads (--lock, then the --manifest sibling, then
 // the $DOTF_MANIFEST sibling), and only the embedded default manifest falls
 // back to manifest/dotf.lock under the repo root.
@@ -585,7 +585,7 @@ func TestLockOutputPath(t *testing.T) {
 	}
 }
 
-// TestRunLock_EnvManifestWritesSiblingThatInstallReads is the YAN-1298 round
+// TestRunLock_EnvManifestWritesSiblingThatInstallReads is the round
 // trip: `dotf lock` under $DOTF_MANIFEST writes the manifest's sibling lock, not
 // the repo's, and install under the same $DOTF_MANIFEST enforces it.
 func TestRunLock_EnvManifestWritesSiblingThatInstallReads(t *testing.T) {
@@ -611,7 +611,7 @@ func TestRunLock_EnvManifestWritesSiblingThatInstallReads(t *testing.T) {
 
 	// The manifest's inline sha is deliberately WRONG ("a"*64), so install
 	// succeeds only when it reads the lock `dotf lock` just wrote, whose sha
-	// matches the served payload. Before YAN-1298 the lock went to the repo
+	// matches the served payload. Previously the lock went to the repo
 	// root, install saw an empty sibling lock and failed on the inline sha.
 	out.Reset()
 	errb.Reset()
@@ -620,7 +620,7 @@ func TestRunLock_EnvManifestWritesSiblingThatInstallReads(t *testing.T) {
 	}
 }
 
-// TestRunLock_UncoveredTargetRecordsFailure is the end-to-end YAN-1417 repro:
+// TestRunLock_UncoveredTargetRecordsFailure is the end-to-end repro:
 // a pinned github-release whose checksums table covers only linux/x86_64 locks
 // that target, records linux/arm64 as a per-target failure (exit 1), and never
 // writes an empty sha256 row.
@@ -683,7 +683,7 @@ checksums = { "linux/x86_64" = "%s", "linux/arm64" = "%s" }
 
 // TestRunLock_CheckResolvesCommittedTargets asserts --check re-resolves every
 // target the committed lock records rather than only the host: a lock written
-// for linux/amd64 + linux/arm64 checks current from any host (YAN-3415).
+// for linux/amd64 + linux/arm64 checks current from any host.
 func TestRunLock_CheckResolvesCommittedTargets(t *testing.T) {
 	repoRoot := t.TempDir()
 	t.Setenv("DOTFILES_ROOT", repoRoot)
@@ -861,7 +861,7 @@ checksums = { "linux/x86_64" = "%s" }
 	}
 }
 
-// TestRunSetup_VerifiesLockedChecksum is the YAN-1368 lock pin: a setup pkg
+// TestRunSetup_VerifiesLockedChecksum is the lock pin: a setup pkg
 // step consults the committed lock exactly as install does. The manifest's
 // inline sha is CORRECT, so only the lock's wrong sha can fail the step: the
 // control run without a lock installs fine, the run with it fails on the

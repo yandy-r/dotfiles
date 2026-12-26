@@ -71,7 +71,7 @@ graphify-out/
 espanso/match/local/
 espanso/match/packages/
 
-# Agent-managed git worktrees (per-runtime repo-local roots, YAN-1111)
+# Agent-managed git worktrees (per-runtime repo-local roots)
 .claude/worktrees/
 .opencode/worktrees/
 .codex/worktrees/

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Secrets policy (YAN-2498; docs/features/environment-management.md#secrets-with-1password).
+# Secrets policy (docs/features/environment-management.md#secrets-with-1password).
 # Secrets live in 1Password; repos commit only op:// reference templates.
 # Fails when:
 #   1. a tracked file outside the historical record mentions the retired

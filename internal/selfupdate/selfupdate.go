@@ -3,7 +3,7 @@
 // contract bootstrap.sh uses, and atomically replaces the running binary,
 // keeping the old one as dotf.prev for Rollback. It is scoped to
 // the dotf binary only — it never resolves the manifest or touches
-// manifest-declared tools (issue #53).
+// manifest-declared tools.
 package selfupdate
 
 import (

@@ -409,7 +409,7 @@ func TestColorSchemeGuard(t *testing.T) {
 		}
 	})
 
-	// Regression (YAN-1361): the look-and-feel default in kdedefaults has a
+	// Regression: the look-and-feel default in kdedefaults has a
 	// .colors file, but the user overrode it in kdeglobals with a hand-rolled
 	// scheme that has none. The guard must resolve the user's scheme, so the
 	// palette in kdeglobals survives the export strip.

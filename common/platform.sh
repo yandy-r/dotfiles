@@ -662,7 +662,7 @@ print_platform_info() {
 # Usage: is_macos && echo "On macOS"
 # They read the cached DOTFILES_OS / DOTFILES_CONTAINER / DOTFILES_ARCH exported
 # by setup_platform_env, so no subshell runs on the hot path; only when a var is
-# unset or empty do they fall back to live detect_* (YAN-1340).
+# unset or empty do they fall back to live detect_*.
 is_macos() {
     case "${DOTFILES_OS:-$(detect_os)}" in
         macos) return 0 ;;

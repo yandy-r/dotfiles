@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Tests that mise/config.toml holds the only golangci-lint pin and that a
-# missing binary fails the Go lint (YAN-1075).
+# missing binary fails the Go lint.
 
 load test_helper
 

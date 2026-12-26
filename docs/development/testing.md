@@ -191,6 +191,10 @@ directory such as `/home/<user>/…` or `/Users/<user>/…`. Tool installers app
 `common/paths.sh`), or put the line in a `dotfiles.local/` override. `/home/linuxbrew` and `/Users/Shared` are
 allowed. `tests/shell/host-paths.bats` covers the check.
 
+`scripts/ticket-ids-check.sh` (part of `npm run lint`, alone as `npm run lint:ticket-ids`, and run on every PR by the
+secrets-policy workflow) fails when a tracked non-test file names a `YAN-NNNN` ticket. Comments state why the code is
+the way it is. Docs, Markdown, tests and `espanso/` are not checked. `tests/shell/ticket-ids.bats` covers the check.
+
 ## Tier 2 — Local container rehearsal (pre-PR)
 
 Two containers cover what CI cannot, and [`docs/fedora-rehearsal.md`](../fedora-rehearsal.md) is their full recipe —

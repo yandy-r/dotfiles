@@ -48,7 +48,7 @@ func TestEngine_Update_UnsupportedBackend(t *testing.T) {
 
 	// Every backend now updates except a custom-script that does not declare
 	// the "update" action; script-url, git-clone and font gained Update with
-	// install receipts (YAN-1317).
+	// install receipts.
 	backends := []manifest.Backend{
 		manifest.BackendCustomScript,
 	}

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Tests for bin/install-claude.sh (YAN-1391):
+# Tests for bin/install-claude.sh:
 #   - --uninstall removes the native install the official installer creates
 #     (~/.local/bin/claude -> ~/.local/share/claude), the npm global package,
 #     and the manual /usr/local/bin binary, and preserves ~/.claude config;

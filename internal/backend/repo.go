@@ -40,7 +40,7 @@ func (e *MissingPackageNameError) Error() string {
 
 // repoBackend adds a third-party OS repository before installing, dispatching on
 // the host's package manager: apt_repo drives Debian/Ubuntu, dnf_repo drives
-// Fedora/RHEL. One logical tool is one manifest entry (see ADR-5); a host with
+// Fedora/RHEL. One logical tool is one manifest entry; a host with
 // no matching sub-table reports not-applicable rather than failing.
 type repoBackend struct {
 	r exec.Runner

@@ -50,7 +50,7 @@ _setup_lazy_kubectl() {
         command kubectl "$@"
     }
 
-    # Permanent `k` shortcut (YAN-1426). It must NEVER unset itself: the alias
+    # Permanent `k` shortcut. It must NEVER unset itself: the alias
     # from common/aliases.sh was removed above, so once this function is gone
     # nothing named `k` is left. Loads completions on first use, then is a
     # plain pass-through to the real kubectl.

@@ -571,7 +571,7 @@ func TestForHost_EmbeddedManifestShowsOneVariantPerApp(t *testing.T) {
 // TestWizardDefaultSet_EmbeddedPinned pins the guided wizard's pre-ticked set
 // against the embedded manifest: the intents IntentOptions checks by default
 // (`default = true`), and the packages those intents expand to before per-host
-// applicability filtering. Like the headless pin in cmd/dotf (YAN-2742), it
+// applicability filtering. Like the headless pin in cmd/dotf, it
 // fails on any unannounced change to what the wizard offers checked, so a
 // change that means it updates these lists on purpose.
 func TestWizardDefaultSet_EmbeddedPinned(t *testing.T) {
@@ -590,8 +590,8 @@ func TestWizardDefaultSet_EmbeddedPinned(t *testing.T) {
 			intents = append(intents, opt.Value)
 		}
 	}
-	// dev is `default = true` until milestone 4 so the headless set stays
-	// unchanged (YAN-2743); the wizard pre-ticks it as a result.
+	// dev is `default = true` so the headless set stays
+	// unchanged; the wizard pre-ticks it as a result.
 	wantIntents := []string{"base", "dev", "fonts"}
 	if !reflect.DeepEqual(intents, wantIntents) {
 		t.Errorf("wizard pre-ticked intents = %q, want %q", intents, wantIntents)

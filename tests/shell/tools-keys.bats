@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Probe code expands in the child shell, not in Bats.
 # shellcheck disable=SC2016
-# YAN-1437: system_health, list_missing_tools and install_modern_tools iterate
+# system_health, list_missing_tools and install_modern_tools iterate
 # the associative-array tool tables in common/tools.sh. The bash-only
 # ${!ARRAY[@]} key expansion is a "bad substitution" in zsh, so each function
 # must list every table key in both bash and zsh through _tools_keys.

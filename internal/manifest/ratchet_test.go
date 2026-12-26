@@ -33,7 +33,7 @@ func customScriptCount(m *manifest.Manifest) int {
 	return n
 }
 
-// TestCustomScriptRatchet is the escape-hatch growth tripwire (#54): the number
+// TestCustomScriptRatchet is the escape-hatch growth tripwire: the number
 // of custom-script packages in the embedded manifest must exactly equal the
 // committed baseline. It freezes growth of the custom-script hatch now that the
 // native-backend and setup-step tiers exist — the native path is the expected

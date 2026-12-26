@@ -34,7 +34,7 @@ func (s *sigintOnFirst) Run(name string, args ...string) error {
 	return err
 }
 
-// TestRunSetup_SignalDuringStepSkipsLaterSteps is the YAN-1368 abort pin: a
+// TestRunSetup_SignalDuringStepSkipsLaterSteps is the abort pin: a
 // signal while a setup step runs stops the module before its next step and
 // exits 130 with the shared "dotf: aborted" line.
 func TestRunSetup_SignalDuringStepSkipsLaterSteps(t *testing.T) {

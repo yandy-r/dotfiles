@@ -51,7 +51,7 @@ func TestEngine_Applicable(t *testing.T) {
 		{"custom-script on any host", manifest.BackendCustomScript, "", nil, false, false, archPacman, true},
 		{"toolchain on any host", manifest.BackendToolchain, "", nil, false, false, debianAPT, true},
 		{"git-clone on any host", manifest.BackendGitClone, "", nil, false, false, debianAPT, true},
-		// os gate (#82): scoped independently of the backend's own platform gate.
+		// os gate: scoped independently of the backend's own platform gate.
 		{"os=macos on debian host", manifest.BackendCustomScript, "macos", nil, false, false, debianAPT, false},
 		{"os=macos on macos host", manifest.BackendCustomScript, "macos", nil, false, false, macOS, true},
 		{"os=linux on debian host", manifest.BackendCustomScript, "linux", nil, false, false, debianAPT, true},

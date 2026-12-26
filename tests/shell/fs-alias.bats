@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Tests for the `fs` (file size) alias in common/aliases.sh (YAN-1383): macOS
+# Tests for the `fs` (file size) alias in common/aliases.sh: macOS
 # gets the BSD stat form, every other platform gets the GNU form, and the form
 # for the host running the suite prints the size of a real file.
 

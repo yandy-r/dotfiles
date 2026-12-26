@@ -75,7 +75,7 @@ is_non_interactive() {
 
 # aur_helper_run <helper> <-S|-R> <package>: run paru/yay, adding the headless
 # flags (--noconfirm, plus --needed for -S) when NON_INTERACTIVE is set so the
-# update/uninstall paths never block on a confirmation prompt (YAN-1398).
+# update/uninstall paths never block on a confirmation prompt.
 aur_helper_run() {
 	local helper="$1" op="$2" pkg="$3"
 	local -a args=("$op")

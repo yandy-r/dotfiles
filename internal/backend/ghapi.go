@@ -18,8 +18,8 @@ import (
 var httpDo = httpx.Do
 
 // listReleaseAssets returns the asset filenames published on repo's release
-// tagged tag, via the GitHub REST API. It is a package var so tests (and #46's
-// dotf lock) can inject a stub. GITHUB_TOKEN or GH_TOKEN, when set, is sent as a
+// tagged tag, via the GitHub REST API. It is a package var so tests (and `dotf
+// lock`) can inject a stub. GITHUB_TOKEN or GH_TOKEN, when set, is sent as a
 // bearer token to lift the unauthenticated rate limit.
 var listReleaseAssets = func(repo, tag string) ([]string, error) {
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/tags/%s", repo, tag)

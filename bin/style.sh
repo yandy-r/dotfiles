@@ -405,7 +405,7 @@ run_go_lint() {
     go_prefix="$(path_prefix_for "$GO_PROJECT_DIR")"
     # golangci-lint runs package-wide (./...), so any Go change in scope is a
     # reason to run it, a deletion included: removing a file can break the
-    # packages that still use its symbols (YAN-1386).
+    # packages that still use its symbols.
     local -a go_files=()
     mapfile -t go_files < <(list_changed_repo_paths "$git_scope" "$go_prefix" ".go")
 

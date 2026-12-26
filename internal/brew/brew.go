@@ -1,9 +1,8 @@
 // Package brew bootstraps Homebrew on hosts that lack it, so the pkg backend's
 // `brew install` path (internal/backend/pkg.go) has a working brew to shell out
-// to. It mirrors the legacy bootstrap.sh install_homebrew() step: install
-// Homebrew via the official installer when absent — on macOS always (brew is the
-// only package manager there) and on Linux only when explicitly requested
-// (linuxbrew via --homebrew=true).
+// to. It installs Homebrew via the official installer when absent — on macOS always
+// (brew is the only package manager there) and on Linux only when explicitly
+// requested (linuxbrew via --homebrew=true).
 //
 // The installer is executed through the exec.Runner seam so tests assert the
 // argv without touching the network. The installer command is a compile-time

@@ -139,7 +139,7 @@ func newGHRFixture(t *testing.T, tags ...string) *ghrFixture {
 	return f
 }
 
-// TestGitHubRelease_TagBumpIsOutdatedThenUpdated is the YAN-1317 acceptance
+// TestGitHubRelease_TagBumpIsOutdatedThenUpdated is the acceptance
 // path at the backend level: an install records a receipt, bumping the tag
 // makes the package outdated, and Update downloads the new tag and records it.
 // Not parallel: it swaps the package-level httpGet.

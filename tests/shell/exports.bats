@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Regression tests for terminal color exports and redirected jsonpp output (YAN-1428):
+# Regression tests for terminal color exports and redirected jsonpp output:
 #   - common/exports.sh exports CLICOLOR=1 for TTY color and does not export
 #     FORCE_COLOR globally (bash and zsh);
 #   - redirected `jsonpp` (`python3 -m json.tool`) produces valid, ANSI-free JSON
@@ -264,7 +264,7 @@ PY
 }
 
 # probe_exports <extra env...>: source platform.sh + exports.sh in bash with
-# HOME=$FAKE_HOME and print GOPATH and RIPGREP_CONFIG_PATH (YAN-2583).
+# HOME=$FAKE_HOME and print GOPATH and RIPGREP_CONFIG_PATH.
 probe_exports() {
 	local probe="$BATS_TEST_TMPDIR/exports-paths.sh"
 	cat >"$probe" <<'PROBE'
@@ -299,7 +299,7 @@ PROBE
 }
 
 # probe_wsl: source platform.sh + exports.sh with DOTFILES_OS/DOTFILES_CONTAINER
-# taken from the caller (YAN-1432). A WSL distro keeps its family as
+# taken from the caller. A WSL distro keeps its family as
 # DOTFILES_OS (debian, ...) and is recognized via DOTFILES_CONTAINER=wsl.
 probe_wsl() {
 	local probe="$BATS_TEST_TMPDIR/exports-wsl.sh"

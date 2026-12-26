@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Regression test for YAN-1439: zsh/zprofile must call fix_homebrew_path_order
+# Regression test: zsh/zprofile must call fix_homebrew_path_order
 # on macOS only (matching finalize_path in common/paths.sh). On Linux its
 # reordering pushes prepended entries such as mise shims behind /usr/bin in
 # every login shell, and children inherit that PATH.

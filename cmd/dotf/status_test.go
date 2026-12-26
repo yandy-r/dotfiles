@@ -400,7 +400,7 @@ func TestRunStatus_ManifestResolutionError(t *testing.T) {
 	}
 }
 
-// applicabilityTestManifest exercises platform applicability (issue #9): an
+// applicabilityTestManifest exercises platform applicability: an
 // repo package (apt hosts only) and an aur package (Arch hosts only)
 // alongside an everywhere-applicable pkg entry.
 const applicabilityTestManifest = `# platform-applicability test fixture

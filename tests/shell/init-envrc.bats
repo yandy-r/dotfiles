@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# bin/init-envrc scaffolds a project for 1Password secrets (YAN-2498): an
+# bin/init-envrc scaffolds a project for 1Password secrets: an
 # op/local.env template of op:// references only, and .gitignore entries that
 # ignore real env files but keep .env.example tracked.
 

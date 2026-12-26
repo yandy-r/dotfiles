@@ -9,7 +9,7 @@ import (
 )
 
 // TestValidate_URLJSONField pins url_json_field to the routes that read it:
-// the url route of app-artifact and pkg-url (YAN-1412).
+// the url route of app-artifact and pkg-url.
 func TestValidate_URLJSONField(t *testing.T) {
 	t.Parallel()
 

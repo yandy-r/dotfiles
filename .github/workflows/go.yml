@@ -53,7 +53,7 @@ jobs:
 
       - name: Test
         # The hosted runner is a throwaway VM with passwordless sudo, so the test
-        # that cancels a command behind the real sudo can run here (YAN-2538).
+        # that cancels a command behind the real sudo can run here.
         env:
           DOTF_TEST_REAL_SUDO: '1'
         run: go test -race ./...
@@ -74,7 +74,7 @@ jobs:
 
       - name: Lock freshness
         # `dotf lock --check` re-resolves every os/arch manifest/dotf.lock
-        # records and fails on drift (YAN-3415). It reads the GitHub release
+        # records and fails on drift. It reads the GitHub release
         # API once per package and target, so it sends the job's read-only
         # token to stay clear of the unauthenticated rate limit.
         env:
@@ -82,7 +82,7 @@ jobs:
         run: go run ./cmd/dotf lock --check --no-user-config
 
   fedora:
-    # Distro axis (ADR-15). This is the only job that runs the Go suite and dotf
+    # Distro axis. This is the only job that runs the Go suite and dotf
     # itself against a real Fedora userspace -- a real /etc/os-release, real dnf5
     # and a real rpm database. Every other Fedora assertion in the repo runs
     # against exectest.Fake. No arm64 runner is bought: architecture variance is
@@ -125,10 +125,10 @@ jobs:
         run: go test -race ./...
 
       - name: Smoke
-        # Critical test #6 (design section 7): the platform contract and both
+        # Critical test: the platform contract and both
         # dry-run surfaces, asserted against a real Fedora host rather than a
-        # fake. Deliberately does NOT assert the absence of plan.apt-repo -- that
-        # is WS1's verification, so this job stays green independently.
+        # fake. Deliberately does NOT assert the absence of plan.apt-repo , so this job
+        # stays green independently of the apt-repo gating.
         run: |
           set -euo pipefail
           go build -o /tmp/dotf ./cmd/dotf

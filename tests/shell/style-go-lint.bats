@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Tests that bin/lint.sh --go (bin/style.sh lint) in a git scope runs the
-# package-wide golangci-lint when the only Go change is a deletion (YAN-1386).
+# package-wide golangci-lint when the only Go change is a deletion.
 # A deleted .go file can break the packages that still use its symbols, so a
 # staged `git rm foo.go` must not print "No staged Go files." and pass.
 # Format stays on added/changed files only: there is nothing to gofmt in a

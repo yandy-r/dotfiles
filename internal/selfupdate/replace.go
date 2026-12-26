@@ -44,7 +44,7 @@ func replaceBinary(repo, tag string, info platform.Info) (string, error) {
 
 	// Fail-fast on a missing/empty checksum BEFORE any download: VerifySHA256
 	// SKIPS verification on an empty want, so an unverified replace must be
-	// impossible (issue #53 security corrective).
+	// impossible.
 	wantSHA, err := fetchChecksum(repo, tag, asset)
 	if err != nil {
 		return exe, err

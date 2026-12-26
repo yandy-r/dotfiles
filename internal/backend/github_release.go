@@ -483,7 +483,7 @@ func (b *githubReleaseBackend) resolveAsset(pkg manifest.Package, info platform.
 
 // resolve records a frozen Artifact for target by routing through resolveAsset —
 // the SAME resolver Install uses — so a recorded artifact always matches the
-// verify-time lookup. Unlike the pre-#45 path it records the DECLARED/sidecar
+// verify-time lookup. It records the DECLARED/sidecar
 // sha256 without a full asset download. A target no checksum source covers is
 // an error, so `dotf lock` records a per-target failure instead of an empty sha.
 func (b *githubReleaseBackend) resolve(pkg manifest.Package, target platform.Info) (lockfile.Artifact, error) {

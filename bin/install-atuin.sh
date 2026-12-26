@@ -85,7 +85,7 @@ detect_desktop_environment() {
 }
 
 # Atuin Desktop ships from its GitHub releases. The vendor CDN serves only a
-# subset of platforms (YAN-1403), and there is no AppImage, Intel macOS or
+# subset of platforms, and there is no AppImage, Intel macOS or
 # Windows build, so the asset is resolved from the latest release instead.
 readonly ATUIN_DESKTOP_API="https://api.github.com/repos/atuinsh/desktop/releases/latest"
 

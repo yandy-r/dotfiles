@@ -301,7 +301,7 @@ func TestPinnable(t *testing.T) {
 	}
 }
 
-// TestParse_EmptySHARejected pins YAN-1417: a lock artifact with an empty,
+// TestParse_EmptySHARejected pins that a lock artifact with an empty,
 // blank or missing sha256 is rejected rather than accepted as a lock hit with
 // nothing to verify.
 func TestParse_EmptySHARejected(t *testing.T) {
@@ -382,8 +382,8 @@ func TestWrite_EmptySHARejected(t *testing.T) {
 	}
 }
 
-// TestResolvePath pins the precedence `dotf lock` shares with Resolve
-// (YAN-1298): override, then the manifest sibling, then the env manifest
+// TestResolvePath pins the precedence `dotf lock` shares with Resolve:
+// override, then the manifest sibling, then the env manifest
 // sibling, and "" for the embedded default.
 func TestResolvePath(t *testing.T) {
 	m := filepath.Join("a", "packages.toml")

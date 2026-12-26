@@ -185,7 +185,7 @@ func TestContainsHomePath(t *testing.T) {
 	}
 }
 
-// TestMerge_KeepsLiteralTildePath is the YAN-2525 regression: Orca can store
+// TestMerge_KeepsLiteralTildePath is the regression: Orca can store
 // a path key as a literal "~". Export keeps it as "~", so apply must treat
 // the repo's "~" as equal to it and leave the live value alone, instead of
 // rewriting it to the expanded $HOME.

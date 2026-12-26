@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Tests for the mergetool/difftool "editor" commands in common/gitconfig
-# (YAN-2747): they must work without code-insiders, falling back to code,
+# Tests for the mergetool/difftool "editor" commands in common/gitconfig:
+# they must work without code-insiders, falling back to code,
 # then nvim/vim, and the merge command must pass every input the tool needs.
 #
 # Each case runs real `git mergetool` / `git difftool` in a temp repo whose

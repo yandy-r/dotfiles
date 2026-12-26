@@ -517,7 +517,7 @@ func TestPkgBackend_UnsupportedPkgMgr_ReturnsTypedError(t *testing.T) {
 	}
 }
 
-// TestPkgBackend_NativeFallback covers native_fallback (YAN-3374): on a Linux
+// TestPkgBackend_NativeFallback covers native_fallback: on a Linux
 // host whose primary manager is Homebrew, a package with no homebrew name
 // installs through the native manager on PATH; everywhere else nothing changes.
 func TestPkgBackend_NativeFallback(t *testing.T) {
@@ -610,7 +610,7 @@ func TestPkgBackend_NativeFallback(t *testing.T) {
 }
 
 // TestAptGet_AllCallsNoninteractive keeps every backend apt-get call on
-// aptGetArgv (YAN-1371): a bare "apt-get" argv element outside it would run
+// aptGetArgv: a bare "apt-get" argv element outside it would run
 // without DEBIAN_FRONTEND=noninteractive, and a debconf prompt would block a
 // headless run.
 func TestAptGet_AllCallsNoninteractive(t *testing.T) {

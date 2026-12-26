@@ -11,7 +11,7 @@
 #      between auto venvs, manual venvs survive, unsafe activate file ignored,
 #      DOTFILES_NO_VENV_AUTO=1, first-prompt activation, local PATH survives,
 #      manual reactivation survives leaving the tree, bash keeps $?)
-#   6. Fabric pattern aliases (YAN-1548: no `declare -A` on bash 3.2) without
+#   6. Fabric pattern aliases (no `declare -A` on bash 3.2) without
 #      overwriting an existing alias
 #   7. ~/.cargo/env is sourced exactly once per shell
 # External tools are fakes copied into each temp HOME/bin; setup_user_paths

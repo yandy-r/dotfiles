@@ -305,7 +305,7 @@ func TestResolveIntents_EmbeddedOptInExcluded(t *testing.T) {
 // (`dotf apply --headless` with no --intent and no feature flags) resolved
 // from the embedded manifest: the intents, and the union of packages those
 // intents expand to before any per-host applicability filtering. It exists so
-// the default install set can never change unnoticed (YAN-2742): a manifest
+// the default install set can never change unnoticed: a manifest
 // `default` edit that adds or drops a default intent or package fails here,
 // and the change that means it updates these lists on purpose.
 func TestHeadlessDefaultSet_EmbeddedPinned(t *testing.T) {
@@ -367,7 +367,7 @@ func TestHeadlessDefaultSet_EmbeddedPinned(t *testing.T) {
 // TestBaseIntent_EmbeddedPinned pins what `dotf apply --headless --intent base`
 // resolves from the embedded manifest. base must carry delta, neovim and gh
 // because the linked gitconfig uses them as pager, editor and GitHub credential
-// helper (YAN-2744): a base-only host without them breaks `git diff`, commit
+// helper: a base-only host without them breaks `git diff`, commit
 // messages and GitHub HTTPS.
 func TestBaseIntent_EmbeddedPinned(t *testing.T) {
 	m, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
@@ -410,8 +410,8 @@ func wizardPreticked(t *testing.T, m *manifest.Manifest) []string {
 }
 
 // TestHeadlessAndWizardDefaults_Agree: headless apply and the guided wizard
-// both derive their default set from the manifest's `default` field
-// (YAN-2743), so with no --intent and no requests they must name the same
+// both derive their default set from the manifest's `default` field,
+// so with no --intent and no requests they must name the same
 // intents — on the embedded manifest and on one whose defaults differ.
 func TestHeadlessAndWizardDefaults_Agree(t *testing.T) {
 	embedded, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
@@ -434,7 +434,7 @@ func TestHeadlessAndWizardDefaults_Agree(t *testing.T) {
 
 // TestResolveIntents_OverlayDefaults: an overlay that sets `default = true` on
 // a shipped intent promotes it into the headless set, and a new overlay intent
-// with `default = false` is not installed headlessly (YAN-2743).
+// with `default = false` is not installed headlessly.
 func TestResolveIntents_OverlayDefaults(t *testing.T) {
 	base, err := manifest.LoadFS(dotfiles.ManifestFS, "manifest/packages.toml")
 	if err != nil {

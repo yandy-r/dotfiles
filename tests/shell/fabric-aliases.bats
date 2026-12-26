@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Regression tests for YAN-1421: an empty Fabric patterns directory must not
+# Regression tests: an empty Fabric patterns directory must not
 # trigger zsh NOMATCH or abort the rest of common/aliases.sh (helper cleanup
 # and Linux/macOS alias loading). Also guards bash nullglob/failglob handling.
 

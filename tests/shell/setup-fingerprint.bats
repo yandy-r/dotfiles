@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # `dotf setup fingerprint` runs bin/setup-fingerprint.sh as the user, and its
-# enable mode used to exit 1 on the root check (YAN-1401). It now re-runs
+# enable mode used to exit 1 on the root check. It now re-runs
 # itself through sudo; a stub sudo records the re-run instead of elevating.
 
 load test_helper

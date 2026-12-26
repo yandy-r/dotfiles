@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # fix_tmux_path really rebuilds PATH in an already-configured shell (where the
 # paths.sh load guard DOTFILES_PATHS_LOADED is set), resolves the repo through
-# DOTFILES_ROOT, and never reports success when paths.sh did not run (YAN-1438).
+# DOTFILES_ROOT, and never reports success when paths.sh did not run.
 
 load test_helper
 

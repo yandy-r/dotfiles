@@ -9,7 +9,7 @@ import (
 )
 
 // TestReplaceFile_RunningBinary: replacing a binary that is executing must
-// succeed (YAN-1373). Truncating it in place fails with ETXTBSY on Linux; the
+// succeed. Truncating it in place fails with ETXTBSY on Linux; the
 // temp-file-plus-rename path swaps the directory entry instead, and the
 // running process keeps its old inode.
 func TestReplaceFile_RunningBinary(t *testing.T) {

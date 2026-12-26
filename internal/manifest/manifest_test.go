@@ -400,7 +400,7 @@ var coreTools = []string{
 }
 
 // TestEmbeddedManifest_CoreToolsetProvisioned guards against regressing to a
-// skeleton manifest (issue #12): every modern-CLI tool the shared shell
+// skeleton manifest: every modern-CLI tool the shared shell
 // configuration (common/tools.sh) integrates must be defined as a package
 // AND referenced by an intent in the headless default set (base or dev), so
 // a fresh `dotf apply` actually installs it.
@@ -805,7 +805,7 @@ func TestEmbeddedManifest_CustomScriptClassified(t *testing.T) {
 }
 
 // TestEmbeddedManifest_Phase3Migrations pins the vertical
-// script-migration cutover (#50): the three tools moved off custom-script onto native
+// script-migration cutover: the three tools moved off custom-script onto native
 // backends must keep their migrated shape, and their retired bin/install-*.sh
 // installers must stay deleted. This is the regression fence that stops a future
 // manifest edit from silently reverting a migration or resurrecting a retired
@@ -920,7 +920,7 @@ func TestEmbeddedManifest_Phase3Migrations(t *testing.T) {
 	}
 
 	// The former hashicorp-tools / container-tools bundles and the k8s CLIs are
-	// exact-version aqua-backed mise toolchain packages (YAN-2533): the aqua id
+	// exact-version aqua-backed mise toolchain packages: the aqua id
 	// keeps the install on upstream's checksum-verified release artifact, and the
 	// exact tag is what lets status report outdated against the manifest.
 	for _, tc := range []struct{ name, id string }{
@@ -1046,7 +1046,7 @@ func TestEmbeddedManifest_PlaywrightCLI(t *testing.T) {
 
 // TestEmbeddedManifest_DeclaredPrerequisites pins the requires edges of
 // packages that only worked because another member of their intent happened to
-// install the provider first (YAN-2737). Once intent members are optional,
+// install the provider first. Once intent members are optional,
 // `install --only <pkg>` must still select the prerequisite.
 func TestEmbeddedManifest_DeclaredPrerequisites(t *testing.T) {
 	m := loadEmbeddedManifest(t)
@@ -1128,7 +1128,7 @@ func TestEmbeddedManifest_GitHubMCPServer(t *testing.T) {
 }
 
 // TestEmbeddedManifest_RetainedCustomScriptSentinels pins the installed-state
-// sentinels (#51): every retained custom-script entry carries an
+// sentinels: every retained custom-script entry carries an
 // explicit probe naming the real binary/binaries it installs, so status/diff
 // stop reporting a group name as a binary and apply skips a satisfied setup
 // step. As of #81/#82 there are no remaining deferrals (fabric has since moved

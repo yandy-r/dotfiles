@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# An update keeps the current Neovim until the new release is in place
-# (YAN-1399). curl, nvim, ln and sudo are stubbed; nothing leaves the sandbox.
+# An update keeps the current Neovim until the new release is in place.
+# curl, nvim, ln and sudo are stubbed; nothing leaves the sandbox.
 
 load test_helper
 
@@ -135,7 +135,7 @@ leftovers() {
 	[[ $status -eq 0 ]] || fail "status $status: $output"
 }
 
-# Checksums (YAN-1400): the published hash is compared with the download's
+# Checksums: the published hash is compared with the download's
 # hash directly, whatever name the temp file has.
 fixture_sum() {
 	if command -v sha256sum >/dev/null; then

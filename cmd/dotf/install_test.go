@@ -415,7 +415,7 @@ tool = "cargo"
 	}
 }
 
-// TestInstallPackage_Applicability covers the applicability probe (issue #14):
+// TestInstallPackage_Applicability covers the applicability probe:
 // platform-inapplicable backends are skipped as "not-applicable" with no error
 // and no commands run, applicable packages still install, and an unknown
 // backend surfaces the probe error as a failure.
@@ -466,7 +466,7 @@ func TestInstallPackage_Applicability(t *testing.T) {
 	}
 }
 
-// TestInstallPackage_AlreadyInstalledGate covers the idempotency gate (#40): an
+// TestInstallPackage_AlreadyInstalledGate covers the idempotency gate: an
 // applicable, already-installed package is skipped as "already-installed" with
 // no install command run, and --force overrides the gate to reinstall it.
 func TestInstallPackage_AlreadyInstalledGate(t *testing.T) {
@@ -567,7 +567,7 @@ func TestRunInstall_NotApplicableBackendExitsZero(t *testing.T) {
 		t.Errorf("stdout = %q, want result.repo=docker-ce:not-applicable", stdout.String())
 	}
 	// archPacmanFake reports git installed via `pacman -Q git`, so the
-	// idempotency gate (#40) skips it as already-installed rather than "ok".
+	// idempotency gate skips it as already-installed rather than "ok".
 	if !strings.Contains(stdout.String(), "result.pkg=git:already-installed") {
 		t.Errorf("stdout = %q, want result.pkg=git:already-installed", stdout.String())
 	}
@@ -586,7 +586,7 @@ func TestRunInstall_NotApplicableBackendExitsZero(t *testing.T) {
 	}
 }
 
-// TestRunInstall_DryRunSplitsNotApplicable is the YAN-1303 regression test:
+// TestRunInstall_DryRunSplitsNotApplicable is the regression test:
 // on a pacman host the dry run must not plan docker-ce through repo, because
 // the real run skips it as not-applicable (see
 // TestRunInstall_NotApplicableBackendExitsZero). It shows under
@@ -1290,7 +1290,7 @@ func TestFilterPackages_SkipDropsOrphanedPrerequisite(t *testing.T) {
 	}
 }
 
-// TestFilterPackagesForHost_RequiresOnlyFromApplicable covers YAN-1070: a
+// TestFilterPackagesForHost_RequiresOnlyFromApplicable covers that a
 // platform sibling the host cannot run (an arm64-gated entry on x86_64, a
 // desktop-gated entry on a headless host) must not pull in its prerequisite,
 // nor fail closed when that prerequisite is skipped. On a host where the
@@ -1448,8 +1448,8 @@ class = "rolling"
 justification = "test sibling gated off every test host"
 `
 
-// TestRunInstall_DryRunSkipsPrerequisiteOfNonApplicableSibling wires the
-// YAN-1070 rule through runInstall: --skip of a prerequisite needed only by a
+// TestRunInstall_DryRunSkipsPrerequisiteOfNonApplicableSibling wires that
+// applicable-only prerequisite rule through runInstall: --skip of a prerequisite needed only by a
 // sibling the host can never run succeeds and leaves it out of the plan.
 func TestRunInstall_DryRunSkipsPrerequisiteOfNonApplicableSibling(t *testing.T) {
 	manifestPath := writeTestManifest(t, testUnreachableSiblingManifest)
@@ -1461,7 +1461,7 @@ func TestRunInstall_DryRunSkipsPrerequisiteOfNonApplicableSibling(t *testing.T) 
 		t.Fatalf("runInstall() code = %d, want 0; stderr=%q", code, stderr.String())
 	}
 	// tool-macos is gated off every test host, so the preview reports it as
-	// not-applicable (YAN-1303) rather than planning it.
+	// not-applicable rather than planning it.
 	if out := stdout.String(); !strings.Contains(out, "packages=tool\n") ||
 		!strings.Contains(out, "plan.not-applicable=tool-macos\n") || strings.Contains(out, "tool-runtime") {
 		t.Errorf("stdout = %q, want packages=tool and plan.not-applicable=tool-macos without tool-runtime", out)

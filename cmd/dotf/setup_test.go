@@ -305,7 +305,7 @@ func TestRealStepEngines_SymlinkStepsShareOneBackupDir(t *testing.T) {
 		t.Errorf("manifest dests = %v, want [.bashrc .zshrc]", dests)
 	}
 
-	// The run keeps its set locked between steps until it ends (YAN-1448).
+	// The run keeps its set locked between steps until it ends.
 	var lockErr *symlink.BackupLockError
 	if _, err := symlink.PruneBackups(home, sets, 0); !errors.As(err, &lockErr) {
 		t.Errorf("PruneBackups during setup = %v, want *BackupLockError", err)
@@ -343,7 +343,7 @@ func ranScripts(t *testing.T, fake *exectest.Fake) []string {
 }
 
 // TestRealStepEngines_OverlayModuleScriptResolvesFromOverlayRoot is the
-// YAN-1418 regression: an overlay [[module]] custom-script step resolves
+// regression test: an overlay [[module]] custom-script step resolves
 // against the overlay config root, not the repo root. It covers a script that
 // exists ONLY in the overlay dir, a same-named script in both places (the
 // overlay's runs, never the repo's), a base module that stays repo-rooted, and
@@ -526,7 +526,7 @@ func TestEmbeddedOnedriveModule_InstallsClientOncePerHost(t *testing.T) {
 	}
 }
 
-// TestRunSetup_SudoPrimeFailureFatal is the YAN-1368 exit-code pin: a failed
+// TestRunSetup_SudoPrimeFailureFatal is the exit-code pin: a failed
 // sudo prime is the documented hard abort (exit 3), not a step failure (1), and
 // no step runs after it.
 func TestRunSetup_SudoPrimeFailureFatal(t *testing.T) {

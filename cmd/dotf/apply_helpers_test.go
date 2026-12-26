@@ -200,7 +200,7 @@ func isDesktopFamily(os platform.OS) bool {
 	}
 }
 
-// TestWizardOS pins YAN-1302: the OS confirmed in the guided wizard's first
+// TestWizardOS pins that the OS confirmed in the guided wizard's first
 // step rebases the host every apply phase runs against, instead of being
 // silently discarded.
 func TestWizardOS(t *testing.T) {
@@ -237,7 +237,7 @@ func TestWizardOS(t *testing.T) {
 }
 
 // TestHyprlandNoBackupConflict pins that the desktop guard is evaluated per
-// OS, so apply can recheck it after a wizard OS override (YAN-1302).
+// OS, so apply can recheck it after a wizard OS override.
 func TestHyprlandNoBackupConflict(t *testing.T) {
 	both := applyOptions{Hyprland: true, NoBackup: true}
 	if !hyprlandNoBackupConflict(both, platform.OSArch) {

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Tests for the .golangci.yml summary counts of bin/init-formatters.sh --go
-# (YAN-1407): a file that was kept counts as skipped, not overwritten.
+# Tests for the .golangci.yml summary counts of bin/init-formatters.sh --go:
+# a file that was kept counts as skipped, not overwritten.
 # Hermetic: files are generated into the test tmpdir.
 
 load test_helper

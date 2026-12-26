@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Regression tests for the lazy kubectl wrappers in common/lazy-completions.sh
-# (YAN-1426): the `k` shortcut from common/aliases.sh must keep working as
+# Regression tests for the lazy kubectl wrappers in common/lazy-completions.sh:
+# the `k` shortcut from common/aliases.sh must keep working as
 # kubectl after its first use, whichever of `k` or `kubectl` runs first, in
 # both bash and zsh. Before the fix, `k` unset itself after the first call and
 # the alias was already gone, so the second `k` was "command not found" (127).

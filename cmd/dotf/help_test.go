@@ -811,7 +811,7 @@ func TestRemovedLinuxDesktopFlag(t *testing.T) {
 }
 
 // TestRun_Help_SelectionRules pins that install and apply help explain the
-// package selection rules (YAN-2764): the default set, --intent, --with,
+// package selection rules: the default set, --intent, --with,
 // --all, --only and optional members, plus apply --dry-run previewing the
 // headless set. Whitespace is collapsed so wrapping changes do not break it.
 func TestRun_Help_SelectionRules(t *testing.T) {

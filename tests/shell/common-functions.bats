@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Shared helpers in common/functions.sh, run in both Bash and zsh. Includes the
-# helpers moved from the old zsh-only zsh/functions.zsh (YAN-3321).
+# helpers moved from the old zsh-only zsh/functions.zsh.
 
 load test_helper
 

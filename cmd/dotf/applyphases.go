@@ -149,10 +149,9 @@ func applyUserToolPath(home string) {
 	}
 }
 
-// standardDirs are the XDG/dev directories dotf ensures exist, mirroring the
-// legacy bootstrap.sh create_directories() step (minus its owner-specific
-// ~/Projects path). Each is created with os.MkdirAll, so a converged host is a
-// no-op. Paths are relative to $HOME.
+// standardDirs are the XDG/dev directories dotf ensures exist.
+// Each is created with os.MkdirAll, so a converged host is a no-op. Paths are
+// relative to $HOME.
 var standardDirs = []string{
 	".config",
 	".local/bin",
@@ -400,7 +399,7 @@ func skippedDomains(steps []sysconfig.Step, passes ...[]string) []string {
 	// A domain applied in any pass must not also be reported as skipped. The
 	// domain-only passes (firewall, ssh-server) plan with every identity field
 	// zeroed, so their Configurer re-lists hostname/timezone/locale/shell as
-	// skipped even though the identity pass (P2) already applied them. Excluding
+	// skipped even though the identity pass already applied them. Excluding
 	// applied domains keeps the greppable summary from claiming a domain is both
 	// converged and skipped.
 	applied := make(map[string]struct{}, len(steps))

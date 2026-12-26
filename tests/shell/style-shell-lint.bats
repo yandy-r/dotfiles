@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Tests that bin/lint.sh --shell (bin/style.sh lint) finds shell files by name
-# and shebang, not only by the .sh suffix (YAN-1353): the bash rc files and
+# and shebang, not only by the .sh suffix: the bash rc files and
 # extensionless scripts go to shellcheck, zsh files to `zsh -n`.
 #
 # Hermetic: each test builds a throwaway git repo in the bats tmpdir and puts a
@@ -84,7 +84,7 @@ run_lint() {
 
 # Git C-quotes non-ASCII and other unusual paths ("caf\303\251.sh") unless it
 # is asked for NUL-separated output, and a quoted path never matches the .sh
-# suffix, so these files used to be skipped in every scope (YAN-1382).
+# suffix, so these files used to be skipped in every scope.
 @test "files with non-ASCII, quote or tab characters in their names are linted" {
 	printf 'echo a\n' >"$PROJ/café.sh"
 	printf 'echo b\n' >"$PROJ/my \"q\".sh"

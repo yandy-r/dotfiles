@@ -39,7 +39,7 @@ func (s *sigintOnCargo) Run(name string, args ...string) error {
 	return err
 }
 
-// TestRunApply_SignalDuringPackagesSkipsLaterPhases is the YAN-1297 regression
+// TestRunApply_SignalDuringPackagesSkipsLaterPhases is the regression
 // pin: a signal during the packages phase must stop the run before symlinks
 // (or any later phase) mutate $HOME, and exit 130.
 func TestRunApply_SignalDuringPackagesSkipsLaterPhases(t *testing.T) {

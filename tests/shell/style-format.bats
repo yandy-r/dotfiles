@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Tests that bin/format.sh (bin/style.sh format) reports formatter failures
-# (YAN-1380). The run_*_format helpers are called as `run_x_format || exit_code=1`,
+# Tests that bin/format.sh (bin/style.sh format) reports formatter failures.
+# The run_*_format helpers are called as `run_x_format || exit_code=1`,
 # which turns off `set -e` inside them, so each tool's status must be returned
 # explicitly. Before the fix, scoped runs (--staged/--modified/--unstaged) ended
 # with an unconditional `return 0` and printed "All formatting complete." with

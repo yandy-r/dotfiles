@@ -616,7 +616,7 @@ func TestRunApply_SymlinkBrokenLinkAccumulates(t *testing.T) {
 	}
 }
 
-// TestRunApply_BacksUpRealFileByDefault is the YAN-1304 acceptance pin:
+// TestRunApply_BacksUpRealFileByDefault is the acceptance pin:
 // `dotf apply --headless` over a real ~/.bashrc leaves a recoverable copy and
 // names the backup dir on stderr; the dry run previews it as link.backup=; and
 // --no-backup replaces the file without a copy.
@@ -873,7 +873,7 @@ func TestRunApply_MacOSBootstrapsHomebrew(t *testing.T) {
 }
 
 // TestRunApply_MacOSHomebrewFalseSkipsBootstrap asserts that an explicit
-// --homebrew=false is honored on macOS (YAN-1300): the installer must not run
+// --homebrew=false is honored on macOS: the installer must not run
 // even though brew is absent and macOS would otherwise bootstrap it.
 func TestRunApply_MacOSHomebrewFalseSkipsBootstrap(t *testing.T) {
 	repoRoot := t.TempDir()

@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # bin/with-secrets runs a command through `op run` when the env template holds
 # op:// references, runs it plainly when it holds none, and fails fast when
-# references exist but op is missing or signed out (YAN-2498). `op` is a stub
+# references exist but op is missing or signed out. `op` is a stub
 # that records its arguments; no real 1Password call is made.
 
 load test_helper
@@ -32,7 +32,7 @@ STUB
 	chmod +x "$FAKEBIN/op"
 	# Only the tools the loader and these tests exec, linked into a private
 	# dir, so "op missing" means missing even on a host where the real op
-	# lives in /usr/bin (YAN-3070).
+	# lives in /usr/bin.
 	SYSBIN="$BATS_TEST_TMPDIR/sysbin"
 	mkdir -p "$SYSBIN"
 	local tool path

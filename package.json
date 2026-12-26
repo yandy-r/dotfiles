@@ -5,8 +5,9 @@
   "type": "commonjs",
   "private": true,
   "scripts": {
-    "lint": "scripts/secrets-policy-check.sh && scripts/host-paths-check.sh && bin/lint.sh --shell --go",
+    "lint": "scripts/secrets-policy-check.sh && scripts/host-paths-check.sh && scripts/ticket-ids-check.sh && bin/lint.sh --shell --go",
     "lint:host-paths": "scripts/host-paths-check.sh",
+    "lint:ticket-ids": "scripts/ticket-ids-check.sh",
     "lint:secrets": "scripts/secrets-policy-check.sh",
     "lint:md": "bin/lint.sh --docs",
     "format": "bin/format.sh --docs --go",

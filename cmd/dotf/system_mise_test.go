@@ -59,7 +59,7 @@ func TestPerformPackage_SystemMiseProvided(t *testing.T) {
 
 	// Remove is not gated: absent → already-absent (it reaches the probe).
 	// The leftover probe scans PATH directories under HOME, so pin both to an
-	// empty temp tree: a host with omp installed must not leak in (YAN-3049).
+	// empty temp tree: a host with omp installed must not leak in.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	localBin := filepath.Join(home, ".local", "bin")

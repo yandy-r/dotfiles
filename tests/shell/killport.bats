@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # killport kills every unique PID on a port, one kill per PID, even when the
-# process listens on both IPv4 and IPv6 (YAN-1434).
+# process listens on both IPv4 and IPv6.
 
 load test_helper
 

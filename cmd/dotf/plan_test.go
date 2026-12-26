@@ -143,7 +143,7 @@ func TestWritePlanJSON(t *testing.T) {
 		"rust":     "toolchain",
 	}
 	// Effective class per package: git=pkg→managed, starship=script-url+sha256→
-	// pinned, rust=toolchain→managed. Plan rows carry the effective class (#48).
+	// pinned, rust=toolchain→managed. Plan rows carry the effective class.
 	wantClass := map[string]string{
 		"git":      "managed",
 		"starship": "pinned",

@@ -216,7 +216,7 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// TestDiscoverOverlays_StampsModuleStepScriptRoot pins YAN-1418: every step of
+// TestDiscoverOverlays_StampsModuleStepScriptRoot pins that every step of
 // an overlay [[module]] carries the overlay's configRoot as its ScriptRoot, the
 // same provenance overlay packages get, so `dotf setup` resolves a module
 // custom-script under ~/.config/dotf rather than the repo root.
