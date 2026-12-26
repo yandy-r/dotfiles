@@ -590,7 +590,7 @@ func TestWizardDefaultSet_EmbeddedPinned(t *testing.T) {
 			intents = append(intents, opt.Value)
 		}
 	}
-	// dev is `default = true` until milestone 4 so the headless set stays
+	// dev is `default = true` so the headless set stays
 	// unchanged; the wizard pre-ticks it as a result.
 	wantIntents := []string{"base", "dev", "fonts"}
 	if !reflect.DeepEqual(intents, wantIntents) {

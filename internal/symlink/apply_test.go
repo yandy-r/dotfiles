@@ -465,9 +465,9 @@ func TestApply_Zed_CopyNotSymlink(t *testing.T) {
 	})
 }
 
-// TestApply_SymlinkedParentIntoRepo_RepoFileUntouched reproduces a
-// linked parent: with ~/.config/zed -> $REPO/zed, a full apply must leave the repo's keymap
-// and settings as regular files with their original bytes, and Validate must
+// TestApply_SymlinkedParentIntoRepo_RepoFileUntouched covers a
+// symlinked parent: with ~/.config/zed -> $REPO/zed, a full apply must leave the
+// repo's keymap and settings as regular files with their original bytes, and Validate must
 // agree with Plan that the dest is already correct (no BrokenLinkError).
 func TestApply_SymlinkedParentIntoRepo_RepoFileUntouched(t *testing.T) {
 	repoRoot := t.TempDir()

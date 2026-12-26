@@ -39,8 +39,8 @@ var rollbackInfo = platform.Info{
 	Codename: "trixie", UbuntuCodename: "trixie", BaseDistro: "debian", BaseCodename: "trixie",
 }
 
-// TestRepoBackend_Install_AptUpdateFailureRollsBack is the repro
-// (TestZZ_AptUpdateFailureLeavesSources): when apt-get update fails, the
+// TestRepoBackend_Install_AptUpdateFailureRollsBack is the regression
+// test: when apt-get update fails, the
 // sources file and keyring installAPT just wrote must not stay behind, or every
 // later apt-get update on the host (and every following apt-repo package in
 // the same run) fails too. Files dotf created are removed; files it replaced

@@ -343,7 +343,7 @@ func ranScripts(t *testing.T, fake *exectest.Fake) []string {
 }
 
 // TestRealStepEngines_OverlayModuleScriptResolvesFromOverlayRoot is the
-// Regression: an overlay [[module]] custom-script step resolves
+// regression test: an overlay [[module]] custom-script step resolves
 // against the overlay config root, not the repo root. It covers a script that
 // exists ONLY in the overlay dir, a same-named script in both places (the
 // overlay's runs, never the repo's), a base module that stays repo-rooted, and

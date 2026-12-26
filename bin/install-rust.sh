@@ -3,9 +3,9 @@
 # Rust toolchain (rustup + cargo) installer
 # ================================================================
 # Bootstraps the Rust toolchain via the official rustup installer so the
-# manifest's toolchain-backend crates become installable. Idempotent: a host that already has rustup
-# is left untouched (a self-update is best-effort). Non-interactive by design —
-# the installer is driven with `-y`, independent of NON_INTERACTIVE.
+# manifest's toolchain-backend crates become installable.
+# Idempotent: a host that already has rustup is left untouched (a self-update is
+# best-effort). Non-interactive by design — the installer is driven with `-y`, independent of NON_INTERACTIVE.
 # https://rustup.rs/
 # ================================================================
 

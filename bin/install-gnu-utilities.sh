@@ -4,8 +4,8 @@
 # ================================================================
 # Installs GNU coreutils/findutils and friends via Homebrew on macOS so the
 # shell config's GNU-tool assumptions hold.
-# A no-op on non-macOS / non-Homebrew hosts, where these tools are already the system default. Idempotent: already-installed
-# formulae are skipped.
+# A no-op on non-macOS / non-Homebrew hosts, where these tools are already the
+# system default. Idempotent: already-installed formulae are skipped.
 # ================================================================
 
 set -euo pipefail

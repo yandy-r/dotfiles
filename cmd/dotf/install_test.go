@@ -1448,8 +1448,8 @@ class = "rolling"
 justification = "test sibling gated off every test host"
 `
 
-// TestRunInstall_DryRunSkipsPrerequisiteOfNonApplicableSibling wires the
-// rule through runInstall: --skip of a prerequisite needed only by a
+// TestRunInstall_DryRunSkipsPrerequisiteOfNonApplicableSibling wires that
+// applicable-only prerequisite rule through runInstall: --skip of a prerequisite needed only by a
 // sibling the host can never run succeeds and leaves it out of the plan.
 func TestRunInstall_DryRunSkipsPrerequisiteOfNonApplicableSibling(t *testing.T) {
 	manifestPath := writeTestManifest(t, testUnreachableSiblingManifest)
