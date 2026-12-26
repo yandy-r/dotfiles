@@ -171,8 +171,8 @@ The repository now uses a unified configuration system that provides feature par
 # Initial setup/bootstrap entire environment
 ./bootstrap.sh
 
-# Live testing with rollback points (section-by-section + snapper snapshots)
-./bootstrap.sh --interactive --snapper
+# Bootstrap with a pre-apply snapshot (Linux; no-op without snapper)
+./bootstrap.sh --snapper
 
 # Manage symlinks (native engine — primary deployment method)
 dotf link
