@@ -1,7 +1,7 @@
 # Fedora Rehearsal
 
-Fedora support is verified along two separable axes, and only one of them is worth automating. Per **ADR-15**,
-distro variance is cheap to automate — so it runs on every pull request as the `fedora` job in both Go workflows —
+Fedora support is verified along two separable axes, and only one of them is worth automating. Distro variance
+is cheap to automate — so it runs on every pull request as the `fedora` job in both Go workflows —
 while architecture variance and anything that needs PID 1 is rehearsed locally, by hand, in the two containers
 described below. No arm64 runner is bought: the `dotf` binary is a CGO-free cross-compile with no arch-specific
 codegen, and arm64 **plus** systemd together is unreachable under emulation anyway, so a hosted arm64 runner would
@@ -98,7 +98,7 @@ These are the accepted residual risks. Each has a numbered step in
 end to end on the actual M1 before cutting the release tag.
 
 - **arm64 plus systemd together.** Measured: `dbus-broker` dies `226/NAMESPACE` under `qemu-user`. The only path
-  that would work is a full `qemu-system-aarch64` TCG VM, which ADR-15 puts explicitly out of scope.
+  that would work is a full `qemu-system-aarch64` TCG VM, which is explicitly out of scope.
 - **SELinux.** No container on an x86 host exposes `/sys/fs/selinux`; the checklist records `getenforce` before and
   after.
 - **`hostnamectl set-hostname`.** Blocked in Container A as described above.

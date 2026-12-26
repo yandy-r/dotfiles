@@ -160,10 +160,10 @@ func TestApply_Backup(t *testing.T) {
 		}
 	})
 
-	// directory-backed-up-then-linked is ADR-11 / design §7 test 4: the
-	// only test guarding data-destroying behaviour. ActionRemove is recursive
-	// for dirs, so the backup must be ordered strictly before it — and the first
-	// host to exercise the directory-copy path is a populated daily driver.
+	// directory-backed-up-then-linked is the only test guarding data-destroying
+	// behaviour. ActionRemove is recursive for dirs, so the backup must be
+	// ordered strictly before it — and the first host to exercise the
+	// directory-copy path is a populated daily driver.
 	t.Run("directory-backed-up-then-linked", func(t *testing.T) {
 		home := t.TempDir()
 		writeFile(t, filepath.Join(home, ".config/nvim/lua/user/init.lua"), []byte("sentinel"))

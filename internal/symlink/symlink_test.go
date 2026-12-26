@@ -54,9 +54,9 @@ func TestPlan_IdenticalSet_PerOS(t *testing.T) {
 			mustNotHave: []string{".config/aerospace", ".config/rex/init.lua", ".config/hypr"},
 		},
 		{
-			// Unchanged by ADR-12, but for a different reason: tmux.service is
-			// gained (+1) exactly as the Arch-only arch-update.desktop is lost
-			// (-1). Spelling that out so the unchanged count does not read as a
+			// Includes Linux-wide tmux.service (+1) and excludes Arch-only
+			// arch-update.desktop (-1), so the +1/-1 offset leaves wantCreated
+			// at 49. Spelled out so the unchanged count does not read as a
 			// false pass.
 			name: "debian-desktop", os: platform.OSDebian, ld: true, wantCreated: 49,
 			mustHave:    []string{".config/herdr/config.toml", ".config/hypr", ".config/waybar", ".config/systemd/user/tmux.service"},
