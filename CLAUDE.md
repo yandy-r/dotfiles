@@ -174,13 +174,7 @@ The repository now uses a unified configuration system that provides feature par
 # Bootstrap with a pre-apply snapshot (Linux; no-op without snapper)
 ./bootstrap.sh --snapper
 
-# Manage symlinks (native engine — primary deployment method)
-dotf link
-
-# Test symlink changes (dry run)
-dotf link --dry-run
-
-# Create symlinks (real files are backed up first by default)
+# Manage symlinks (native engine — primary deployment method; backs up real files by default)
 dotf link
 
 # Inspect, recover, and prune the backups link/apply/setup made
@@ -205,25 +199,6 @@ dotf t3 status                           # also: diff, export, apply
 # The same merges as opt-in phases of a full provisioning pass
 dotf apply --plasma
 dotf apply --t3
-
-# Debug platform detection
-source common/platform.sh && echo "OS: $DOTFILES_OS, Arch: $DOTFILES_ARCH, PKG: $DOTFILES_PKG_MGR"
-
-# Test tool detection and system health
-source common/tools.sh && system_health
-```
-
-### Shell Testing and Validation
-
-```bash
-# Test bash configuration
-bash -l -c 'echo "Bash config loaded successfully"'
-
-# Test zsh configuration
-zsh -l -c 'echo "Zsh config loaded successfully"'
-
-# Reload current shell configuration
-exec $SHELL -l
 ```
 
 ## Common Operations
@@ -245,86 +220,10 @@ language flag (`npm run lint:md`, or `bin/lint.sh --docs` /
 backlog), and the pre-commit hook lints only **staged** Markdown. `format --docs` runs
 `markdownlint-cli2 --fix` then `prettier --write`.
 
-### Shell History Management with atuin
+### Shell History (atuin) & Environment Management (direnv)
 
-Atuin replaces the default shell history with an SQLite database and provides:
-
-- **Enhanced Search**: Fuzzy finding with context-aware filtering
-- **History Sync**: End-to-end encrypted sync across machines
-- **Statistics**: Command usage patterns and analytics
-- **Dotfiles Management**: Sync aliases and environment variables
-
-#### Using atuin
-
-```bash
-# Install atuin (automatically included in bootstrap)
-./bin/install-atuin.sh
-
-# Import existing history
-atuin import auto
-
-# Register for sync (optional)
-atuin register -u <username> -e <email>
-
-# Sync history
-atuin sync
-
-# Search history with Ctrl-R or Up Arrow
-# Tab to select without executing
-```
-
-**Configuration**: `~/.config/atuin/config.toml` (automatically symlinked)
-
-### Environment Management with direnv
-
-Environment variables are loaded per directory by direnv.
-
-#### Using direnv
-
-```bash
-# Quick setup - create .envrc, .env, .env.example, and .gitignore
-envrc                    # Uses current directory name as project name
-envrc my-project-name    # Or specify project name
-
-# Manual setup
-echo 'export PROJECT_NAME="my-project"' > .envrc
-
-# Allow direnv to load the file (first time only)
-direnv allow             # Or use alias: da
-
-# Environment automatically loads when entering directory
-cd project/ # Loads .envrc
-cd ..       # Automatically unloads environment
-```
-
-**Useful direnv aliases:**
-
-- `da` - Allow .envrc in current directory
-- `dr` - Reload direnv
-- `ds` - Show direnv status
-- `dd` - Deny .envrc
-- `de` - Edit .envrc
-- `envrc [name]` - Initialize new .envrc with template
-
-#### Configuring Auto-Allow Whitelist
-
-To avoid typing `direnv allow` for trusted directories, edit `dotenv/direnv.toml`:
-
-```toml
-[whitelist]
-prefix = [
-    "/Users/username/.config/dotfiles",  # Auto-allow dotfiles
-    "/Users/username/projects",          # Auto-allow all projects
-    "/Users/username/code",              # Auto-allow code directory
-]
-```
-
-**Important Notes:**
-
-- Paths must be **absolute** (use full path like `/Users/username/...`, NOT `~`)
-- Use `prefix` for directory trees (matches subdirectories)
-- Use `exact` for single directories only
-- **Security Warning**: Only whitelist directories you completely trust - `.envrc` files execute code!
+- **atuin**: configured in `atuin/config.toml` (linked to `~/.config/atuin/config.toml`); see [`docs/features/environment-management.md`](docs/features/environment-management.md#atuin-history-management).
+- **direnv**: configured in `dotenv/direnv.toml` (linked to `~/.config/direnv/direnv.toml`); see [`docs/features/environment-management.md`](docs/features/environment-management.md#direnv-setup-and-usage).
 
 ### Working with the Common System
 
@@ -400,38 +299,6 @@ echo "Homebrew path: $DOTFILES_HOMEBREW_PATH"
    baseline in `internal/manifest/ratchet_test.go`).
 4. Add shell integration if needed (aliases, functions, PATH, completions)
 
-### Testing and Validation
-
-#### Platform Detection Testing
-
-```bash
-# Test detection system
-source common/platform.sh
-echo "OS: $DOTFILES_OS"
-echo "Architecture: $DOTFILES_ARCH"
-echo "Package Manager: $DOTFILES_PKG_MGR"
-echo "Homebrew Path: $DOTFILES_HOMEBREW_PATH"
-```
-
-#### Tool Detection Testing
-
-```bash
-# Test tool detection and health
-source common/tools.sh
-system_health
-list_missing_tools
-```
-
-#### Symlink Testing
-
-```bash
-# Test symlink creation (dry run)
-dotf link --dry-run
-
-# Test for real (real files are backed up first by default)
-dotf link
-```
-
 ## Key Files and Their Purpose
 
 ### Core System Files
@@ -447,17 +314,6 @@ dotf link
 - `cmd/dotf/runreport.go`: the `--json` run report shared by `apply`, `install`, `link`, `sysconfig`, `setup` and `platform` (see `docs/reference/json-output.md`); new phases and fields go here
 - `plasma/files/`: `dotf plasma export` snapshot of the live desktop, minus stripped state — written by `export`, never by hand
 - `plasma/recommended/`: hand-authored opt-in overlay applied only with `--recommended` — written by hand, never by `export`
-
-### Architecture Overview
-
-The repository uses a **unified cross-platform configuration system** where:
-
-- `common/` directory contains shared configurations used by both bash and zsh
-- Platform-specific code is in `common/macos/` and `common/linux/` subdirectories
-- Individual application configs are organized by tool/app name
-- The `bootstrap.sh` shim downloads the `dotf` binary and runs `dotf apply` to handle initial setup and tool installation
-- Symlinks are provisioned natively by `dotf link` (`internal/symlink`)
-- Both shells (bash/zsh) source the same common system for feature parity
 
 ### Shell Configuration Files
 
@@ -536,22 +392,6 @@ The system provides intelligent integration with modern alternatives:
 - Use dry-run mode to test changes
 - Check file permissions in source and destination
 - Test backup and restore functionality
-
-### Debugging Commands
-
-```bash
-# Debug platform detection
-bash -x common/platform.sh
-
-# Debug tool setup
-DOTFILES_DEBUG=1 source common/tools.sh
-
-# Debug symlink creation
-dotf link --dry-run
-
-# Test individual components
-source common/platform.sh && source common/exports.sh && env | grep DOTFILES
-```
 
 ## GitHub Workflow
 
@@ -713,6 +553,11 @@ For shell/symlink changes, additionally run:
 bash -l -c 'echo "Bash config loaded successfully"'
 zsh  -l -c 'echo "Zsh config loaded successfully"'
 dotf link --dry-run
+
+# Optional diagnostics for platform/tool detection
+source common/platform.sh && echo "OS: $DOTFILES_OS, Arch: $DOTFILES_ARCH, PKG: $DOTFILES_PKG_MGR"
+source common/tools.sh && system_health && list_missing_tools
+# Trace mode: bash -x common/platform.sh | DOTFILES_DEBUG=1 source common/tools.sh
 ```
 
 Shell config (bash/, zsh/, common/) changes must also pass the hermetic

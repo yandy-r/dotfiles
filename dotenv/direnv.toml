@@ -25,37 +25,10 @@ strict_env = false
 
 [whitelist]
 # Prefix-based whitelisting - matches directory and all subdirectories
-# NOTE: Paths must be absolute (use $HOME or full path, NOT ~)
-# Example: "/Users/username/projects" or "$HOME/projects"
+# NOTE: Paths must be absolute (full path, NOT ~)
 prefix = [
-  # Dotfiles repository (auto-allow all .envrc in dotfiles)
   "/Users/yandy/.config/dotfiles",
   "/Users/yandy/Projects",
   "/home/yandy/.config/dotfiles",
   "/home/yandy/Projects",
-
-  # Common development directories (customize for your workflow)
-  # "/Users/yandy/projects",
-  # "/Users/yandy/code",
-  # "/Users/yandy/dev",
-  # "/Users/yandy/workspace",
-
-  # Work/company repositories
-  # "/Users/yandy/work",
-  # "/Users/yandy/company-repos",
-
-  # Personal projects
-  # "/Users/yandy/personal",
-  # "/Users/yandy/side-projects",
-
-  # Temporary/experimental directories
-  # "/Users/yandy/tmp",
-  # "/Users/yandy/experiments",
 ]
-
-# Exact path whitelisting - only specific directories (not subdirectories)
-# Use this for single projects you trust but don't want to whitelist entire trees
-# exact = [
-#     "/Users/yandy/specific-project",
-#     "/Users/yandy/trusted-repo",
-# ]
