@@ -23,24 +23,6 @@ readonly STYLE_EXCLUDED_DIRS=(
   "temp"
 )
 
-resolve_script_path() {
-  local source_path="$1"
-
-  while [[ -L "$source_path" ]]; do
-    local source_dir
-    source_dir="$(cd -P "$(dirname "$source_path")" >/dev/null 2>&1 && pwd)"
-    source_path="$(readlink "$source_path")"
-
-    if [[ "$source_path" != /* ]]; then
-      source_path="${source_dir}/${source_path}"
-    fi
-  done
-
-  local resolved_dir
-  resolved_dir="$(cd -P "$(dirname "$source_path")" >/dev/null 2>&1 && pwd)"
-  printf '%s/%s\n' "$resolved_dir" "$(basename "$source_path")"
-}
-
 canonicalize_dir() {
   local dir_path="$1"
   (cd "$dir_path" >/dev/null 2>&1 && pwd -P)
