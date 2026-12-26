@@ -327,8 +327,8 @@ func TestCheckPackages(t *testing.T) {
 		// The manifest declares a yum name so the entry IS applicable, but the
 		// pkg backend has no yum argv, so Installed returns an
 		// *UnsupportedPkgMgrError: a real probe error, exercising the fail
-		// branch. (Post-ADR-2, PkgMgrUnknown no longer reaches the probe at all
-		// — it is a clean not-applicable.)
+		// branch. (PkgMgrUnknown no longer reaches the probe at all — it is a
+		// clean not-applicable.)
 		engine := testDriftEngine(t, exectest.NewFake())
 		info := platform.Info{OS: platform.OSRedHat, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrYUM}
 		c := checkPackages(parsePkgManifest(t, singlePkgManifest), engine, info)

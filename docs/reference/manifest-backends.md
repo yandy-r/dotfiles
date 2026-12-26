@@ -473,8 +473,8 @@ stays flat unless a reviewer signs off on a bump.
 
 Growing the ladder is priced honestly against that fence. Generalising `apt-repo`
 into the family-dispatching `repo` backend added one enum value plus one deprecated
-alias (ADR-5), and it cost **nothing** against `customScriptBaseline` — still 16 —
-because `repo` is native.
+alias, and it cost **nothing** against the ratchet — `customScriptBaseline` did not
+move — because `repo` is native.
 
 ## Reading the backend/class histogram
 

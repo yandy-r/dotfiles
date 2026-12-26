@@ -42,9 +42,9 @@ func TestEngine_Applicable(t *testing.T) {
 		{"aur on arch host", manifest.BackendAUR, "", nil, false, false, archPacman, true},
 		{"pkg on pacman host", manifest.BackendPkg, "", map[string]string{"pacman": "example"}, false, false, archPacman, true},
 		{"pkg on apt host", manifest.BackendPkg, "", map[string]string{"apt": "example"}, false, false, debianAPT, true},
-		// ADR-2: a pkg entry with no name for the HOST's package manager is a clean
+		// A pkg entry with no name for the HOST's package manager is a clean
 		// not-applicable, not a MissingPkgNameError that aborts the whole
-		// status/diff run. Pins the exact seam that changed.
+		// status/diff run.
 		{"pkg with no name for host manager", manifest.BackendPkg, "", map[string]string{"pacman": "example"}, false, false, debianAPT, false},
 		{"github-release on any host", manifest.BackendGitHubRelease, "", nil, false, false, debianAPT, true},
 		{"script-url on any host", manifest.BackendScriptURL, "", nil, false, false, archPacman, true},

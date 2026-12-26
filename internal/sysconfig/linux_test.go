@@ -372,8 +372,8 @@ func TestLinux_Shell_EtcShellsGuard(t *testing.T) {
 	}
 }
 
-// TestLinux_Shell_UsermodFallbackWhenNoChsh proves ADR-8: on a host with no
-// chsh (some Fedora releases ship it only in util-linux-user), the login-shell
+// TestLinux_Shell_UsermodFallbackWhenNoChsh proves that on a host with no chsh
+// (some Fedora releases ship it only in util-linux-user), the login-shell
 // change is planned via `usermod -s` from shadow-utils rather than emitting an
 // argv whose binary does not exist.
 func TestLinux_Shell_UsermodFallbackWhenNoChsh(t *testing.T) {

@@ -376,8 +376,8 @@ var supportedManagerHosts = []struct {
 	{"zypper", platform.Info{OS: platform.OSSUSE, Arch: platform.ArchX86_64, PkgMgr: platform.PkgMgrZypper}},
 }
 
-// siblingGroups lists the per-platform sibling sets (ADR-3/ADR-4): entries that
-// are alternative install routes for ONE logical tool, whose `os` gates and
+// siblingGroups lists the per-platform sibling sets: entries that are
+// alternative install routes for ONE logical tool, whose `os` gates and
 // `names` tables must TOGETHER cover every supportedManagerHosts entry. Any
 // package not named here is its own sole provider. This map is the only
 // hand-maintained half of the contract — adding a sibling entry without listing
@@ -672,10 +672,10 @@ func TestEmbeddedManifest_NeovimStableRelease(t *testing.T) {
 // be Applicable there when the entry's desktop requirement is met. The test
 // evaluates that through backend.Engine.Applicable, the
 // same predicate `dotf status`, `dotf diff` and `dotf install` use, so the test
-// cannot drift from the engine. This is also the sole guard on ADR-2's one real
-// regression risk: now that `names` is the applicability declaration, a dropped
-// key is a silent applicable=false row rather than a loud probe error, and this
-// test is what makes that silence safe.
+// cannot drift from the engine. This is also the sole guard against the one
+// real regression risk of using `names` as the applicability declaration: a
+// dropped key becomes a silent applicable=false row rather than a loud probe
+// error, and this test is what makes that silence safe.
 func TestEmbeddedManifest_ToolsReachableOnSupportedManagers(t *testing.T) {
 	m := loadEmbeddedManifest(t)
 
