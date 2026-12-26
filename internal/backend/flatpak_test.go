@@ -128,7 +128,7 @@ func TestFlatpak_Installed(t *testing.T) {
 		t.Parallel()
 		f := exectest.NewFake()
 		f.AddPath("flatpak", "/usr/bin/flatpak")
-		f.AddCommand("flatpak", []string{"info", "com.usebottles.bottles"}, nil, errors.New("not installed"))
+		f.AddCommand("flatpak", []string{"info", "com.usebottles.bottles"}, nil, exectest.ExitError(t, 1))
 		got, err := newTestFlatpak(f, 1000).Installed(flatpakPkg(), fedoraInfo())
 		if err != nil || got {
 			t.Fatalf("Installed() = %v, %v; want false, nil", got, err)

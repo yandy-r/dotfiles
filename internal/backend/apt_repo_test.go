@@ -207,7 +207,7 @@ func TestAptRepoBackend_Installed_NotInstalled(t *testing.T) {
 	const aptName = "docker-ce"
 
 	r := exectest.NewFake()
-	r.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", aptName}, nil, errors.New("dpkg-query: no packages found matching docker-ce"))
+	r.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", aptName}, nil, exectest.ExitError(t, 1))
 
 	b := newRepoBackend(r)
 	pkg := manifest.Package{

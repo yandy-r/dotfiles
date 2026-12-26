@@ -241,6 +241,12 @@ A package of any backend whose probe fails gets `state=error` in `dotf status`
 (`drift=probe-error` in `dotf diff`) and an `error` field in `--json` rows. The other
 packages are still reported, and both commands exit 1.
 
+For the backends that ask a package database (`pacman -Q`, `rpm -q`, `dpkg-query`,
+`brew list`, `flatpak info`), a query that runs and exits non-zero means "not installed".
+A query that cannot start, or is killed before it exits, is a failed probe. `dotf install`
+(also with `--update` or `--remove`) does not stop on a failed probe: it runs the package
+manager anyway and reports that result.
+
 The comparison covers the release asset and checksum as well as the version, so the
 `have=` and `want=` versions of an `outdated` package can be equal:
 

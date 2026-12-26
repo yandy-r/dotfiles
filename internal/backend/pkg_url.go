@@ -71,16 +71,16 @@ func (b *pkgURLBackend) Installed(pkg manifest.Package, info platform.Info) (boo
 	if err != nil {
 		return false, err
 	}
-	out, err := b.r.Output(name, args...)
-	if err != nil {
-		return false, nil
+	out, found, err := queryPackageDB(b.r, name, args...)
+	if err != nil || !found {
+		return false, err
 	}
 	if mgr == platform.PkgMgrAPT {
 		return dpkgStatusInstalled(out), nil
 	}
 	if pkg.RPMRepackStripBuildID {
-		out, err := b.r.Output("rpm", "-q", "--qf", "%{RELEASE}", pkg.PkgName)
-		return err == nil && strings.Contains(string(out), ".dotf1"), nil
+		out, found, err := queryPackageDB(b.r, "rpm", "-q", "--qf", "%{RELEASE}", pkg.PkgName)
+		return found && strings.Contains(string(out), ".dotf1"), err
 	}
 	return true, nil
 }

@@ -157,9 +157,9 @@ func (b *pkgBackend) Installed(pkg manifest.Package, info platform.Info) (bool, 
 		return false, err
 	}
 
-	out, err := b.r.Output(cmd, args...)
-	if err != nil {
-		return false, nil
+	out, found, err := queryPackageDB(b.r, cmd, args...)
+	if err != nil || !found {
+		return false, err
 	}
 	if info.PkgMgr == platform.PkgMgrAPT {
 		return dpkgStatusInstalled(out), nil

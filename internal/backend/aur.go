@@ -93,10 +93,8 @@ func (b *aurBackend) Installed(pkg manifest.Package, info platform.Info) (bool, 
 		return false, err
 	}
 
-	if _, err := b.r.Output("pacman", "-Q", aurPackageName(pkg)); err != nil {
-		return false, nil
-	}
-	return true, nil
+	_, found, err := queryPackageDB(b.r, "pacman", "-Q", aurPackageName(pkg))
+	return found, err
 }
 
 func ensureArch(info platform.Info) error {

@@ -361,9 +361,9 @@ func (b *repoBackend) Installed(pkg manifest.Package, info platform.Info) (bool,
 		}
 
 		cmd, args := dpkgInstalledQuery(aptName)
-		out, err := b.r.Output(cmd, args...)
-		if err != nil {
-			return false, nil
+		out, found, err := queryPackageDB(b.r, cmd, args...)
+		if err != nil || !found {
+			return false, err
 		}
 		return dpkgStatusInstalled(out), nil
 	case platform.PkgMgrDNF:
@@ -372,10 +372,8 @@ func (b *repoBackend) Installed(pkg manifest.Package, info platform.Info) (bool,
 			return false, &MissingPackageNameError{Package: pkg.Name, PkgMgr: platform.PkgMgrDNF}
 		}
 
-		if _, err := b.r.Output("rpm", "-q", dnfName); err != nil {
-			return false, nil
-		}
-		return true, nil
+		_, found, err := queryPackageDB(b.r, "rpm", "-q", dnfName)
+		return found, err
 	default:
 		return false, &UnsupportedPlatformError{
 			Backend: manifest.BackendRepo,
