@@ -6,6 +6,7 @@ import (
 	"flag"
 	"io"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -829,7 +830,8 @@ func TestPerformPackage_RemoveSkipsWhenAbsent(t *testing.T) {
 	}
 	git := byName["git"]
 
-	fake := exectest.NewFake() // pacman -Q git NOT registered → probes as absent
+	fake := exectest.NewFake()
+	fake.AddCommand("pacman", []string{"-Q", "git"}, nil, exectest.ExitError(t, 1)) // absent
 	engine := testDriftEngine(t, fake)
 
 	// force must NOT bypass the remove guard.
@@ -856,7 +858,8 @@ func TestPerformPackage_UpdateSkipsWhenAbsent(t *testing.T) {
 	}
 	git := byName["git"]
 
-	fake := exectest.NewFake() // absent
+	fake := exectest.NewFake()
+	fake.AddCommand("pacman", []string{"-Q", "git"}, nil, exectest.ExitError(t, 1)) // absent
 	engine := testDriftEngine(t, fake)
 
 	res := performPackage(engine, backend.ActionUpdate, git, archInfo(), true)
@@ -1521,5 +1524,36 @@ func TestMultiFlag_RepeatableAndCommaSeparated(t *testing.T) {
 		if err := efs.Parse([]string{"--only", empty}); err == nil {
 			t.Errorf("--only %q parsed as %q, want an error", empty, e)
 		}
+	}
+}
+
+// TestPerformPackage_QueryCouldNotRun pins the flaky-probe rule for a package
+// query that could not run: no answer is not "absent" or "present", so every
+// action goes to the package manager, whose own result is reported.
+func TestPerformPackage_QueryCouldNotRun(t *testing.T) {
+	git := manifest.Package{Name: "git", Backend: manifest.BackendPkg, Names: map[string]string{"pacman": "git"}}
+	install := []string{"pacman", "-S", "--noconfirm", "--needed", "git"}
+	tests := []struct {
+		action backend.Action
+		status string
+		argv   []string
+	}{
+		{backend.ActionInstall, "ok", install},
+		{backend.ActionUpdate, "updated", install},
+		{backend.ActionRemove, "removed", []string{"pacman", "-Rns", "--noconfirm", "git"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.status, func(t *testing.T) {
+			fake := exectest.NewFake()
+			fake.AddCommand("pacman", []string{"-Q", "git"}, nil, &osexec.Error{Name: "pacman", Err: osexec.ErrNotFound})
+
+			res := performPackage(testDriftEngine(t, fake), tt.action, git, archInfo(), false)
+			if res.status != tt.status || res.err != nil {
+				t.Errorf("result = %q, %v; want %q, nil", res.status, res.err, tt.status)
+			}
+			if n := countSudoCalls(fake, tt.argv...); n != 1 {
+				t.Errorf("%v ran %d times, want 1", tt.argv, n)
+			}
+		})
 	}
 }

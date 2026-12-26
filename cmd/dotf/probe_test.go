@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	osexec "os/exec"
 	"runtime"
 	"strings"
 	"sync"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yandy-r/dotfiles/internal/backend"
+	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -199,5 +202,36 @@ names = { pacman = "git" }
 	}
 	if !strings.Contains(stdout.String(), "drift=probe-error package=clone-a backend=git-clone") {
 		t.Errorf("diff stdout = %q", stdout.String())
+	}
+}
+
+// A package query that could not run must not read as a missing package: status
+// says state=error, and diff does not suggest installing it.
+func TestRunStatusDiff_QueryCouldNotRun(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	fake := archPacmanFake(t)
+	fake.AddCommand("pacman", []string{"-Q", "zoxide"}, nil, &osexec.Error{Name: "pacman", Err: osexec.ErrNotFound})
+	path := writeManifestFile(t, twoPkgManifest)
+
+	for _, tt := range []struct {
+		name string
+		run  func(args []string, stdout, stderr io.Writer, r exec.Runner) int
+		want string
+	}{
+		{"status", runStatus, "package=git backend=pkg installed=true\npackage=zoxide backend=pkg state=error\n"},
+		{"diff", runDiff, "drift=probe-error package=zoxide backend=pkg\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := tt.run([]string{"--manifest", path}, &stdout, &stderr, fake); code != 1 {
+				t.Errorf("exit code = %d, want 1", code)
+			}
+			if stdout.String() != tt.want {
+				t.Errorf("stdout = %q, want %q", stdout.String(), tt.want)
+			}
+			if want := `package "zoxide": query "pacman -Q zoxide": exec: "pacman"`; !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
+			}
+		})
 	}
 }

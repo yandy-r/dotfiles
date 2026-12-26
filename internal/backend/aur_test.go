@@ -257,7 +257,7 @@ func TestAUR_Installed_notInstalled(t *testing.T) {
 	t.Parallel()
 
 	f := exectest.NewFake()
-	f.AddCommand("pacman", []string{"-Q", "missing"}, nil, &osexec.ExitError{})
+	f.AddCommand("pacman", []string{"-Q", "missing"}, nil, exectest.ExitError(t, 1))
 
 	b := newAURBackend(f, privilegetest.NewFakeDropper())
 	pkg := manifest.Package{Name: "missing", Backend: manifest.BackendAUR}

@@ -410,17 +410,17 @@ func fontChecksum(pkg manifest.Package, archive string) (string, error) {
 }
 
 // Installed reports whether the family is present, probing through the SAME
-// route Install would take. A package-manager query that errors means "not
-// installed", matching pkgBackend.Installed's convention.
+// route Install would take. The package-manager routes follow queryPackageDB: a
+// query that could not run is an error, not "not installed".
 func (b *fontBackend) Installed(pkg manifest.Package, info platform.Info) (bool, error) {
 	route, name := fontRouteFor(pkg, info)
 	switch route {
 	case fontRoutePacman:
-		_, err := b.r.Output("pacman", "-Q", name)
-		return err == nil, nil
+		_, found, err := queryPackageDB(b.r, "pacman", "-Q", name)
+		return found, err
 	case fontRouteBrewCask:
-		_, err := b.r.Output("brew", "list", "--cask", name)
-		return err == nil, nil
+		_, found, err := queryPackageDB(b.r, "brew", "list", "--cask", name)
+		return found, err
 	case fontRouteDownload:
 		return b.installedArchive(pkg, info, name)
 	default:

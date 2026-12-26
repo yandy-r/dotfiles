@@ -70,6 +70,9 @@ func archPacmanFake(t *testing.T) *exectest.Fake {
 	fake.AddCommand("uname", []string{"-m"}, []byte("x86_64\n"), nil)
 	fake.AddPath("pacman", "/usr/bin/pacman")
 	fake.AddCommand("pacman", []string{"-Q", "git"}, []byte("git 2.43.0-1\n"), nil)
+	for _, absent := range []string{"zoxide", "lutris"} {
+		fake.AddCommand("pacman", []string{"-Q", absent}, nil, exectest.ExitError(t, 1))
+	}
 	return fake
 }
 
@@ -521,6 +524,7 @@ func TestDriftReport_DiffExcludesNotApplicable_ArchHost(t *testing.T) {
 func TestDriftReport_StatusEmitsNotApplicable_DebianHost(t *testing.T) {
 	fake := exectest.NewFake()
 	fake.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", "git"}, []byte("installed\n"), nil)
+	fake.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", "docker-ce"}, nil, exectest.ExitError(t, 1))
 
 	m := parseManifestString(t, applicabilityTestManifest)
 	engine := testDriftEngine(t, fake)
@@ -553,6 +557,7 @@ func TestDriftReport_StatusEmitsNotApplicable_DebianHost(t *testing.T) {
 func TestDriftReport_DiffExcludesNotApplicable_DebianHost(t *testing.T) {
 	fake := exectest.NewFake()
 	fake.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", "git"}, []byte("installed\n"), nil)
+	fake.AddCommand("dpkg-query", []string{"-W", "-f=${db:Status-Status}", "docker-ce"}, nil, exectest.ExitError(t, 1))
 
 	m := parseManifestString(t, applicabilityTestManifest)
 	engine := testDriftEngine(t, fake)

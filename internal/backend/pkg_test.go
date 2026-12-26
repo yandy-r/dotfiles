@@ -424,7 +424,7 @@ func TestPkgBackend_Installed_NotPresent(t *testing.T) {
 	t.Parallel()
 
 	fake := exectest.NewFake()
-	fake.AddCommand("pacman", []string{"-Q", "missing"}, nil, errors.New("not found"))
+	fake.AddCommand("pacman", []string{"-Q", "missing"}, nil, exectest.ExitError(t, 1))
 
 	b := newPkgBackend(fake)
 	pkg := manifest.Package{

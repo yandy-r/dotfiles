@@ -103,10 +103,8 @@ func (b *flatpakBackend) Installed(pkg manifest.Package, _ platform.Info) (bool,
 	if _, err := b.r.LookPath("flatpak"); err != nil {
 		return false, nil
 	}
-	if _, err := b.r.Output("flatpak", "info", pkg.FlatpakID); err != nil {
-		return false, nil
-	}
-	return true, nil
+	_, found, err := queryPackageDB(b.r, "flatpak", "info", pkg.FlatpakID)
+	return found, err
 }
 
 // Update updates the app in whichever installation holds it.

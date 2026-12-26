@@ -259,7 +259,7 @@ func TestCheckPackages(t *testing.T) {
 	})
 
 	t.Run("drift-warns", func(t *testing.T) {
-		fake := archPacmanFake(t) // git installed; zoxide query unregistered => not installed
+		fake := archPacmanFake(t) // git installed, zoxide not
 		engine := testDriftEngine(t, fake)
 		c := checkPackages(parsePkgManifest(t, twoPkgManifest), engine, archInfo())
 		if c.Status != checkWarn {
@@ -998,9 +998,11 @@ func TestRunDoctor_JSONItems(t *testing.T) {
 	t.Setenv("DOTFILES_ROOT", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 
+	fake := healthyDoctorFake()
+	fake.AddCommand("pacman", []string{"-Q", "zoxide"}, nil, exectest.ExitError(t, 1))
 	var stdout, stderr bytes.Buffer
 	code := runDoctor([]string{"--json", "--manifest", writeManifestFile(t, twoPkgManifest), "--no-user-config"},
-		&stdout, &stderr, healthyDoctorFake())
+		&stdout, &stderr, fake)
 	if code != 0 {
 		t.Fatalf("runDoctor(--json) code = %d, want 0 (drift is a warn); stderr=%q", code, stderr.String())
 	}
