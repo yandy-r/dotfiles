@@ -246,4 +246,4 @@ The system exports several environment variables that other scripts can use:
 
 - [Common System Deep Dive](common-system.md) - Detailed documentation of each common module
 - [Platform Detection](platform-detection.md) - How platform detection works
-- [CLAUDE.md](/CLAUDE.md) - Developer-focused technical documentation
+- [CLAUDE.md](../../CLAUDE.md) - Developer-focused technical documentation

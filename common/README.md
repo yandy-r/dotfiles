@@ -477,4 +477,4 @@ This will output information about:
 - [Architecture Overview](../docs/architecture/overview.md)
 - [Bash Configuration](../bash/README.md)
 - [Zsh Configuration](../zsh/README.md)
-- [Adding Tools Guide](../docs/development/adding-tools.md)
+- [Adding New Applications](../CLAUDE.md) - Adding tools and application configs

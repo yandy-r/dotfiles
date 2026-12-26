@@ -2,7 +2,7 @@
 
 This directory contains VSCode settings that should be merged into your VSCode `settings.json` file.
 
-> **Note**: Unlike Cursor settings (which are automatically symlinked), VSCode settings are **not** automatically linked because VSCode has built-in Settings Sync that handles syncing across devices. This file serves as a reference template - merge the settings once, and VSCode's native sync will handle distribution to your other devices.
+> **Note**: VSCode settings are **not** automatically linked because VSCode has built-in Settings Sync that handles syncing across devices. This file serves as a reference template - merge the settings once, and VSCode's native sync will handle distribution to your other devices.
 
 ## Setup Instructions
 
@@ -90,7 +90,7 @@ This ensures that only text and markdown files have word wrapping, preventing th
 
 ### Neovim-Specific Optimizations
 
-The `nvim/lua/plugins/vscode.lua` file also applies VSCode-specific optimizations when Neovim runs inside VSCode:
+The `nvim/lua/config/options.lua` file also applies VSCode-specific optimizations when Neovim runs inside VSCode:
 
 - **Message Suppression**: Cleans up console output (`shortmess`)
 - **Update Performance**: Lower updatetime (50ms) for better responsiveness
@@ -116,7 +116,7 @@ If word wrap is still enabled in code files:
 1. Check that the `[*]` section is in your `settings.json` and doesn't have syntax errors
 2. Verify the `editor.wordWrap` is set to `"off"` (string, not boolean)
 3. Reload VSCode: `Ctrl+Shift+P` → "Developer: Reload Window"
-4. Check the Neovim plugin configuration: `nvim/lua/plugins/vscode.lua`
+4. Check the Neovim VSCode configuration: `nvim/lua/config/options.lua`
 
 ### Performance Issues
 
@@ -186,5 +186,5 @@ Enable all Vim features, customize control key arrays, and use comprehensive Neo
 ## Additional Resources
 
 - [vscode-neovim GitHub Repository](https://github.com/vscode-neovim/vscode-neovim)
-- [Neovim Configuration](./nvim/README.md)
-- [Neovim VSCode Plugin](./nvim/lua/plugins/vscode.lua)
+- [Neovim Configuration](../nvim/README.md)
+- [Neovim VSCode Configuration](../nvim/lua/config/options.lua)
