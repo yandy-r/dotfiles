@@ -107,6 +107,39 @@ func (s receiptStore) read(name string) (Receipt, bool, error) {
 	return rec, true, nil
 }
 
+// all loads every receipt in the store. A missing receipt directory is
+// (nil, nil); a corrupt receipt is an error, so a caller deciding whether a
+// recorded asset is still in use can fail closed instead of trusting a
+// partial scan.
+func (s receiptStore) all() ([]Receipt, error) {
+	dir, err := s.root()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read receipt directory %q: %w", dir, err)
+	}
+	var recs []Receipt
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		name := strings.TrimSuffix(e.Name(), ".json")
+		rec, ok, err := s.read(name)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			recs = append(recs, rec)
+		}
+	}
+	return recs, nil
+}
+
 // write stores rec atomically: a temp file in the same directory is
 // renamed over the old receipt, so a crash never leaves a half-written one.
 func (s receiptStore) write(rec Receipt) error {

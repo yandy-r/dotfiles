@@ -145,6 +145,9 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 		return err
 	}
 	dest := filepath.Join(dir, archiveBase)
+	// Captured before the new receipt overwrites it: the directory the
+	// previous archive extracted into, removed below once the new one is in.
+	oldBase := b.recordedArchive(pkg.Name)
 
 	// Extraction is atomic: entries land in a staging directory and dest appears
 	// only once every one of them is on disk. extractZip writes entries one at a
@@ -170,6 +173,7 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 	if err := promoteFontStaging(staging, dest); err != nil {
 		return err
 	}
+	b.removeStaleFontDir(dir, pkg.Name, oldBase, archiveBase)
 
 	// Best-effort cache refresh: a missing or failing fc-cache is never an
 	// install failure, since the fonts are on disk and the cache rebuilds at
@@ -178,6 +182,61 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 		_ = b.r.Run("fc-cache", "-f", dir)
 	}
 	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendFont, Version: pkg.Tag, SHA256: wantSHA, Asset: archive})
+}
+
+// removeStaleFontDir deletes the previous archive's extract directory after
+// a changed font.archive has been extracted successfully, so fontconfig no
+// longer sees two copies of the family. Only the exact directory the
+// previous receipt recorded is removed: oldBase must be a plain directory
+// name (recordedArchive already rejects empty, ".", ".." and separator
+// names, and the parent check below repeats that guard at the deletion
+// site), the target must be a direct child of the fonts directory, and the
+// removal is skipped while another installed font package's receipt still
+// records the old asset — that package still extracts into the same
+// directory. A failed removal only warns: the new fonts are on disk, so
+// failing the install would misreport a working install.
+func (b *fontBackend) removeStaleFontDir(fontsDir, pkgName, oldBase, newBase string) {
+	if oldBase == "" || oldBase == newBase {
+		return
+	}
+	if oldBase == "." || oldBase == ".." || filepath.Base(oldBase) != oldBase {
+		return
+	}
+	target := filepath.Join(fontsDir, oldBase)
+	if filepath.Dir(target) != filepath.Clean(fontsDir) {
+		return
+	}
+	if b.fontAssetStillUsed(pkgName, oldBase+".zip") {
+		return
+	}
+	if fi, err := os.Lstat(target); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		// Never follow a symlink out of the fonts directory: drop the link
+		// itself and leave whatever it points at alone.
+		if err := os.Remove(target); err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "dotf: warning: could not remove previous font directory %q: %v\n", target, err)
+		}
+		return
+	}
+	if err := os.RemoveAll(target); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "dotf: warning: could not remove previous font directory %q: %v\n", target, err)
+	}
+}
+
+// fontAssetStillUsed reports whether another font package's receipt still
+// records asset. A receipt scan that cannot complete counts as still used,
+// so a corrupt or unreadable receipt never causes a shared directory to be
+// deleted from under its owner.
+func (b *fontBackend) fontAssetStillUsed(pkgName, asset string) bool {
+	recs, err := b.receipts.all()
+	if err != nil {
+		return true
+	}
+	for _, rec := range recs {
+		if rec.Package != pkgName && rec.Backend == manifest.BackendFont && rec.Asset == asset {
+			return true
+		}
+	}
+	return false
 }
 
 // promoteFontStaging atomically promotes staging into dest (same filesystem),
@@ -255,6 +314,7 @@ func (b *fontBackend) verifyOrInstallArchive(pkg manifest.Package, info platform
 		return false, "", err
 	}
 	dest := filepath.Join(dir, archiveBase)
+	oldBase := b.recordedArchive(pkg.Name)
 	if !replaceOnMismatch && !b.extracted(info, archiveBase) {
 		return false, fmt.Sprintf("font directory %s is missing or empty", dest), nil
 	}
@@ -287,6 +347,13 @@ func (b *fontBackend) verifyOrInstallArchive(pkg manifest.Package, info platform
 		if err := b.receipts.write(rec); err != nil {
 			return false, "", err
 		}
+		if replaceOnMismatch {
+			// The new archive's directory is already in place and now
+			// recorded, so a changed archive's old directory can go. A
+			// plain adopt (replaceOnMismatch false) replaces nothing and
+			// removes nothing.
+			b.removeStaleFontDir(dir, pkg.Name, oldBase, archiveBase)
+		}
 		return true, "", nil
 	}
 	if !replaceOnMismatch {
@@ -296,6 +363,7 @@ func (b *fontBackend) verifyOrInstallArchive(pkg manifest.Package, info platform
 	if err := promoteFontStaging(staging, dest); err != nil {
 		return false, "", err
 	}
+	b.removeStaleFontDir(dir, pkg.Name, oldBase, archiveBase)
 	if _, err := b.r.LookPath("fc-cache"); err == nil {
 		_ = b.r.Run("fc-cache", "-f", dir)
 	}
