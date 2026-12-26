@@ -243,7 +243,8 @@ packages are still reported, and both commands exit 1.
 
 For the backends that ask a package database (`pacman -Q`, `rpm -q`, `dpkg-query`,
 `brew list`, `flatpak info`), a query that runs and exits non-zero means "not installed".
-A query that cannot start, or is killed before it exits, is a failed probe. `dotf install`
+A query that cannot start, or is killed before it exits, is a failed probe. The exception
+is a host without `flatpak`: its flatpak packages read as not installed. `dotf install`
 (also with `--update` or `--remove`) does not stop on a failed probe: it runs the package
 manager anyway and reports that result.
 
