@@ -50,7 +50,7 @@ func TestEmbeddedManifest_T3Code(t *testing.T) {
 
 	t.Run("appimage clients", func(t *testing.T) {
 		for name, asset := range map[string]string{
-			"t3-code-client":       "T3-Code-*x86_64.AppImage",
+			"t3-code-client":       "T3-Code-Nightly-x86_64.AppImage",
 			"t3-code-client-arm64": "T3-Code-*arm64.AppImage",
 		} {
 			pkg := get(name)
@@ -58,6 +58,11 @@ func TestEmbeddedManifest_T3Code(t *testing.T) {
 			if pkg.Backend != manifest.BackendAppArtifact || pkg.OS != "linux" || pkg.Repo != "pingdotgg/t3code" ||
 				pkg.Asset != asset || pkg.Class != manifest.ClassRolling || !pkg.RequiresDesktop || pkg.Tag != "" || pkg.SHA256 != "" {
 				t.Errorf("%s = %+v, want rolling linux desktop app-artifact for %s", name, pkg, asset)
+			}
+			// The x86_64 client tracks nightly: a stable build cannot open a
+			// database that a newer nightly has migrated.
+			if want := name == "t3-code-client"; pkg.Preview != want {
+				t.Errorf("%s preview = %t, want %t", name, pkg.Preview, want)
 			}
 			if !slices.Equal(pkg.Arch, []string{arch}) || !slices.Equal(pkg.ExcludeOS, []string{"debian"}) {
 				t.Errorf("%s arch=%v exclude_os=%v, want [%s] and [debian]", name, pkg.Arch, pkg.ExcludeOS, arch)

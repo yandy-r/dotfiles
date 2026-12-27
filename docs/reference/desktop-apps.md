@@ -106,7 +106,7 @@ dotf install --only t3-code-server --force
 ```
 
 `t3-code-client` selects exactly one route per host, split by distro family
-(stable releases only, Linux `x86_64` and `arm64`):
+(Linux `x86_64` and `arm64`; stable releases, except the nightly `x86_64` AppImage):
 
 - **Debian family (Debian/Ubuntu, including hosts where Linuxbrew is the primary
   package manager, and apt-based WSL):** the official rolling `.deb`
@@ -123,7 +123,10 @@ dotf install --only t3-code-server --force
   `StartupWMClass=t3code`. Like every AppImage entry, these require
   `appimage-runtime`; when Linuxbrew is the primary manager on a non-Debian host,
   that native-package prerequisite (FUSE 2) may not be provisioned. That existing
-  limitation is not changed here.
+  limitation is not changed here. The `x86_64` entry installs the newest nightly
+  (`preview = true`). Nightlies migrate the database in `~/.t3`, and an older stable
+  build then refuses to start, so do not switch a nightly host back to stable
+  until a stable release includes those migrations.
 - **macOS:** the official `t3-code` Homebrew cask.
 
 The AppImage and the `.deb` can update themselves from inside the app, but that is
@@ -217,7 +220,7 @@ orca-server serve service install --command ~/.local/share/orca-server/bin/orca-
 
 `app-artifact` installs Linux AppImages/tarballs under `$XDG_DATA_HOME/dotf/apps/<name>` (default `~/.local/share/dotf/apps`) and writes a dotf-owned desktop entry. No root is needed. Updates download and verify a new copy before replacing the old one. Removal touches dotf-owned paths only. AppImage entries require `appimage-runtime`, so `--only` also installs FUSE 2 support. Do not assume every app's internal updater replaces its full runtime: use `dotf install --update --only <app>`. Zed's own updater remains enabled; a later `dotf install --update --only zed-preview` replaces it with the latest upstream preview release.
 
-The GitHub-hosted artifacts (Zed Preview, Obsidian, LocalSend, T3 Code, Orca, Teams for Linux, Beekeeper Studio and WinBoat) are `class = "rolling"` with no `tag`: every install or update resolves the latest GitHub release (the newest prerelease for Zed Preview) and verifies the download against the SHA256 digest GitHub reports for that asset. That digest provides integrity, not a vendor signing identity, and no version is pinned in the manifest. Rolling LM Studio and Discord downloads trust vendor HTTPS and have no published SHA256.
+The GitHub-hosted artifacts (Zed Preview, Obsidian, LocalSend, T3 Code, Orca, Teams for Linux, Beekeeper Studio and WinBoat) are `class = "rolling"` with no `tag`: every install or update resolves the latest GitHub release (the newest prerelease for Zed Preview and the `x86_64` T3 Code AppImage) and verifies the download against the SHA256 digest GitHub reports for that asset. That digest provides integrity, not a vendor signing identity, and no version is pinned in the manifest. Rolling LM Studio and Discord downloads trust vendor HTTPS and have no published SHA256.
 
 `pkg-url` verifies RPM/DEB magic, package name and architecture before invoking the host package manager. Signed RPMs require a verified key fingerprint and a valid RPM signature. Upstream unsigned RPMs require explicit `allow_unsigned` metadata plus a checksum (a manifest `sha256`, or the GitHub asset digest on the rolling route); this exception is documented per package. Imported signing keys remain after uninstall because other packages may share them.
 

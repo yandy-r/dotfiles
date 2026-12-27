@@ -2063,7 +2063,10 @@ names = { homebrew = "localsend" }
 #     GitHub's published SHA256 digest, and pkg-url installs it with native apt.
 #   - other Linux: the official rolling AppImage (t3-code-client[-arm64]) under dotf
 #     with a generated launcher/icon mirroring the official .deb desktop file
-#     (URL handler, window class); exclude_os keeps it off Debian hosts.
+#     (URL handler, window class); exclude_os keeps it off Debian hosts. The
+#     x86_64 entry tracks the nightly channel: nightlies migrate ~/.t3's database,
+#     and an older stable build then refuses to start. The explicit Nightly asset
+#     name makes any other prerelease train fail instead of replacing the app.
 #   - macOS: the official Homebrew cask.
 [[package]]
 name = "t3-code-client"
@@ -2075,8 +2078,9 @@ exclude_os = ["debian"]
 requires_desktop = true
 app = { icon = "https://raw.githubusercontent.com/pingdotgg/t3code/v0.1.7/apps/marketing/public/apple-touch-icon.png", desktop_name = "T3 Code", categories = "Development;", exec_args = "%U", startup_wm_class = "t3code", mime_type = "x-scheme-handler/t3code;x-scheme-handler/t3code-dev;" }
 repo = "pingdotgg/t3code"
-asset = "T3-Code-*x86_64.AppImage"
+asset = "T3-Code-Nightly-x86_64.AppImage"
 class = "rolling"
+preview = true
 
 [[package]]
 # arm64 sibling of t3-code-client (selected by `--only t3-code-client`).
