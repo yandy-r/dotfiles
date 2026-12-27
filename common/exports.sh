@@ -159,6 +159,7 @@ _op_secret_refs=(
     "LINEAR_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/LINEAR_MCP_API_KEY"
     "RAILWAY_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/RAILWAY_MCP_API_KEY"
     "VERCEL_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/VERCEL_MCP_API_KEY"
+    "EPIDEMIC_SOUND_MCP_API_KEY=op://EnvSecrets/Shell Env Secrets/env/EPIDEMIC_SOUND_MCP_API_KEY"
 )
 
 _op_template=""
