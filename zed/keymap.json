@@ -15,13 +15,13 @@
   {
     "context": "Editor && mode == full",
     "bindings": {
-      "ctrl-enter": "assistant::InlineAssist",
+      "ctrl-enter": "agent::ToggleFocus",
     },
   },
   {
     "context": "Editor && mode == full && (vim_mode == normal || vim_mode == visual || vim_mode == insert)",
     "bindings": {
-      "ctrl-enter": "assistant::InlineAssist",
+      "ctrl-enter": "agent::ToggleFocus",
     },
   },
   {
