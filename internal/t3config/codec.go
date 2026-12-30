@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/yandy-r/dotfiles/internal/credential"
 )
 
 // Entry is one portable value: a path and the whole JSON value at it.
@@ -178,8 +180,6 @@ var (
 	// secretKeyRE names keys that hold credentials wherever they appear. It
 	// backs the table up inside values the table carries whole.
 	secretKeyRE = regexp.MustCompile(`(?i)(api[-_]?key|secret|password|passwd|token$|access[-_]?token|credential|managementkey|redacted|^sensitive$|^authorization$)`)
-	// tokenRE matches well-known credential shapes inside any string.
-	tokenRE = regexp.MustCompile(`\b(sk[-_][A-Za-z0-9_-]{16,}|glpat-[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})`)
 	// urlUserRE matches a URL carrying userinfo.
 	urlUserRE = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^/\s@]+@`)
 	// homeRE matches an absolute path into a home directory, which names the
@@ -223,7 +223,7 @@ func hideUnsafe(path []string) []string {
 
 func safeString(s string) bool {
 	return !strings.ContainsRune(s, '•') && !uuidRE.MatchString(s) &&
-		!tokenRE.MatchString(s) && !urlUserRE.MatchString(s) && !homeRE.MatchString(s)
+		!credential.LooksLikeToken(s) && !urlUserRE.MatchString(s) && !homeRE.MatchString(s)
 }
 
 // travels reports whether values of the class may leave the machine at all.

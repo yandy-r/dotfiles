@@ -48,6 +48,9 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 - Without `sudo`, a SIGTERM or SIGHUP to `dotf` now stops an in-flight `sudo` command such as
   `sudo pacman`. Before, the root-owned command kept running after `dotf` was canceled.
 - `self-update` and `deb` refuse a redirect to a non-https URL, as `install` already did.
+- `dotf orca export` and `dotf t3 export` now withhold the same credential shapes. Orca missed
+  `ghu_`, `ghr_`, `npm_`, `hf_`, `xai-`, `gsk_` and `AIza` tokens; T3 missed `xoxs-` tokens and
+  private key blocks.
 
 ## [1.0.0] - 2026-12-05
 

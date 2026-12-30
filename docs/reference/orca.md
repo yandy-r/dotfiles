@@ -58,7 +58,7 @@ Some synced keys relax a safety prompt or a trust boundary: `agentPermission*`, 
 
 On Linux, Orca also keeps a "System Palette" entry (`external:live`) in `terminalCustomThemes`, which it rewrites from the desktop theme on every theme switch. Export and diff ignore that entry, and apply keeps the live one. `Domain.HostItems` in the table names such entries.
 
-As a second line of defense, export checks every managed value. It withholds and reports any key whose value or map key embeds URL credentials, looks like a token (`ghp_`, `sk-…`, `AKIA…`, JWTs, private keys, `KEY=value` assignments), or, for sync keys, contains a path under `$HOME`. Path keys whose value is outside `$HOME` are withheld too, because they aren't portable. Export also refuses to copy a keybindings file that fails the same check. Export plans every domain before it writes any, so a failure never leaves a half-updated export.
+As a second line of defense, export checks every managed value. It withholds and reports any key whose value or map key embeds URL credentials, looks like a token (the shapes in `internal/credential`, shared with `dotf t3`, such as `ghp_`, `sk-…`, `npm_…`, `AKIA…`, JWTs and private keys, plus `KEY=value` assignments), or, for sync keys, contains a path under `$HOME`. Path keys whose value is outside `$HOME` are withheld too, because they aren't portable. Export also refuses to copy a keybindings file that fails the same check. Export plans every domain before it writes any, so a failure never leaves a half-updated export.
 
 Right after Orca starts, it can rewrite its settings for a few seconds (defaults and migrations), so a `diff` in that window may show differences that disappear on the next run. Re-run `diff` once Orca has settled before acting on it.
 
