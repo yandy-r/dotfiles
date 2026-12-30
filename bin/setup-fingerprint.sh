@@ -146,24 +146,37 @@ backup_pam_file() {
     fi
 }
 
+# replace_pam_file <file>: replace file with stdin, mode 0644. The temp file sits
+# in the target's directory so mv is an atomic rename; elsewhere (/tmp is often
+# its own filesystem) mv would copy, and mktemp's 0600 would carry over.
+replace_pam_file() {
+    local pam_file="$1"
+    local tmp_file
+
+    tmp_file="$(mktemp "$(dirname "$pam_file")/.$(basename "$pam_file").XXXXXX")" ||
+        error_exit "Failed to create a temp file next to $pam_file"
+    if ! { cat > "$tmp_file" && chmod 0644 "$tmp_file" && mv -f "$tmp_file" "$pam_file"; }; then
+        rm -f "$tmp_file"
+        error_exit "Failed to update $pam_file; it was left unchanged"
+    fi
+}
+
 configure_pam_file() {
     local pam_file="$1"
 
     if pam_has_fprintd "$pam_file"; then
+        # Earlier versions of this script left the file at mode 0600
+        chmod 0644 "$pam_file"
         log "$pam_file already configured"
         return 0
     fi
 
     backup_pam_file "$pam_file"
 
-    # Prepend the fprintd line atomically
-    local tmp_file
-    tmp_file="$(mktemp)"
-    {
-        echo "$PAM_LINE"
-        cat "$pam_file"
-    } > "$tmp_file"
-    mv "$tmp_file" "$pam_file"
+    # Read the file first: a failed read must not reach replace_pam_file
+    local content
+    content="$(cat "$pam_file")"
+    printf '%s\n' "$PAM_LINE" "$content" | replace_pam_file "$pam_file"
 
     log_success "Configured fingerprint auth in $pam_file"
 }
@@ -211,10 +224,9 @@ remove_pam_line() {
         return 0
     fi
 
-    local tmp_file
-    tmp_file="$(mktemp)"
-    grep -vF "$PAM_LINE" "$pam_file" > "$tmp_file"
-    mv "$tmp_file" "$pam_file"
+    local content
+    content="$(grep -vF "$PAM_LINE" "$pam_file")"
+    printf '%s\n' "$content" | replace_pam_file "$pam_file"
 
     log_success "Removed fingerprint auth from $pam_file"
 }
@@ -445,7 +457,7 @@ enable_fingerprint_auth() {
     log "  pkexec whoami                # should prompt for fingerprint (polkit path)"
     echo
     log "For 1Password: Settings → Security → 'Unlock using system authentication'"
-    log "For Hyprlock: already enabled (auth.fingerprint:enabled = true in hyprlock.conf)"
+    log "For Hyprlock: off by default; set auth.fingerprint enabled = true in hypr/hyprlock.conf"
     echo
     log "If fingerprint auth breaks: password still works as fallback (auth sufficient)"
     log "To undo: sudo $SCRIPT_NAME --remove"
