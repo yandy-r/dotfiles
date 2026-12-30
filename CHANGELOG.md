@@ -51,6 +51,8 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 - `dotf orca export` and `dotf t3 export` now withhold the same credential shapes. Orca missed
   `ghu_`, `ghr_`, `npm_`, `hf_`, `xai-`, `gsk_` and `AIza` tokens; T3 missed `xoxs-` tokens and
   private key blocks.
+- Hyprland: cancelling the region selection in `record-screen.sh` no longer starts a
+  full-screen recording.
 
 ## [1.0.0] - 2026-12-05
 
