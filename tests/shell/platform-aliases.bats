@@ -2,7 +2,7 @@
 # Tests for aliases in common/aliases.sh that were wrong on one platform or
 # shadowed a real command: topc/topm and free branch on the
 # platform, rmdir and dd are left alone, and chrome passes its arguments on.
-# Also cleanup-temp, which must never glob /tmp.
+# Also cleanup-temp, which must never glob /tmp, and the DNS cache aliases.
 
 load test_helper
 
@@ -81,6 +81,18 @@ check_chrome() {
 	[[ "$output" == "chrome https://example.com" ]] || fail "chrome: $output"
 }
 
+# systemctl has no flush verb, so Linux gets cleardns only.
+check_dns_aliases() {
+	run_aliases "$1" linux 'alias cleardns; alias flush 2>/dev/null || echo "flush undefined"'
+	[[ $status -eq 0 ]] || fail "linux status $status: $output"
+	[[ "$output" == *"systemctl restart systemd-resolved"* ]] || fail "linux cleardns: $output"
+	[[ "$output" == *"flush undefined"* ]] || fail "linux flush: $output"
+
+	run_aliases "$1" macos 'alias flush'
+	[[ $status -eq 0 ]] || fail "macos status $status: $output"
+	[[ "$output" == *"dscacheutil -flushcache"* ]] || fail "macos flush: $output"
+}
+
 # cleanup-temp is only printed here, never run.
 check_cleanup_temp() {
 	fake_bin systemd-tmpfiles
@@ -138,4 +150,13 @@ check_cleanup_temp() {
 @test "cleanup-temp cleans by age and never globs /tmp (zsh)" {
 	[[ -n "$TEST_ZSH" ]] || skip "zsh not installed"
 	check_cleanup_temp "$TEST_ZSH"
+}
+
+@test "flush is macOS only; Linux clears DNS with cleardns (bash)" {
+	check_dns_aliases "$TEST_BASH"
+}
+
+@test "flush is macOS only; Linux clears DNS with cleardns (zsh)" {
+	[[ -n "$TEST_ZSH" ]] || skip "zsh not installed"
+	check_dns_aliases "$TEST_ZSH"
 }
