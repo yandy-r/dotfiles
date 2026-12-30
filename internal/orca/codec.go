@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/yandy-r/dotfiles/internal/credential"
 )
 
 // Doc is a decoded JSON object. Numbers stay json.Number so a payload's
@@ -160,8 +162,6 @@ func (d Domain) Filter(live Doc, home string) (Doc, []Withheld) {
 var (
 	urlUserinfoRE = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@`)
 	assignRE      = regexp.MustCompile(`(?i)(token|secret|passw|api[_-]?key|authorization|bearer)\s*[=:]`)
-	tokenRE       = regexp.MustCompile(`(ghp_|gho_|ghs_|github_pat_|glpat-|xox[abprs]-|sk-[A-Za-z0-9_-]{16,}|` +
-		`AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY)`)
 )
 
 // unsafeValue returns why a value must not be committed, or "". Map keys are
@@ -193,7 +193,7 @@ func unsafeString(s, home string, checkHome bool) string {
 	switch {
 	case urlUserinfoRE.MatchString(s):
 		return "embeds URL credentials"
-	case tokenRE.MatchString(s), assignRE.MatchString(s):
+	case credential.LooksLikeToken(s), assignRE.MatchString(s):
 		return "looks like a credential"
 	case checkHome && containsHomePath(s, home):
 		return "contains a $HOME path (classify the key as path or local)"

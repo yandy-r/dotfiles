@@ -174,6 +174,17 @@ func TestFilter_WithholdsUnsafeValues(t *testing.T) {
 	}
 }
 
+// Orca and T3 share one detector, so a shape only one list knew is withheld here too.
+func TestFilter_WithholdsSharedTokenShapes(t *testing.T) {
+	for _, prefix := range []string{"ghu_", "ghr_", "npm_", "hf_", "xai-", "gsk_", "AIza"} {
+		live := Doc{"editorTheme": prefix + strings.Repeat("a", 40)}
+		filtered, withheld := settingsDomain().Filter(live, "/home/u")
+		if len(filtered) != 0 || len(withheld) != 1 || withheld[0].Reason != "looks like a credential" {
+			t.Errorf("%s: filtered = %v, withheld = %v", prefix, filtered, withheld)
+		}
+	}
+}
+
 func TestContainsHomePath(t *testing.T) {
 	for s, want := range map[string]bool{
 		"/home/u": true, "cd /home/u": true, "/home/u/x": true, "/home/u:/bin": true,

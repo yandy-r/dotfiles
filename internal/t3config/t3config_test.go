@@ -97,6 +97,7 @@ func TestExtract_ValueGuards(t *testing.T) {
 		`"sk-` + strings.Repeat("a", 24) + `"`, `"use ghp_` + strings.Repeat("a", 30) + `"`,
 		`"file:///home/me/x"`, `"(/Users/me/x)"`, `"a,/home/me"`, `"/mnt/c/Users/me"`, `"C:/Users/me"`,
 		`"C:\\\\Users\\\\me"`, `"/var/home/me"`, `"glpat-` + strings.Repeat("a", 20) + `"`,
+		`"xoxs-` + strings.Repeat("a", 12) + `"`, `"-----BEGIN ` + `FAKE PRIVATE KEY-----"`,
 		`{"/home/me": 1}`, `{"sk-` + strings.Repeat("a", 24) + `": 1}`, `"https://user:pw@host/x"`, `"/home/me/x"`, `"see /Users/me/x"`,
 	} {
 		got := Extract(server(), mustDecode(t, `{"reviewGuideInstructions": `+value+`}`))
