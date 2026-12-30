@@ -370,7 +370,6 @@ setup_user_paths() {
 
     # Python paths
     append_path "$HOME/.poetry/bin"
-    append_path "$HOME/.local/lib/python*/site-packages"
 
     # mise version manager shims (replaces NVM, pyenv, etc.)
     # mise shims provide access to managed runtimes
@@ -393,8 +392,8 @@ setup_dev_tools_paths() {
         append_path "/Applications/Docker.app/Contents/Resources/bin"
     fi
 
-    # VS Code (if not already added)
-    if is_linux && [[ ! ":$PATH:" == *"code"* ]]; then
+    # VS Code (append_path skips it when that exact dir is already in PATH)
+    if is_linux; then
         append_path "/usr/share/code/bin"
     fi
 

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Tests for common/paths.sh:cleanup_unwanted_paths. The OS is driven through
+# Tests for common/paths.sh. The OS is driven through
 # the cached DOTFILES_OS (is_linux/is_macos read it; live detect_* only runs
 # when it is unset), so no case depends on the host OS. Each case runs in a
 # subshell with a fixed per-OS HOME: the host HOME (e.g. /Users/runner on a
@@ -95,4 +95,25 @@ setup_macos_python() {
 	[[ -s "$BATS_TEST_TMPDIR/python-probe" ]]
 	[[ ":$PATH:" == *":$HOME/Library/Python/3.13/bin:"* ]]
 	[[ ":$PATH:" != *":$HOME/Library/Python/3.12/bin:"* ]]
+}
+
+# /usr/share/code/bin exists only on hosts with VS Code installed, so record
+# the append_path calls instead of reading PATH.
+@test "linux: a PATH entry that merely contains 'code' does not skip VS Code" {
+	local calls
+	calls="$(
+		DOTFILES_OS=linux
+		HOME=/home/tester
+		PATH="/home/tester/.opencode/bin:$PATH"
+		append_path() { printf '%s\n' "$1"; }
+		setup_dev_tools_paths
+	)"
+	[[ $'\n'"$calls"$'\n' == *$'\n/usr/share/code/bin\n'* ]] || fail "VS Code dir not offered to append_path: $calls"
+}
+
+@test "append_path skips only an exact duplicate" {
+	local dir="$BATS_TEST_TMPDIR/code/bin" got
+	mkdir -p "$dir"
+	got="$(PATH="$dir-insiders:/usr/bin"; append_path "$dir"; append_path "$dir"; printf '%s' "$PATH")"
+	[[ "$got" == "$dir-insiders:/usr/bin:$dir" ]] || fail "unexpected PATH: $got"
 }
