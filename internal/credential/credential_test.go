@@ -34,7 +34,7 @@ func TestLooksLikeToken(t *testing.T) {
 		"private key":         "-----BEGIN " + "FAKE PRIVATE KEY-----",
 	}
 	for name, tok := range tokens {
-		for _, s := range []string{tok, "use " + tok + " here", "KEY_" + tok, `"` + tok + `"`} {
+		for _, s := range []string{tok, "use " + tok + " here", "KEY_" + tok, `"` + tok + `"`, "k%3D" + tok, `x\n` + tok} {
 			if !LooksLikeToken(s) {
 				t.Errorf("%s: LooksLikeToken(%q) = false", name, s)
 			}
