@@ -159,12 +159,12 @@ target_workspace="${target%%$'\t'*}"
 target_address="${target#*$'\t'}"
 
 if [[ -n "${target_workspace}" && "${target_workspace}" != "-1" ]]; then
-  hyprctl dispatch workspace "${target_workspace}" >/dev/null 2>&1 || true
+  hyprctl dispatch "hl.dsp.focus({ workspace = \"${target_workspace}\" })" >/dev/null 2>&1 || true
 fi
 
 if [[ -n "${target_address}" ]]; then
-  hyprctl dispatch focuswindow "address:${target_address}" >/dev/null 2>&1 || true
-  hyprctl dispatch bringactivetotop >/dev/null 2>&1 || true
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:${target_address}\" })" >/dev/null 2>&1 || true
+  hyprctl dispatch 'hl.dsp.window.alter_zorder({ mode = "top" })' >/dev/null 2>&1 || true
   log "focused ${target_address} on workspace ${target_workspace}"
   exit 0
 fi

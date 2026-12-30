@@ -43,7 +43,7 @@ There are no dedicated docked laptop workspaces in the current baseline.
 
 ## Prerequisites
 
-- Hyprland session running under a Linux distro with ACPI support
+- Hyprland 0.55+ session with a Lua config (`hyprland.lua`), under a Linux distro with ACPI support. The scripts send Lua dispatchers, which a hyprlang config rejects
 - `acpid`
 - `hyprctl`
 - sudo/root access for installation
