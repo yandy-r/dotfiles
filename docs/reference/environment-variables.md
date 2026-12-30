@@ -272,7 +272,7 @@ Variables for programming language environments.
 
 | Variable                     | Default                   | Description                            |
 | ---------------------------- | ------------------------- | -------------------------------------- |
-| `PYTHONSTARTUP`              | `$HOME/.pythonrc`         | Python startup file                    |
+| `PYTHONSTARTUP`              | `$HOME/.pythonrc`         | Startup file, set only when it exists  |
 | `PYTHONUSERBASE`             | `$HOME/.local`            | User base directory                    |
 | `PIP_USER`                   | `false`                   | Install packages to user directory     |
 | `PIPX_HOME`                  | `$HOME/.local/share/pipx` | Pipx home directory                    |

@@ -264,7 +264,7 @@ PY
 }
 
 # probe_exports <extra env...>: source platform.sh + exports.sh in bash with
-# HOME=$FAKE_HOME and print GOPATH and RIPGREP_CONFIG_PATH.
+# HOME=$FAKE_HOME and print GOPATH, RIPGREP_CONFIG_PATH and PYTHONSTARTUP.
 probe_exports() {
 	local probe="$BATS_TEST_TMPDIR/exports-paths.sh"
 	cat >"$probe" <<'PROBE'
@@ -274,6 +274,7 @@ source "$REPO_ROOT/common/platform.sh"
 source "$REPO_ROOT/common/exports.sh"
 printf '@@GOPATH=%s\n' "${GOPATH:-}"
 printf '@@RG=%s\n' "${RIPGREP_CONFIG_PATH-unset}"
+printf '@@PYSTART=%s\n' "${PYTHONSTARTUP-unset}"
 PROBE
 	env -i HOME="$FAKE_HOME" PATH="$FAKEBIN" TERM=xterm \
 		REPO_ROOT="$REPO_ROOT" DOTFILES_ROOT="$REPO_ROOT" "$@" \
@@ -296,6 +297,14 @@ PROBE
 	expect_field RG "$FAKE_HOME/.config/ripgrep/config" "$(probe_exports XDG_CONFIG_HOME="$FAKE_HOME/xdg")"
 	: >"$FAKE_HOME/xdg/ripgrep/config"
 	expect_field RG "$FAKE_HOME/xdg/ripgrep/config" "$(probe_exports XDG_CONFIG_HOME="$FAKE_HOME/xdg")"
+}
+
+@test "PYTHONSTARTUP is set only for an existing ~/.pythonrc and keeps a preset value" {
+	expect_field PYSTART unset "$(probe_exports)"
+	expect_field PYSTART /explicit.py "$(probe_exports PYTHONSTARTUP=/explicit.py)"
+	: >"$FAKE_HOME/.pythonrc"
+	expect_field PYSTART "$FAKE_HOME/.pythonrc" "$(probe_exports)"
+	expect_field PYSTART /explicit.py "$(probe_exports PYTHONSTARTUP=/explicit.py)"
 }
 
 # probe_wsl: source platform.sh + exports.sh with DOTFILES_OS/DOTFILES_CONTAINER

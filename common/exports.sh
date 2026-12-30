@@ -411,8 +411,11 @@ export GOSUMDB="${GOSUMDB:-sum.golang.org}"
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 
-# Python environment
-export PYTHONSTARTUP="$HOME/.pythonrc"
+# Python environment. PYTHONSTARTUP is set only when ~/.pythonrc exists: Python
+# prints an error on every interactive start when it names a missing file.
+if [[ -z "${PYTHONSTARTUP:-}" && -f "$HOME/.pythonrc" ]]; then
+    export PYTHONSTARTUP="$HOME/.pythonrc"
+fi
 export PYTHONUSERBASE="$HOME/.local"
 export PIP_USER="false"
 export PIPX_HOME="$HOME/.local/share/pipx"
