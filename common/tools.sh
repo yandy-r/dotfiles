@@ -405,11 +405,6 @@ setup_yazi() {
         fi
         rm -f -- "$tmp"
     }
-
-    # Set up yazi with fzf integration if available
-    if command -v fzf &>/dev/null; then
-        export YAZI_FILE_ONE="fzf"
-    fi
 }
 
 # Set up modern CLI alternatives (bat/batcat man pager, delta)
