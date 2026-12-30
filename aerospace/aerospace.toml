@@ -92,7 +92,7 @@ outer.right = 20
 # Fallback value (if you omit the key): mode.main.binding = {}
 [mode.main.binding]
 # espanso search (espanso's own search_shortcut is off; see espanso/config/default.yml)
-# (Mirrors Hyprland's SUPER+CTRL+ALT+SPACE; alt-space stays the launcher below.)
+# (Mirrors Hyprland's SUPER+CTRL+ALT+SPACE.)
 cmd-ctrl-alt-space = 'exec-and-forget /Applications/Espanso.app/Contents/MacOS/espanso cmd search'
 
 # All possible keys:
@@ -119,9 +119,6 @@ cmd-ctrl-alt-space = 'exec-and-forget /Applications/Espanso.app/Contents/MacOS/e
 # alt-enter = 'exec-and-forget open -n -a iTerm'
 # alt-enter = 'exec-and-forget open -n -a WezTerm'
 # alt-enter = 'exec-and-forget open -n /System/Applications/Utilities/Terminal.app'
-
-# Quick app launcher
-alt-space = 'exec-and-forget ~/.config/dotfiles/scripts/aerospace-launcher.sh'
 
 # ----------------------------------------------------------------
 # Layout Management
