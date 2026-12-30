@@ -8,7 +8,6 @@ This directory contains iTerm2 profiles, color schemes, and configuration files 
 
 - `Default.json` - Default terminal profile
 - `com.googlecode.iterm2.plist` - Main iTerm2 preferences
-- `iTerm2 State.itermexport` - Complete iTerm2 state export
 - Color schemes:
   - `MaterialDark.itermcolors`
   - `One Dark Pro.itermcolors`
