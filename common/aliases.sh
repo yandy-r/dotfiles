@@ -485,7 +485,6 @@ fi
 if is_linux; then
     # DNS
     alias cleardns="sudo systemctl restart systemd-resolved"
-    alias flush="sudo systemctl flush-dns"
 
     # System services
     alias enable="sudo systemctl enable"
