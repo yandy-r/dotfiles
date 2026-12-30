@@ -15,8 +15,7 @@ toggle_key: OFF
 # menu) and clashed with Omarchy's ALT+SPACE dictation. The window managers
 # bind `espanso cmd search` instead, matching the chord exactly:
 #   Hyprland (hypr/bindings.lua, omarchy/hypr/bindings.lua): SUPER+CTRL+ALT+SPACE
-#   AeroSpace (aerospace/aerospace.toml): CMD+CTRL+ALT+SPACE (ALT+SPACE is the
-#   AeroSpace launcher, which already shadowed espanso there)
+#   AeroSpace (aerospace/aerospace.toml): CMD+CTRL+ALT+SPACE
 search_shortcut: off
 search_trigger: ':search'
 
