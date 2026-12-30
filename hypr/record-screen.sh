@@ -64,6 +64,8 @@ start_recording() {
   wait "$recorder_pid"
 }
 
+# Runs inside $(...), where `exit` leaves only the subshell, so the caller must
+# check the status: 130 means the selection was cancelled.
 pick_geometry() {
   case "$mode" in
     screen)
@@ -75,9 +77,9 @@ pick_geometry() {
         exit 1
       fi
 
-      geometry="$(slurp)" || exit 0
+      geometry="$(slurp)" || return 130
       if [ -z "$geometry" ]; then
-        exit 0
+        return 130
       fi
 
       printf '%s\n' "$geometry"
@@ -105,7 +107,15 @@ if [ -z "$codecs" ]; then
   exit 1
 fi
 
-geometry="$(pick_geometry)"
+# Never continue with an empty geometry after a cancel: that would record the
+# whole screen.
+pick_status=0
+geometry="$(pick_geometry)" || pick_status=$?
+case "$pick_status" in
+  0) ;;
+  130) exit 0 ;;
+  *) exit "$pick_status" ;;
+esac
 
 file_prefix="screen"
 if [ "$mode" = "region" ]; then
