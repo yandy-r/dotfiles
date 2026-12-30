@@ -282,10 +282,10 @@ cdf() {
     if is_macos; then
         cd "$(osascript -e 'tell app "Finder" to POSIX path of (insertion location as alias)')" || return
     else
-        # Linux/WSL: cd to most recently accessed directory
+        # Linux/WSL: cd to the folder of the newest entry (GTK appends new files last)
         if [[ -f ~/.local/share/recently-used.xbel ]]; then
             local recent_dir
-            recent_dir=$(grep -o 'file://[^"]*' ~/.local/share/recently-used.xbel | head -1 | sed 's|file://||' | xargs dirname 2>/dev/null)
+            recent_dir=$(grep -o 'file://[^"]*' ~/.local/share/recently-used.xbel | tail -n 1 | sed 's|file://||' | xargs dirname 2>/dev/null)
             if [[ -d "$recent_dir" ]]; then
                 cd "$recent_dir" || return
             else
@@ -519,7 +519,7 @@ unidecode() {
 httpcompression() {
     local url="$1"
     local encoding
-    encoding=$(curl -LIs -H 'User-Agent: Mozilla/5.0' -H 'Accept-Encoding: gzip,deflate,compress,sdch' "$url" | grep '^Content-Encoding:')
+    encoding=$(curl -LIs -H 'User-Agent: Mozilla/5.0' -H 'Accept-Encoding: gzip,deflate,compress,sdch' "$url" | grep -i '^content-encoding:')
 
     if [[ -n "$encoding" ]]; then
         echo "$url is encoded using ${encoding#* }"
@@ -774,13 +774,11 @@ genpass() {
     printf '%s\n' "${password:0:$length}"
 }
 
-# Generate QR code in terminal (uses qrencode or web API)
+# Generate QR code in terminal (needs qrencode)
 # Usage: qr "https://example.com"
 qr() {
     if has_command qrencode; then
         qrencode -t UTF8 "$1"
-    elif has_command curl; then
-        curl -s "https://qr-server.com/api/qr?size=200x200&data=$(urlencode "$1")"
     else
         echo "QR code generation not available"
     fi

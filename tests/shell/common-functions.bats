@@ -211,3 +211,78 @@ STUB
 @test "docker-stop-all passes each container ID separately in zsh" {
 	check_docker_stop_all zsh
 }
+
+# fake_curl_headers <header line>...: a curl stub that prints a CRLF response head.
+fake_curl_headers() {
+	printf '%s\r\n' "$@" '' >"$BATS_TEST_TMPDIR/headers"
+	printf '#!/bin/sh\ncat "$TEST_TMPDIR/headers"\n' >"$FAKEBIN/curl"
+	chmod +x "$FAKEBIN/curl"
+}
+
+check_httpcompression() {
+	local header
+	for header in 'content-encoding: gzip' 'Content-Encoding: gzip'; do
+		fake_curl_headers 'HTTP/2 200' "$header"
+		run_fn "$1" '' 'httpcompression https://example.com'
+		[[ "$status" -eq 0 ]] || fail "exit $status: $output"
+		[[ "${output%$'\r'}" == "https://example.com is encoded using gzip" ]] || fail "$header: $output"
+	done
+	fake_curl_headers 'HTTP/2 200' 'content-type: text/html'
+	run_fn "$1" '' 'httpcompression https://example.com'
+	[[ "$output" == "https://example.com is not using any encoding" ]] || fail "no encoding: $output"
+}
+
+@test "httpcompression matches the header in any case in Bash" {
+	check_httpcompression "${TEST_BASH:-bash}"
+}
+
+@test "httpcompression matches the header in any case in zsh" {
+	check_httpcompression zsh
+}
+
+check_qr() {
+	fake_logger curl qrencode
+	run_fn "$1" '' 'qr "a b"'
+	[[ "$status" -eq 0 ]] || fail "exit $status: $output"
+	[[ $(cat "$BATS_TEST_TMPDIR/argv.log") == "qrencode|-t|UTF8|a b" ]] ||
+		fail "argv: $(cat "$BATS_TEST_TMPDIR/argv.log")"
+
+	# Hide any host qrencode; the curl stub stays available.
+	rm "$BATS_TEST_TMPDIR/argv.log"
+	run_fn "$1" '' 'has_command() { [ "$1" != qrencode ] && command -v "$1" >/dev/null 2>&1; }; qr "a b"'
+	[[ ! -e "$BATS_TEST_TMPDIR/argv.log" ]] || fail "sent: $(cat "$BATS_TEST_TMPDIR/argv.log")"
+	[[ "$output" == "QR code generation not available" ]] || fail "got: $output"
+}
+
+@test "qr only uses qrencode and never sends the text anywhere in Bash" {
+	check_qr "${TEST_BASH:-bash}"
+}
+
+@test "qr only uses qrencode and never sends the text anywhere in zsh" {
+	check_qr zsh
+}
+
+check_cdf_newest() {
+	local name
+	mkdir -p "$BATS_TEST_TMPDIR/.local/share"
+	# GTK writes the oldest entry first.
+	{
+		printf '<xbel version="1.0">\n'
+		for name in oldest middle newest; do
+			mkdir -p "$WORK/$name"
+			printf '  <bookmark href="file://%s/%s/f.txt" added="2026-01-01T00:00:00Z">\n  </bookmark>\n' "$WORK" "$name"
+		done
+		printf '</xbel>\n'
+	} >"$BATS_TEST_TMPDIR/.local/share/recently-used.xbel"
+	run_fn "$1" '' 'cdf && pwd'
+	[[ "$status" -eq 0 ]] || fail "exit $status: $output"
+	[[ "$output" == "$WORK/newest" ]] || fail "got: $output"
+}
+
+@test "cdf goes to the newest recently-used folder on Linux in Bash" {
+	check_cdf_newest "${TEST_BASH:-bash}"
+}
+
+@test "cdf goes to the newest recently-used folder on Linux in zsh" {
+	check_cdf_newest zsh
+}

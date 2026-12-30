@@ -137,7 +137,7 @@ fd_dir test
 
 ### cdf
 
-Change to the frontmost Finder window directory (macOS) or most recently accessed directory (Linux).
+Change to the frontmost Finder window directory (macOS) or the folder of the newest recently used file (Linux).
 
 ```bash
 cdf
@@ -146,7 +146,7 @@ cdf
 **Platform Behavior:**
 
 - **macOS**: Changes to the directory shown in the frontmost Finder window
-- **Linux**: Changes to the most recently accessed directory from `~/.local/share/recently-used.xbel`
+- **Linux**: Changes to the folder of the newest entry in `~/.local/share/recently-used.xbel`
 
 **Example:**
 
@@ -1001,10 +1001,8 @@ qr "https://example.com"
 qr "WiFi:S:MyNetwork;T:WPA;P:password;;"
 ```
 
-**Tool Fallback:**
-
-1. Uses `qrencode -t UTF8` if available
-2. Falls back to online QR API
+Needs `qrencode`. Without it, `qr` prints `QR code generation not available`. The text is never
+sent to an online service.
 
 ---
 
