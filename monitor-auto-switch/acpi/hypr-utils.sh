@@ -116,6 +116,24 @@ hypr() {
   run_as_hypr hyprctl "$@"
 }
 
+# Run `hyprctl dispatch|eval <lua>`. With a Lua config, dispatch evaluates its
+# argument as hl.dispatch(<lua>). Depending on the release, a Lua error can
+# still exit 0, so check the reply too. Failures are logged, never fatal.
+hypr_lua() {
+  local reply
+  if ! reply=$(hypr "$1" "$2" 2>&1) || [ "$reply" != "ok" ]; then
+    log "hyprctl $1 $2 failed: ${reply:-no reply}"
+  fi
+}
+
+focus_workspace() {
+  hypr_lua dispatch "hl.dsp.focus({ workspace = \"$1\" })"
+}
+
+focus_monitor() {
+  hypr_lua dispatch "hl.dsp.focus({ monitor = \"$1\" })"
+}
+
 monitor_connected_sysfs() {
   local connector="$1" path
   for path in /sys/class/drm/card*-"$connector"/status; do
@@ -201,17 +219,6 @@ external_connected_retry() {
   return 1
 }
 
-clear_all_workspace_rules() {
-  log "Clearing all workspace rules for workspaces 1-9"
-  local ws
-  for ws in 1 2 3 4 5 6 7 8 9; do
-    # Remove existing workspace rule
-    hypr keyword workspace "unset,$ws" >/dev/null 2>&1 || true
-  done
-  sleep 0.2
-}
-
-
 move_ws_to_monitor() {
   local dest="$1"
   shift
@@ -221,27 +228,24 @@ move_ws_to_monitor() {
   local current_ws
   current_ws=$(hypr activeworkspace -j | grep -o '"id":[0-9]*' | cut -d':' -f2 | head -1)
 
-  # Clear all existing workspace rules first
-  clear_all_workspace_rules
-
   log "Moving and binding workspaces $* to monitor $dest"
   # shellcheck disable=SC2068
   for ws in $@; do
     log "Processing workspace $ws for $dest"
-    # Bind workspace to monitor
-    hypr keyword workspace "$ws,monitor:$dest,default:true" >/dev/null 2>&1 || true
+    # Bind workspace to monitor; this updates any existing rule for $ws
+    hypr_lua eval "hl.workspace_rule({ workspace = \"$ws\", monitor = \"$dest\", default = true })"
     sleep 0.05
     # Switch to workspace to ensure it exists
-    hypr dispatch workspace "$ws" >/dev/null 2>&1
+    focus_workspace "$ws"
     sleep 0.1
     # Move it to the monitor
-    hypr dispatch moveworkspacetomonitor "$ws" "$dest" >/dev/null 2>&1 || true
+    hypr_lua dispatch "hl.dsp.workspace.move({ workspace = \"$ws\", monitor = \"$dest\" })"
     sleep 0.1
   done
 
   # Return to original workspace
   if [ -n "$current_ws" ]; then
-    hypr dispatch workspace "$current_ws" >/dev/null 2>&1 || true
+    focus_workspace "$current_ws"
   fi
 }
 
@@ -250,8 +254,8 @@ move_ws_to_monitor() {
 
 reassert_primary_external() {
   sleep 0.60
-  hypr dispatch focusmonitor "${EXTERNAL_MONITOR}"
-  hypr dispatch workspace 1
+  focus_monitor "${EXTERNAL_MONITOR}"
+  focus_workspace 1
   sleep 0.10
 }
 

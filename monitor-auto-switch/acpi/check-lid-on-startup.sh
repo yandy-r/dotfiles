@@ -23,7 +23,7 @@ detect_external_monitor || true
 if external_connected; then
   log "Boot with external monitor connected. Moving workspaces 1-9 to external."
   # Switch to workspace 10 before moving workspaces
-  hypr dispatch workspace 10
+  focus_workspace 10
   sleep 0.2
   # Move workspaces 1-9 to external monitor
   # shellcheck disable=SC2086

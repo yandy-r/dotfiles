@@ -65,6 +65,8 @@ The ecosystem configs (`hypridle.conf`, `hyprlock.conf`, `hyprpaper.conf`, `hypr
 | `device { name = ..., ... }`           | `hl.device({ name = "...", ... })`                                                 |
 | `# hyprlang if VAR`                    | `if os.getenv("VAR") then ... end`                                                 |
 | `source = file.conf`                   | `require("file")` (drop `.lua` extension)                                          |
+| `hyprctl dispatch NAME ARGS`           | `hyprctl dispatch 'hl.dsp.*(...)'`                                                 |
+| `hyprctl keyword workspace ...`        | `hyprctl eval 'hl.workspace_rule({ ... })'`                                        |
 
 ### Mock-loading fragments
 

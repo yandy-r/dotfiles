@@ -16,15 +16,15 @@ detect_external_monitor || true
 if external_connected_retry 40 0.10; then
   log "External ${EXTERNAL_MONITOR} connected. Moving workspaces 1-9 to external."
   # Switch to workspace that won't interfere
-  hypr dispatch workspace 10
+  focus_workspace 10
   sleep 0.2
   # Move workspaces 1-9 to external monitor
   # shellcheck disable=SC2086
   move_ws_to_monitor "$EXTERNAL_MONITOR" $EXTERNAL_WS
   sleep 0.15
   # Switch to workspace 1 on external monitor
-  hypr dispatch focusmonitor "${EXTERNAL_MONITOR}"
-  hypr dispatch workspace 1
+  focus_monitor "${EXTERNAL_MONITOR}"
+  focus_workspace 1
   notify "Display" "Lid closed: workspaces 1-9 on external"
   log "Workspaces moved to external monitor."
 else
