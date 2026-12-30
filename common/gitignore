@@ -18,13 +18,13 @@ Thumbs.db
 .Trashes
 
 # ignore pydev project files
-*.project
+.project
 *.pydevproject
 
 # ignore sublime project files
 *.sublime-project
 *.sublime-workspace
-debug*
+debug.log
 .Ulysses*
 
 
