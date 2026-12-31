@@ -1600,8 +1600,8 @@ names = { homebrew = "muse-code" }
 # fabric via `go install <import path>@<tag>` (module checksums verified by the
 # Go checksum database); Go comes from mise, which the go tool implicitly
 # requires. Remove deletes only the go-installed binary from $GOBIN (or
-# $(go env GOPATH)/bin). bin/install-fabric.sh stays for the shell
-# `install_tool fabric` helper. Run `fabric --setup` once after install.
+# $(go env GOPATH)/bin). bin/install-fabric.sh stays for manual
+# use. Run `fabric --setup` once after install.
 [[package]]
 name = "fabric"
 backend = "toolchain"

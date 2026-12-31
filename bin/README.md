@@ -433,7 +433,7 @@ is available.
 
 `dotf install fabric` no longer runs this script: the manifest entry is a `toolchain`/`go` package
 (`go install github.com/danielmiessler/fabric/cmd/fabric@<tag>`, Go from mise). The script stays for
-the shell `install_tool fabric` helper in `common/tools.sh`.
+manual use.
 
 ```bash
 # Install Fabric

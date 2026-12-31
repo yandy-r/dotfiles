@@ -86,7 +86,7 @@ The repository now uses a unified configuration system that provides feature par
 **`common/tools.sh`** - Tool Detection and Setup
 
 - Comprehensive tool detection with version checking
-- Automatic installation helpers for missing tools
+- Installation is owned by `dotf install`, not this module
 - Modern CLI tool setup (FZF, atuin, modern alternatives)
 - Version manager setup (mise, Rust, Python venvs)
 - Shell enhancements (autosuggestions, syntax highlighting)
@@ -244,8 +244,8 @@ echo 'alias linuxalias="linux-specific command"' >> common/linux/aliases.sh
 
    ```bash
    # Add to appropriate category in tools.sh
-   # Add installation logic for different package managers
    # Add setup function for the tool
+   # Make it installable with a manifest/packages.toml entry (see below), not here
    ```
 
 2. **Add completions** to `common/completions.sh`:
@@ -305,7 +305,7 @@ echo "Homebrew path: $DOTFILES_HOMEBREW_PATH"
 
 - `bootstrap.sh`: POSIX download-and-exec shim that downloads the checksum-verified `dotf` binary from GitHub Releases and execs `dotf apply`
 - `common/platform.sh`: Platform detection and environment variables
-- `common/tools.sh`: Tool detection, installation, and setup
+- `common/tools.sh`: Tool detection and setup
 - `common/completions.sh`: Universal completion system
 - `internal/symlink` + `cmd/dotf/link.go`: native Go symlink engine (`dotf link`) — the symlink provisioner as of Phase 4; `internal/symlink/backups.go` + `cmd/dotf/backup.go` manage its backup dirs (`dotf backup`)
 - `internal/sysconfig` + `cmd/dotf/sysconfig.go`: per-OS system config (`dotf sysconfig`) — hostname/timezone/locale/shell/firewall/ssh-server

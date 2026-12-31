@@ -1,12 +1,12 @@
 # shellcheck shell=bash
 # Probe code expands in the child shell, not in Bats.
 # shellcheck disable=SC2016
-# system_health, list_missing_tools and install_modern_tools iterate
+# system_health and list_missing_tools iterate
 # the associative-array tool tables in common/tools.sh. The bash-only
 # ${!ARRAY[@]} key expansion is a "bad substitution" in zsh, so each function
 # must list every table key in both bash and zsh through _tools_keys.
-# Hermetic: tool_exists/tool_version/install_tool are stubbed in the child
-# shell, so no real tool is probed or installed.
+# Hermetic: tool_exists/tool_version are stubbed in the child
+# shell, so no real tool is probed.
 load test_helper
 
 setup() {
@@ -28,7 +28,6 @@ probe() {
 			source "$DOTFILES_ROOT/common/tools.sh"
 			tool_exists() { [[ "$1" == eza || "$1" == git || "$1" == node ]]; }
 			tool_version() { echo 9.9.9; }
-			install_tool() { echo "install:$1"; }
 			eval "$1"
 		' _ "$code" >"$PROBE_LOG" 2>&1; then
 		cat "$PROBE_LOG" >&2
@@ -101,15 +100,5 @@ has_assoc() {
 			want=$(( ${#MODERN_TOOLS[@]} + ${#DEV_TOOLS[@]} - 2 ))
 			[[ $(list_missing_tools | sed -n "2,/^$/p" | grep -c .) -eq $want ]]
 		'
-	done
-}
-
-@test "install_modern_tools installs every modern tool in bash and zsh" {
-	for shell in "$TEST_BASH" ${TEST_ZSH:+"$TEST_ZSH"}; do
-		probe "$shell" install_modern_tools
-		has_assoc "$shell" || continue
-		grep -qx 'install:eza' "$PROBE_LOG" || fail "${shell##*/}: eza not installed"
-		grep -qx 'install:atuin' "$PROBE_LOG" || fail "${shell##*/}: atuin not installed"
-		probe "$shell" '[[ $(install_modern_tools | grep -c "^install:") -eq ${#MODERN_TOOLS[@]} ]]'
 	done
 }

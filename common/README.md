@@ -198,7 +198,8 @@ per tool, shared by both shells:
 
 - `system_health` - Check system health and tool availability
 - `list_missing_tools` - Show recommended tools not installed
-- `init_mise` - Initialize mise version manager
+
+Tools are installed with `dotf install`, not from this module.
 
 ### local.sh - Machine-Local Overrides
 
