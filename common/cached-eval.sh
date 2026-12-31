@@ -169,8 +169,7 @@ _cached_eval() {
     shift 2
 
     # Resolve the binary. zsh: the $commands hash, after a `rehash` when the
-    # name is not in it yet (a binary installed earlier in this startup, e.g.
-    # the starship brew fallback). bash: BASH_CMDS via `hash` (re-searches
+    # name is not in it yet (a binary installed earlier in this startup). bash: BASH_CMDS via `hash` (re-searches
     # PATH), else `type -P` — `hash` fails when hashing is off (set +h).
     local __dotf_ce_bin="" __dotf_ce_shell
     if [[ -n "${ZSH_VERSION:-}" ]]; then
