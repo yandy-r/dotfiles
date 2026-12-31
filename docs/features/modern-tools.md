@@ -551,15 +551,14 @@ system_health
 
 ### Installing Missing Tools
 
+Installation is manifest-driven (`manifest/packages.toml`):
+
 ```bash
-# Install individual tool
-install_tool eza
+# Install individual tools
+dotf install eza bat
 
-# Install all modern CLI tools
-install_modern_tools
-
-# Install all missing tools
-install_missing_tools
+# Install the default set (base and dev intents)
+dotf install
 ```
 
 ## See Also

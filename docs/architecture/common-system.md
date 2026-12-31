@@ -270,7 +270,6 @@ extract() {
 | `tool_exists()`               | Check if tool is installed         |
 | `tool_version()`              | Get tool version                   |
 | `tool_health()`               | Check tool health status           |
-| `install_tool()`              | Install tool via package manager   |
 | `setup_fzf()`                 | Configure FZF key bindings         |
 | `setup_zoxide()`              | Initialize smart directory jumping |
 | `setup_mise()`                | Initialize mise version manager    |
@@ -278,6 +277,8 @@ extract() {
 | `setup_autosuggestions()`     | Load zsh-autosuggestions           |
 | `setup_syntax_highlighting()` | Load zsh-syntax-highlighting       |
 | `system_health()`             | Run full system health check       |
+
+Installation is not handled here: use `dotf install` (`manifest/packages.toml`).
 
 **Tool Categories (Associative Arrays)**:
 

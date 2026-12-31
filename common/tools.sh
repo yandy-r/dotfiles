@@ -4,7 +4,8 @@
 # ================================================================
 #
 # Purpose:
-#   Detects, configures, and optionally installs development tools.
+#   Detects and configures development tools. Installation is owned by
+#   `dotf install` (manifest/packages.toml).
 #   Provides a consistent interface for checking tool availability
 #   and setting up modern CLI alternatives.
 #
@@ -21,14 +22,12 @@
 #   - tool_exists()      - Check if a tool is installed
 #   - tool_version()     - Get version of a tool
 #   - tool_health()      - Check tool status with version
-#   - install_tool()     - Install a tool via package manager
 #   - system_health()    - Display overall tool health report
 #   - setup_all_tools()  - Initialize all tool configurations
 #
 # Environment:
 #   DOTFILES_NO_AUTO_TOOL_SETUP - Disable automatic setup on source
 #   DOTFILES_NO_VENV_AUTO       - Disable .venv auto-activation (bash + zsh)
-#   DOTFILES_DEBUG              - Enable debug output
 #
 # ================================================================
 
@@ -117,65 +116,29 @@ _tools_keys() {
 }
 
 # ================================================================
-# MISE VERSION MANAGER (Replaces NVM)
-# ================================================================
-# mise is a modern polyglot runtime manager written in Rust.
-# It replaces nvm, pyenv, rbenv, etc. with a single tool.
-# Docs: https://mise.jdx.dev/
-#
-# Key commands:
-#   mise install node@20    - Install Node.js 20
-#   mise use node@20        - Use in current directory
-#   mise use -g node@20     - Set global default
-#   mise list               - List installed versions
-
-# Check if mise is available
-init_mise() {
-    if command -v mise &>/dev/null; then
-        return 0
-    else
-        return 1
-    fi
-}
-
-# ================================================================
 # DETECTION FUNCTIONS
 # ================================================================
 # Functions for checking tool installation status and versions.
-# Special handling for mise-managed tools like node, npm, etc.
 
-# Check if a tool is installed (handles mise-managed tools)
+# Check if a tool is installed
 # Usage: tool_exists git && echo "Git is installed"
 tool_exists() {
     local tool="$1"
 
-    # For mise-managed tools, ensure mise is initialized first
-	case "$tool" in
-		fabric)
-			command -v fabric &> /dev/null || command -v fabric-ai &> /dev/null
-			;;
-		node|npm|npx|yarn|pnpm)
-			init_mise
-			command -v "$tool" &> /dev/null
-			;;
-		*)
-			command -v "$tool" &> /dev/null
-			;;
-	esac
+    case "$tool" in
+        fabric)
+            command -v fabric &> /dev/null || command -v fabric-ai &> /dev/null
+            ;;
+        *)
+            command -v "$tool" &> /dev/null
+            ;;
+    esac
 }
 
 # Get tool version (normalized output, handles various --version formats)
 # Usage: tool_version node  # Returns: 20.10.0
 tool_version() {
 	local tool="$1"
-
-	# Special handling for mise-managed tools
-	case "$tool" in
-		node|npm|npx|yarn|pnpm)
-			# Initialize mise if available
-			init_mise
-			;;
-	esac
 
 	case "$tool" in
 		fabric)
@@ -211,114 +174,6 @@ tool_health() {
         echo "✗ $tool (not installed)"
         return 1
     fi
-}
-
-# ================================================================
-# INSTALLATION FUNCTIONS
-# ================================================================
-# Functions for installing tools via the detected package manager.
-# Handles Homebrew, apt, dnf, yum, and pacman with tool-specific
-# installation methods where needed.
-
-# Install a tool via package manager
-# Usage: install_tool eza
-# Note: Some tools have custom installers (branchlet, opencode)
-install_tool() {
-    local tool="$1"
-    local force="${2:-false}"
-
-    if tool_exists "$tool" && [[ "$force" != "true" ]]; then
-        echo "$tool is already installed"
-        return 0
-    fi
-
-    echo "Installing $tool..."
-
-    # Special handling for tools with custom installers
-    case "$tool" in
-        branchlet)
-            # Initialize mise to ensure npm is accessible
-            init_mise
-
-            if tool_exists npm; then
-                npm install -g branchlet
-            else
-                echo "npm not found - please install Node.js first"
-                echo "Try: mise install node && mise use -g node"
-                return 1
-            fi
-            ;;
-        opencode)
-            # Use custom OpenCode installer script
-            local install_script="$SCRIPT_DIR/../bin/install-opencode.sh"
-            if [[ -f "$install_script" ]]; then
-                bash "$install_script" --install
-            else
-                echo "OpenCode installer script not found at $install_script"
-				echo "Try: curl -fsSL https://opencode.ai/v2/install | bash"
-                return 1
-            fi
-			;;
-		fabric)
-			# Use custom Fabric installer script
-			local install_script="$SCRIPT_DIR/../bin/install-fabric.sh"
-			if [[ -f "$install_script" ]]; then
-				bash "$install_script" --install
-			else
-				echo "Fabric installer script not found at $install_script"
-				echo "Try: curl -fsSL https://raw.githubusercontent.com/danielmiessler/Fabric/main/scripts/installer/install.sh | bash"
-				return 1
-			fi
-			;;
-		*)
-            case "$DOTFILES_PKG_MGR" in
-                homebrew)
-                    brew install "$tool"
-                    ;;
-                apt)
-                    case "$tool" in
-                        eza) curl -sSfL https://github.com/eza-community/eza/releases/latest/download/eza_x86_64-unknown-linux-gnu.tar.gz | tar -xz -C ~/.local/bin ;;
-                        bat) sudo apt install bat && ln -sf /usr/bin/batcat ~/.local/bin/bat ;;
-                        rg) sudo apt install ripgrep ;;
-                        fd) sudo apt install fd-find && ln -sf /usr/bin/fdfind ~/.local/bin/fd ;;
-                        fzf) sudo apt install fzf ;;
-                        delta)
-                            local latest
-                            latest=$(curl -s https://api.github.com/repos/dandavison/delta/releases/latest | grep -oP '"tag_name": "\K[^"]*')
-                            curl -sSfL "https://github.com/dandavison/delta/releases/download/$latest/delta-${latest}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C /tmp
-                            cp "/tmp/delta-${latest}-x86_64-unknown-linux-gnu/delta" ~/.local/bin/
-                            ;;
-                        *) sudo apt install "$tool" ;;
-                    esac
-                    ;;
-                dnf|yum)
-                    sudo "$DOTFILES_PKG_MGR" install "$tool"
-                    ;;
-                pacman)
-                    case "$tool" in
-                        bat) sudo pacman -S bat ;;
-                        rg) sudo pacman -S ripgrep ;;
-                        fd) sudo pacman -S fd ;;
-                        *) sudo pacman -S "$tool" ;;
-                    esac
-                    ;;
-                *)
-                    echo "Package manager not supported for auto-installation"
-                    return 1
-                    ;;
-            esac
-            ;;
-    esac
-}
-
-# Install all modern CLI tools from MODERN_TOOLS list
-# Usage: install_modern_tools
-install_modern_tools() {
-    echo "Installing modern CLI tools..."
-
-    for tool in $(_tools_keys MODERN_TOOLS); do
-        install_tool "$tool"
-    done
 }
 
 # ================================================================
@@ -673,56 +528,21 @@ list_missing_tools() {
     else
         printf "%s\n" "${missing[@]}"
         echo
-        echo "Install missing tools with: install_missing_tools"
+        echo "Install with: dotf install <package> (rg is ripgrep, nvim is neovim)."
+        echo "Tools not in the manifest come from your system package manager"
+        echo "(branchlet: npm install -g branchlet)."
     fi
-}
-
-# Install all missing modern CLI tools
-# Usage: install_missing_tools
-install_missing_tools() {
-    echo "Installing missing modern CLI tools..."
-    install_modern_tools
 }
 
 # ================================================================
-# ENVIRONMENT MANAGEMENT SETUP
+# SHELL HISTORY SETUP
 # ================================================================
-# Tools for managing per-directory environment variables.
 
-# Set up direnv for automatic environment management via .envrc files
-# Remember to run 'direnv allow' after creating/editing .envrc
-setup_direnv() {
-    if ! tool_exists "direnv"; then
-        if [[ "$DOTFILES_DEBUG" == "1" ]]; then
-            echo "direnv not found - install with: brew install direnv"
-        fi
-        return 1
-    fi
-
-    # direnv hook setup is handled in individual shell configs
-    # to avoid shell detection complexity here
-    if [[ "$DOTFILES_DEBUG" == "1" ]]; then
-        echo "direnv available - hooks configured in shell configs"
-    fi
-}
-
-# Set up atuin for shell history sync and search
-# Provides fuzzy search, sync across machines, and statistics
-# Press Ctrl-R for interactive history search
+# Put a script-installed atuin (~/.atuin) on PATH. Shell hooks for atuin and
+# direnv are set up in bash/bashrc and zsh/zshrc.
 setup_atuin() {
-    if ! tool_exists "atuin"; then
-        if [[ "$DOTFILES_DEBUG" == "1" ]]; then
-            echo "atuin not found - install with: brew install atuin or run bin/install-atuin.sh"
-        fi
-        return 1
-    fi
-
-    if [[ -d "$HOME/.atuin" ]]; then
+    if tool_exists atuin && [[ -d "$HOME/.atuin" ]]; then
         export PATH="$HOME/.atuin/bin:$PATH"
-    fi
-
-    if [[ "$DOTFILES_DEBUG" == "1" ]]; then
-        echo "atuin available - hooks configured in shell configs"
     fi
 }
 
@@ -748,9 +568,6 @@ setup_all_tools() {
     # Modern CLI tools
     setup_lazygit
     setup_yazi
-
-    # Environment management
-    setup_direnv
 
     # Shell enhancements
     setup_autosuggestions
