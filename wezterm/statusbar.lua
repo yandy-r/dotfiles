@@ -183,7 +183,9 @@ local function get_cwd(pane)
     
     -- Shorten path if too long
     local home = functions.get_home_dir()
-    path = path:gsub('^' .. home, '~')
+    if path == home or path:sub(1, #home + 1) == home .. '/' then
+        path = '~' .. path:sub(#home + 1)
+    end
     
     -- Limit path length
     if #path > 40 then
@@ -197,10 +199,13 @@ local function get_cwd(pane)
 end
 
 -- Run git in a directory. The path comes from the terminal, so it is passed as
--- an argument and never through a shell.
+-- an argument and never through a shell. Polling must not take index.lock, and
+-- run_child_process raises an error when git is not installed.
 local function run_git(path, ...)
-    local success, stdout = wezterm.run_child_process({ 'git', '-C', path, ... })
-    return success and stdout or ''
+    local ran, success, stdout = pcall(wezterm.run_child_process, {
+        'git', '--no-optional-locks', '-C', path, ...
+    })
+    return ran and success and stdout or ''
 end
 
 -- Get git information
