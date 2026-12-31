@@ -1043,6 +1043,94 @@ func TestRunApply_DryRunPlansSSHServer(t *testing.T) {
 	}
 }
 
+// TestRunApply_DryRunSSHServerNoFirewallWarns proves `dotf apply --dry-run`
+// prints the missing-firewall warning when ssh_server=on and firewall is
+// unmanaged, and suppresses it when the manifest also manages the firewall.
+func TestRunApply_DryRunSSHServerNoFirewallWarns(t *testing.T) {
+	t.Run("unmanaged firewall warns", func(t *testing.T) {
+		root := t.TempDir()
+		seedFakeRootFile(t, root, "usr/sbin/sshd")
+		seedFakeRootFile(t, root, "etc/ssh/ssh_host_ed25519_key")
+		setTestSysconfigRoot(t, root)
+
+		repoRoot := t.TempDir()
+		home := t.TempDir()
+		t.Setenv("DOTFILES_ROOT", repoRoot)
+		t.Setenv("HOME", home)
+
+		manifestPath := writeTestManifest(t, applySSHServerPkgManifest)
+		f := newApplyFake(t)
+		f.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		f.AddCommand("systemctl", []string{"is-active", "sshd"}, []byte("active\n"), nil)
+
+		var stdout, stderr bytes.Buffer
+		code := runApply([]string{"--manifest", manifestPath, "--dry-run", "--headless"}, &stdout, &stderr, f)
+		if code != 0 {
+			t.Fatalf("runApply() code = %d, want 0; stderr=%q", code, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "dotf: warning:") || !strings.Contains(stderr.String(), "no supported firewall tool") {
+			t.Errorf("stderr = %q, want a no-supported-firewall-tool warning", stderr.String())
+		}
+	})
+
+	t.Run("managed firewall suppresses dry-run warning", func(t *testing.T) {
+		root := t.TempDir()
+		seedFakeRootFile(t, root, "usr/sbin/sshd")
+		seedFakeRootFile(t, root, "etc/ssh/ssh_host_ed25519_key")
+		setTestSysconfigRoot(t, root)
+
+		repoRoot := t.TempDir()
+		home := t.TempDir()
+		t.Setenv("DOTFILES_ROOT", repoRoot)
+		t.Setenv("HOME", home)
+
+		manifestPath := writeTestManifest(t, applySSHServerFirewallPkgManifest)
+		f := newApplyFake(t)
+		f.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		f.AddCommand("systemctl", []string{"is-active", "sshd"}, []byte("active\n"), nil)
+
+		var stdout, stderr bytes.Buffer
+		code := runApply([]string{"--manifest", manifestPath, "--dry-run", "--headless"}, &stdout, &stderr, f)
+		if code != 0 {
+			t.Fatalf("runApply() code = %d, want 0; stderr=%q", code, stderr.String())
+		}
+		if strings.Contains(stderr.String(), "no supported firewall tool") {
+			t.Errorf("stderr = %q, want no missing-firewall warning when firewall is managed by the manifest", stderr.String())
+		}
+	})
+
+	t.Run("managed firewall ufw does not cross over to installed firewalld", func(t *testing.T) {
+		root := t.TempDir()
+		seedFakeRootFile(t, root, "usr/sbin/sshd")
+		seedFakeRootFile(t, root, "etc/ssh/ssh_host_ed25519_key")
+		setTestSysconfigRoot(t, root)
+
+		repoRoot := t.TempDir()
+		home := t.TempDir()
+		t.Setenv("DOTFILES_ROOT", repoRoot)
+		t.Setenv("HOME", home)
+
+		manifestPath := writeTestManifest(t, applySSHServerFirewallPkgManifest)
+		f := newApplyFake(t)
+		f.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+		f.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
+		f.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		f.AddCommand("systemctl", []string{"is-active", "sshd"}, []byte("active\n"), nil)
+
+		var stdout, stderr bytes.Buffer
+		code := runApply([]string{"--manifest", manifestPath, "--dry-run", "--headless"}, &stdout, &stderr, f)
+		if code != 0 {
+			t.Fatalf("runApply() code = %d, want 0; stderr=%q", code, stderr.String())
+		}
+		if strings.Contains(stdout.String(), "firewall-cmd") {
+			t.Errorf("stdout = %q, must not plan firewall-cmd when manifest manages firewall=ufw", stdout.String())
+		}
+		if strings.Contains(stderr.String(), "no supported firewall tool") {
+			t.Errorf("stderr = %q, want no missing-firewall warning", stderr.String())
+		}
+	})
+}
+
 // TestRunApply_SSHServerRunsAfterFirewall asserts applySSHServer runs after the
 // firewall pass and prints result.ssh-server= on stdout.
 func TestRunApply_SSHServerRunsAfterFirewall(t *testing.T) {

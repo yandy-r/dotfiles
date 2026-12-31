@@ -184,6 +184,11 @@ type Plan struct {
 	// describe, so a caller that reports drift does not read "no Step" as
 	// "converged". Execute ignores it.
 	Unresolved []Unresolved
+
+	// Warnings holds advisory diagnostic messages produced while planning
+	// (e.g. ssh-server finding no supported firewall tool to configure).
+	// Execute ignores them; callers surface them on stderr.
+	Warnings []string
 }
 
 // Unresolved explains why a managed domain is not known to be converged even

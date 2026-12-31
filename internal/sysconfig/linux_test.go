@@ -892,9 +892,74 @@ func TestLinux_SSHServer_FirewallOpenPresent(t *testing.T) {
 			want: [][]string{{"sudo", "ufw", "allow", "OpenSSH"}},
 		},
 		{
+			name: "debian firewalld only without ssh service",
+			os:   platform.OSDebian,
+			seedFake: func(fake *exectest.Fake) {
+				fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+				fake.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
+			},
+			want: [][]string{
+				{"sudo", "firewall-cmd", "--permanent", "--add-service=ssh"},
+				{"sudo", "firewall-cmd", "--reload"},
+			},
+		},
+		{
+			name: "arch firewalld only without ssh service",
+			os:   platform.OSArch,
+			seedFake: func(fake *exectest.Fake) {
+				fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+				fake.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
+			},
+			want: [][]string{
+				{"sudo", "firewall-cmd", "--permanent", "--add-service=ssh"},
+				{"sudo", "firewall-cmd", "--reload"},
+			},
+		},
+		{
 			name: "redhat firewalld without ssh service",
 			os:   platform.OSRedHat,
 			seedFake: func(fake *exectest.Fake) {
+				fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+				fake.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
+			},
+			want: [][]string{
+				{"sudo", "firewall-cmd", "--permanent", "--add-service=ssh"},
+				{"sudo", "firewall-cmd", "--reload"},
+			},
+		},
+		{
+			name: "redhat ufw only without ssh rule",
+			os:   platform.OSRedHat,
+			seedFake: func(fake *exectest.Fake) {
+				fake.AddPath("ufw", "/usr/bin/ufw")
+				fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: inactive\n"), nil)
+			},
+			want: [][]string{{"sudo", "ufw", "allow", "OpenSSH"}},
+		},
+		{
+			name: "suse ufw only without ssh rule",
+			os:   platform.OSSUSE,
+			seedFake: func(fake *exectest.Fake) {
+				fake.AddPath("ufw", "/usr/bin/ufw")
+				fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: inactive\n"), nil)
+			},
+			want: [][]string{{"sudo", "ufw", "allow", "OpenSSH"}},
+		},
+		{
+			name: "debian both tools prefers ufw",
+			os:   platform.OSDebian,
+			seedFake: func(fake *exectest.Fake) {
+				fake.AddPath("ufw", "/usr/bin/ufw")
+				fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+				fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: inactive\n"), nil)
+			},
+			want: [][]string{{"sudo", "ufw", "allow", "OpenSSH"}},
+		},
+		{
+			name: "redhat both tools prefers firewalld",
+			os:   platform.OSRedHat,
+			seedFake: func(fake *exectest.Fake) {
+				fake.AddPath("ufw", "/usr/bin/ufw")
 				fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
 				fake.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
 			},
@@ -932,14 +997,71 @@ func TestLinux_SSHServer_FirewallOpenPresent(t *testing.T) {
 			for i, wantArgv := range tt.want {
 				assertStepArgv(t, steps[i], wantArgv)
 			}
+			if len(plan.Warnings) != 0 {
+				t.Errorf("Plan().Warnings = %v, want none", plan.Warnings)
+			}
 			assertReadOnlyPlanCalls(t, fake.CallsSnapshot())
 		})
 	}
 }
 
-// TestLinux_SSHServer_NoFirewallTool: with no firewall installed there is no
-// rule to open, so the other ssh-server steps are planned without a ufw or
-// firewall-cmd step that could only fail.
+// TestLinux_SSHServer_DebianFirewalldOnlyConvergedAndUnreadable covers a Debian
+// host with only firewalld when ssh is already allowed (converged) or unreadable
+// without sudo (unresolved, no fabricated step, no missing-tool warning).
+func TestLinux_SSHServer_DebianFirewalldOnlyConvergedAndUnreadable(t *testing.T) {
+	t.Run("already allowed", func(t *testing.T) {
+		root := t.TempDir()
+		seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+		seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+		fake := exectest.NewFake()
+		fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+		fake.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("yes\n"), nil)
+
+		plan, err := newLinuxTest(fake, root).Plan(Config{SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+		if err != nil {
+			t.Fatalf("Plan() error = %v", err)
+		}
+		if len(plan.Steps) != 0 {
+			t.Fatalf("Plan() steps = %d, want 0:\n%s", len(plan.Steps), formatSteps(plan.Steps))
+		}
+		if !containsStr(plan.Skipped, "ssh-server") {
+			t.Errorf("Plan().Skipped = %v, want ssh-server", plan.Skipped)
+		}
+		if len(plan.Unresolved) != 0 || len(plan.Warnings) != 0 {
+			t.Errorf("Unresolved=%+v Warnings=%v, want both empty", plan.Unresolved, plan.Warnings)
+		}
+	})
+
+	t.Run("unreadable without sudo", func(t *testing.T) {
+		root := t.TempDir()
+		seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+		seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+		fake := exectest.NewFake()
+		fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+		// sudo -n firewall-cmd not registered -> unreadable.
+
+		plan, err := newLinuxTest(fake, root).Plan(Config{SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+		if err != nil {
+			t.Fatalf("Plan() error = %v", err)
+		}
+		if len(plan.Steps) != 0 {
+			t.Fatalf("Plan() steps = %d, want 0:\n%s", len(plan.Steps), formatSteps(plan.Steps))
+		}
+		if len(plan.Unresolved) != 1 || plan.Unresolved[0].Reason != firewalldUnreadable {
+			t.Errorf("Plan().Unresolved = %+v, want %q", plan.Unresolved, firewalldUnreadable)
+		}
+		if len(plan.Warnings) != 0 {
+			t.Errorf("Plan().Warnings = %v, want none when firewalld is installed", plan.Warnings)
+		}
+	})
+}
+
+// TestLinux_SSHServer_NoFirewallTool: with no supported firewall installed,
+// the other ssh-server steps are planned without a ufw or firewall-cmd step
+// that could only fail, and a clear warning is recorded unless the firewall
+// domain is itself being configured in the same Plan.
 func TestLinux_SSHServer_NoFirewallTool(t *testing.T) {
 	for _, os := range []platform.OS{platform.OSDebian, platform.OSWSL, platform.OSArch, platform.OSRedHat, platform.OSSUSE} {
 		t.Run(string(os), func(t *testing.T) {
@@ -962,9 +1084,95 @@ func TestLinux_SSHServer_NoFirewallTool(t *testing.T) {
 			if len(plan.Unresolved) != 0 {
 				t.Errorf("Plan().Unresolved = %+v, want none", plan.Unresolved)
 			}
+			if len(plan.Warnings) != 1 || !strings.Contains(plan.Warnings[0], "no supported firewall tool") {
+				t.Errorf("Plan().Warnings = %v, want one no-supported-firewall-tool warning", plan.Warnings)
+			}
 			assertReadOnlyPlanCalls(t, fake.CallsSnapshot())
 		})
 	}
+
+	t.Run("no warning when firewall domain installs one in the same plan", func(t *testing.T) {
+		root := t.TempDir()
+		seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+		seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+		fake := exectest.NewFake()
+		fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+
+		plan, err := newLinuxTest(fake, root).Plan(Config{Firewall: FirewallAuto, SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+		if err != nil {
+			t.Fatalf("Plan() error = %v", err)
+		}
+		if len(plan.Warnings) != 0 {
+			t.Errorf("Plan().Warnings = %v, want none when firewall domain is managed", plan.Warnings)
+		}
+	})
+
+	t.Run("explicit firewall ufw does not fall back to firewalld", func(t *testing.T) {
+		root := t.TempDir()
+		seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+		seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+		fake := exectest.NewFake()
+		fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+		fake.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
+
+		plan, err := newLinuxTest(fake, root).Plan(Config{Firewall: FirewallUfw, SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+		if err != nil {
+			t.Fatalf("Plan() error = %v", err)
+		}
+		if len(sshServerSteps(plan.Steps)) != 0 {
+			t.Fatalf("ssh-server steps = %s, want none when explicit --firewall ufw handles install+allow", formatSteps(sshServerSteps(plan.Steps)))
+		}
+		if len(plan.Warnings) != 0 {
+			t.Errorf("Plan().Warnings = %v, want none", plan.Warnings)
+		}
+	})
+
+	t.Run("firewall auto on debian with only firewalld does not mix two firewalls", func(t *testing.T) {
+		root := t.TempDir()
+		seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+		seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+		fake := exectest.NewFake()
+		fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+		fake.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
+
+		plan, err := newLinuxTest(fake, root).Plan(Config{Firewall: FirewallAuto, SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+		if err != nil {
+			t.Fatalf("Plan() error = %v", err)
+		}
+		if len(sshServerSteps(plan.Steps)) != 0 {
+			t.Fatalf("ssh-server steps = %s, want none when --firewall auto handles firewall", formatSteps(sshServerSteps(plan.Steps)))
+		}
+		if len(plan.Warnings) != 0 {
+			t.Errorf("Plan().Warnings = %v, want none", plan.Warnings)
+		}
+	})
+
+	t.Run("managed firewalld already installed does not duplicate allow steps", func(t *testing.T) {
+		root := t.TempDir()
+		seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+		seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+		fake := exectest.NewFake()
+		fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		fake.AddPath("ufw", "/usr/bin/ufw")
+		fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+		fake.AddCommand("firewall-cmd", []string{"--state"}, []byte("running\n"), nil)
+		fake.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
+
+		plan, err := newLinuxTest(fake, root).Plan(Config{Firewall: FirewallFirewalld, SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+		if err != nil {
+			t.Fatalf("Plan() error = %v", err)
+		}
+		if len(plan.Steps) != 2 {
+			t.Fatalf("Plan() steps = %d, want exactly 2 firewalld steps (no duplicates):\n%s", len(plan.Steps), formatSteps(plan.Steps))
+		}
+		assertStepArgv(t, plan.Steps[0], []string{"sudo", "firewall-cmd", "--permanent", "--add-service=ssh"})
+		assertStepArgv(t, plan.Steps[1], []string{"sudo", "firewall-cmd", "--reload"})
+		if len(plan.Warnings) != 0 {
+			t.Errorf("Plan().Warnings = %v, want none", plan.Warnings)
+		}
+	})
 }
 
 // TestLinux_SSHServer_UfwOffPath: Debian keeps /usr/sbin out of a normal user's

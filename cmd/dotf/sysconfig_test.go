@@ -418,3 +418,103 @@ func TestRunSysconfig_NonTTYApplyWithoutYes(t *testing.T) {
 
 	assertNoSudoCalls(t, f)
 }
+
+func seedFakeRootFile(t *testing.T, root, rel string) {
+	t.Helper()
+	p := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatalf("MkdirAll(%q) = %v", p, err)
+	}
+	if err := os.WriteFile(p, []byte("fake\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile(%q) = %v", p, err)
+	}
+}
+
+func setTestSysconfigRoot(t *testing.T, root string) {
+	t.Helper()
+	orig := sysconfigRoot
+	sysconfigRoot = root
+	t.Cleanup(func() { sysconfigRoot = orig })
+}
+
+// TestRunSysconfig_SSHServerDryRunFirewalldOnly proves that on a Linux host
+// where only firewall-cmd is installed (even Debian), --ssh-server on plans
+// the firewalld SSH allow + reload steps with no warning on stderr.
+func TestRunSysconfig_SSHServerDryRunFirewalldOnly(t *testing.T) {
+	root := t.TempDir()
+	seedFakeRootFile(t, root, "usr/sbin/sshd")
+	seedFakeRootFile(t, root, "etc/ssh/ssh_host_ed25519_key")
+	setTestSysconfigRoot(t, root)
+
+	manifestPath := writeSysconfigManifest(t)
+	f := exectest.NewFake()
+	f.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
+	f.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+	f.AddCommand("systemctl", []string{"is-active", "sshd"}, []byte("active\n"), nil)
+	f.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+	f.AddCommand("sudo", []string{"-n", "firewall-cmd", "--permanent", "--query-service=ssh"}, []byte("no\n"), nil)
+
+	var stdout, stderr bytes.Buffer
+	code := runSysconfig([]string{"--manifest", manifestPath, "--ssh-server", "on", "--dry-run"}, &stdout, &stderr, f)
+
+	if code != 0 {
+		t.Fatalf("runSysconfig() code = %d, want 0; stderr=%q", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{
+		"step.ssh-server=sudo firewall-cmd --permanent --add-service=ssh",
+		"step.ssh-server=sudo firewall-cmd --reload",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout missing %q:\n%s", want, out)
+		}
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("stderr = %q, want empty when firewalld is installed", stderr.String())
+	}
+}
+
+// TestRunSysconfig_SSHServerNoFirewallWarns proves that when neither ufw nor
+// firewalld is installed, --ssh-server on prints a clear warning on stderr on
+// both --dry-run and converged runs without planning failing firewall steps.
+func TestRunSysconfig_SSHServerNoFirewallWarns(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		extraArgs []string
+		wantOut   string
+	}{
+		{name: "dry-run", extraArgs: []string{"--dry-run"}, wantOut: "dry-run=true\n"},
+		{name: "dry-run json", extraArgs: []string{"--dry-run", "--json"}, wantOut: `"ok": true`},
+		{name: "converged", extraArgs: []string{"--yes"}, wantOut: "sysconfig=converged\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			seedFakeRootFile(t, root, "usr/sbin/sshd")
+			seedFakeRootFile(t, root, "etc/ssh/ssh_host_ed25519_key")
+			setTestSysconfigRoot(t, root)
+
+			manifestPath := writeSysconfigManifest(t)
+			f := exectest.NewFake()
+			f.AddCommand("uname", []string{"-s"}, []byte("Linux\n"), nil)
+			f.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+			f.AddCommand("systemctl", []string{"is-active", "sshd"}, []byte("active\n"), nil)
+
+			args := append([]string{"--manifest", manifestPath, "--ssh-server", "on"}, tc.extraArgs...)
+			var stdout, stderr bytes.Buffer
+			code := runSysconfig(args, &stdout, &stderr, f)
+
+			if code != 0 {
+				t.Fatalf("runSysconfig(%v) code = %d, want 0; stderr=%q", args, code, stderr.String())
+			}
+			if !strings.Contains(stdout.String(), tc.wantOut) {
+				t.Errorf("stdout = %q, want %q", stdout.String(), tc.wantOut)
+			}
+			if strings.Contains(stdout.String(), "ufw") || strings.Contains(stdout.String(), "firewall-cmd") {
+				t.Errorf("stdout = %q, must not plan firewall commands when no tool is installed", stdout.String())
+			}
+			if !strings.Contains(stderr.String(), "dotf: warning:") || !strings.Contains(stderr.String(), "no supported firewall tool") {
+				t.Errorf("stderr = %q, want a clear no-supported-firewall-tool warning", stderr.String())
+			}
+		})
+	}
+}

@@ -216,11 +216,11 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 
 	coll := rep.Failures
 	var (
-		idRes, fwRes, sshRes sysconfig.Result
-		results              []installResult
-		report               *symlink.Report
-		plasmaReport         *plasma.Report
-		t3Result             *t3config.ApplyResult
+		idRes, netRes sysconfig.Result
+		results       []installResult
+		report        *symlink.Report
+		plasmaReport  *plasma.Report
+		t3Result      *t3config.ApplyResult
 	)
 
 	// Ensure the standard XDG/dev directories exist before symlinks and
@@ -237,12 +237,12 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 
 	// Identity sysconfig, packages, symlinks, firewall. Each phase
 	// records its sub-outcomes into coll without aborting the run.
-	eng := sysconfig.Default(r, "")
+	eng := sysconfig.Default(r, sysconfigRoot)
 	// Holds the identity, firewall and ssh-server results, as on stdout.
 	var sysPhase *phaseReport
 	if !interrupted() {
 		sysPhase = rep.addPhase("sysconfig", nil)
-		idRes = applySysconfigPass(eng, identityConfig(m), info, coll)
+		idRes = applySysconfigPass(eng, identityConfig(m), info, stderr, coll)
 	}
 
 	// Bootstrap Homebrew before packages so the pkg backend's `brew install`
@@ -305,15 +305,14 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 	}
 
 	// Firewall and ssh-server run after packages so ufw/firewalld is present.
+	// Planning them together keeps firewall before ssh-server and lets
+	// ssh-server defer firewall rules to the managed firewall pass.
 	if !interrupted() {
-		fwRes = applySysconfigPass(eng, sysconfig.Config{Firewall: fwMode, User: realUserName()}, info, coll)
-	}
-	if !interrupted() {
-		sshRes = applySysconfigPass(eng, sysconfig.Config{SSHServer: sshMode, User: realUserName()}, info, coll)
+		netRes = applySysconfigPass(eng, sysconfig.Config{Firewall: fwMode, SSHServer: sshMode, User: realUserName()}, info, stderr, coll)
 	}
 
 	// Greppable stdout results, then the single stderr summary + exit code.
-	sysRes := mergeSysconfigResults(idRes, fwRes, sshRes)
+	sysRes := mergeSysconfigResults(idRes, netRes)
 	if sysPhase != nil {
 		sysPhase.Items = sysconfigResultItems(sysRes)
 	}
