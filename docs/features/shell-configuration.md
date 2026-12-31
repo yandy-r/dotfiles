@@ -157,10 +157,8 @@ Available in both shells:
 
 ### History Settings
 
-Both shells share the same history configuration via `common/exports.sh`:
-
-History sizes differ per shell; see
-[History](../reference/environment-variables.md#history).
+History is configured in `common/exports.sh`; sizes differ per shell (see
+[History Configuration](../reference/environment-variables.md#history-configuration)).
 
 Zsh-specific enhancements:
 
