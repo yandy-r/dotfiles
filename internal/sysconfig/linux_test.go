@@ -602,6 +602,33 @@ func TestLinux_Firewall_Firewalld(t *testing.T) {
 	}
 }
 
+// TestLinux_Firewall_FirewalldStoppedPlansAllowSSH verifies that when
+// firewalld is installed but stopped, planning enables it AND allows SSH in
+// the same run (rather than deferring SSH allow to a second run).
+func TestLinux_Firewall_FirewalldStoppedPlansAllowSSH(t *testing.T) {
+	root := t.TempDir()
+	seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+	seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+	fake := exectest.NewFake()
+	fake.AddPath("firewall-cmd", "/usr/bin/firewall-cmd")
+	// firewall-cmd --state not registered -> stopped.
+	fake.AddCommand("systemctl", []string{"is-active", "sshd"}, []byte("active\n"), nil)
+
+	plan, err := newLinuxTest(fake, root).Plan(Config{Firewall: FirewallAuto, SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSRedHat})
+	if err != nil {
+		t.Fatalf("Plan() error = %v", err)
+	}
+	if len(plan.Steps) != 3 {
+		t.Fatalf("Plan() steps = %d, want 3 (enable, allow, reload):\n%s", len(plan.Steps), formatSteps(plan.Steps))
+	}
+	assertStepArgv(t, plan.Steps[0], []string{"sudo", "systemctl", "enable", "--now", "firewalld"})
+	assertStepArgv(t, plan.Steps[1], []string{"sudo", "firewall-cmd", "--permanent", "--add-service=ssh"})
+	assertStepArgv(t, plan.Steps[2], []string{"sudo", "firewall-cmd", "--reload"})
+	if len(plan.Unresolved) != 0 {
+		t.Errorf("Plan().Unresolved = %+v, want none", plan.Unresolved)
+	}
+}
+
 func TestFirewallPlanNeedsSudo(t *testing.T) {
 	tests := []struct {
 		name string
@@ -1176,23 +1203,69 @@ func TestLinux_SSHServer_NoFirewallTool(t *testing.T) {
 }
 
 // TestLinux_SSHServer_UfwOffPath: Debian keeps /usr/sbin out of a normal user's
-// PATH, so ufw there is installed and still gets its SSH rule (sudo finds it).
+// PATH, so ufw there is installed, probed via sudo, and gets its SSH rule only
+// when missing (not when already allowed or unreadable).
 func TestLinux_SSHServer_UfwOffPath(t *testing.T) {
-	root := t.TempDir()
-	seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
-	seedFile(t, root, "usr/sbin/ufw", []byte("fake\n"))
-	seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
-	fake := exectest.NewFake()
-	fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+	t.Run("missing ssh rule", func(t *testing.T) {
+		root := t.TempDir()
+		seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+		seedFile(t, root, "usr/sbin/ufw", []byte("fake\n"))
+		seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+		fake := exectest.NewFake()
+		fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\n"), nil)
 
-	plan, err := newLinuxTest(fake, root).Plan(Config{SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
-	if err != nil {
-		t.Fatalf("Plan() error = %v", err)
-	}
-	if len(plan.Steps) != 1 {
-		t.Fatalf("Plan() steps = %d, want 1:\n%s", len(plan.Steps), formatSteps(plan.Steps))
-	}
-	assertStepArgv(t, plan.Steps[0], []string{"sudo", "ufw", "allow", "OpenSSH"})
+		plan, err := newLinuxTest(fake, root).Plan(Config{SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+		if err != nil {
+			t.Fatalf("Plan() error = %v", err)
+		}
+		if len(plan.Steps) != 1 {
+			t.Fatalf("Plan() steps = %d, want 1:\n%s", len(plan.Steps), formatSteps(plan.Steps))
+		}
+		assertStepArgv(t, plan.Steps[0], []string{"sudo", "ufw", "allow", "OpenSSH"})
+	})
+
+	t.Run("already allowed is idempotent", func(t *testing.T) {
+		root := t.TempDir()
+		seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+		seedFile(t, root, "usr/sbin/ufw", []byte("fake\n"))
+		seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+		fake := exectest.NewFake()
+		fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		fake.AddCommand("sudo", []string{"-n", "ufw", "status"}, []byte("Status: active\nOpenSSH ALLOW Anywhere\n"), nil)
+
+		plan, err := newLinuxTest(fake, root).Plan(Config{SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+		if err != nil {
+			t.Fatalf("Plan() error = %v", err)
+		}
+		if len(plan.Steps) != 0 {
+			t.Fatalf("Plan() steps = %d, want 0:\n%s", len(plan.Steps), formatSteps(plan.Steps))
+		}
+		if len(plan.Unresolved) != 0 {
+			t.Errorf("Plan().Unresolved = %+v, want none", plan.Unresolved)
+		}
+	})
+
+	t.Run("unreadable probe does not fabricate allow step", func(t *testing.T) {
+		root := t.TempDir()
+		seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+		seedFile(t, root, "usr/sbin/ufw", []byte("fake\n"))
+		seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+		fake := exectest.NewFake()
+		fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+		// sudo -n ufw status not registered -> unreadable.
+
+		plan, err := newLinuxTest(fake, root).Plan(Config{SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+		if err != nil {
+			t.Fatalf("Plan() error = %v", err)
+		}
+		if len(plan.Steps) != 0 {
+			t.Fatalf("Plan() steps = %d, want 0:\n%s", len(plan.Steps), formatSteps(plan.Steps))
+		}
+		if len(plan.Unresolved) != 1 || plan.Unresolved[0].Reason != ufwUnreadable {
+			t.Errorf("Plan().Unresolved = %+v, want %q", plan.Unresolved, ufwUnreadable)
+		}
+	})
 }
 
 func TestLinux_SSHServer_Converged(t *testing.T) {

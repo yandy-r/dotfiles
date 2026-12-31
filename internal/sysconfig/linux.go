@@ -222,8 +222,7 @@ func (c *linuxConfigurer) planSSHServerFirewallOpen(cfg Config, info platform.In
 		return true
 
 	case FirewallUfw:
-		installed := c.ufwInstalled(cfg)
-		status, known := c.ufwStatus(installed)
+		status, known := c.ufwStatus(true)
 		if !known {
 			p.Unresolved = append(p.Unresolved, Unresolved{Domain: "ssh-server", Reason: ufwUnreadable})
 		}
