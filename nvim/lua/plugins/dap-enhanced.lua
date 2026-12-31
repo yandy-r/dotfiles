@@ -47,6 +47,7 @@ return {
 
   {
     "theHamsta/nvim-dap-virtual-text",
+    lazy = true, -- a top-level spec would otherwise load it, and nvim-dap, at startup
     opts = { virt_text_pos = "eol" },
   },
 
