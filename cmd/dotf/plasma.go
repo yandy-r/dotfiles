@@ -21,8 +21,8 @@ import (
 
 // plasmaVerbs is the ordered, closed set of `dotf plasma` verbs. It is the
 // single source of truth for the dispatch switch, the usage-error messages, and
-// (via completionPlasmaVerbs) the generated shell completions, so a fifth verb
-// can never be dispatchable without also being completable.
+// the generated shell completions, so a fifth verb can never be dispatchable
+// without also being completable.
 var plasmaVerbs = []string{"export", "apply", "diff", "status"}
 
 // plasmaConfirmPrompt is the interactive gate on `dotf plasma apply`. It is

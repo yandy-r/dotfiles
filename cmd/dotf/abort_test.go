@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -49,6 +50,39 @@ func TestWizardExit(t *testing.T) {
 		}
 		if got, want := stderr.String(), "dotf: boom\n"; got != want {
 			t.Errorf("stderr = %q, want %q", got, want)
+		}
+	})
+}
+
+func TestMapAbortExit(t *testing.T) {
+	t.Run("active context leaves code untouched", func(t *testing.T) {
+		var stderr bytes.Buffer
+		code := 0
+		mapAbortExit(context.Background(), &stderr, &code)
+		if code != 0 || stderr.Len() != 0 {
+			t.Errorf("got code=%d stderr=%q, want 0 and empty", code, stderr.String())
+		}
+	})
+
+	t.Run("canceled context maps non-usage code to 130", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		var stderr bytes.Buffer
+		code := 1
+		mapAbortExit(ctx, &stderr, &code)
+		if code != abortExitCode || stderr.String() != "dotf: aborted\n" {
+			t.Errorf("got code=%d stderr=%q, want %d and abort line", code, stderr.String(), abortExitCode)
+		}
+	})
+
+	t.Run("canceled context preserves exit-2 usage error", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		var stderr bytes.Buffer
+		code := 2
+		mapAbortExit(ctx, &stderr, &code)
+		if code != 2 || stderr.Len() != 0 {
+			t.Errorf("got code=%d stderr=%q, want 2 and empty", code, stderr.String())
 		}
 	})
 }

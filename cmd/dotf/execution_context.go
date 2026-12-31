@@ -53,10 +53,14 @@ func withExecutionSignals(r exec.Runner) (context.Context, exec.Runner, func()) 
 	}
 }
 
-// ctxAbortExitCode reports whether ctx was canceled (a user signal during the
-// execution phase), for the caller's deferred exit-130 mapping.
-func ctxAbortExitCode(ctx context.Context) bool {
-	return ctx.Err() != nil
+// mapAbortExit maps a canceled execution context (a user signal during the
+// execution phase) onto exit 130 (preserving exit-2 usage errors) and prints
+// the standard abort line to stderr. Defer after defer stop() so it runs while
+// ctx still reflects only external cancellation.
+func mapAbortExit(ctx context.Context, stderr io.Writer, code *int) {
+	if ctx.Err() != nil && *code != 2 {
+		*code = reportAbort(stderr)
+	}
 }
 
 // applyInterruptGate returns a check for apply's phase boundaries: it reports

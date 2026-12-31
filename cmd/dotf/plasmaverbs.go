@@ -75,7 +75,7 @@ func (p *plasmaRun) emit(lines []string, doc *plasmaReport) error {
 	if p.o.jsonOut {
 		return writeJSON(p.stdout, doc)
 	}
-	return writePlasmaLines(p.stdout, lines)
+	return writeLines(p.stdout, lines)
 }
 
 // advise writes the run's non-fatal stderr advisories, before any summary.

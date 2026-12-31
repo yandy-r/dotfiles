@@ -196,12 +196,7 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 	}
 	ctx, r, stop := withExecutionSignals(r)
 	defer stop()
-	defer func() {
-		if ctxAbortExitCode(ctx) && code != 2 {
-			_, _ = fmt.Fprintf(stderr, "%s: aborted\n", progName)
-			code = abortExitCode
-		}
-	}()
+	defer mapAbortExit(ctx, stderr, &code)
 	cancel := sudo.KeepAlive(ctx, r)
 	defer cancel()
 
@@ -247,7 +242,7 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 	var sysPhase *phaseReport
 	if !interrupted() {
 		sysPhase = rep.addPhase("sysconfig", nil)
-		idRes = applyIdentity(eng, m, info, coll)
+		idRes = applySysconfigPass(eng, identityConfig(m), info, coll)
 	}
 
 	// Bootstrap Homebrew before packages so the pkg backend's `brew install`
@@ -309,11 +304,12 @@ func applyRun(f *applyFlags, stdout, stderr io.Writer, r exec.Runner, rep *runRe
 		}
 	}
 
+	// Firewall and ssh-server run after packages so ufw/firewalld is present.
 	if !interrupted() {
-		fwRes = applyFirewall(eng, fwMode, info, coll)
+		fwRes = applySysconfigPass(eng, sysconfig.Config{Firewall: fwMode, User: realUserName()}, info, coll)
 	}
 	if !interrupted() {
-		sshRes = applySSHServer(eng, sshMode, info, coll)
+		sshRes = applySysconfigPass(eng, sysconfig.Config{SSHServer: sshMode, User: realUserName()}, info, coll)
 	}
 
 	// Greppable stdout results, then the single stderr summary + exit code.
@@ -354,7 +350,7 @@ func applySummary(stdout, stderr io.Writer, syscfg sysconfig.Result, results []i
 		return reportErr(stderr, err)
 	}
 	if plasmaReport != nil {
-		if err := writePlasmaLines(stdout, plasmaActionLines(plasmaReport.Applied)); err != nil {
+		if err := writeLines(stdout, plasmaActionLines(plasmaReport.Applied)); err != nil {
 			return reportErr(stderr, err)
 		}
 	}

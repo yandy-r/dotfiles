@@ -180,16 +180,11 @@ func (c *Converter) search(tool, query, name string) (bool, error) {
 		if !isNoMatch(err) {
 			return false, formatSearchError(tool, name, err)
 		}
-		if tool == "pacman" {
-			if dbErr := c.checkPacmanSyncDB(); dbErr != nil {
-				return false, dbErr
+	} else {
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.TrimSpace(line) == name {
+				return true, nil
 			}
-		}
-		return false, nil
-	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if strings.TrimSpace(line) == name {
-			return true, nil
 		}
 	}
 	if tool == "pacman" {

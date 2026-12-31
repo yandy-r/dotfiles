@@ -31,7 +31,9 @@ func (c *linuxConfigurer) Plan(cfg Config, info platform.Info) (Plan, error) {
 		return Plan{}, err
 	}
 	c.planLocale(cfg, info, &p)
-	c.planShell(cfg, info, &p)
+	planShell(c.r, c.fs, cfg, info, &p, currentShellLinux, func(user, path string) Step {
+		return loginShellStep(c.r, user, path)
+	})
 	c.planFirewall(cfg, info, &p)
 	c.planSSHServer(cfg, info, &p)
 
@@ -110,58 +112,6 @@ func (c *linuxConfigurer) planTimezone(cfg Config, p *Plan) error {
 	return nil
 }
 
-// planShell resolves the shell path, ensures it is present in /etc/shells (a
-// file step that MUST precede chsh), then changes the real user's login shell
-// via chsh — or usermod where chsh is absent — run as root.
-func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
-	if cfg.Shell == "" {
-		p.Skipped = append(p.Skipped, "shell")
-		return
-	}
-
-	if cfg.User == "" {
-		// No resolvable real user (e.g. root with no SUDO_USER). Skip rather
-		// than emit `chsh -s <path> ""`, which errors and exits 1 — the shell
-		// domain is left unmanaged, not fatally attempted.
-		p.Skipped = append(p.Skipped, "shell")
-		p.Unresolved = append(p.Unresolved, Unresolved{Domain: "shell", Reason: "no non-root user to check"})
-		return
-	}
-
-	path := resolveShellPath(c.r, cfg.Shell, info)
-	if path == "" {
-		// No shell found — warn (via Skipped) and skip rather than fail.
-		p.Skipped = append(p.Skipped, "shell")
-		p.Unresolved = append(p.Unresolved, Unresolved{
-			Domain: "shell", Reason: fmt.Sprintf("shell %q is not installed", cfg.Shell), Drift: true,
-		})
-		return
-	}
-
-	changed := false
-
-	content, _ := c.fs.ReadFile("/etc/shells")
-	if !etcShellsHasPath(content, path) {
-		p.Steps = append(p.Steps, Step{
-			Domain: "shell",
-			Desc:   "/etc/shells += " + path,
-			File:   &FileInstall{Dest: "/etc/shells", Content: renderEtcShells(content, path), Backup: true},
-		})
-		changed = true
-	}
-
-	if current := currentShellLinux(c.r, cfg.User); current == "" && cfg.Compare {
-		p.unread("shell", "login shell")
-	} else if current != path {
-		p.Steps = append(p.Steps, loginShellStep(c.r, cfg.User, path))
-		changed = true
-	}
-
-	if !changed {
-		p.Skipped = append(p.Skipped, "shell")
-	}
-}
-
 // loginShellStep builds the login-shell change Step for user. chsh is
 // preferred, but it is not universally present: on some Fedora releases it
 // lives in the separate util-linux-user subpackage, and on others it is folded
@@ -171,11 +121,7 @@ func (c *linuxConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
 // usermod does not exist there.)
 func loginShellStep(r exec.Runner, user, path string) Step {
 	if _, err := r.LookPath("chsh"); err == nil {
-		return Step{
-			Domain: "shell",
-			Desc:   "chsh " + user + " " + path,
-			Argv:   []string{"sudo", "chsh", "-s", path, user},
-		}
+		return chshStep(user, path)
 	}
 	return Step{
 		Domain: "shell",

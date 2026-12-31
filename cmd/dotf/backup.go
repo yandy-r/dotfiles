@@ -23,7 +23,7 @@ import (
 
 // backupVerbs is the ordered, closed set of `dotf backup` verbs. It is the
 // single source of truth for the dispatch switch, the usage-error messages, and
-// (via completionBackupVerbs) the generated shell completions.
+// the generated shell completions.
 var backupVerbs = []string{"list", "restore", "prune"}
 
 // backupPrunePrompt is the interactive gate on `dotf backup prune`, written to

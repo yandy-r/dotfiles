@@ -177,13 +177,11 @@ func applyDirs(home string, coll *failure.Collector) {
 	coll.Record("directories", firstErr)
 }
 
-// applyIdentity plans and executes the identity sysconfig domains
-// (hostname/timezone/locale/shell) with the firewall domain explicitly unset —
-// firewall runs later as its own pass (applyFirewall) to honor the PRD's
-// "firewall last" ordering. Each executed step's outcome is recorded per
-// domain; a Plan error is recorded once under "sysconfig".
-func applyIdentity(eng *sysconfig.Engine, m *manifest.Manifest, info platform.Info, coll *failure.Collector) sysconfig.Result {
-	plan, err := eng.Plan(identityConfig(m), info)
+// applySysconfigPass plans and executes one sysconfig pass (identity, firewall,
+// or ssh-server) through eng, recording each executed step's outcome per domain
+// (or a Plan error once under "sysconfig").
+func applySysconfigPass(eng *sysconfig.Engine, cfg sysconfig.Config, info platform.Info, coll *failure.Collector) sysconfig.Result {
+	plan, err := eng.Plan(cfg, info)
 	if err != nil {
 		coll.Record("sysconfig", err)
 		return sysconfig.Result{}
@@ -307,52 +305,17 @@ func applyPlasmaOptions(opts applyOptions) plasma.Options {
 	}
 }
 
-// applyFirewall runs the firewall domain as a second, firewall-only sysconfig
-// pass through the SAME engine, after packages so ufw/firewalld is present. An
-// unset mode yields an empty plan (no-op). Outcomes are recorded per step.
-func applyFirewall(eng *sysconfig.Engine, mode sysconfig.FirewallMode, info platform.Info, coll *failure.Collector) sysconfig.Result {
-	cfg := sysconfig.Config{Firewall: mode, User: realUserName()}
-	plan, err := eng.Plan(cfg, info)
-	if err != nil {
-		coll.Record("sysconfig", err)
-		return sysconfig.Result{}
-	}
-	res := eng.Execute(plan)
-	for _, sr := range res.Applied {
-		coll.Record("sysconfig:"+sr.Step.Domain, sr.Err)
-	}
-	return res
-}
-
-// applySSHServer runs the ssh-server domain as a third, ssh-server-only sysconfig
-// pass through the SAME engine, after firewall so ufw/firewalld is present for
-// the SSH-allow step. An unset mode yields an empty plan (no-op). Outcomes are
-// recorded per step.
-func applySSHServer(eng *sysconfig.Engine, mode sysconfig.SSHServerMode, info platform.Info, coll *failure.Collector) sysconfig.Result {
-	cfg := sysconfig.Config{SSHServer: mode, User: realUserName()}
-	plan, err := eng.Plan(cfg, info)
-	if err != nil {
-		coll.Record("sysconfig", err)
-		return sysconfig.Result{}
-	}
-	res := eng.Execute(plan)
-	for _, sr := range res.Applied {
-		coll.Record("sysconfig:"+sr.Step.Domain, sr.Err)
-	}
-	return res
-}
-
 // identityConfig builds the sysconfig.Config for the identity pass: the
 // manifest's timezone/locale/shell defaults, the firewall and ssh-server domains
-// forced unset (owned by applyFirewall and applySSHServer), and the real user
+// forced unset (run later as separate passes after packages), and the real user
 // for the shell domain. Hostname is per-machine and flag-only, so it is never
 // set here.
 func identityConfig(m *manifest.Manifest) sysconfig.Config {
 	// resolveSysconfig's string args are (hostname, timezone, locale, shell,
 	// firewall, ssh-server). apply has no per-domain identity flags, so all six
 	// are empty and the values come from the manifest [sysconfig] table; the
-	// firewall and ssh-server domains are then forced unset because applyFirewall
-	// and applySSHServer own them as later passes.
+	// firewall and ssh-server domains are then forced unset because apply runs
+	// them as later passes.
 	cfg := resolveSysconfig("", "", "", "", "", "", m.Sysconfig)
 	cfg.Firewall = sysconfig.FirewallUnset
 	cfg.SSHServer = sysconfig.SSHServerUnset

@@ -590,6 +590,8 @@ func TestShellQuoteArgv(t *testing.T) {
 		{[]string{"sudo", "touch", "/var/cache/pkgfile/debtap-gate.files.000"},
 			"sudo touch /var/cache/pkgfile/debtap-gate.files.000"},
 		{[]string{"sudo", "touch", "/tmp/a b"}, "sudo touch '/tmp/a b'"},
+		{[]string{"sudo", "touch", "/tmp/it's", ""}, `sudo touch '/tmp/it'\''s' ''`},
+		{[]string{"sudo", "sh", "-c", "echo $HOME; rm"}, "sudo sh -c 'echo $HOME; rm'"},
 	}
 	for _, tt := range tests {
 		if got := shellQuoteArgv(tt.argv); got != tt.want {

@@ -136,12 +136,7 @@ func setupRun(o *setupOpts, noUserConfig bool, positionals []string, stdout, std
 	// results and summary still print, and the deferred mapping exits 130.
 	ctx, r, stop := withExecutionSignals(r)
 	defer stop()
-	defer func() {
-		if ctxAbortExitCode(ctx) && code != 2 {
-			_, _ = fmt.Fprintf(stderr, "%s: aborted\n", progName)
-			code = abortExitCode
-		}
-	}()
+	defer mapAbortExit(ctx, stderr, &code)
 
 	cancel := sudo.KeepAlive(ctx, r)
 	defer cancel()

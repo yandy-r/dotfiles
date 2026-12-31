@@ -128,12 +128,7 @@ func sysconfigRun(o *sysconfigOpts, noUserConfig bool, stdout, stderr io.Writer,
 	// data, so a fresh engine over the signal-aware runner executes it.
 	ctx, execR, stop := withExecutionSignals(r)
 	defer stop()
-	defer func() {
-		if ctxAbortExitCode(ctx) && code != 2 {
-			_, _ = fmt.Fprintf(stderr, "%s: aborted\n", progName)
-			code = abortExitCode
-		}
-	}()
+	defer mapAbortExit(ctx, stderr, &code)
 
 	res := sysconfig.Default(execR, "").ExecuteContext(ctx, plan)
 	rep.addPhase("sysconfig", sysconfigResultItems(res))
