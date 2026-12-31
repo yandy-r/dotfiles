@@ -1,8 +1,6 @@
 package selfupdate
 
 import (
-	"bufio"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -10,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 
@@ -100,8 +97,8 @@ func resolveUpdateTarget() (string, error) {
 }
 
 // fetchChecksum downloads checksums.txt for repo@tag and returns the hex sha256
-// recorded for asset. A missing asset line, an empty checksum, or a read error
-// is a typed error — the caller never proceeds to replace with an empty want.
+// recorded for asset. A missing asset line or a read error fails closed with an
+// error — the caller never proceeds to replace with an empty want.
 func fetchChecksum(repo, tag, asset string) (string, error) {
 	checksumsURL := releaseAssetURL(repo, tag, ChecksumsAsset)
 	resp, err := httpGet(checksumsURL)
@@ -113,33 +110,11 @@ func fetchChecksum(repo, tag, asset string) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("self-update: fetch %s: unexpected status %s", ChecksumsAsset, resp.Status)
 	}
-	return parseChecksum(resp.Body, asset)
-}
-
-// parseChecksum scans a coreutils sha256sum file ("<sha256>␠␠<filename>", a
-// single space and an optional "*" binary-mode marker tolerated) for asset and
-// returns its checksum. A leading path on the filename is stripped to its base.
-// A missing line or an empty checksum is a typed error (fail closed).
-func parseChecksum(r io.Reader, asset string) (string, error) {
-	want := path.Base(asset)
-	scanner := bufio.NewScanner(r)
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) < 2 {
-			continue
-		}
-		if path.Base(strings.TrimPrefix(fields[1], "*")) != want {
-			continue
-		}
-		if fields[0] == "" {
-			return "", fmt.Errorf("self-update: %s has an empty checksum for asset %q", ChecksumsAsset, want)
-		}
-		return fields[0], nil
+	sum, err := backend.ParseChecksum(resp.Body, ChecksumsAsset, asset)
+	if err != nil {
+		return "", fmt.Errorf("self-update: %w", err)
 	}
-	if err := scanner.Err(); err != nil {
-		return "", fmt.Errorf("self-update: read %s: %w", ChecksumsAsset, err)
-	}
-	return "", fmt.Errorf("self-update: %s has no line for asset %q", ChecksumsAsset, want)
+	return sum, nil
 }
 
 // downloadVerifyExtract streams the release tarball into a 0600 temp file
@@ -148,41 +123,15 @@ func parseChecksum(r io.Reader, asset string) (string, error) {
 // using the shared backend primitives so the checksum/extraction contract lives
 // in one Go place.
 func downloadVerifyExtract(repo, tag, asset, wantSHA, destDir string) error {
+	if wantSHA == "" {
+		return fmt.Errorf("self-update: %s has no checksum for asset %q", ChecksumsAsset, asset)
+	}
 	assetURL := releaseAssetURL(repo, tag, asset)
-	resp, err := httpGet(assetURL)
+	tmpPath, err := backend.FetchVerifyFile(httpGet, assetURL, wantSHA, "", "dotf-selfupdate-dl-*")
 	if err != nil {
-		return fmt.Errorf("self-update: download %q: %w", assetURL, err)
+		return fmt.Errorf("self-update: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("self-update: download %q: unexpected status %s", assetURL, resp.Status)
-	}
-
-	tmp, err := os.CreateTemp("", "dotf-selfupdate-dl-*")
-	if err != nil {
-		return fmt.Errorf("self-update: create temp download file: %w", err)
-	}
-	tmpPath := tmp.Name()
 	defer func() { _ = os.Remove(tmpPath) }()
-
-	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("self-update: chmod temp download file: %w", err)
-	}
-
-	hasher := sha256.New()
-	if _, err := io.Copy(tmp, io.TeeReader(resp.Body, hasher)); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("self-update: write temp download file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("self-update: close temp download file: %w", err)
-	}
-
-	if err := backend.VerifySHA256(hasher, wantSHA); err != nil {
-		return err
-	}
 	return backend.ExtractTarGz(tmpPath, destDir)
 }
 

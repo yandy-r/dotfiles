@@ -210,7 +210,7 @@ func TestScriptURL_Installed_NotFound(t *testing.T) {
 	}
 }
 
-func TestFetchVerifyScript_MatchesFetchVerifyExtractGate(t *testing.T) {
+func TestFetchVerifyFile_MatchesFetchVerifyExtractGate(t *testing.T) {
 	payload := []byte("#!/bin/sh\necho verify\n")
 	wantSHA := sha256Hex(payload)
 
@@ -223,9 +223,9 @@ func TestFetchVerifyScript_MatchesFetchVerifyExtractGate(t *testing.T) {
 	httpGet = srv.Client().Get
 	t.Cleanup(func() { httpGet = origHTTPGet })
 
-	path, err := fetchVerifyScript(srv.URL+"/install.sh", wantSHA)
+	path, err := fetchVerifyFile(srv.URL+"/install.sh", wantSHA, "", "dotf-script-*")
 	if err != nil {
-		t.Fatalf("fetchVerifyScript() error = %v, want nil", err)
+		t.Fatalf("fetchVerifyFile() error = %v, want nil", err)
 	}
 	defer os.Remove(path)
 

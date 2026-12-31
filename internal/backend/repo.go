@@ -27,17 +27,6 @@ func (e *UnsupportedPlatformError) Error() string {
 	return fmt.Sprintf("backend: %q unsupported on os=%q pkg_mgr=%q", e.Backend, e.OS, e.PkgMgr)
 }
 
-// MissingPackageNameError is returned when Names lacks an entry for apt.
-type MissingPackageNameError struct {
-	Package string
-	PkgMgr  platform.PkgMgr
-}
-
-// Error implements the error interface.
-func (e *MissingPackageNameError) Error() string {
-	return fmt.Sprintf("backend: package %q missing names[%q]", e.Package, e.PkgMgr)
-}
-
 // repoBackend adds a third-party OS repository before installing, dispatching on
 // the host's package manager: apt_repo drives Debian/Ubuntu, dnf_repo drives
 // Fedora/RHEL. One logical tool is one manifest entry; a host with
@@ -81,25 +70,18 @@ func (b *repoBackend) applicableFor(pkg manifest.Package, info platform.Info) bo
 }
 
 func (b *repoBackend) Install(pkg manifest.Package, info platform.Info) error {
-	if !b.applicableFor(pkg, info) {
-		return &UnsupportedPlatformError{
-			Backend: manifest.BackendRepo,
-			OS:      info.OS,
-			PkgMgr:  info.PkgMgr,
+	if b.applicableFor(pkg, info) {
+		switch info.PkgMgr {
+		case platform.PkgMgrAPT:
+			return b.installAPT(pkg, info)
+		case platform.PkgMgrDNF:
+			return b.installDNF(pkg, info)
 		}
 	}
-
-	switch info.PkgMgr {
-	case platform.PkgMgrAPT:
-		return b.installAPT(pkg, info)
-	case platform.PkgMgrDNF:
-		return b.installDNF(pkg, info)
-	default:
-		return &UnsupportedPlatformError{
-			Backend: manifest.BackendRepo,
-			OS:      info.OS,
-			PkgMgr:  info.PkgMgr,
-		}
+	return &UnsupportedPlatformError{
+		Backend: manifest.BackendRepo,
+		OS:      info.OS,
+		PkgMgr:  info.PkgMgr,
 	}
 }
 
@@ -113,7 +95,7 @@ func (b *repoBackend) Update(pkg manifest.Package, info platform.Info) error {
 	}
 	name := pkg.Names[string(platform.PkgMgrDNF)]
 	if name == "" {
-		return b.lifecycle(pkg, info, upgradeArgv) // reports MissingPackageNameError
+		return b.lifecycle(pkg, info, upgradeArgv) // reports MissingPkgNameError
 	}
 	if err := b.pinDNFRepo(pkg.DNFRepo, name, info); err != nil {
 		return err
@@ -144,7 +126,7 @@ func (b *repoBackend) lifecycle(pkg manifest.Package, info platform.Info, argvFn
 	}
 	name := pkg.Names[string(info.PkgMgr)]
 	if name == "" {
-		return &MissingPackageNameError{Package: pkg.Name, PkgMgr: info.PkgMgr}
+		return &MissingPkgNameError{Package: pkg.Name, PkgMgr: info.PkgMgr}
 	}
 	argv, err := argvFn(info.PkgMgr, name)
 	if err != nil {
@@ -156,7 +138,7 @@ func (b *repoBackend) lifecycle(pkg manifest.Package, info platform.Info, argvFn
 func (b *repoBackend) installAPT(pkg manifest.Package, info platform.Info) error {
 	aptName, ok := pkg.Names[string(platform.PkgMgrAPT)]
 	if !ok || aptName == "" {
-		return &MissingPackageNameError{Package: pkg.Name, PkgMgr: platform.PkgMgrAPT}
+		return &MissingPkgNameError{Package: pkg.Name, PkgMgr: platform.PkgMgrAPT}
 	}
 
 	repo := pkg.AptRepo
@@ -357,7 +339,7 @@ func (b *repoBackend) Installed(pkg manifest.Package, info platform.Info) (bool,
 	case platform.PkgMgrAPT:
 		aptName, ok := pkg.Names[string(platform.PkgMgrAPT)]
 		if !ok || aptName == "" {
-			return false, &MissingPackageNameError{Package: pkg.Name, PkgMgr: platform.PkgMgrAPT}
+			return false, &MissingPkgNameError{Package: pkg.Name, PkgMgr: platform.PkgMgrAPT}
 		}
 
 		cmd, args := dpkgInstalledQuery(aptName)
@@ -369,7 +351,7 @@ func (b *repoBackend) Installed(pkg manifest.Package, info platform.Info) (bool,
 	case platform.PkgMgrDNF:
 		dnfName, ok := pkg.Names[string(platform.PkgMgrDNF)]
 		if !ok || dnfName == "" {
-			return false, &MissingPackageNameError{Package: pkg.Name, PkgMgr: platform.PkgMgrDNF}
+			return false, &MissingPkgNameError{Package: pkg.Name, PkgMgr: platform.PkgMgrDNF}
 		}
 
 		_, found, err := queryPackageDB(b.r, "rpm", "-q", dnfName)

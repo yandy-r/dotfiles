@@ -1,10 +1,7 @@
 package backend
 
 import (
-	"crypto/sha256"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -48,7 +45,7 @@ func (b *scriptURLBackend) Install(pkg manifest.Package, _ platform.Info) error 
 		return fmt.Errorf("script-url %q: pinned installer has no locked checksum; run `dotf lock`", pkg.Name)
 	}
 
-	scriptPath, err := fetchVerifyScript(pkg.URL, wantSHA)
+	scriptPath, err := fetchVerifyFile(pkg.URL, wantSHA, "", "dotf-script-*")
 	if err != nil {
 		return fmt.Errorf("script-url %q: %w", pkg.Name, err)
 	}
@@ -71,7 +68,8 @@ func (b *scriptURLBackend) Install(pkg manifest.Package, _ platform.Info) error 
 	if err := b.r.Run("sh", args...); err != nil {
 		return fmt.Errorf("script-url %q: run installer: %w", pkg.Name, err)
 	}
-	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendScriptURL, Version: pkg.URL, SHA256: wantSHA})
+	b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendScriptURL, Version: pkg.URL, SHA256: wantSHA})
+	return nil
 }
 
 // wantSHA is the checksum Install verifies: the locked one, else the inline
@@ -131,53 +129,6 @@ func (b *scriptURLBackend) resolve(pkg manifest.Package, _ platform.Info) (lockf
 	}
 
 	return lockfile.Artifact{SHA256: sum}, nil
-}
-
-// fetchVerifyScript downloads url and verifies its SHA-256 digest using the
-// same verify-before-execute gate as fetchVerifyExtract. The caller must
-// remove the returned temp file when finished.
-func fetchVerifyScript(url, wantSHA256 string) (string, error) {
-	resp, err := httpGet(url)
-	if err != nil {
-		return "", fmt.Errorf("download %q: %w", url, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download %q: unexpected status %s", url, resp.Status)
-	}
-
-	tmp, err := os.CreateTemp("", "dotf-script-*")
-	if err != nil {
-		return "", fmt.Errorf("create temp script file: %w", err)
-	}
-	tmpPath := tmp.Name()
-
-	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-		return "", fmt.Errorf("chmod temp script file: %w", err)
-	}
-
-	hasher := sha256.New()
-	tee := io.TeeReader(resp.Body, hasher)
-
-	if _, err := io.Copy(tmp, tee); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-		return "", fmt.Errorf("write temp script file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return "", fmt.Errorf("close temp script file: %w", err)
-	}
-
-	if err := VerifySHA256(hasher, wantSHA256); err != nil {
-		_ = os.Remove(tmpPath)
-		return "", err
-	}
-
-	return tmpPath, nil
 }
 
 var (

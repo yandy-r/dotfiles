@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path"
@@ -28,7 +29,7 @@ var listReleaseAssets = func(repo, tag string) ([]string, error) {
 		return nil, fmt.Errorf("github-release: build asset-list request for %s@%s: %w", repo, tag, err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	if tok := githubToken(); tok != "" {
+	if tok := GitHubToken(); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 
@@ -76,28 +77,39 @@ var checksumFor = func(repo, tag, sidecar, asset string) (string, error) {
 		return "", fmt.Errorf("github-release: checksum sidecar %q for %s@%s: unexpected status %s", sidecar, repo, tag, resp.Status)
 	}
 
+	sum, err := ParseChecksum(resp.Body, sidecar, asset)
+	if err != nil {
+		return "", fmt.Errorf("github-release: checksum sidecar for %s@%s: %w", repo, tag, err)
+	}
+	return sum, nil
+}
+
+// ParseChecksum scans a coreutils sha256sum stream ("<sha256>␠␠<filename>", a
+// single space and an optional "*" binary-mode marker tolerated) for asset and
+// returns its hex digest. A leading path on the filename is stripped to its
+// base. A missing line or read error fails closed with an error.
+func ParseChecksum(r io.Reader, sidecar, asset string) (string, error) {
 	want := path.Base(asset)
-	scanner := bufio.NewScanner(resp.Body)
+	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
 		if len(fields) < 2 {
 			continue
 		}
-		name := path.Base(strings.TrimPrefix(fields[1], "*"))
-		if name == want {
+		if path.Base(strings.TrimPrefix(fields[1], "*")) == want {
 			return fields[0], nil
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return "", fmt.Errorf("github-release: read checksum sidecar %q for %s@%s: %w", sidecar, repo, tag, err)
+		return "", fmt.Errorf("read %s: %w", sidecar, err)
 	}
 
-	return "", fmt.Errorf("github-release: checksum sidecar %q has no line for asset %q", sidecar, want)
+	return "", fmt.Errorf("%s has no line for asset %q", sidecar, want)
 }
 
-// githubToken returns the GitHub API token from the environment, preferring
+// GitHubToken returns the GitHub API token from the environment, preferring
 // GITHUB_TOKEN over GH_TOKEN. Empty when neither is set (unauthenticated).
-func githubToken() string {
+func GitHubToken() string {
 	if t := os.Getenv("GITHUB_TOKEN"); t != "" {
 		return t
 	}

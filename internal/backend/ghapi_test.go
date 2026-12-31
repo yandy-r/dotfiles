@@ -121,3 +121,21 @@ func TestChecksumFor_Non200(t *testing.T) {
 		t.Fatal("checksumFor() error = nil, want non-200 error")
 	}
 }
+
+func TestGitHubToken_Precedence(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "primary-tok")
+	t.Setenv("GH_TOKEN", "fallback-tok")
+	if got := GitHubToken(); got != "primary-tok" {
+		t.Errorf("GitHubToken() = %q, want primary-tok", got)
+	}
+
+	t.Setenv("GITHUB_TOKEN", "")
+	if got := GitHubToken(); got != "fallback-tok" {
+		t.Errorf("GitHubToken() = %q, want fallback-tok", got)
+	}
+
+	t.Setenv("GH_TOKEN", "")
+	if got := GitHubToken(); got != "" {
+		t.Errorf("GitHubToken() = %q, want empty", got)
+	}
+}

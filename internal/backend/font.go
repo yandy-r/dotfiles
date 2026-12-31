@@ -181,42 +181,35 @@ func (b *fontBackend) installArchive(pkg manifest.Package, info platform.Info, a
 	if _, err := b.r.LookPath("fc-cache"); err == nil {
 		_ = b.r.Run("fc-cache", "-f", dir)
 	}
-	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendFont, Version: pkg.Tag, SHA256: wantSHA, Asset: archive})
+	b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendFont, Version: pkg.Tag, SHA256: wantSHA, Asset: archive})
+	return nil
+}
+
+// isPlainFilename reports whether s is a single non-dot path element with no
+// path separators or NUL bytes.
+func isPlainFilename(s string) bool {
+	return s != "" && s != "." && s != ".." &&
+		filepath.Base(s) == s && !strings.ContainsAny(s, `/\`+"\x00")
 }
 
 // removeStaleFontDir deletes the previous archive's extract directory after
 // a changed font.archive has been extracted successfully, so fontconfig no
 // longer sees two copies of the family. Only the exact directory the
-// previous receipt recorded is removed: oldBase must be a plain directory
-// name (recordedArchive already rejects empty, ".", ".." and separator
-// names, and the parent check below repeats that guard at the deletion
-// site), the target must be a direct child of the fonts directory, and the
+// previous receipt recorded is removed: oldBase must be a plain filename
+// (so target is guaranteed to be a direct child of fontsDir), and the
 // removal is skipped while another installed font package's receipt still
 // records the old asset — that package still extracts into the same
-// directory. A failed removal only warns: the new fonts are on disk, so
-// failing the install would misreport a working install.
+// directory. os.RemoveAll unlinks a symlink itself without following it.
+// A failed removal only warns: the new fonts are on disk, so failing the
+// install would misreport a working install.
 func (b *fontBackend) removeStaleFontDir(fontsDir, pkgName, oldBase, newBase string) {
-	if oldBase == "" || oldBase == newBase {
-		return
-	}
-	if oldBase == "." || oldBase == ".." || filepath.Base(oldBase) != oldBase {
-		return
-	}
-	target := filepath.Join(fontsDir, oldBase)
-	if filepath.Dir(target) != filepath.Clean(fontsDir) {
+	if oldBase == newBase || !isPlainFilename(oldBase) {
 		return
 	}
 	if b.fontAssetStillUsed(pkgName, oldBase+".zip") {
 		return
 	}
-	if fi, err := os.Lstat(target); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-		// Never follow a symlink out of the fonts directory: drop the link
-		// itself and leave whatever it points at alone.
-		if err := os.Remove(target); err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "dotf: warning: could not remove previous font directory %q: %v\n", target, err)
-		}
-		return
-	}
+	target := filepath.Join(fontsDir, oldBase)
 	if err := os.RemoveAll(target); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "dotf: warning: could not remove previous font directory %q: %v\n", target, err)
 	}
@@ -367,7 +360,8 @@ func (b *fontBackend) verifyOrInstallArchive(pkg manifest.Package, info platform
 	if _, err := b.r.LookPath("fc-cache"); err == nil {
 		_ = b.r.Run("fc-cache", "-f", dir)
 	}
-	return false, "", b.receipts.record(rec)
+	b.receipts.record(rec)
+	return false, "", nil
 }
 
 // Update converges the family to the declared version through the route
@@ -446,7 +440,7 @@ func (b *fontBackend) recordedArchive(name string) string {
 		return ""
 	}
 	base := strings.TrimSuffix(rec.Asset, ".zip")
-	if base == "." || base == ".." || filepath.Base(base) != base {
+	if !isPlainFilename(base) {
 		return ""
 	}
 	return base

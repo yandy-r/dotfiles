@@ -87,6 +87,23 @@ func releaseAPIURL(apiURL, field string) (string, error) {
 	return u, nil
 }
 
+// lockedArtifact returns the non-stale lock artifact for (pkg, info) and its
+// effective tag (lp.Tag, else pkg.Tag). A row whose recorded backend, tag or
+// URL disagrees with pkg (staleLockReason) is never returned, so an outdated
+// lock entry is never silently reused over a manifest bump.
+func lockedArtifact(pkg manifest.Package, info platform.Info, lock *lockfile.Lock) (lockfile.Artifact, string, bool) {
+	lp, ok := lock.Package(pkg.Name)
+	if !ok || staleLockReason(pkg, lp) != "" {
+		return lockfile.Artifact{}, "", false
+	}
+	osTok, archTok := releaseTokens(info)
+	art, ok := lock.Artifact(pkg.Name, osTok, archTok)
+	if !ok {
+		return lockfile.Artifact{}, "", false
+	}
+	return art, cmp.Or(lp.Tag, pkg.Tag), true
+}
+
 // resolveArtifactLocked is resolveArtifact with a lock override: a lock artifact
 // for (pkg.Name, host tokens) replaces the checksum, and for a repo package the
 // locked tag + asset, for a direct URL the locked URL. A release-API URL
@@ -97,16 +114,19 @@ func releaseAPIURL(apiURL, field string) (string, error) {
 // the package): a pinned package fails closed, an unpinned one resolves from
 // the manifest. Used by Install; lock recording uses lockArtifact.
 func resolveArtifactLocked(pkg manifest.Package, info platform.Info, allowExts []string, lock *lockfile.Lock) (artifact, error) {
-	osTok, archTok := releaseTokens(info)
-	art, ok := lock.Artifact(pkg.Name, osTok, archTok)
+	lp, ok := lock.Package(pkg.Name)
 	if !ok {
 		return resolveArtifact(pkg, info, allowExts)
 	}
-	lp, _ := lock.Package(pkg.Name)
 	if why := staleLockReason(pkg, lp); why != "" {
 		if lockfile.Pinnable(pkg) {
 			return artifact{}, fmt.Errorf("pinned artifact %q is %s; run `dotf lock`", pkg.Name, why)
 		}
+		return resolveArtifact(pkg, info, allowExts)
+	}
+	osTok, archTok := releaseTokens(info)
+	art, ok := lock.Artifact(pkg.Name, osTok, archTok)
+	if !ok {
 		return resolveArtifact(pkg, info, allowExts)
 	}
 	switch {
@@ -237,16 +257,23 @@ func resolveAssetName(pkg manifest.Package, info platform.Info, allowExts []stri
 	return asset, nil
 }
 
+// offlineChecksum is the checksum resolveChecksum picks without the network:
+// the per-target Checksums entry, else the inline SHA256. A sidecar
+// (ChecksumsAsset) needs a download, so it yields "".
+func offlineChecksum(pkg manifest.Package, info platform.Info) string {
+	if sum, ok := pkg.Checksums[targetKey(info)]; ok {
+		return sum
+	}
+	return pkg.SHA256
+}
+
 // resolveChecksum applies the SHA precedence for asset: the per-target Checksums
 // entry, then the inline SHA256, then the ChecksumsAsset sidecar. It returns ""
 // (no error) when no source is configured for this host, leaving the fail-closed
 // decision to the caller.
 func resolveChecksum(pkg manifest.Package, info platform.Info, asset string) (string, error) {
-	if sum, ok := pkg.Checksums[targetKey(info)]; ok {
+	if sum := offlineChecksum(pkg, info); sum != "" {
 		return sum, nil
-	}
-	if pkg.SHA256 != "" {
-		return pkg.SHA256, nil
 	}
 	if pkg.ChecksumsAsset != "" {
 		return checksumFor(pkg.Repo, pkg.Tag, pkg.ChecksumsAsset, asset)

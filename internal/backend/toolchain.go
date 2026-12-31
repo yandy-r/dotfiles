@@ -332,28 +332,22 @@ func goBinaryName(pkg manifest.Package) (string, error) {
 	return name, nil
 }
 
-// removeGoBinary deletes the binary `go install` placed: <GOBIN>/<binary><GOEXE>,
-// with GOBIN falling back to the first GOPATH entry's bin. Go has no uninstall,
-// so this is file-scoped: a missing target is already absent (nil), a regular
-// file or symlink is removed, and anything else (a directory) is refused.
-//
-// A missing target while pkg.Name still resolves on PATH (an AUR/Homebrew or
-// legacy-installer copy, which is what made Installed() true) is an error, not
-// a silent "removed": dotf did not put that binary there and leaves it alone.
-func (b *toolchainBackend) removeGoBinary(pkg manifest.Package, via []string) error {
-	bin, err := goBinaryName(pkg)
-	if err != nil {
-		return err
-	}
+// goBinPath resolves the path `go install` places bin at (<GOBIN>/<bin><GOEXE>,
+// with GOBIN falling back to the first GOPATH entry's bin), running `go env`
+// through via when non-nil.
+func (b *toolchainBackend) goBinPath(bin string, via []string) (string, error) {
 	goEnv := []string{"env", "GOBIN", "GOPATH", "GOEXE"}
-	var out []byte
-	if via != nil {
+	var (
+		out []byte
+		err error
+	)
+	if len(via) > 0 {
 		out, err = b.r.Output(via[0], append(append(append([]string(nil), via[1:]...), "go"), goEnv...)...)
 	} else {
 		out, err = b.r.Output("go", goEnv...)
 	}
 	if err != nil {
-		return fmt.Errorf("go env: %w", err)
+		return "", fmt.Errorf("go env: %w", err)
 	}
 	lines := strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
 	for len(lines) < 3 {
@@ -367,9 +361,28 @@ func (b *toolchainBackend) removeGoBinary(pkg manifest.Package, via []string) er
 		}
 	}
 	if dir == "" || !filepath.IsAbs(dir) {
-		return fmt.Errorf("go bin dir %q (GOBIN=%q GOPATH=%q) is not an absolute path; nothing removed", dir, gobin, gopath)
+		return "", fmt.Errorf("go bin dir %q (GOBIN=%q GOPATH=%q) is not an absolute path", dir, gobin, gopath)
 	}
-	target := filepath.Join(filepath.Clean(dir), bin+goexe)
+	return filepath.Join(filepath.Clean(dir), bin+goexe), nil
+}
+
+// removeGoBinary deletes the binary `go install` placed: <GOBIN>/<binary><GOEXE>,
+// with GOBIN falling back to the first GOPATH entry's bin. Go has no uninstall,
+// so this is file-scoped: a missing target is already absent (nil), a regular
+// file or symlink is removed, and anything else (a directory) is refused.
+//
+// A missing target while pkg.Name still resolves on PATH (an AUR/Homebrew or
+// legacy-installer copy, which is what made Installed() true) is an error, not
+// a silent "removed": dotf did not put that binary there and leaves it alone.
+func (b *toolchainBackend) removeGoBinary(pkg manifest.Package, via []string) error {
+	bin, err := goBinaryName(pkg)
+	if err != nil {
+		return err
+	}
+	target, err := b.goBinPath(bin, via)
+	if err != nil {
+		return err
+	}
 
 	fi, err := os.Lstat(target)
 	switch {
@@ -518,7 +531,8 @@ func (b *toolchainBackend) run(action Action, pkg manifest.Package, force bool) 
 			return fmt.Errorf("toolchain remove %q via go: %w", installName(pkg), err)
 		}
 		b.reshim()
-		return b.receipts.forget(pkg.Name)
+		b.receipts.forget(pkg.Name)
+		return nil
 	}
 
 	c, err := b.command(action, pkg, force)
@@ -541,12 +555,12 @@ func (b *toolchainBackend) run(action Action, pkg manifest.Package, force bool) 
 	b.reshim()
 	if action == ActionRemove && versionedToolchainTools[pkg.Tool] {
 		// A later distro/brew copy must not read as current off a stale receipt.
-		return b.receipts.forget(pkg.Name)
+		b.receipts.forget(pkg.Name)
 	}
 	if action != ActionRemove && versionedToolchainTools[pkg.Tool] {
 		// Version "" records an unpinned (latest) install, so a pin added
 		// later reads as outdated rather than current.
-		return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendToolchain, Version: pkg.Tag})
+		b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendToolchain, Version: pkg.Tag})
 	}
 	return nil
 }
@@ -817,23 +831,9 @@ func (b *toolchainBackend) verifyGoVersion(pkg manifest.Package) (bool, string, 
 // LookPath when go is not on PATH or the binary is elsewhere.
 func (b *toolchainBackend) locateGoBinary(bin string) string {
 	if _, err := b.r.LookPath("go"); err == nil {
-		if out, err := b.r.Output("go", "env", "GOBIN", "GOPATH", "GOEXE"); err == nil {
-			lines := strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
-			for len(lines) < 3 {
-				lines = append(lines, "")
-			}
-			gobin, gopath, goexe := strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1]), strings.TrimSpace(lines[2])
-			dir := gobin
-			if dir == "" {
-				if first := filepath.SplitList(gopath); len(first) > 0 && first[0] != "" {
-					dir = filepath.Join(first[0], "bin")
-				}
-			}
-			if dir != "" && filepath.IsAbs(dir) {
-				candidate := filepath.Join(filepath.Clean(dir), bin+goexe)
-				if fi, err := os.Stat(candidate); err == nil && fi.Mode().IsRegular() {
-					return candidate
-				}
+		if candidate, err := b.goBinPath(bin, nil); err == nil {
+			if fi, err := os.Stat(candidate); err == nil && fi.Mode().IsRegular() {
+				return candidate
 			}
 		}
 	}
