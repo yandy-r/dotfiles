@@ -16,8 +16,10 @@ RemainAfterExit=yes
 # Give restore time to finish on slow systems
 TimeoutStartSec=30
 TimeoutStopSec=15
-# Don't kill the tmux server cgroup on ExecStop failure
-KillMode=none
+# ExecStop saves and shuts the server down; systemd then cleans up what is left.
+# control-group (the default) SIGTERMs leftover pane jobs before SIGKILL, while
+# mixed would SIGKILL them as soon as the server is gone.
+KillMode=control-group
 Restart=no
 
 [Install]
