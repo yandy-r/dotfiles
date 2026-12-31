@@ -277,9 +277,6 @@ type Report struct {
 	// BackupDir holds the copies of the live files this run backed up, or ""
 	// when it backed up none.
 	BackupDir string
-	// Reloaded lists the reload commands actually run (empty unless
-	// Options.Reload and a live session).
-	Reloaded []ReloadCommand
 }
 
 // Engine plans and executes plasma operations against a repo root and a KDE

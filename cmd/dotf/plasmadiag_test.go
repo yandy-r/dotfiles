@@ -135,10 +135,10 @@ func TestRunPlasmaApply_DriftIsNotASecondFailure(t *testing.T) {
 	}
 }
 
-// TestRunPlasmaApply_ReloadCommandsArePrintedResolved: Engine.Reload probes
-// qdbus6 before qdbus and RETURNS what it ran; the CLI discarded that and
-// printed the plan's unresolved argv, so the line the tool prints precisely so
-// a user can paste it named a binary no Plasma 6 host has.
+// TestRunPlasmaApply_ReloadCommandsArePrintedResolved: PlanApply resolves
+// reload binaries (busctl, then qdbus6/qdbus-qt6/qdbus) at plan time so both
+// text and JSON apply output print a runnable command for this host rather than
+// the generic qdbus placeholder.
 func TestRunPlasmaApply_ReloadCommandsArePrintedResolved(t *testing.T) {
 	setup := func(t *testing.T) plasmaEnv {
 		t.Helper()
