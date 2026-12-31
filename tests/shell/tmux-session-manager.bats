@@ -48,14 +48,14 @@ assert_started_without_restore() {
 }
 
 @test "start: relinks last to the newest non-empty save" {
-	echo old >"$RESURRECT/tmux_resurrect_20260101T000000.txt"
-	echo new >"$RESURRECT/tmux_resurrect_20260102T000000.txt"
+	echo newest-mtime >"$RESURRECT/tmux_resurrect_20260101T000000.txt"
+	echo older >"$RESURRECT/tmux_resurrect_20260102T000000.txt"
 	: >"$RESURRECT/tmux_resurrect_20260103T000000.txt"
-	touch -t 202601010000 "$RESURRECT/tmux_resurrect_20260101T000000.txt"
-	touch -t 202601020000 "$RESURRECT/tmux_resurrect_20260102T000000.txt"
+	touch -t 202601020000 "$RESURRECT/tmux_resurrect_20260101T000000.txt"
+	touch -t 202601010000 "$RESURRECT/tmux_resurrect_20260102T000000.txt"
 	ln -s tmux_resurrect_20260103T000000.txt "$RESURRECT/last"
 	run_start
 	[ "$status" -eq 0 ] || fail "exit $status: $output"
-	[ "$(readlink "$RESURRECT/last")" = tmux_resurrect_20260102T000000.txt ] ||
+	[ "$(readlink "$RESURRECT/last")" = tmux_resurrect_20260101T000000.txt ] ||
 		fail "last -> $(readlink "$RESURRECT/last")"
 }
