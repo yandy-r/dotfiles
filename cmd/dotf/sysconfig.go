@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -180,20 +181,12 @@ func resolveSysconfig(flagHostname, flagTimezone, flagLocale, flagShell, flagFir
 
 	return sysconfig.Config{
 		Hostname:  flagHostname,
-		Timezone:  firstNonEmpty(flagTimezone, mTimezone),
-		Locale:    firstNonEmpty(flagLocale, mLocale),
-		Shell:     firstNonEmpty(flagShell, mShell),
-		Firewall:  sysconfig.FirewallMode(firstNonEmpty(flagFirewall, mFirewall)),
-		SSHServer: sysconfig.SSHServerMode(firstNonEmpty(flagSSHServer, mSSHServer)),
+		Timezone:  cmp.Or(flagTimezone, mTimezone),
+		Locale:    cmp.Or(flagLocale, mLocale),
+		Shell:     cmp.Or(flagShell, mShell),
+		Firewall:  sysconfig.FirewallMode(cmp.Or(flagFirewall, mFirewall)),
+		SSHServer: sysconfig.SSHServerMode(cmp.Or(flagSSHServer, mSSHServer)),
 	}
-}
-
-// firstNonEmpty returns a when it is non-empty, otherwise b.
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // realUserName resolves the invoking non-root account whose login shell chsh

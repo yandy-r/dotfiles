@@ -50,20 +50,6 @@ type appMeta struct {
 	Exec   string `json:"exec"` // relative to the app dir
 }
 
-func dataHome() (string, error) {
-	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
-		if !filepath.IsAbs(d) {
-			return "", fmt.Errorf("XDG_DATA_HOME %q is not absolute", d)
-		}
-		return d, nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".local", "share"), nil
-}
-
 // appNameRe is the trust boundary for pkg.Name before it becomes a path
 // segment: no separators, no leading dot/dash, no "..".
 var appNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -75,7 +61,7 @@ func appPaths(name string) (appDir, desktop string, err error) {
 	if !appNameRe.MatchString(name) || strings.Contains(name, "..") {
 		return "", "", fmt.Errorf("app-artifact: unsafe app name %q", name)
 	}
-	d, err := dataHome()
+	d, err := fsutil.UserXDGDataHome()
 	if err != nil {
 		return "", "", err
 	}
@@ -315,7 +301,7 @@ func (b *appArtifactBackend) Remove(pkg manifest.Package, _ platform.Info) error
 // (the AppImage case, renamed to <pkgName>.AppImage), which is made executable.
 func appExecutable(dir, pkgName, binary string) (string, error) {
 	if binary != "" {
-		p, err := safeExtractPath(dir, binary)
+		p, err := containedJoin(dir, binary)
 		if err != nil {
 			return "", err
 		}
@@ -414,7 +400,7 @@ func appIcon(dir string, app *manifest.AppInstall) (string, error) {
 		return "", nil
 	}
 	if !strings.HasPrefix(app.Icon, "https://") {
-		p, err := safeExtractPath(dir, app.Icon)
+		p, err := containedJoin(dir, app.Icon)
 		if err != nil {
 			return "", err
 		}
@@ -460,7 +446,7 @@ func vendorDesktopKeys(dir string, app *manifest.AppInstall) (map[string]string,
 	if app == nil || app.Desktop == "" {
 		return out, "", nil
 	}
-	p, err := safeExtractPath(dir, app.Desktop)
+	p, err := containedJoin(dir, app.Desktop)
 	if err != nil {
 		return nil, "", err
 	}

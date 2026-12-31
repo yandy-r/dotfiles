@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 )
 
 // This file is `dotf completion`: it prints, or with --install writes, a shell
@@ -165,11 +167,11 @@ func completionInstallPath(shell string) (string, error) {
 	}
 	switch shell {
 	case "bash":
-		return filepath.Join(xdgDataHome(home), "bash-completion", "completions", progName), nil
+		return filepath.Join(fsutil.XDGDataHome(home), "bash-completion", "completions", progName), nil
 	case "zsh":
-		return filepath.Join(xdgDataHome(home), "zsh", "site-functions", "_"+progName), nil
+		return filepath.Join(fsutil.XDGDataHome(home), "zsh", "site-functions", "_"+progName), nil
 	case "fish":
-		return filepath.Join(xdgConfigHome(home), "fish", "completions", progName+".fish"), nil
+		return filepath.Join(fsutil.XDGConfigHome(home), "fish", "completions", progName+".fish"), nil
 	default:
 		return "", fmt.Errorf("unsupported shell %q", shell)
 	}
@@ -191,41 +193,4 @@ func completionReloadHint(shell, path string) string {
 	default:
 		return "restart your shell to load the new completions"
 	}
-}
-
-// xdgDataHome returns $XDG_DATA_HOME or the ~/.local/share default. Per the XDG
-// spec a relative env value is invalid and ignored, so only an absolute path is
-// honored (a relative one would resolve against the cwd and no shell would
-// auto-load it).
-func xdgDataHome(home string) string {
-	if v := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(v) {
-		return v
-	}
-	return filepath.Join(home, ".local", "share")
-}
-
-// xdgDataDirs returns the absolute entries of $XDG_DATA_DIRS in order,
-// defaulting to the spec's /usr/local/share:/usr/share when unset or when no
-// entry is absolute. Per the XDG spec a relative entry is invalid and dropped
-// (same rule as xdgDataHome).
-func xdgDataDirs() []string {
-	var dirs []string
-	for _, dir := range strings.Split(os.Getenv("XDG_DATA_DIRS"), string(os.PathListSeparator)) {
-		if filepath.IsAbs(dir) {
-			dirs = append(dirs, dir)
-		}
-	}
-	if len(dirs) == 0 {
-		return []string{"/usr/local/share", "/usr/share"}
-	}
-	return dirs
-}
-
-// xdgConfigHome returns $XDG_CONFIG_HOME or the ~/.config default, ignoring a
-// non-absolute env value per the XDG spec (see xdgDataHome).
-func xdgConfigHome(home string) string {
-	if v := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(v) {
-		return v
-	}
-	return filepath.Join(home, ".config")
 }

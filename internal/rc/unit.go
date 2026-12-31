@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 )
 
 // UnitName is the systemd user unit `dotf rc enable` installs.
@@ -20,11 +21,7 @@ const unitMarker = "# Managed by dotf rc - regenerate with `dotf rc enable`."
 
 // UnitPath is ${XDG_CONFIG_HOME:-<home>/.config}/systemd/user/dotf-rc.service.
 func UnitPath(home string) string {
-	base := filepath.Join(home, ".config")
-	if v := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(v) {
-		base = v
-	}
-	return filepath.Join(base, "systemd", "user", UnitName)
+	return filepath.Join(fsutil.XDGConfigHome(home), "systemd", "user", UnitName)
 }
 
 // RenderUnit returns the unit text. dotfBin is the absolute dotf executable;

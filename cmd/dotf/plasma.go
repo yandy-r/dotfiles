@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/plasma"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -123,7 +124,7 @@ func runPlasma(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	if err != nil {
 		return plasmaFail(stdout, stderr, o, verb, session, fmt.Errorf("resolve home dir: %w", err))
 	}
-	configDir := xdgConfigHome(home)
+	configDir := fsutil.XDGConfigHome(home)
 
 	// A non-Linux host is an error, not a usage error: the invocation was
 	// well-formed, the host simply has no KDE Plasma.
@@ -142,7 +143,7 @@ func runPlasma(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 		stdout: stdout,
 		stderr: stderr,
 		stdin:  os.Stdin,
-		eng:    plasma.NewEngine(repoRoot, configDir, xdgDataHome(home), plasmaSystemColorSchemeDirs(), r),
+		eng:    plasma.NewEngine(repoRoot, configDir, fsutil.XDGDataHome(home), plasmaSystemColorSchemeDirs(), r),
 		files:  files,
 		o:      o,
 		verb:   verb,
@@ -176,7 +177,7 @@ func runPlasma(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 // /usr/local/share/color-schemes then /usr/share/color-schemes — a superset of
 // the single hard-coded directory it replaces.
 func plasmaSystemColorSchemeDirs() []string {
-	dataDirs := xdgDataDirs()
+	dataDirs := fsutil.XDGDataDirs()
 	dirs := make([]string, 0, len(dataDirs))
 	for _, dir := range dataDirs {
 		dirs = append(dirs, filepath.Join(dir, "color-schemes"))

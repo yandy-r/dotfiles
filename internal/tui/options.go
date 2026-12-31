@@ -8,7 +8,6 @@ package tui
 import (
 	"fmt"
 	"slices"
-	"sort"
 
 	"charm.land/huh/v2"
 
@@ -27,7 +26,7 @@ func IntentOptions(m *manifest.Manifest, requested ...string) []huh.Option[strin
 	for name := range m.Intents {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 
 	options := make([]huh.Option[string], 0, len(names))
 	for _, name := range names {
@@ -193,18 +192,10 @@ func packageSelectHeight(m *manifest.Manifest) int {
 // (charmbracelet/huh#547); callers use this as the final defense against
 // duplicate selections landing in derived package lists.
 func dedupeSorted(items []string) []string {
-	seen := make(map[string]struct{}, len(items))
-	deduped := make([]string, 0, len(items))
-
-	for _, item := range items {
-		if _, dup := seen[item]; dup {
-			continue
-		}
-		seen[item] = struct{}{}
-		deduped = append(deduped, item)
+	if len(items) == 0 {
+		return []string{}
 	}
-
-	sort.Strings(deduped)
-
-	return deduped
+	out := slices.Clone(items)
+	slices.Sort(out)
+	return slices.Compact(out)
 }

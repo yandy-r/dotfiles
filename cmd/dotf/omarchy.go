@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/omarchy"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -219,7 +220,7 @@ func runOmarchy(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec
 	if err != nil {
 		return omarchyFail(env, fmt.Errorf("resolve home dir: %w", err))
 	}
-	env.paths = omarchy.NewPaths(home, xdgConfigHome(home), xdgDataHome(home))
+	env.paths = omarchy.NewPaths(home, fsutil.XDGConfigHome(home), fsutil.XDGDataHome(home))
 
 	switch g.name {
 	case omarchyGroupPlugins:

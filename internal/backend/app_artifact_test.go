@@ -359,3 +359,19 @@ func TestAppArtifactPreservesVendorFieldCode(t *testing.T) {
 		t.Errorf("update-desktop-database ran %d times, want 2 (install + update)", refreshes)
 	}
 }
+
+func TestAppPaths_IgnoresRelativeXDG(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", "relative/data")
+
+	appDir, desktop, err := appPaths("demo")
+	if err != nil {
+		t.Fatalf("appPaths() with relative XDG_DATA_HOME error = %v", err)
+	}
+	wantApp := filepath.Join(home, ".local", "share", "dotf", "apps", "demo")
+	wantDesktop := filepath.Join(home, ".local", "share", "applications", "dotf-demo.desktop")
+	if appDir != wantApp || desktop != wantDesktop {
+		t.Errorf("appPaths() = (%q, %q), want (%q, %q)", appDir, desktop, wantApp, wantDesktop)
+	}
+}

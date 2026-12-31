@@ -1,6 +1,7 @@
 package selfupdate
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -60,7 +61,7 @@ func compareVersions(a, b string) (int, error) {
 	}
 
 	for _, pair := range [][2]int{{amaj, bmaj}, {amin, bmin}, {apatch, bpatch}} {
-		if c := cmpInt(pair[0], pair[1]); c != 0 {
+		if c := cmp.Compare(pair[0], pair[1]); c != 0 {
 			return c, nil
 		}
 	}
@@ -89,7 +90,7 @@ func comparePrerelease(a, b string) int {
 			return c
 		}
 	}
-	return cmpInt(len(ai), len(bi))
+	return cmp.Compare(len(ai), len(bi))
 }
 
 // compareIdent compares one prerelease identifier per SemVer rules: two numeric
@@ -100,23 +101,12 @@ func compareIdent(a, b string) int {
 	bn, bErr := strconv.Atoi(b)
 	switch {
 	case aErr == nil && bErr == nil:
-		return cmpInt(an, bn)
+		return cmp.Compare(an, bn)
 	case aErr == nil:
 		return -1
 	case bErr == nil:
 		return 1
 	default:
 		return strings.Compare(a, b)
-	}
-}
-
-func cmpInt(a, b int) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	default:
-		return 0
 	}
 }

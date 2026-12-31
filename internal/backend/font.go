@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -54,15 +55,11 @@ func defaultFontsDir(info platform.Info) (string, error) {
 		return filepath.Join(home, "Library", "Fonts"), nil
 	}
 
-	if dataHome := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(dataHome) {
-		return filepath.Join(dataHome, "fonts"), nil
-	}
-
-	home, err := os.UserHomeDir()
+	dataHome, err := fsutil.UserXDGDataHome()
 	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
+		return "", err
 	}
-	return filepath.Join(home, ".local", "share", "fonts"), nil
+	return filepath.Join(dataHome, "fonts"), nil
 }
 
 // fontRoute is how one host installs one font family.

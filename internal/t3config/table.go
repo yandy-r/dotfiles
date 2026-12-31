@@ -8,7 +8,10 @@
 // repo; diff and status report it as unmanaged instead.
 package t3config
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Class says what dotf does with a settings path.
 type Class int
@@ -69,14 +72,6 @@ func rules(class Class, paths ...string) []Rule {
 	return out
 }
 
-func concat(groups ...[]Rule) []Rule {
-	var out []Rule
-	for _, g := range groups {
-		out = append(out, g...)
-	}
-	return out
-}
-
 func serverFile() FileSpec {
 	return FileSpec{
 		Path:          "settings.json",
@@ -85,7 +80,7 @@ func serverFile() FileSpec {
 			"providerInstances": {"driver"},
 			"textGenerators":    {"kind", "baseUrl"},
 		},
-		Rules: concat(
+		Rules: slices.Concat(
 			rules(ClassPortable,
 				// Atomic in T3 (ATOMIC_SETTINGS_KEYS): replaced whole.
 				"automaticGitFetchInterval", "backgroundActivity", "defaultModelSelection",
@@ -161,7 +156,7 @@ func serverFile() FileSpec {
 func clientFile() FileSpec {
 	return FileSpec{
 		Path: "client-settings.json",
-		Rules: concat(
+		Rules: slices.Concat(
 			rules(ClassPortable,
 				"appearanceContrast", "boringSidebarEnabled", "boringSidebarMultilineRows",
 				"browserAutoShowFloatingPreview", "browserDefaultAppearance",

@@ -704,3 +704,20 @@ func TestForHost_EmbeddedDesktopGates(t *testing.T) {
 		})
 	}
 }
+
+func TestDedupeSorted(t *testing.T) {
+	in := []string{"zsh", "bat", "zsh", "atuin", "bat"}
+	orig := slices.Clone(in)
+
+	got := dedupeSorted(in)
+	want := []string{"atuin", "bat", "zsh"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("dedupeSorted(%v) = %v, want %v", orig, got, want)
+	}
+	if !reflect.DeepEqual(in, orig) {
+		t.Errorf("dedupeSorted mutated input: got %v, want %v", in, orig)
+	}
+	if empty := dedupeSorted(nil); empty == nil || len(empty) != 0 {
+		t.Errorf("dedupeSorted(nil) = %#v, want non-nil empty slice", empty)
+	}
+}

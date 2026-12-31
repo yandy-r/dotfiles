@@ -14,6 +14,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/brew"
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/failure"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/plasma"
 	"github.com/yandy-r/dotfiles/internal/platform"
@@ -254,7 +255,7 @@ func applyPlasmaPhase(r exec.Runner, info platform.Info, opts applyOptions, repo
 		_, _ = fmt.Fprintf(stderr, "%s: plasma requested but the host is not Linux; skipping\n", progName)
 		return nil
 	}
-	pe := plasma.NewEngine(repoRoot, xdgConfigHome(home), xdgDataHome(home), plasmaSystemColorSchemeDirs(), r)
+	pe := plasma.NewEngine(repoRoot, fsutil.XDGConfigHome(home), fsutil.XDGDataHome(home), plasmaSystemColorSchemeDirs(), r)
 	return applyPlasma(pe, plasma.DefaultFiles(), applyPlasmaOptions(opts), stderr, coll)
 }
 
@@ -478,7 +479,7 @@ func applyPlasmaDryRunPlan(stderr io.Writer, r exec.Runner, info platform.Info, 
 		_, _ = fmt.Fprintf(stderr, "%s: plasma requested but the host is not Linux; skipping\n", progName)
 		return nil
 	}
-	pe := plasma.NewEngine(repoRoot, xdgConfigHome(home), xdgDataHome(home), plasmaSystemColorSchemeDirs(), r)
+	pe := plasma.NewEngine(repoRoot, fsutil.XDGConfigHome(home), fsutil.XDGDataHome(home), plasmaSystemColorSchemeDirs(), r)
 	plan, err := pe.PlanApply(plasma.DefaultFiles(), applyPlasmaOptions(opts))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: plasma: %v; skipping\n", progName, err)
