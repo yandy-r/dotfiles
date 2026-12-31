@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
@@ -59,14 +60,11 @@ func (s receiptStore) root() (string, error) {
 // absolute (the spec says to ignore a relative value), else
 // ~/.local/state/dotf/receipts.
 func defaultReceiptDir() (string, error) {
-	if state := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(state) {
-		return filepath.Join(state, "dotf", "receipts"), nil
-	}
-	home, err := os.UserHomeDir()
+	state, err := fsutil.UserXDGStateHome()
 	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
+		return "", err
 	}
-	return filepath.Join(home, ".local", "state", "dotf", "receipts"), nil
+	return filepath.Join(state, "dotf", "receipts"), nil
 }
 
 // path is the receipt file for the named package. The name becomes a

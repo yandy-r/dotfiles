@@ -599,3 +599,18 @@ func TestShellQuoteArgv(t *testing.T) {
 		}
 	}
 }
+
+func TestDebCacheDir_IgnoresRelativeXDG(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", "relative/cache")
+	if got, want := debCacheDir(), filepath.Join(home, ".cache", "dotf", "deb"); got != want {
+		t.Errorf("debCacheDir() with relative XDG = %q, want %q", got, want)
+	}
+
+	abs := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", abs)
+	if got, want := debCacheDir(), filepath.Join(abs, "dotf", "deb"); got != want {
+		t.Errorf("debCacheDir() with absolute XDG = %q, want %q", got, want)
+	}
+}

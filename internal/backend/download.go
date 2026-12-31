@@ -325,7 +325,7 @@ func extractBz2(archivePath, destDir, outName string) error {
 
 // extractGz gunzips a single-file gzip artifact at archivePath into destDir
 // under outName, marking it executable (0o755). The output path is guarded by
-// safeExtractPath just like archive entries.
+// containedJoin just like archive entries.
 func extractGz(archivePath, destDir, outName string) error {
 	f, err := os.Open(archivePath)
 	if err != nil {
@@ -343,9 +343,9 @@ func extractGz(archivePath, destDir, outName string) error {
 }
 
 // writeExecutable streams r into destDir/outName with mode 0o755, guarding the
-// output path with safeExtractPath like every archive entry.
+// output path with containedJoin like every archive entry.
 func writeExecutable(r io.Reader, destDir, outName string) error {
-	target, err := safeExtractPath(filepath.Clean(destDir), outName)
+	target, err := containedJoin(destDir, outName)
 	if err != nil {
 		return err
 	}
@@ -368,9 +368,9 @@ func writeExecutable(r io.Reader, destDir, outName string) error {
 }
 
 // placeBinary copies a bare-binary artifact at srcPath into destDir under
-// outName with mode 0o755. The output path is guarded by safeExtractPath.
+// outName with mode 0o755. The output path is guarded by containedJoin.
 func placeBinary(srcPath, destDir, outName string) error {
-	target, err := safeExtractPath(filepath.Clean(destDir), outName)
+	target, err := containedJoin(destDir, outName)
 	if err != nil {
 		return err
 	}
@@ -402,7 +402,7 @@ func bz2OutputName(assetName string) string {
 }
 
 // ExtractTarGz extracts the gzip-compressed tar archive at archivePath into
-// destDir, applying the same path-traversal guard (safeExtractPath) as every
+// destDir, applying the same path-traversal guard (containedJoin) as every
 // other extractor here. It is exported so internal/selfupdate reuses this exact
 // extraction primitive rather than duplicating archive handling.
 func ExtractTarGz(archivePath, destDir string) error {
@@ -422,7 +422,9 @@ func ExtractTarGz(archivePath, destDir string) error {
 }
 
 func extractTar(tr *tar.Reader, destDir string) error {
-	destDir = filepath.Clean(destDir)
+	if destDir == "" {
+		return fmt.Errorf("extract destination directory is empty")
+	}
 
 	for {
 		hdr, err := tr.Next()
@@ -433,7 +435,7 @@ func extractTar(tr *tar.Reader, destDir string) error {
 			return fmt.Errorf("read tar entry: %w", err)
 		}
 
-		target, err := safeExtractPath(destDir, hdr.Name)
+		target, err := containedJoin(destDir, hdr.Name)
 		if err != nil {
 			return err
 		}
@@ -490,10 +492,12 @@ func extractZip(archivePath, destDir string) error {
 		return fmt.Errorf("zip reader: %w", err)
 	}
 
-	destDir = filepath.Clean(destDir)
+	if destDir == "" {
+		return fmt.Errorf("extract destination directory is empty")
+	}
 
 	for _, entry := range zr.File {
-		target, err := safeExtractPath(destDir, entry.Name)
+		target, err := containedJoin(destDir, entry.Name)
 		if err != nil {
 			return err
 		}
@@ -542,25 +546,4 @@ func extractZip(archivePath, destDir string) error {
 	}
 
 	return nil
-}
-
-func safeExtractPath(destDir, name string) (string, error) {
-	cleanName := filepath.Clean(name)
-	if filepath.IsAbs(cleanName) {
-		return "", fmt.Errorf("reject absolute archive path %q", name)
-	}
-	if cleanName == ".." || strings.HasPrefix(cleanName, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("reject path traversal in archive entry %q", name)
-	}
-
-	target := filepath.Clean(filepath.Join(destDir, cleanName))
-	rel, err := filepath.Rel(destDir, target)
-	if err != nil {
-		return "", fmt.Errorf("resolve archive entry %q: %w", name, err)
-	}
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("reject path traversal in archive entry %q", name)
-	}
-
-	return target, nil
 }

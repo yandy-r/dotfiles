@@ -12,6 +12,7 @@ import (
 	dotfiles "github.com/yandy-r/dotfiles"
 	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/lockfile"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 	"github.com/yandy-r/dotfiles/internal/omarchy"
@@ -76,10 +77,10 @@ func runDoctor(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	checks = append(checks, checkSysconfig(info))
 	checks = append(checks, checkSELinux(r, info)...)
 	checks = append(checks, checkMultilib(pacmanConfPath, info)...)
-	checks = append(checks, checkPlasma(repoRoot, xdgConfigHome(home), xdgDataHome(home), info, r)...)
+	checks = append(checks, checkPlasma(repoRoot, fsutil.XDGConfigHome(home), fsutil.XDGDataHome(home), info, r)...)
 	checks = append(checks, checkT3(repoRoot, home, r)...)
 	checks = append(checks, checkOmarchy(info,
-		omarchy.NewPaths(home, xdgConfigHome(home), xdgDataHome(home)), omarchyInstalled(r))...)
+		omarchy.NewPaths(home, fsutil.XDGConfigHome(home), fsutil.XDGDataHome(home)), omarchyInstalled(r))...)
 	checks = append(checks, checkOmarchyPlugins(info, omarchyPluginsEngine(r, repoRoot, home))...)
 	checks = append(checks, checkOmarchyThemes(info, omarchyThemesEngine(r, repoRoot, home, os.Getenv("OMARCHY_PATH")))...)
 	checks = append(checks, checkOrca(newOrcaEngine("", r))...)

@@ -139,3 +139,37 @@ func TestDefaultPath_XDG(t *testing.T) {
 		t.Errorf("DefaultPath with relative XDG = %s", got)
 	}
 }
+
+func TestSave_ModeAndSymlinkReplacement(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cfg", "rc.toml")
+	cfg := NewConfig()
+	if err := Save(path, cfg); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Errorf("saved file mode = %o, want 0600", st.Mode().Perm())
+	}
+
+	target := filepath.Join(dir, "external.toml")
+	if err := os.WriteFile(target, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.toml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(link, cfg); err != nil {
+		t.Fatalf("Save(symlink) error = %v", err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink != 0 {
+		t.Errorf("symlink not replaced by regular file: %v, %v", fi, err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "original" {
+		t.Errorf("Save wrote through symlink; target = %q", got)
+	}
+}

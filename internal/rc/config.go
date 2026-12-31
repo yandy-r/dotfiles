@@ -11,6 +11,7 @@
 package rc
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -22,6 +23,8 @@ import (
 	"strings"
 
 	toml "github.com/pelletier/go-toml/v2"
+
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 )
 
 // Default values applied when rc.toml leaves a setting unset.
@@ -126,22 +129,14 @@ type Resolved struct {
 // DefaultPath is ${XDG_CONFIG_HOME:-<home>/.config}/dotf/rc.toml. A
 // non-absolute XDG_CONFIG_HOME is ignored per the XDG spec.
 func DefaultPath(home string) string {
-	base := filepath.Join(home, ".config")
-	if v := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(v) {
-		base = v
-	}
-	return filepath.Join(base, "dotf", "rc.toml")
+	return filepath.Join(fsutil.XDGConfigHome(home), "dotf", "rc.toml")
 }
 
 // NewConfig returns the document a first `dotf rc add` writes: explicit
 // defaults so the user can see and edit them.
 func NewConfig() *Config {
 	allow := true
-	env := make(map[string]string, len(defaultEnv))
-	for k, v := range defaultEnv {
-		env[k] = v
-	}
-	return &Config{PermissionMode: DefaultPermissionMode, AllowBypass: &allow, Spawn: DefaultSpawn, Env: env}
+	return &Config{PermissionMode: DefaultPermissionMode, AllowBypass: &allow, Spawn: DefaultSpawn, Env: maps.Clone(defaultEnv)}
 }
 
 // Load reads path. A missing file is not an error: it returns an empty Config
@@ -183,26 +178,10 @@ func Save(path string, cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("encode rc config: %w", err)
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return fmt.Errorf("create %s: %w", dir, err)
-	}
-	tmp, err := os.CreateTemp(dir, ".rc.toml.*")
-	if err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.WriteString(fileHeader + string(body)); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	data := make([]byte, 0, len(fileHeader)+len(body))
+	data = append(data, fileHeader...)
+	data = append(data, body...)
+	return fsutil.WriteAtomic(path, data, 0o600, 0o750)
 }
 
 // Validate checks enumerated values, env keys, and that repo names (explicit
@@ -348,7 +327,7 @@ func (c *Config) Resolve(home string) ([]Resolved, error) {
 		if err != nil {
 			return nil, err
 		}
-		profName := firstNonEmpty(r.Profile, DefaultProfile)
+		profName := cmp.Or(r.Profile, DefaultProfile)
 		prof := c.Profiles[profName] // zero Profile for the default
 		repoAllow, env, configDir := allow, c.Env, ""
 		if profName != DefaultProfile {
@@ -375,23 +354,14 @@ func (c *Config) Resolve(home string) ([]Resolved, error) {
 			Profile:        profName,
 			ConfigDir:      configDir,
 			Permissions:    prof.Permissions,
-			PermissionMode: firstNonEmpty(r.PermissionMode, prof.PermissionMode, c.PermissionMode, DefaultPermissionMode),
-			Spawn:          firstNonEmpty(r.Spawn, prof.Spawn, c.Spawn, DefaultSpawn),
+			PermissionMode: cmp.Or(r.PermissionMode, prof.PermissionMode, c.PermissionMode, DefaultPermissionMode),
+			Spawn:          cmp.Or(r.Spawn, prof.Spawn, c.Spawn, DefaultSpawn),
 			AllowBypass:    repoAllow,
 			Claude:         claude,
 			Env:            env,
 		})
 	}
 	return out, nil
-}
-
-func firstNonEmpty(vs ...string) string {
-	for _, v := range vs {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // Add appends a repo for path. home is used to compare entries by their

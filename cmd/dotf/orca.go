@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/orca"
 	"github.com/yandy-r/dotfiles/internal/symlink"
 )
@@ -108,7 +109,7 @@ func newOrcaEngine(profile string, r exec.Runner) (*orca.Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve home dir: %w", err)
 	}
-	dataDir := orca.DataDir(runtime.GOOS, home, xdgConfigHome(home))
+	dataDir := orca.DataDir(runtime.GOOS, home, fsutil.XDGConfigHome(home))
 	if v := os.Getenv("ORCA_USER_DATA_PATH"); filepath.IsAbs(v) {
 		dataDir = v
 	}

@@ -1,10 +1,12 @@
 package plasma
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
+	"unicode/utf16"
 )
 
 // Write serialises doc into KConfig's canonical form.
@@ -135,17 +137,14 @@ func partitionGroups(doc *Doc) (*Group, []*Group, error) {
 			root = g
 			continue
 		}
-		rest = append(rest, keyed{g: g, units: utf16Units(name), name: name})
+		rest = append(rest, keyed{g: g, units: utf16.Encode([]rune(name)), name: name})
 	}
 
-	sort.Slice(rest, func(i, j int) bool {
-		if c := compareUTF16Units(rest[i].units, rest[j].units); c != 0 {
-			return c < 0
-		}
+	slices.SortFunc(rest, func(a, b keyed) int {
 		// Two distinct names can share a code-unit sequence when one holds
 		// invalid UTF-8 that decodes to U+FFFD. Fall back to bytes so the sort
 		// stays a total order.
-		return rest[i].name < rest[j].name
+		return cmp.Or(slices.Compare(a.units, b.units), strings.Compare(a.name, b.name))
 	})
 
 	groups := make([]*Group, len(rest))
@@ -224,11 +223,8 @@ func orderEntries(g *Group) ([]Entry, error) {
 		seen[id] = struct{}{}
 	}
 
-	sort.Slice(ordered, func(i, j int) bool {
-		if c := strings.Compare(ordered[i].Key, ordered[j].Key); c != 0 {
-			return c < 0
-		}
-		return ordered[i].Locale < ordered[j].Locale
+	slices.SortFunc(ordered, func(a, b Entry) int {
+		return cmp.Or(strings.Compare(a.Key, b.Key), strings.Compare(a.Locale, b.Locale))
 	})
 	return ordered, nil
 }
@@ -293,55 +289,14 @@ func canonicalFlags(raw string, groupImmutable, deleted bool) string {
 	return string(append(out, unknown...))
 }
 
-// utf16Units re-encodes s as the UTF-16 code units QString would hold. Invalid
-// UTF-8 decodes to U+FFFD, exactly as QString::fromUtf8 substitutes it.
-func utf16Units(s string) []uint16 {
-	units := make([]uint16, 0, len(s))
-	for _, r := range s {
-		if r < 0x10000 {
-			units = append(units, uint16(r))
-			continue
-		}
-		r -= 0x10000
-		units = append(units, uint16(0xD800+(r>>10)), uint16(0xDC00+(r&0x3FF)))
-	}
-	return units
-}
-
-// compareUTF16Units orders two code-unit sequences the way QString::operator<
-// does. This is NOT UTF-8 byte order and sort.Strings is wrong for group names:
-// a group named U+1F600 sorts BEFORE one named U+FFFD, because the leading
-// surrogate 0xD83D is less than 0xFFFD — the exact opposite of the byte order
-// that governs KEY names in the same file.
-func compareUTF16Units(a, b []uint16) int {
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
-	}
-	for i := 0; i < n; i++ {
-		switch {
-		case a[i] < b[i]:
-			return -1
-		case a[i] > b[i]:
-			return 1
-		}
-	}
-	switch {
-	case len(a) < len(b):
-		return -1
-	case len(a) > len(b):
-		return 1
-	default:
-		return 0
-	}
-}
-
-// compareUTF16 orders two group names as UTF-16 code-unit sequences. It is the
-// exported-behaviour twin of the comparator partitionGroups uses; callers that
-// need to sort a handful of names without pre-computing units use this.
+// compareUTF16 orders two group names as UTF-16 code-unit sequences the way
+// QString::operator< does (not UTF-8 byte order: U+1F600 encodes as surrogate
+// 0xD83D 0xDE00 and sorts before U+FFFD, the reverse of UTF-8 byte order).
+// Invalid UTF-8 decodes to U+FFFD via []rune, matching QString::fromUtf8; byte
+// order breaks ties so distinct invalid strings stay totally ordered.
 func compareUTF16(a, b string) int {
-	if c := compareUTF16Units(utf16Units(a), utf16Units(b)); c != 0 {
-		return c
-	}
-	return strings.Compare(a, b)
+	return cmp.Or(
+		slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b))),
+		strings.Compare(a, b),
+	)
 }

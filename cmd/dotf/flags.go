@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
@@ -149,7 +150,7 @@ func manifestOverlayOptions(noUserConfig bool, stderr io.Writer) manifest.Resolv
 		_, _ = fmt.Fprintf(stderr, "%s: user-config overlay disabled: resolve home dir: %v\n", progName, err)
 		return opts
 	}
-	opts.ConfigRoot = filepath.Join(xdgConfigHome(home), "dotf")
+	opts.ConfigRoot = filepath.Join(fsutil.XDGConfigHome(home), "dotf")
 	return opts
 }
 

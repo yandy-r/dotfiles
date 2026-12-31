@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/manifest"
@@ -62,7 +61,7 @@ func hasAction(pkg manifest.Package, action string) bool {
 // runScript resolves pkg.Script under the containment root and executes it via
 // bash with NON_INTERACTIVE=true exported and the action's trailing flag(s)
 // appended. Install passes none; Update passes --update; Remove passes
-// --uninstall. Containment (resolveScript → containScript) and the
+// --uninstall. Containment (resolveScript → containedJoin) and the
 // NON_INTERACTIVE env are UNCHANGED across all three verbs — only the trailing
 // argv differs — so the passthrough can never escape the script root or block on
 // a `read` prompt.
@@ -105,7 +104,7 @@ func (b *customScriptBackend) resolveScript(pkg manifest.Package) (string, error
 	if err != nil {
 		return "", err
 	}
-	return containScript(root, pkg.Script)
+	return containedJoin(root, pkg.Script)
 }
 
 // containmentRoot returns the absolute root that pkg's Script must resolve
@@ -120,37 +119,6 @@ func (b *customScriptBackend) containmentRoot(pkg manifest.Package) (string, err
 		return abs, nil
 	}
 	return b.repoRootAbs()
-}
-
-// containScript resolves script against root, rejecting an empty, absolute, or
-// parent-escaping path and confirming the joined result stays under root. It is
-// root-parameterized so the identical fence guards both the repo root and an
-// overlay's user config root.
-func containScript(root, script string) (string, error) {
-	if script == "" {
-		return "", fmt.Errorf("script path is empty")
-	}
-	if filepath.IsAbs(script) {
-		return "", fmt.Errorf("script %q must be relative to the script root", script)
-	}
-
-	clean := filepath.Clean(script)
-	for _, elem := range strings.Split(clean, string(filepath.Separator)) {
-		if elem == ".." {
-			return "", fmt.Errorf("script %q must not contain parent segments", script)
-		}
-	}
-
-	resolved := filepath.Clean(filepath.Join(root, clean))
-	rel, err := filepath.Rel(root, resolved)
-	if err != nil {
-		return "", fmt.Errorf("resolve script %q: %w", script, err)
-	}
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("script %q escapes the script root", script)
-	}
-
-	return resolved, nil
 }
 
 func (b *customScriptBackend) repoRootAbs() (string, error) {

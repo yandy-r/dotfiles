@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	dotfiles "github.com/yandy-r/dotfiles"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/manifest"
 )
 
@@ -462,13 +463,20 @@ func TestParseEnumUsage(t *testing.T) {
 // would auto-load).
 func TestXDGHome_IgnoresRelative(t *testing.T) {
 	home := t.TempDir()
+	t.Setenv("HOME", home)
 	t.Setenv("XDG_DATA_HOME", "relative/not-absolute")
 	t.Setenv("XDG_CONFIG_HOME", "also/relative")
-	if got, want := xdgDataHome(home), filepath.Join(home, ".local", "share"); got != want {
-		t.Errorf("xdgDataHome with relative env = %q, want %q", got, want)
+	if got, want := fsutil.XDGDataHome(home), filepath.Join(home, ".local", "share"); got != want {
+		t.Errorf("XDGDataHome with relative env = %q, want %q", got, want)
 	}
-	if got, want := xdgConfigHome(home), filepath.Join(home, ".config"); got != want {
-		t.Errorf("xdgConfigHome with relative env = %q, want %q", got, want)
+	if got, want := fsutil.XDGConfigHome(home), filepath.Join(home, ".config"); got != want {
+		t.Errorf("XDGConfigHome with relative env = %q, want %q", got, want)
+	}
+	if got, err := completionInstallPath("zsh"); err != nil || got != filepath.Join(home, ".local", "share", "zsh", "site-functions", "_"+progName) {
+		t.Errorf("completionInstallPath(zsh) with relative XDG = (%q, %v)", got, err)
+	}
+	if got, err := completionInstallPath("fish"); err != nil || got != filepath.Join(home, ".config", "fish", "completions", progName+".fish") {
+		t.Errorf("completionInstallPath(fish) with relative XDG = (%q, %v)", got, err)
 	}
 }
 

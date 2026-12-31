@@ -164,6 +164,29 @@ func TestDownload_ZipRejectsTraversal(t *testing.T) {
 	}
 }
 
+func TestDownload_RejectsEmptyDestDir(t *testing.T) {
+	dir := t.TempDir()
+	tarPath := filepath.Join(dir, "a.tar.gz")
+	if err := os.WriteFile(tarPath, buildTarGz(t, map[string]tarEntry{
+		"tool": {data: []byte("ok"), mode: 0o755},
+	}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExtractTarGz(tarPath, ""); err == nil {
+		t.Error("ExtractTarGz with empty destDir: got nil, want error")
+	}
+
+	zipPath := filepath.Join(dir, "a.zip")
+	if err := os.WriteFile(zipPath, buildZip(t, map[string]zipEntry{
+		"tool": {data: []byte("ok"), mode: 0o755},
+	}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := extractZip(zipPath, ""); err == nil {
+		t.Error("extractZip with empty destDir: got nil, want error")
+	}
+}
+
 func TestDownload_SkipsVerifyWhenSHA256Empty(t *testing.T) {
 	destDir := t.TempDir()
 	archive := buildTarGz(t, map[string]tarEntry{

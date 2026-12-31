@@ -12,6 +12,7 @@ import (
 
 	"github.com/yandy-r/dotfiles/internal/debtap"
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/fsutil"
 	"github.com/yandy-r/dotfiles/internal/platform"
 	"github.com/yandy-r/dotfiles/internal/rc"
 )
@@ -365,14 +366,10 @@ func debFail(stdout, stderr io.Writer, o *debOpts, res debtap.Result, err error)
 // debCacheDir is where downloaded .deb files are staged, following the XDG base
 // directory spec.
 func debCacheDir() string {
-	if dir := os.Getenv("XDG_CACHE_HOME"); dir != "" {
-		return filepath.Join(dir, "dotf", "deb")
+	if cache, err := fsutil.UserXDGCacheHome(); err == nil {
+		return filepath.Join(cache, "dotf", "deb")
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return filepath.Join(os.TempDir(), "dotf-deb")
-	}
-	return filepath.Join(home, ".cache", "dotf", "deb")
+	return filepath.Join(os.TempDir(), "dotf-deb")
 }
 
 // ----------------------------------------------------------------------------
