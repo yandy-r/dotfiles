@@ -152,16 +152,16 @@ return {
         desc = "Toggle Watch Mode",
       },
 
-      -- Navigation
+      -- Navigation ([t and ]t are the todo-comments jumps)
       {
-        "[t",
+        "[T",
         function()
           require("neotest").jump.prev({ status = "failed" })
         end,
         desc = "Previous Failed Test",
       },
       {
-        "]t",
+        "]T",
         function()
           require("neotest").jump.next({ status = "failed" })
         end,

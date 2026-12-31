@@ -7,7 +7,7 @@ return {
       { "<C-j>", "<cmd>TmuxNavigateDown<cr>", desc = "Tmux Navigate Down" },
       { "<C-k>", "<cmd>TmuxNavigateUp<cr>", desc = "Tmux Navigate Up" },
       { "<C-l>", "<cmd>TmuxNavigateRight<cr>", desc = "Tmux Navigate Right" },
-      { "<C-\\>", "<cmd>TmuxNavigatePrevious<cr>", desc = "Tmux Navigate Previous" },
+      -- <C-\> toggles the floating terminal (config/keymaps.lua); use :TmuxNavigatePrevious for the last pane
     },
   },
   {
