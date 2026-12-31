@@ -24,7 +24,6 @@
 # Guard Variables:
 #   DOTFILES_NO_AUTO_PATH_SETUP - Disable automatic setup on source
 #   DOTFILES_PATHS_LOADED       - Prevents re-running (set after first load)
-#   DOTFILES_CLEANUP_PATHS      - Set to "true" to remove non-existent paths
 #
 # ================================================================
 
@@ -601,7 +600,7 @@ setup_node_env() {
 # CLEANUP FUNCTIONS
 # ================================================================
 # Functions to clean up PATH after all additions are complete.
-# Removes duplicates, non-existent directories, and platform-wrong paths.
+# Removes duplicates and platform-wrong paths.
 
 # Remove duplicate PATH entries while preserving order
 cleanup_path() {
@@ -612,51 +611,10 @@ cleanup_path() {
     fi
 }
 
-# Remove non-existent directories from PATH (can be slow on network mounts)
-# Enable with: export DOTFILES_CLEANUP_PATHS=true
-cleanup_nonexistent_paths() {
-    local new_path=""
-    local IFS=':'
-
-    for dir in $PATH; do
-        if [[ -n "$dir" ]] && [[ -d "$dir" ]]; then
-            if [[ -z "$new_path" ]]; then
-                new_path="$dir"
-            else
-                new_path="$new_path:$dir"
-            fi
-        fi
-    done
-
-    export PATH="$new_path"
-}
-
 # Remove unwanted paths (Nix, wrong-platform Homebrew, old Python versions)
 # Prevents PATH pollution from unused package managers
 cleanup_unwanted_paths() {
-    local unwanted_paths=()
-
-    # Remove Nix paths (not used)
-    unwanted_paths+=("$HOME/.nix-profile/bin")
-    unwanted_paths+=("/nix/var/nix/profiles/default/bin")
-
-    # Platform-specific cleanup
-    if is_linux; then
-        # Remove macOS-specific Homebrew paths when on Linux
-        unwanted_paths+=("/opt/homebrew/bin")
-        unwanted_paths+=("/opt/homebrew/sbin")
-    elif is_macos; then
-        # Remove Linux-specific Homebrew paths when on macOS
-        unwanted_paths+=("/home/linuxbrew/.linuxbrew/bin")
-        unwanted_paths+=("/home/linuxbrew/.linuxbrew/sbin")
-    fi
-
-    # Remove old Python versions
-    unwanted_paths+=("$HOME/Library/Python/3.9/bin")
-    unwanted_paths+=("$HOME/Library/Python/3.8/bin")
-    unwanted_paths+=("$HOME/Library/Python/3.7/bin")
-
-    # Also remove any paths matching wrong-platform patterns using grep filters
+    # Remove wrong-platform Homebrew paths (and macOS /Users paths on Linux)
     if is_linux; then
         PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '/opt/homebrew' | grep -v '^/Users/' | tr '\n' ':' | sed 's/:$//')
     elif is_macos; then
@@ -666,8 +624,10 @@ cleanup_unwanted_paths() {
     # Remove any remaining Nix paths using pattern matching
     PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '\.nix-profile' | grep -v '^/nix/' | tr '\n' ':' | sed 's/:$//')
 
-    for unwanted_path in "${unwanted_paths[@]}"; do
-        remove_from_path "$unwanted_path"
+    # Old Python user bins: the filters above do not cover these on macOS.
+    local version
+    for version in 3.9 3.8 3.7; do
+        remove_from_path "$HOME/Library/Python/$version/bin"
     done
 }
 
@@ -734,11 +694,6 @@ setup_all_paths() {
     # Cleanup
     cleanup_path
     cleanup_unwanted_paths
-
-    # Optionally cleanup non-existent paths (can be slow)
-    if [[ "${DOTFILES_CLEANUP_PATHS:-}" == "true" ]]; then
-        cleanup_nonexistent_paths
-    fi
 }
 
 # ================================================================
@@ -752,18 +707,6 @@ setup_all_paths() {
 print_path() {
     echo "Current PATH:"
     echo "$PATH" | tr ':' '\n' | nl -v 0
-}
-
-# Print which directories in PATH don't exist (useful for cleanup)
-# Usage: print_missing_path_dirs
-print_missing_path_dirs() {
-    echo "Non-existent directories in PATH:"
-    local IFS=':'
-    for dir in $PATH; do
-        if [[ -n "$dir" ]] && [[ ! -d "$dir" ]]; then
-            echo "  $dir"
-        fi
-    done
 }
 
 # ================================================================
