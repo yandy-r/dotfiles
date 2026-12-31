@@ -12,8 +12,13 @@ set -euo pipefail
 
 readonly LOG_PREFIX="[TMS]"
 readonly TMS_REPO="https://github.com/jrmoulton/tmux-sessionizer"
-
-log() { echo "${LOG_PREFIX} $*" >&2; }
+# Avoid external commands while sourcing so minimal-PATH environments still work.
+_tms_script_path="${BASH_SOURCE[0]}"
+[[ "$_tms_script_path" == */* ]] || _tms_script_path="./$_tms_script_path"
+DOTFILES_NO_AUTO_SETUP=1
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "${_tms_script_path%/*}" && pwd)/lib/installer.sh"
+unset _tms_script_path
 
 # ensure_cargo makes a rustup-installed cargo visible when it is not yet on PATH.
 ensure_cargo() {

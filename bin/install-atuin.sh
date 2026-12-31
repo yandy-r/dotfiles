@@ -11,43 +11,6 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 # Desktop installation is opt-in.
 INSTALL_DESKTOP=false
 
-# Check if running in interactive mode
-is_interactive() {
-    [[ -t 0 ]] && [[ -t 1 ]]
-}
-
-# Prompt user for confirmation
-prompt_confirmation() {
-    local prompt_message="$1"
-    local response
-
-    # Auto-approve in non-interactive mode
-    if [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${FORCE_INSTALL:-false}" == "true" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]; then
-        log "Non-interactive mode: auto-approving prompt"
-        return 0
-    fi
-
-    if ! is_interactive; then
-        log_error "Non-interactive shell detected - cannot prompt for confirmation"
-        return 1
-    fi
-
-    echo -n -e "${YELLOW}${LOG_PREFIX} ${prompt_message} [y/N]: ${NC}" >&2
-    read -r response
-
-    # Default to "no" on empty input
-    response="${response:-n}"
-
-    case "$response" in
-        [yY]|[yY][eE][sS])
-            return 0
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
-
 detect_desktop_environment() {
     # Check if running in a desktop environment (GUI available)
     local os_type
@@ -397,61 +360,6 @@ install_atuin() {
     fi
 }
 
-configure_atuin() {
-    local config_dir="$HOME/.config/atuin"
-    local config_file="$config_dir/config.toml"
-
-    mkdir -p "$config_dir"
-
-    if [[ -f "$config_file" ]]; then
-        log "atuin config already exists at $config_file"
-        return 0
-    fi
-
-    log "Creating atuin configuration..."
-
-    cat > "$config_file" << 'EOF'
-[sync]
-records = true
-
-[dotfiles]
-enabled = true
-
-[search]
-inline_height = 20
-
-[keys]
-scroll_exits = true
-
-[stats]
-common_subcommands = [
-    "apt",
-    "cargo",
-    "composer",
-    "dnf",
-    "docker",
-    "git",
-    "go",
-    "ip",
-    "kubectl",
-    "nix",
-    "nmcli",
-    "npm",
-    "pecl",
-    "pnpm",
-    "podman",
-    "port",
-    "systemctl",
-    "tmux",
-    "yarn",
-]
-common_prefix = ["sudo"]
-EOF
-
-    log_success "atuin configuration created at $config_file"
-    log "You can customize it by editing $config_file"
-}
-
 import_existing_history() {
     if ! command -v atuin >/dev/null 2>&1; then
         log_warning "atuin not found in PATH, skipping history import"
@@ -549,7 +457,6 @@ main() {
         export PATH="$HOME/.atuin/bin:$PATH"
     fi
 
-    configure_atuin
     import_existing_history
 
     # Install desktop application if requested. A failure exits non-zero so a

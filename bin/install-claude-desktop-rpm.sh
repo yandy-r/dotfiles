@@ -23,17 +23,16 @@ readonly REPO_URL="https://downloads.claude.ai/claude-desktop/apt/stable"
 readonly KEY_URL="https://downloads.claude.ai/claude-desktop/key.asc"
 readonly ANTHROPIC_FPR="31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
 readonly LOG_PREFIX="[CLAUDE-DESKTOP-RPM]"
+# Shared logging and error_exit.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 ACTION="install"
 DRY_RUN=false
 BUILD_ONLY=false
 OUT_DIR="${CLAUDE_DESKTOP_RPM_OUT:-}"
 
-log() { printf '%s %s\n' "$LOG_PREFIX" "$*" >&2; }
-die() {
-  log "ERROR: $*"
-  exit 1
-}
+die() { error_exit "$*"; }
 
 usage() {
   cat <<EOF

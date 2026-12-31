@@ -5,6 +5,10 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "${0}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[BREW-INSTALL]"
+INSTALLER_LOG_TIMESTAMPS=true
+# Shared logging, prompting, and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 # Auto-detect Homebrew path
 if [[ "$(uname)" == "Darwin" ]]; then
@@ -48,58 +52,11 @@ EOF
   exit "${1:-0}"
 }
 
-# Logging functions
-log() {
-  echo "${LOG_PREFIX} [$(date '+%Y-%m-%d %H:%M:%S')] $*" >&2
-}
-
-error_exit() {
-  log "ERROR: $1" >&2
-  exit "${2:-1}"
-}
-
 check_command() {
   if ! command -v "$1" &>/dev/null; then
     return 1
   fi
   return 0
-}
-
-# Check if running in interactive mode
-is_interactive() {
-  [[ -t 0 ]] && [[ -t 1 ]]
-}
-
-# Prompt user for confirmation
-prompt_confirmation() {
-  local prompt_message="$1"
-  local response
-
-  # Auto-approve in non-interactive mode
-  if [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${FORCE_INSTALL:-false}" == "true" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]; then
-    log "Non-interactive mode: auto-approving prompt"
-    return 0
-  fi
-
-  if ! is_interactive; then
-    log "ERROR: Non-interactive shell detected - cannot prompt for confirmation"
-    return 1
-  fi
-
-  echo -n "${LOG_PREFIX} ${prompt_message} [y/N]: " >&2
-  read -r response
-
-  # Default to "no" on empty input
-  response="${response:-n}"
-
-  case "$response" in
-  [yY] | [yY][eE][sS])
-    return 0
-    ;;
-  *)
-    return 1
-    ;;
-  esac
 }
 
 function brews() {

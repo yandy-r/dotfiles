@@ -7,6 +7,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[OMP-INSTALL]"
+# Shared logging, prompting, platform detection, and system mise lookup.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly INSTALL_URL="https://omp.sh/install"
 ACTION="${ACTION:-install}"
 OMP_VERSION="${OMP_VERSION:-latest}"
@@ -64,37 +67,14 @@ DEBUGGER:
 EOF
 }
 
-log() { printf '%s %s\n' "$LOG_PREFIX" "$*" >&2; }
-error_exit() { log "ERROR: $*"; exit 1; }
-
-confirm() {
-	local response
-	if [[ "$FORCE_INSTALL" == true || "${NON_INTERACTIVE:-false}" == true || "${NONINTERACTIVE:-0}" == 1 ]]; then
-		return 0
-	fi
-	[[ -t 0 && -t 1 ]] || error_exit "Set NON_INTERACTIVE=true to approve this action, or use --dry-run"
-	printf '%s %s [y/N]: ' "$LOG_PREFIX" "$1" >&2
-	read -r response
-	case "$response" in
-	[yY] | [yY][eE][sS]) return 0 ;;
-	*) error_exit "Cancelled" ;;
-	esac
-}
-
-# Approval for optional work. Unlike confirm, a missing TTY means "headless", which
-# approves with a notice; an interactive "no" returns 1 instead of exiting.
+# Approval for optional work. Unlike prompt_confirmation, a missing TTY means
+# "headless", which approves with a notice; an interactive "no" returns 1.
 approve_optional() {
-	local response
-	if [[ "$FORCE_INSTALL" == true || "${NON_INTERACTIVE:-false}" == true || "${NONINTERACTIVE:-0}" == 1 || ! -t 0 || ! -t 1 ]]; then
+	if is_non_interactive || [[ "$FORCE_INSTALL" == true ]] || ! is_interactive; then
 		log "NOTICE: auto-approved (non-interactive or --force); $2"
 		return 0
 	fi
-	printf '%s %s [y/N]: ' "$LOG_PREFIX" "$1" >&2
-	read -r response || return 1
-	case "$response" in
-	[yY] | [yY][eE][sS]) return 0 ;;
-	*) return 1 ;;
-	esac
+	prompt_confirmation "$1"
 }
 
 DEBUG_PYTHON=python
@@ -273,39 +253,6 @@ parse_args() {
 	fi
 }
 
-# A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
-# which keeps its agent CLIs auto-updated) provides TOOL when FOUND is a mise
-# shim, command wrapper or install path and that config declares the tool.
-# Mirrors dotf's system_mise package field (DOTF_SYSTEM_MISE_CONF_DIR overrides
-# the conf.d directory for both).
-system_mise_provides() {
-	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
-	case "$found" in
-	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
-	*) return 1 ;;
-	esac
-	local -a files=("$dir"/*.toml)
-	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
-	local file
-	for file in "${files[@]}"; do
-		[[ -f "$file" ]] || continue
-		# A key of the [tools] table: bare, "quoted" or 'quoted', any indent.
-		awk -v t="$tool" -v q="'" '
-			function key(line, k, rest) {
-				if (substr(line, 1, length(k)) != k) return 0
-				rest = substr(line, length(k) + 1)
-				sub(/^[ \t]+/, "", rest)
-				return substr(rest, 1, 1) == "="
-			}
-			{ line = $0; sub(/^[ \t]+/, "", line) }
-			line ~ /^\[/ { s = line; sub(/[ \t]*(#.*)?$/, "", s); gsub(/[ \t]/, "", s); tools = (s == "[tools]"); next }
-			tools && (key(line, t) || key(line, "\"" t "\"") || key(line, q t q)) { hit = 1; exit }
-			END { exit !hit }
-		' "$file" && return 0
-	done
-	return 1
-}
-
 installed_binary() {
 	if [[ -x "$PI_INSTALL_DIR/omp" ]]; then
 		printf '%s\n' "$PI_INSTALL_DIR/omp"
@@ -349,7 +296,7 @@ install_binary() {
 		return
 	fi
 	command -v curl >/dev/null 2>&1 || error_exit "curl is required"
-	confirm "Download and execute the official oh-my-pi installer?"
+	prompt_confirmation "Download and execute the official oh-my-pi installer?" || error_exit "Cancelled"
 	# Download completely before execution; a failed/partial download must not run.
 	TEMP_DIR="$(mktemp -d)"
 	trap cleanup_temp EXIT
@@ -387,7 +334,7 @@ uninstall_binary() {
 	[[ ! -L "$target" && ! -d "$target" ]] || error_exit "Refusing to remove a symlink/directory at $target"
 	log "Removing $target; configuration and data will be preserved"
 	if [[ "$DRY_RUN" == true ]]; then return; fi
-	confirm "Uninstall the standalone omp binary?"
+	prompt_confirmation "Uninstall the standalone omp binary?" || error_exit "Cancelled"
 	rm -f -- "$target"
 }
 

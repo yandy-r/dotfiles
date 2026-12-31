@@ -8,6 +8,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[CODEX-INSTALL]"
+# Shared logging, prompting, and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly INSTALL_URL="https://chatgpt.com/codex/install.sh"
 readonly NPM_PACKAGE="@openai/codex"
 ACTION="${ACTION:-install}"
@@ -57,23 +60,6 @@ removes only the two package directories, the install-dir symlinks, and the
 PATH blocks the upstream installer appends to shell files (dotfiles manage
 PATH, so those blocks are always stripped again).
 EOF
-}
-
-log() { printf '%s %s\n' "$LOG_PREFIX" "$*" >&2; }
-error_exit() { log "ERROR: $*"; exit 1; }
-
-confirm() {
-	local response
-	if [[ "$FORCE_INSTALL" == true || "${NON_INTERACTIVE:-false}" == true || "${NONINTERACTIVE:-0}" == 1 ]]; then
-		return 0
-	fi
-	[[ -t 0 && -t 1 ]] || error_exit "Set NON_INTERACTIVE=true to approve this action, or use --dry-run"
-	printf '%s %s [y/N]: ' "$LOG_PREFIX" "$1" >&2
-	read -r response
-	case "$response" in
-	[yY] | [yY][eE][sS]) return 0 ;;
-	*) error_exit "Cancelled" ;;
-	esac
 }
 
 parse_args() {
@@ -281,7 +267,7 @@ migrate_foreign_installs() {
 			log "Dry run: npm/pnpm/Bun/Homebrew installs would be removed"
 			return 0
 		fi
-		confirm "Remove npm/pnpm/Bun/Homebrew Codex installs and use the standalone installer instead?"
+		prompt_confirmation "Remove npm/pnpm/Bun/Homebrew Codex installs and use the standalone installer instead?" || error_exit "Cancelled"
 	elif [[ "$DRY_RUN" == true ]]; then
 		return 0
 	fi
@@ -450,7 +436,7 @@ install_codex() {
 				return 0
 			fi
 			command -v curl >/dev/null 2>&1 || error_exit "curl is required"
-			confirm "Download and execute the official Codex installer?"
+			prompt_confirmation "Download and execute the official Codex installer?" || error_exit "Cancelled"
 			download_installer
 			install_daemon
 			cleanup_temp
@@ -480,7 +466,7 @@ install_codex() {
 		log "Dry run: no changes made"
 		return 0
 	fi
-	confirm "Download and execute the official Codex installer?"
+	prompt_confirmation "Download and execute the official Codex installer?" || error_exit "Cancelled"
 	download_installer
 	if [[ "$FORCE_INSTALL" == true ]]; then setup_force_backup; fi
 	if ! env CODEX_NON_INTERACTIVE=true CODEX_INSTALL_DIR="$CODEX_INSTALL_DIR" CODEX_HOME="$CODEX_HOME" PATH="$CODEX_INSTALL_DIR:$PATH" sh "$INSTALLER_SCRIPT" ${release_args[@]+"${release_args[@]}"}; then
@@ -538,7 +524,7 @@ uninstall_codex() {
 		log "Dry run: no changes made"
 		return 0
 	fi
-	confirm "Uninstall the standalone Codex CLI and its app-server daemon?"
+	prompt_confirmation "Uninstall the standalone Codex CLI and its app-server daemon?" || error_exit "Cancelled"
 	# Stop a running daemon before deleting the binary it runs from.
 	if daemon_bin="$(daemon_binary_path)"; then
 		if command -v timeout >/dev/null 2>&1; then

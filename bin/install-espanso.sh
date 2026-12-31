@@ -28,7 +28,12 @@ readonly ESPANSO_WINGET_ID="Espanso.Espanso"
 readonly TERRA_REPO_URL='https://repos.fyralabs.com/terra$releasever'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DOTFILES_DIR="${DOTFILES_DIR:-$(dirname "$SCRIPT_DIR")}"
+# Shared logging, prompting, and platform detection.
+if [[ -n "${DOTFILES_OS:-}" && -n "${DOTFILES_ARCH:-}" ]]; then
+  DOTFILES_NO_AUTO_SETUP=1
+fi
+# shellcheck source=bin/lib/installer.sh
+source "$SCRIPT_DIR/lib/installer.sh"
 
 ACTION="${ACTION:-install}"
 ESPANSO_VERSION="${ESPANSO_VERSION:-latest}"
@@ -76,15 +81,6 @@ macOS) is never touched by --remove.
 EOF
 }
 
-log() {
-  printf '%s %s\n' "$LOG_PREFIX" "$*" >&2
-}
-
-error_exit() {
-  log "ERROR: $1"
-  exit "${2:-1}"
-}
-
 run() {
   if [[ "$DRY_RUN" == "true" ]]; then
     printf '%s DRY-RUN:' "$LOG_PREFIX" >&2
@@ -105,50 +101,24 @@ run_root() {
   fi
 }
 
-is_interactive() {
-  [[ -t 0 ]] && [[ -t 1 ]]
-}
-
-is_non_interactive() {
-  [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]
-}
-
-prompt_confirmation() {
-  local prompt_message="$1"
-  local response
-
-  if is_non_interactive || [[ "$DRY_RUN" == "true" ]]; then
-    return 0
-  fi
-  if ! is_interactive; then
-    log "ERROR: Non-interactive shell detected - cannot prompt for confirmation"
-    log "Set NON_INTERACTIVE=true to proceed automatically"
-    return 1
-  fi
-
-  printf '%s %s [y/N]: ' "$LOG_PREFIX" "$prompt_message" >&2
-  read -r response
-  case "${response:-n}" in
-  [yY] | [yY][eE][sS]) return 0 ;;
-  *) return 1 ;;
-  esac
-}
-
 confirm_or_exit() {
-  prompt_confirmation "$1" || {
+  [[ "$DRY_RUN" == "true" ]] && return 0
+  if ! is_non_interactive && ! is_interactive; then
+    log_error "Non-interactive shell detected - cannot prompt for confirmation"
+    log_error "Set NON_INTERACTIVE=true to proceed automatically"
+    log "Cancelled by user"
+    exit 0
+  fi
+  # FORCE_INSTALL only forces reinstall in this script; it does not auto-approve prompts.
+  FORCE_INSTALL=false prompt_confirmation "$1" || {
     log "Cancelled by user"
     exit 0
   }
 }
 
 load_platform_detection() {
-  if [[ -n "${DOTFILES_OS:-}" ]] && [[ -n "${DOTFILES_ARCH:-}" ]]; then
-    return 0
-  fi
-  local platform_script="$DOTFILES_DIR/common/platform.sh"
-  [[ -f "$platform_script" ]] || error_exit "Platform detection script not found at: $platform_script"
-  # shellcheck source=../common/platform.sh
-  source "$platform_script"
+  DOTFILES_OS="$(installer_os)"
+  DOTFILES_ARCH="$(installer_arch)"
   [[ -n "${DOTFILES_OS:-}" ]] || error_exit "Platform detection failed - DOTFILES_OS not set"
 }
 
@@ -163,13 +133,6 @@ make_temp_dir() {
   [[ -n "$TEMP_DIR" ]] && return 0
   TEMP_DIR="$(mktemp -d)"
   trap 'rm -rf "$TEMP_DIR"' EXIT
-}
-
-is_linux() {
-  case "$DOTFILES_OS" in
-  debian | redhat | arch | suse | linux) return 0 ;;
-  *) return 1 ;;
-  esac
 }
 
 is_amd64() {

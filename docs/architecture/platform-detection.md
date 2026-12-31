@@ -394,11 +394,13 @@ Note that `is_linux` does **not** cover a bare `wsl` result — the same distinc
 
 `bin/` installers do not detect the platform themselves. They source `bin/lib/installer.sh`,
 which loads `common/platform.sh` and adds `installer_os` / `installer_arch` (the canonical
-`DOTFILES_OS` / `DOTFILES_ARCH` tokens) plus the shared `log`, `log_success`, `log_warning`,
-`log_error` and `error_exit` helpers. An installer that needs a tool-specific name, such as a
-release asset's `amd64`, maps those tokens locally instead of calling `uname` again. The one
-exception is `bin/claude-accounts.sh`, which streams itself to remote hosts over `bash -s` and
-so cannot source a sibling file.
+`DOTFILES_OS` / `DOTFILES_ARCH` tokens) plus the shared logging (`log`, `log_success`,
+`log_warning`, `log_error`, `error_exit`), prompting (`is_interactive`, `is_non_interactive`,
+`prompt_confirmation`), system mise lookup (`system_mise_provides`), and shell-config cleanup
+(`cleanup_shell_config_modifications`) helpers. An installer that needs a tool-specific name,
+such as a release asset's `amd64`, maps those tokens locally instead of calling `uname` again.
+The one exception is `bin/claude-accounts.sh`, which streams itself to remote hosts over
+`bash -s` and so cannot source a sibling file.
 
 ### SSH and OSC 52 clipboard detection
 

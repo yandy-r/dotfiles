@@ -9,6 +9,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[AGY-INSTALL]"
+# Shared logging, prompting, platform detection, and system mise lookup.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly DEFAULT_INSTALL_DIR="$HOME/.local/bin"
 AGY_INSTALL_URL="${AGY_INSTALL_URL:-https://antigravity.google/cli/install.sh}"
 ACTION="${ACTION:-install}"
@@ -67,26 +70,6 @@ restored if the installer edits them: these dotfiles manage PATH, and
 EOF
 }
 
-log() { printf '%s %s\n' "$LOG_PREFIX" "$*" >&2; }
-error_exit() {
-	log "ERROR: $*"
-	exit 1
-}
-
-confirm() {
-	local response
-	if [[ "$FORCE_INSTALL" == true || "${NON_INTERACTIVE:-false}" == true || "${NONINTERACTIVE:-0}" == 1 ]]; then
-		return 0
-	fi
-	[[ -t 0 && -t 1 ]] || error_exit "Set NON_INTERACTIVE=true to approve this action, or use --dry-run"
-	printf '%s %s [y/N]: ' "$LOG_PREFIX" "$1" >&2
-	read -r response
-	case "$response" in
-	[yY] | [yY][eE][sS]) return 0 ;;
-	*) error_exit "Cancelled" ;;
-	esac
-}
-
 parse_args() {
 	while (($# > 0)); do
 		case "$1" in
@@ -120,37 +103,6 @@ parse_args() {
 target_path() { printf '%s/agy\n' "$AGY_INSTALL_DIR"; }
 
 # Prints an agy on PATH that is NOT the managed binary (e.g. a Homebrew cask).
-# A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
-# which keeps its agent CLIs auto-updated) already provides the tool through a
-# mise shim: defer to it instead of failing on a "foreign" install.
-system_mise_provides() {
-	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
-	case "$found" in
-	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
-	*) return 1 ;;
-	esac
-	local -a files=("$dir"/*.toml)
-	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
-	local file
-	for file in "${files[@]}"; do
-		[[ -f "$file" ]] || continue
-		# A key of the [tools] table: bare, "quoted" or 'quoted', any indent.
-		awk -v t="$tool" -v q="'" '
-			function key(line, k, rest) {
-				if (substr(line, 1, length(k)) != k) return 0
-				rest = substr(line, length(k) + 1)
-				sub(/^[ \t]+/, "", rest)
-				return substr(rest, 1, 1) == "="
-			}
-			{ line = $0; sub(/^[ \t]+/, "", line) }
-			line ~ /^\[/ { s = line; sub(/[ \t]*(#.*)?$/, "", s); gsub(/[ \t]/, "", s); tools = (s == "[tools]"); next }
-			tools && (key(line, t) || key(line, "\"" t "\"") || key(line, q t q)) { hit = 1; exit }
-			END { exit !hit }
-		' "$file" && return 0
-	done
-	return 1
-}
-
 foreign_agy() {
 	local found
 	found="$(command -v agy 2>/dev/null)" || return 1
@@ -282,7 +234,7 @@ install_binary() {
 	log "Installing agy to $target using the official installer $AGY_INSTALL_URL"
 	if [[ "$DRY_RUN" == true ]]; then return; fi
 	command -v curl >/dev/null 2>&1 || error_exit "curl is required"
-	confirm "Download and execute the official Antigravity CLI installer?"
+	prompt_confirmation "Download and execute the official Antigravity CLI installer?" || error_exit "Cancelled"
 	TEMP_DIR="$(mktemp -d)"
 	trap cleanup EXIT
 	# Turn signals into a normal exit so the EXIT trap restores everything.
@@ -327,7 +279,7 @@ uninstall_binary() {
 	[[ -f "$target" && ! -L "$target" ]] || error_exit "Refusing to remove a symlink/directory at $target"
 	log "Removing $target; configuration and data (~/.gemini) will be preserved"
 	if [[ "$DRY_RUN" == true ]]; then return; fi
-	confirm "Uninstall the Antigravity CLI binary?"
+	prompt_confirmation "Uninstall the Antigravity CLI binary?" || error_exit "Cancelled"
 	rm -f -- "$target"
 }
 

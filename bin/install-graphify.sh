@@ -16,6 +16,9 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[GRAPHIFY-INSTALL]"
+# Shared logging, prompting, and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly PACKAGE_NAME="graphifyy"
 readonly EXECUTABLE="graphify"
 
@@ -74,12 +77,6 @@ touched; run 'graphify uninstall' before --uninstall to remove the skills.
 EOF
 }
 
-log() { printf '%s %s\n' "$LOG_PREFIX" "$*" >&2; }
-error_exit() {
-  log "ERROR: $1"
-  exit "${2:-1}"
-}
-
 run() {
   if [[ "$DRY_RUN" == "true" ]]; then
     printf '%s DRY-RUN:' "$LOG_PREFIX" >&2
@@ -88,20 +85,6 @@ run() {
     return 0
   fi
   "$@"
-}
-
-confirm() {
-  local response
-  if [[ "$DRY_RUN" == "true" || "$FORCE_INSTALL" == "true" || "${NON_INTERACTIVE:-false}" == "true" || "${NONINTERACTIVE:-0}" == "1" ]]; then
-    return 0
-  fi
-  [[ -t 0 && -t 1 ]] || error_exit "Set NON_INTERACTIVE=true or pass --force to approve: $1"
-  printf '%s %s [y/N]: ' "$LOG_PREFIX" "$1" >&2
-  read -r response
-  case "$response" in
-  [yY] | [yY][eE][sS]) return 0 ;;
-  *) return 1 ;;
-  esac
 }
 
 parse_args() {
@@ -209,7 +192,12 @@ pipx_installed() {
 remove_pipx_install() {
   pipx_installed || return 0
   log "Found a pipx install of $PACKAGE_NAME; it shares ~/.local/bin/$EXECUTABLE with uv and shadows the uv tool"
-  if confirm "Uninstall the pipx copy of $PACKAGE_NAME?"; then
+  local prompt="Uninstall the pipx copy of $PACKAGE_NAME?"
+  if [[ "$DRY_RUN" == "true" ]] || is_non_interactive || [[ "$FORCE_INSTALL" == "true" ]]; then
+    run pipx uninstall "$PACKAGE_NAME"
+  elif ! is_interactive; then
+    error_exit "Set NON_INTERACTIVE=true or pass --force to approve: $prompt"
+  elif prompt_confirmation "$prompt"; then
     run pipx uninstall "$PACKAGE_NAME"
   else
     log "WARNING: keeping the pipx install; '$EXECUTABLE' on PATH may not be the uv tool"

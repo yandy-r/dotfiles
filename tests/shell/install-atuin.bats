@@ -24,7 +24,6 @@ run_installer() {
 			builtin command "$@"
 		}
 		install_atuin() { echo "CLI install requested"; }
-		configure_atuin() { :; }
 		import_existing_history() { :; }
 		curl() {
 			echo "Desktop download requested" >&2
@@ -112,4 +111,10 @@ platform_of() {
 	[[ "$output" == *"Install the Atuin CLI by default"* ]]
 	[[ "$output" == *"--desktop"*"Also attempt to install the desktop application"* ]]
 	[[ "$output" != *"CLI install requested"* ]]
+}
+
+@test "Atuin does not write a default config.toml (managed by dotf link)" {
+	run_installer
+	[[ "$status" -eq 0 ]] || fail "status $status: $output"
+	[[ ! -e "$BATS_TEST_TMPDIR/.config/atuin/config.toml" ]] || fail "install-atuin.sh created config.toml"
 }

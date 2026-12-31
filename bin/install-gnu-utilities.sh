@@ -11,14 +11,15 @@
 set -euo pipefail
 
 readonly LOG_PREFIX="[GNU-UTILS]"
+# Shared logging and platform detection.
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 
 # The GNU formulae the shell layer expects on macOS (g-prefixed binaries).
 readonly GNU_FORMULAE=(
     coreutils findutils gnu-tar gnu-sed gawk grep make
     diffutils gzip less wget bash
 )
-
-log() { echo "${LOG_PREFIX} $*" >&2; }
 
 main() {
     if [[ "$(uname -s)" != "Darwin" ]]; then
