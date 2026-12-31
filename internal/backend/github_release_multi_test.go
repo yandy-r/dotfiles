@@ -16,7 +16,7 @@ import (
 
 var multiInfo = platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
 
-// multiFixture is a backend with temp install, receipt and cache dirs, and a
+// multiFixture is a backend with temp install and receipt dirs, and a
 // package whose archive is served locally. Tests using it are not parallel: it
 // swaps the package-level httpGet.
 type multiFixture struct {
@@ -50,7 +50,6 @@ func newMultiFixture(t *testing.T, files map[string]string) *multiFixture {
 	f.b = newGitHubReleaseBackend(f.fake, nil)
 	f.b.installDir = func() (string, error) { return f.binDir, nil }
 	f.b.receipts = tempReceipts(t)
-	f.b.hashCache = tempHashCache(t)
 	f.pkg = manifest.Package{
 		Name: "uv", Backend: manifest.BackendGitHubRelease, Repo: "owner/uv", Tag: "v1.0.0",
 		Asset: "uv.tar.gz", Binary: "uv", ExtraBinaries: []string{"uvx"}, SHA256: sha256Hex(archive),
@@ -230,18 +229,19 @@ func TestGitHubRelease_ExtraBinaries_State(t *testing.T) {
 }
 
 func TestGitHubRelease_ExtraBinaries_Adopt(t *testing.T) {
-	t.Run("all match, then from cache", func(t *testing.T) {
+	t.Run("all match", func(t *testing.T) {
 		f := newMultiFixture(t, uvArchive)
 		for name, body := range uvInstalled {
 			f.write(t, name, body)
 		}
-		for i := range 2 {
-			if res, err := f.b.adopt(f.pkg, multiInfo); err != nil || res.Status != AdoptAdopted {
-				t.Fatalf("adopt() #%d = %+v, %v; want adopted", i+1, res, err)
-			}
+		if res, err := f.b.adopt(f.pkg, multiInfo); err != nil || res.Status != AdoptAdopted {
+			t.Fatalf("adopt() = %+v, %v; want adopted", res, err)
 		}
 		if f.downloads != 1 {
-			t.Errorf("downloads = %d, want 1 (second adopt uses the hash cache)", f.downloads)
+			t.Errorf("downloads = %d, want 1", f.downloads)
+		}
+		if _, ok, _ := f.b.receipts.read("uv"); !ok {
+			t.Error("adopt did not record a receipt")
 		}
 	})
 
@@ -249,11 +249,9 @@ func TestGitHubRelease_ExtraBinaries_Adopt(t *testing.T) {
 		f := newMultiFixture(t, uvArchive)
 		f.write(t, "uv", uvInstalled["uv"])
 		f.write(t, "uvx", "tampered")
-		for i := range 2 { // downloaded, then cached
-			res, err := f.b.adopt(f.pkg, multiInfo)
-			if err != nil || res.Status != AdoptMismatch || !strings.Contains(res.Reason, `"uvx"`) {
-				t.Fatalf("adopt() #%d = %+v, %v; want a uvx mismatch", i+1, res, err)
-			}
+		res, err := f.b.adopt(f.pkg, multiInfo)
+		if err != nil || res.Status != AdoptMismatch || !strings.Contains(res.Reason, `"uvx"`) {
+			t.Fatalf("adopt() = %+v, %v; want a uvx mismatch", res, err)
 		}
 		if _, ok, _ := f.b.receipts.read("uv"); ok {
 			t.Error("mismatch recorded a receipt")

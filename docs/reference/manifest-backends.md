@@ -287,8 +287,7 @@ installs in one command, without sudo and without replacing binaries. Bare
 to `--intent`, `--only`, or positional names):
 
 - `github-release`: hashes `~/.local/bin/<binary>` (and any `extra_binaries`) against the locked or inline sha256
-  directly for bare executables (no download), checks the extracted-binary hash cache under
-  `$XDG_CACHE_HOME/dotf/extract-hashes/`, or verifies and extracts the pinned archive in
+  directly for bare executables (no download), or verifies and extracts the pinned archive in
   a temp dir and compares the extracted binary's sha256. On a match, writes the receipt
   without replacing the binary (`adopted`); on a mismatch, leaves the binary untouched
   (`mismatch`).
