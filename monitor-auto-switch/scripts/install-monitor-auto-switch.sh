@@ -14,7 +14,6 @@ REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 REPO_ACPI_DIR="${REPO_ROOT}/acpi"
 DEST_DIR="/etc/acpi"
 EVENTS_DIR="/etc/acpi/events"
-LOG_FILE="/var/log/lid-events.log"
 NO_RESTART=0
 DRY_RUN=0
 
@@ -130,14 +129,6 @@ EOF
 }
 
 post_install() {
-  # Ensure log file exists and is writable by both root and user sessions
-  if [ "$DRY_RUN" = 1 ]; then
-    say "Would touch $LOG_FILE and chmod 666"
-  else
-    touch "$LOG_FILE"
-    chmod 666 "$LOG_FILE" || true
-  fi
-
   if [ "$NO_RESTART" = 1 ]; then
     say "Skipping acpid restart (--no-restart)"
   else
