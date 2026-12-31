@@ -72,7 +72,7 @@ func defaultReceiptDir() (string, error) {
 // path is the receipt file for the named package. The name becomes a
 // file name, so anything that could escape the receipt directory is rejected.
 func (s receiptStore) path(name string) (string, error) {
-	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`+"\x00") {
+	if !isPlainFilename(name) {
 		return "", fmt.Errorf("receipt: invalid package name %q", name)
 	}
 	dir, err := s.root()
@@ -190,11 +190,10 @@ func (s receiptStore) write(rec Receipt) error {
 // directory) only warns: failing here would report a working install as
 // failed and fail every package that requires it, while a missing receipt
 // merely degrades the next probe to "unknown".
-func (s receiptStore) record(rec Receipt) error {
+func (s receiptStore) record(rec Receipt) {
 	if err := s.write(rec); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "dotf: warning: installed %q but could not record its receipt: %v\n", rec.Package, err)
 	}
-	return nil
 }
 
 // remove deletes the receipt for name; a missing one is not an error.
@@ -211,11 +210,10 @@ func (s receiptStore) remove(name string) error {
 
 // forget removes the receipt after a successful remove. Like record, a
 // failure only warns: the package is already gone.
-func (s receiptStore) forget(name string) error {
+func (s receiptStore) forget(name string) {
 	if err := s.remove(name); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "dotf: warning: removed %q but could not delete its receipt: %v\n", name, err)
 	}
-	return nil
 }
 
 // location is what a backend knows about where an installed package lives.

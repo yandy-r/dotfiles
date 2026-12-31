@@ -39,7 +39,7 @@ type MissingPkgNameError struct {
 
 // Error implements the error interface.
 func (e *MissingPkgNameError) Error() string {
-	return fmt.Sprintf("backend/pkg: package %q: no name for package manager %q", e.Package, e.PkgMgr)
+	return fmt.Sprintf("backend: package %q: no name for package manager %q", e.Package, e.PkgMgr)
 }
 
 // UnsupportedPkgMgrError is returned when info.PkgMgr is not handled by

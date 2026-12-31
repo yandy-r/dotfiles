@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 
+	"github.com/yandy-r/dotfiles/internal/backend"
 	"github.com/yandy-r/dotfiles/internal/httpx"
 )
 
@@ -91,7 +91,7 @@ func fetchReleaseTag(apiURL string, listMode bool) (tag string, status int, err 
 		return "", 0, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	if tok := githubToken(); tok != "" {
+	if tok := backend.GitHubToken(); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 
@@ -125,14 +125,4 @@ func fetchReleaseTag(apiURL string, listMode bool) (tag string, status int, err 
 		return "", resp.StatusCode, fmt.Errorf("decode release: %w", decErr)
 	}
 	return release.TagName, resp.StatusCode, nil
-}
-
-// githubToken returns the GitHub API token from the environment, preferring
-// GITHUB_TOKEN over GH_TOKEN (matching bootstrap.sh and internal/backend). Empty
-// when neither is set (unauthenticated).
-func githubToken() string {
-	if t := os.Getenv("GITHUB_TOKEN"); t != "" {
-		return t
-	}
-	return os.Getenv("GH_TOKEN")
 }

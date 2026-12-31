@@ -90,7 +90,8 @@ func (b *gitCloneBackend) Install(pkg manifest.Package, _ platform.Info) error {
 		return err
 	}
 
-	return b.receipts.record(gitCloneReceipt(pkg))
+	b.receipts.record(gitCloneReceipt(pkg))
+	return nil
 }
 
 // gitCloneReceipt is the receipt for a clone of pkg at its declared ref.
@@ -170,7 +171,8 @@ func (b *gitCloneBackend) Update(pkg manifest.Package, _ platform.Info) error {
 			return err
 		}
 	}
-	return b.receipts.record(gitCloneReceipt(pkg))
+	b.receipts.record(gitCloneReceipt(pkg))
+	return nil
 }
 
 // checkOwnWorkTree fails unless git reports dest itself as the top level of

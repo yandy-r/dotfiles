@@ -24,12 +24,22 @@ import (
 // httptest.Server. httpx owns the timeouts, redirect policy and cancellation.
 var httpGet = httpx.Get
 
-// fetchVerifyFile downloads url to a mode-0600 temp file, streaming through
-// io.TeeReader so the hasher sees every byte, and verifies the SHA-256 digest
-// when wantSHA256 is non-empty (empty skips the check). It performs NO
-// extraction; the caller removes the returned path.
+// fetchVerifyFile downloads url via httpGet using FetchVerifyFile.
 func fetchVerifyFile(url, wantSHA256, dir, name string) (string, error) {
-	resp, err := httpGet(url)
+	return FetchVerifyFile(httpGet, url, wantSHA256, dir, name)
+}
+
+// FetchVerifyFile downloads url using get (defaulting to httpx.Get when nil)
+// to a mode-0600 temp file in dir matching name, streaming through
+// io.TeeReader so the hasher sees every byte, and verifies the SHA-256 digest
+// when wantSHA256 is non-empty (empty skips the check — callers that must fail
+// closed MUST reject an empty wantSHA256 before calling this). It performs NO
+// extraction; the caller removes the returned path.
+func FetchVerifyFile(get func(string) (*http.Response, error), url, wantSHA256, dir, name string) (string, error) {
+	if get == nil {
+		get = httpx.Get
+	}
+	resp, err := get(url)
 	if err != nil {
 		return "", fmt.Errorf("download %q: %w", url, err)
 	}

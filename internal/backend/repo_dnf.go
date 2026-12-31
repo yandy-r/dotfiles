@@ -36,7 +36,7 @@ const dnfRepoMarker = "# Managed by dotf (repo backend); delete this line to kee
 func (b *repoBackend) installDNF(pkg manifest.Package, info platform.Info) error {
 	dnfName, ok := pkg.Names[string(platform.PkgMgrDNF)]
 	if !ok || dnfName == "" {
-		return &MissingPackageNameError{Package: pkg.Name, PkgMgr: platform.PkgMgrDNF}
+		return &MissingPkgNameError{Package: pkg.Name, PkgMgr: platform.PkgMgrDNF}
 	}
 
 	repo := pkg.DNFRepo

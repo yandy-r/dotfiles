@@ -134,7 +134,7 @@ func TestFont_RemoveStaleFontDir_Guards(t *testing.T) {
 	b, dir := newFontTest(t, "")
 	writeFontDir(t, dir, "Mono")
 
-	for _, old := range []string{"", ".", "..", "../Mono", "sub/Mono", "/Mono"} {
+	for _, old := range []string{"", ".", "..", "/", "../Mono", "sub/Mono", "/Mono"} {
 		b.removeStaleFontDir(dir, "mono", old, "MonoNL")
 		if _, err := os.Stat(filepath.Join(dir, "Mono", "a.ttf")); err != nil {
 			t.Errorf("removeStaleFontDir(%q) removed the fonts directory contents: %v", old, err)
@@ -143,5 +143,33 @@ func TestFont_RemoveStaleFontDir_Guards(t *testing.T) {
 	b.removeStaleFontDir(dir, "mono", "Mono", "MonoNL")
 	if _, err := os.Stat(filepath.Join(dir, "Mono")); !os.IsNotExist(err) {
 		t.Errorf("removeStaleFontDir(Mono) left directory (stat err = %v)", err)
+	}
+}
+
+// TestFont_RemoveStaleFontDir_UnlinksSymlinkWithoutFollowing proves
+// os.RemoveAll drops a symlink in the fonts directory without touching what it
+// points to outside the fonts directory.
+func TestFont_RemoveStaleFontDir_UnlinksSymlinkWithoutFollowing(t *testing.T) {
+	b, dir := newFontTest(t, "")
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(outside, "keep.ttf")
+	if err := os.WriteFile(keep, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "Mono")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+
+	b.removeStaleFontDir(dir, "mono", "Mono", "MonoNL")
+
+	if _, err := os.Lstat(link); !os.IsNotExist(err) {
+		t.Errorf("symlink %q still present (lstat err = %v)", link, err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Errorf("symlink target file %q was removed: %v", keep, err)
 	}
 }

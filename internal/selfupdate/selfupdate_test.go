@@ -265,6 +265,20 @@ func TestLatestRelease_SendsBearerToken(t *testing.T) {
 	}
 }
 
+func TestDownloadVerifyExtract_RejectsEmptyChecksum(t *testing.T) {
+	orig := httpGet
+	httpGet = func(string) (*http.Response, error) {
+		t.Fatal("downloaded despite empty wantSHA")
+		return nil, nil
+	}
+	t.Cleanup(func() { httpGet = orig })
+
+	err := downloadVerifyExtract("yandy-r/dotfiles", "v0.2.0", "dotf_linux_amd64.tar.gz", "", t.TempDir())
+	if err == nil {
+		t.Fatal("downloadVerifyExtract(empty wantSHA) = nil, want fail-closed error")
+	}
+}
+
 // --- Run: end-to-end replace -------------------------------------------------
 
 func TestRun_ReplaceUpdatesBinaryAndPreservesMode(t *testing.T) {

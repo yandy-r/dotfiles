@@ -50,6 +50,15 @@ func TestResolveArtifactLocked_StaleRow(t *testing.T) {
 			wantErr: "locked at v0.64.1 but the manifest pins v0.70.0; run `dotf lock`",
 		},
 		{
+			name: "tag bump on a pinned package locked only for another platform still fails closed",
+			pkg:  repoPkg,
+			lp: lockfile.LockedPackage{
+				Name: "tool", Backend: string(manifest.BackendPkgURL), Tag: "v0.64.1",
+				Artifacts: []lockfile.Artifact{{OS: "darwin", Arch: "arm64", Asset: "tool_0.64.1.rpm", SHA256: lockedSHA}},
+			},
+			wantErr: "locked at v0.64.1 but the manifest pins v0.70.0; run `dotf lock`",
+		},
+		{
 			name:    "tag bump on an unpinned package follows the manifest",
 			pkg:     withClass(repoPkg, manifest.ClassRolling),
 			lp:      repoLock,

@@ -52,18 +52,16 @@ func releaseTokens(info platform.Info) (osToken, archToken string) {
 //
 // When the lock carries an artifact for (pkg.Name, host tokens) it downloads
 // the LOCKED asset from the LOCKED tag and verifies the LOCKED sha256,
-// overriding the manifest. On a lock miss it routes through resolveAsset — the
-// SAME resolver that records lock entries — which resolves the asset (explicit
-// template or auto-detected) and its checksum (per-target map, inline, or
-// sidecar). A Pinnable package that resolves no checksum fails fast, before any
-// download.
+// overriding the manifest. On a lock miss it routes through
+// resolveGitHubArtifact — the SAME resolver that records lock entries — which
+// resolves the asset (explicit template or auto-detected) and its checksum
+// (per-target map, inline, or sidecar). A Pinnable package that resolves no
+// checksum fails fast, before any download.
 func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info) error {
-	tag, asset, wantSHA, err := b.resolveInstallCoords(pkg, info)
+	a, err := b.resolveInstallCoords(pkg, info)
 	if err != nil {
 		return err
 	}
-
-	downloadURL := githubReleaseURL(pkg.Repo, tag, asset)
 
 	stagingDir, err := os.MkdirTemp("", "dotf-ghr-*")
 	if err != nil {
@@ -71,7 +69,7 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 	}
 	defer func() { _ = os.RemoveAll(stagingDir) }()
 
-	if err := fetchVerifyExtract(downloadURL, wantSHA, stagingDir, asset); err != nil {
+	if err := fetchVerifyExtract(a.URL, a.SHA256, stagingDir, a.Asset); err != nil {
 		return err
 	}
 
@@ -88,40 +86,26 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 		return err
 	}
 
-	return b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: tag, SHA256: wantSHA, Asset: asset})
+	b.receipts.record(Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: a.Tag, SHA256: a.SHA256, Asset: a.Asset})
+	return nil
 }
 
-// resolveInstallCoords resolves the concrete release coordinates (tag, asset,
-// expected archive sha256) Install/Adopt/UpdateOrAdopt verify and download.
-func (b *githubReleaseBackend) resolveInstallCoords(pkg manifest.Package, info platform.Info) (tag, asset, wantSHA string, err error) {
+// resolveInstallCoords resolves the concrete release coordinates (URL, tag,
+// asset, expected archive sha256) Install/Adopt/UpdateOrAdopt verify and
+// download, delegating to the shared resolveArtifactLocked.
+func (b *githubReleaseBackend) resolveInstallCoords(pkg manifest.Package, info platform.Info) (artifact, error) {
 	if err := validateGitHubRepo(pkg.Repo); err != nil {
-		return "", "", "", err
+		return artifact{}, err
 	}
-
-	osToken, archToken := releaseTokens(info)
-	if art, lockedTag, ok := b.lockedArtifact(pkg, osToken, archToken); ok {
-		asset = art.Asset
-		wantSHA = art.SHA256
-		tag = lockedTag
-	} else if stale, ok := b.staleLockTag(pkg); ok && lockfile.Pinnable(pkg) {
-		// The lock froze this pinned package at another tag. Its checksum
-		// cannot vouch for the new release, and a same-origin sidecar is a
-		// weaker anchor than the lock it replaces, so fail closed.
-		return "", "", "", fmt.Errorf("pinned artifact %q is locked at %s but the manifest pins %s; run `dotf lock`", pkg.Name, stale, pkg.Tag)
-	} else {
-		ra, err := b.resolveAsset(pkg, info)
-		if err != nil {
-			return "", "", "", err
-		}
-		asset = ra.Asset
-		tag = ra.Tag
-		wantSHA = ra.SHA256
+	a, err := resolveArtifactLocked(pkg, info, nil, b.lock)
+	if err != nil {
+		return artifact{}, err
 	}
-
-	if lockfile.Pinnable(pkg) && wantSHA == "" {
-		return "", "", "", pinnedNoChecksumErr(pkg.Name, osToken, archToken)
+	if lockfile.Pinnable(pkg) && a.SHA256 == "" {
+		osToken, archToken := releaseTokens(info)
+		return artifact{}, pinnedNoChecksumErr(pkg.Name, osToken, archToken)
 	}
-	return tag, asset, wantSHA, nil
+	return a, nil
 }
 
 func (b *githubReleaseBackend) canAdopt(pkg manifest.Package, _ platform.Info) bool {
@@ -155,11 +139,11 @@ func (b *githubReleaseBackend) updateOrAdopt(pkg manifest.Package, info platform
 // returns AdoptMismatch (replaceOnMismatch=false) or replaces the binaries from
 // the already-extracted staging tree in a single pass (replaceOnMismatch=true).
 func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platform.Info, replaceOnMismatch bool) (adopted bool, reason string, err error) {
-	tag, asset, wantSHA, err := b.resolveInstallCoords(pkg, info)
+	a, err := b.resolveInstallCoords(pkg, info)
 	if err != nil {
 		return false, "", err
 	}
-	if wantSHA == "" {
+	if a.SHA256 == "" {
 		if !replaceOnMismatch {
 			return false, "", &ActionUnsupportedError{Action: ActionAdopt, Backend: manifest.BackendGitHubRelease, Package: pkg.Name}
 		}
@@ -171,7 +155,7 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 	if err != nil {
 		return false, "", err
 	}
-	rec := Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: tag, SHA256: wantSHA, Asset: asset}
+	rec := Receipt{Package: pkg.Name, Backend: manifest.BackendGitHubRelease, Version: a.Tag, SHA256: a.SHA256, Asset: a.Asset}
 	adopt := func() (bool, string, error) {
 		if err := b.receipts.write(rec); err != nil {
 			return false, "", err
@@ -192,20 +176,19 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 	// detectFormat(dest) == "binary" (matching fetchVerifyExtract) so an
 	// archive placed at dest never passes as an installed executable. A
 	// bare asset holds one binary, so it cannot vouch for extras.
-	if len(targets) == 1 && len(installed) == 1 && strings.EqualFold(installed[targets[0]], wantSHA) {
+	if len(targets) == 1 && len(installed) == 1 && strings.EqualFold(installed[targets[0]], a.SHA256) {
 		if format, fmtErr := detectFormat(filepath.Join(installDir, targets[0])); fmtErr == nil && format == "binary" {
 			return adopt()
 		}
 	}
 
-	downloadURL := githubReleaseURL(pkg.Repo, tag, asset)
 	stagingDir, err := os.MkdirTemp("", "dotf-ghr-*")
 	if err != nil {
 		return false, "", fmt.Errorf("create staging directory: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(stagingDir) }()
 
-	if err := fetchVerifyExtract(downloadURL, wantSHA, stagingDir, asset); err != nil {
+	if err := fetchVerifyExtract(a.URL, a.SHA256, stagingDir, a.Asset); err != nil {
 		return false, "", err
 	}
 
@@ -234,13 +217,14 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 		return adopt()
 	}
 	if !replaceOnMismatch {
-		return false, fmt.Sprintf("installed binary %q does not match pinned %s", differs, tag), nil
+		return false, fmt.Sprintf("installed binary %q does not match pinned %s", differs, a.Tag), nil
 	}
 
 	if err := installReleaseBinaries(binaries, installDir); err != nil {
 		return false, "", err
 	}
-	return false, "", b.receipts.record(rec)
+	b.receipts.record(rec)
+	return false, "", nil
 }
 
 // hashInstalled returns the SHA-256 of each target that is a regular file in
@@ -287,47 +271,6 @@ func (b *githubReleaseBackend) Update(pkg manifest.Package, info platform.Info) 
 	return b.Install(pkg, info)
 }
 
-// lockedArtifact returns the lock's artifact for this host and the tag it was
-// locked at. A lock row whose tag differs from the manifest tag is stale — the
-// manifest was bumped without re-running `dotf lock` — and is not returned, so
-// the old locked release is never silently reinstalled over the bump (Install
-// fails closed for a pinned package; see staleLockTag). A row with no recorded
-// tag predates tag tracking and is honored as before.
-func (b *githubReleaseBackend) lockedArtifact(pkg manifest.Package, osToken, archToken string) (lockfile.Artifact, string, bool) {
-	art, ok := b.lock.Artifact(pkg.Name, osToken, archToken)
-	if !ok {
-		return lockfile.Artifact{}, "", false
-	}
-	tag := pkg.Tag
-	if lp, ok := b.lock.Package(pkg.Name); ok && lp.Tag != "" {
-		if pkg.Tag != "" && lp.Tag != pkg.Tag {
-			return lockfile.Artifact{}, "", false
-		}
-		tag = lp.Tag
-	}
-	return art, tag, true
-}
-
-// offlineChecksum is the checksum resolveChecksum would pick without the
-// network: the per-target checksums entry, else the inline sha256. A sidecar
-// (checksums_asset) needs a download, so it yields "".
-func offlineChecksum(pkg manifest.Package, info platform.Info) string {
-	if sum, ok := pkg.Checksums[targetKey(info)]; ok {
-		return sum
-	}
-	return pkg.SHA256
-}
-
-// staleLockTag reports the tag a stale lock row froze pkg at, when the lock
-// carries pkg at a tag other than the manifest's.
-func (b *githubReleaseBackend) staleLockTag(pkg manifest.Package) (string, bool) {
-	lp, ok := b.lock.Package(pkg.Name)
-	if !ok || lp.Tag == "" || pkg.Tag == "" || lp.Tag == pkg.Tag {
-		return "", false
-	}
-	return lp.Tag, true
-}
-
 var (
 	_ Backend       = (*githubReleaseBackend)(nil)
 	_ Updater       = (*githubReleaseBackend)(nil)
@@ -369,13 +312,12 @@ func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (
 		return PackageState{State: StateMissing}, err
 	}
 
-	osToken, archToken := releaseTokens(info)
 	want := receiptPin{
 		Version: pkg.Tag,
 		SHA256:  offlineChecksum(pkg, info),
 		Asset:   templateGitHubAsset(pkg.Asset, info),
 	}
-	if art, lockedTag, ok := b.lockedArtifact(pkg, osToken, archToken); ok {
+	if art, lockedTag, ok := lockedArtifact(pkg, info, b.lock); ok {
 		want = receiptPin{Version: lockedTag, SHA256: art.SHA256, Asset: art.Asset}
 	}
 
@@ -398,70 +340,43 @@ func (b *githubReleaseBackend) state(pkg manifest.Package, info platform.Info) (
 	return ps, nil
 }
 
-// recheckSidecar implements sidecarProber through resolveAsset, the resolver
-// Install uses on a lock miss. A locked artifact or a checksum in the manifest
-// already decided the state, so neither fetches anything.
+// recheckSidecar implements sidecarProber through resolveGitHubArtifact, the
+// resolver Install uses on a lock miss. A locked artifact or a checksum in the
+// manifest already decided the state, so neither fetches anything.
 func (b *githubReleaseBackend) recheckSidecar(pkg manifest.Package, info platform.Info, current PackageState) (PackageState, error) {
-	osToken, archToken := releaseTokens(info)
-	if _, _, locked := b.lockedArtifact(pkg, osToken, archToken); locked || pkg.ChecksumsAsset == "" || offlineChecksum(pkg, info) != "" {
+	if _, _, locked := lockedArtifact(pkg, info, b.lock); locked || pkg.ChecksumsAsset == "" || offlineChecksum(pkg, info) != "" {
 		return current, nil
 	}
-	ra, err := b.resolveAsset(pkg, info)
+	a, err := resolveGitHubArtifact(pkg, info, nil)
 	if err != nil {
 		return PackageState{}, err
 	}
 	// Only a package at dotf's own location reads as current.
-	return b.receipts.state(pkg, receiptPin{Version: ra.Tag, SHA256: ra.SHA256, Asset: ra.Asset}, locOwned), nil
+	return b.receipts.state(pkg, receiptPin{Version: a.Tag, SHA256: a.SHA256, Asset: a.Asset}, locOwned), nil
 }
 
-// resolvedAsset is the outcome of resolving a github-release package for one
-// host: the repo/tag coordinates, the concrete asset filename (explicit or
-// auto-detected), and its expected sha256 (per-target map, inline, or sidecar).
-// Install downloads it; resolve freezes it into a lockfile.Artifact.
-type resolvedAsset struct {
-	// Tag is the release tag to download from.
-	Tag string
-
-	// Asset is the resolved release asset filename.
-	Asset string
-
-	// SHA256 is the expected checksum, or "" when no source resolves one (the
-	// caller applies the Pinnable fail-closed rule).
-	SHA256 string
-}
-
-// resolveAsset resolves pkg for info into concrete download coordinates via the
-// shared resolveGitHubArtifact, the SINGLE resolver both the lock-record path
-// (resolve) and the lock-miss install path route through.
-func (b *githubReleaseBackend) resolveAsset(pkg manifest.Package, info platform.Info) (resolvedAsset, error) {
-	a, err := resolveGitHubArtifact(pkg, info, nil)
-	if err != nil {
-		return resolvedAsset{}, err
-	}
-	return resolvedAsset{Tag: pkg.Tag, Asset: a.Asset, SHA256: a.SHA256}, nil
-}
-
-// resolve records a frozen Artifact for target by routing through resolveAsset —
-// the SAME resolver Install uses — so a recorded artifact always matches the
-// verify-time lookup. It records the DECLARED/sidecar
-// sha256 without a full asset download. A target no checksum source covers is
-// an error, so `dotf lock` records a per-target failure instead of an empty sha.
+// resolve records a frozen Artifact for target by routing through
+// resolveGitHubArtifact — the SAME resolver Install uses on a lock miss — so a
+// recorded artifact always matches the verify-time lookup. It records the
+// DECLARED/sidecar sha256 without a full asset download. A target no checksum
+// source covers is an error, so `dotf lock` records a per-target failure
+// instead of an empty sha.
 func (b *githubReleaseBackend) resolve(pkg manifest.Package, target platform.Info) (lockfile.Artifact, error) {
-	ra, err := b.resolveAsset(pkg, target)
+	a, err := resolveGitHubArtifact(pkg, target, nil)
 	if err != nil {
 		return lockfile.Artifact{}, err
 	}
 
 	osToken, archToken := releaseTokens(target)
-	if ra.SHA256 == "" {
+	if a.SHA256 == "" {
 		return lockfile.Artifact{}, unresolvedChecksumErr(pkg.Name, osToken, archToken)
 	}
 	return lockfile.Artifact{
 		OS:     osToken,
 		Arch:   archToken,
-		Asset:  ra.Asset,
+		Asset:  a.Asset,
 		Binary: binaryName(pkg),
-		SHA256: ra.SHA256,
+		SHA256: a.SHA256,
 	}, nil
 }
 
