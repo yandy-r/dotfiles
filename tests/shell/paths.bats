@@ -66,6 +66,10 @@ assert_cleaned() {
 		/opt/homebrew/sbin:/opt/homebrew/bin:/Users/tester/.local/bin:/usr/local/bin:/usr/bin:/bin:/Users/tester/Library/Python/3.13/bin
 }
 
+@test "macos: drops old Python user bins" {
+	assert_cleaned macos '$H/Library/Python/3.9/bin:$H/Library/Python/3.8/bin:$H/Library/Python/3.7/bin:/usr/bin' /usr/bin
+}
+
 @test "nix removal applies on macOS too" {
 	assert_cleaned macos '$H/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/usr/bin' /usr/bin
 }

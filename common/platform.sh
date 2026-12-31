@@ -339,38 +339,6 @@ has_command() {
 }
 
 # ================================================================
-# PATH HELPERS
-# ================================================================
-# Functions for safe PATH manipulation. Prevents duplicates and
-# validates directory existence before adding to PATH.
-
-# Add directory to PATH if it exists and is not already present
-# Args: $1 = path, $2 = position ("start" or "end", default: "end")
-# Usage: add_to_path "/usr/local/bin" "start"
-add_to_path() {
-    local new_path="$1"
-    local position="${2:-end}"  # start or end
-    
-    if [[ -d "$new_path" ]] && [[ ":$PATH:" != *":$new_path:"* ]]; then
-        if [[ "$position" == "start" ]]; then
-            export PATH="$new_path:$PATH"
-        else
-            export PATH="$PATH:$new_path"
-        fi
-    fi
-}
-
-# Add to PATH at start if directory exists
-prepend_path() {
-    add_to_path "$1" "start"
-}
-
-# Add to PATH at end if directory exists
-append_path() {
-    add_to_path "$1" "end"
-}
-
-# ================================================================
 # PLATFORM-SPECIFIC SETTINGS
 # ================================================================
 # Functions that return platform-appropriate commands for common

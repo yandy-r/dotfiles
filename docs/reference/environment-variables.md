@@ -156,11 +156,11 @@ fi
 
 Variables controlling output pagination.
 
-| Variable   | Default                                         | Fallback            | Description    |
-| ---------- | ----------------------------------------------- | ------------------- | -------------- |
-| `PAGER`    | `bat --paging=always` (or `batcat`)             | `less` -> `more`    | Default pager  |
-| `MANPAGER` | `col -bx` through `bat` or `batcat`             | `less -X` -> `more` | Man page pager |
-| `LESS`     | `-R -F -X`                                      | N/A                 | Less options   |
+| Variable   | Default                             | Fallback            | Description    |
+| ---------- | ----------------------------------- | ------------------- | -------------- |
+| `PAGER`    | `bat --paging=always` (or `batcat`) | `less` -> `more`    | Default pager  |
+| `MANPAGER` | `col -bx` through `bat` or `batcat` | `less -X` -> `more` | Man page pager |
+| `LESS`     | `-R -F -X`                          | N/A                 | Less options   |
 
 `bat` is preferred over `batcat`. `PAGER` is `<cmd> --paging=always`.
 `setup_modern_alternatives` then sets `MANPAGER` to
@@ -253,13 +253,12 @@ Variables for programming language environments.
 
 ### Go
 
-| Variable      | Default                           | Description                                                         |
-| ------------- | --------------------------------- | ------------------------------------------------------------------- |
-| `GOPATH`      | `$HOME/go`                        | Go workspace (an existing `~/dev/go` is kept when `~/go` is absent) |
-| `GOBIN`       | `$GOPATH/bin`                     | Go binary directory                                                 |
-| `GO111MODULE` | `on`                              | Enable Go modules                                                   |
-| `GOPROXY`     | `https://proxy.golang.org,direct` | Module proxy                                                        |
-| `GOSUMDB`     | `sum.golang.org`                  | Checksum database                                                   |
+| Variable  | Default                           | Description                                                         |
+| --------- | --------------------------------- | ------------------------------------------------------------------- |
+| `GOPATH`  | `$HOME/go`                        | Go workspace (an existing `~/dev/go` is kept when `~/go` is absent) |
+| `GOBIN`   | `$GOPATH/bin`                     | Go binary directory                                                 |
+| `GOPROXY` | `https://proxy.golang.org,direct` | Module proxy                                                        |
+| `GOSUMDB` | `sum.golang.org`                  | Checksum database                                                   |
 
 ### Rust
 
@@ -350,11 +349,9 @@ Variables for Kubernetes tools.
 
 Variables for Docker and container tools.
 
-| Variable                   | Default | Description               |
-| -------------------------- | ------- | ------------------------- |
-| `DOCKER_BUILDKIT`          | `1`     | Enable BuildKit           |
-| `COMPOSE_DOCKER_CLI_BUILD` | `1`     | Use Docker CLI for builds |
-| `DOCKER_SCAN_SUGGEST`      | `false` | Disable scan suggestions  |
+| Variable          | Default | Description     |
+| ----------------- | ------- | --------------- |
+| `DOCKER_BUILDKIT` | `1`     | Enable BuildKit |
 
 ---
 
@@ -404,11 +401,11 @@ Variables for specific CLI tools.
 
 ### FZF (Fuzzy Finder)
 
-| Variable              | Default                                                           | Description            |
-| --------------------- | ----------------------------------------------------------------- | ---------------------- |
-| `FZF_DEFAULT_OPTS`    | `--height 40% --layout=reverse --border --inline-info`            | Default FZF options    |
+| Variable              | Default                                                                         | Description            |
+| --------------------- | ------------------------------------------------------------------------------- | ---------------------- |
+| `FZF_DEFAULT_OPTS`    | `--height 40% --layout=reverse --border --inline-info`                          | Default FZF options    |
 | `FZF_DEFAULT_COMMAND` | `fd` or `fdfind` `--type f --hidden --follow --exclude .git` (fallback to find) | Default file search    |
-| `FZF_CTRL_T_COMMAND`  | Same as `FZF_DEFAULT_COMMAND`                                     | Ctrl+T file search     |
+| `FZF_CTRL_T_COMMAND`  | Same as `FZF_DEFAULT_COMMAND`                                                   | Ctrl+T file search     |
 | `FZF_ALT_C_COMMAND`   | `fd` or `fdfind` `--type d --hidden --follow --exclude .git` (fallback to find) | Alt+C directory search |
 
 ### Ripgrep
@@ -477,7 +474,6 @@ Variables that are set differently based on the operating system.
 | `LDFLAGS`             | `-L$DOTFILES_HOMEBREW_PATH/lib`                         | Linker flags           |
 | `CPPFLAGS`            | `-I$DOTFILES_HOMEBREW_PATH/include`                     | Compiler flags         |
 | `PKG_CONFIG_PATH`     | `$DOTFILES_HOMEBREW_PATH/lib/pkgconfig`                 | pkg-config search path |
-| `HOMEBREW_CASK_OPTS`  | `--require-sha --no-quarantine`                         | Cask options           |
 
 ### Debian/Ubuntu-Specific
 

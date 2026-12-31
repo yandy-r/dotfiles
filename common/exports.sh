@@ -403,7 +403,6 @@ if [[ -z "${GOPATH:-}" && ! -d "$HOME/go" && -d "$HOME/dev/go" ]]; then
 fi
 export GOPATH="${GOPATH:-$HOME/go}"
 export GOBIN="$GOPATH/bin"
-export GO111MODULE="on"
 export GOPROXY="${GOPROXY:-https://proxy.golang.org,direct}"
 export GOSUMDB="${GOSUMDB:-sum.golang.org}"
 
@@ -476,14 +475,10 @@ export HELM_DATA_HOME="$XDG_DATA_HOME/helm"
 # ================================================================
 # DOCKER CONFIGURATION
 # ================================================================
-# Docker BuildKit and Compose settings for improved build performance.
+# Docker BuildKit settings for improved build performance.
 
 # Docker buildx - enables BuildKit features
 export DOCKER_BUILDKIT=1
-export COMPOSE_DOCKER_CLI_BUILD=1
-
-# Docker scan (disable telemetry)
-export DOCKER_SCAN_SUGGEST=false
 
 # ================================================================
 # BUILD TOOLS CONFIGURATION
@@ -603,9 +598,6 @@ case "$DOTFILES_OS" in
             export CPPFLAGS="${CPPFLAGS:-} -I$DOTFILES_HOMEBREW_PATH/include"
             export PKG_CONFIG_PATH="${PKG_CONFIG_PATH:-}:$DOTFILES_HOMEBREW_PATH/lib/pkgconfig"
         fi
-
-        # Disable Gatekeeper warnings
-        export HOMEBREW_CASK_OPTS="${HOMEBREW_CASK_OPTS:-} --no-quarantine"
         ;;
 
     debian)
@@ -618,7 +610,7 @@ case "$DOTFILES_OS" in
         fi
         ;;
 
-    redhat|fedora)
+    redhat)
         # RedHat/Fedora specific exports
         if [[ -d "/usr/lib/jvm/java" ]]; then
             export JAVA_HOME="/usr/lib/jvm/java"

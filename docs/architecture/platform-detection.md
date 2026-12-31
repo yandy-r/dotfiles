@@ -417,16 +417,6 @@ should_use_osc52() {
 
 OSC 52 lets a terminal copy to the _local_ clipboard over SSH, so it is gated on both an SSH session and a terminal known to support the escape sequence.
 
-### PATH helper functions
-
-| Function                         | Purpose                    | Example                          |
-| -------------------------------- | -------------------------- | -------------------------------- |
-| `add_to_path <dir> [start\|end]` | Add to PATH if not present | `add_to_path ~/.local/bin start` |
-| `prepend_path <dir>`             | Add to start of PATH       | `prepend_path ~/.cargo/bin`      |
-| `append_path <dir>`              | Add to end of PATH         | `append_path /opt/tools`         |
-
-Both helpers no-op when the directory does not exist or is already on `PATH`.
-
 ### Platform-specific commands
 
 WSL is recognized with `is_wsl` (OS `wsl` **or** container `wsl`), so a WSL distro whose `DOTFILES_OS` is its family (e.g. `debian`) still gets the Windows clipboard and opener. macOS is read from the exported `DOTFILES_OS`.

@@ -58,8 +58,6 @@ is_arm64          # Returns true if on ARM64
 is_x86_64         # Returns true if on x86_64
 is_ssh            # Returns true if connected via SSH
 has_command       # Check if a command exists
-prepend_path      # Add directory to start of PATH
-append_path       # Add directory to end of PATH
 ```
 
 **Usage:**
