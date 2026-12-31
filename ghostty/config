@@ -1,13 +1,12 @@
 # ================================================================
 # Ghostty Configuration
 # ================================================================
-# Comprehensive configuration matching WezTerm setup
 
 # ================================================================
 # THEME & APPEARANCE
 # ================================================================
 
-# Color scheme - Catppuccin Mocha (matches WezTerm default)
+# Color scheme
 theme = Catppuccin Mocha
 
 # On Omarchy, follow the system theme (`omarchy theme set <name>`); the
@@ -15,16 +14,16 @@ theme = Catppuccin Mocha
 # file, so its palette overrides the theme above.
 config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"
 
-# Always show tab bar (matches WezTerm behavior)
+# Always show tab bar
 window-show-tab-bar = always
 
-# Font configuration (matches WezTerm JetBrainsMono setup)
+# Font configuration
 font-family = "JetBrainsMono Nerd Font"
 font-size = 14
 font-style = regular
 font-feature = -calt
 
-# Window appearance (matches WezTerm window settings)
+# Window appearance
 background-opacity = 0.95
 # Renamed from `background-blur-radius` in Ghostty 1.2 (old name still aliased)
 background-blur = 40
@@ -43,7 +42,6 @@ window-padding-y = 8
 # CURSOR CONFIGURATION
 # ================================================================
 
-# Cursor styling (matches WezTerm cursor settings)
 cursor-style = block
 cursor-style-blink = false
 cursor-click-to-move = true
@@ -52,17 +50,17 @@ cursor-click-to-move = true
 # BEHAVIOR SETTINGS
 # ================================================================
 
-# Selection and clipboard (matches WezTerm behavior)
+# Selection and clipboard
 copy-on-select = clipboard
 
-# Scrolling behavior (matches WezTerm scrollback)
+# Scrolling behavior
 scrollback-limit = 99999
 
-# Shell integration (matches WezTerm shell detection)
+# Shell integration
 shell-integration = detect
 shell-integration-features = cursor,sudo,title
 
-# Confirmation settings (matches WezTerm no confirmation)
+# Confirmation settings
 confirm-close-surface = false
 quit-after-last-window-closed = true
 
@@ -94,16 +92,7 @@ gtk-custom-css = gtk-custom.css
 # PERFORMANCE SETTINGS
 # ================================================================
 
-# Rendering optimization (matches WezTerm performance settings)
 resize-overlay = never
-resize-overlay-position = center
-
-# ================================================================
-# BELL CONFIGURATION
-# ================================================================
-
-# Audio bell disabled (matches WezTerm audible bell disabled)
-# Note: Ghostty handles bell differently - visual bell is default behavior
 
 # ================================================================
 # ADVANCED FEATURES

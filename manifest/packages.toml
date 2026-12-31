@@ -2,16 +2,17 @@
 # dotf Provisioning Manifest
 # ================================================================
 # The manifest embedded into the dotf CLI binary via embed.go
-# (//go:embed manifest/*.toml). It provisions the daily-driver toolset by
-# default (base + dev) and the rest of the tool set through opt-in
-# intents (runtimes, ai, cloud, k8s, git-tools). It defines:
+# (//go:embed manifest/*.toml). It provisions the default intents
+# (`default = true` below) and additional bundles through opt-in intents
+# (`default = false`). It defines:
 #   - [intents.<name>]   named, user-selectable bundles of packages
-#   - [[package]]         installable units, one entry per supported backend
+#   - [[package]]        installable units, one entry per supported backend
+#   - [[module]]         ordered setup pipelines invoked via `dotf setup <name>`
 #
-# Schema contract: internal/manifest/types.go (Manifest/Intent/Package/
-# Symlink/Backend). Keep this file in sync with that package — it is the
-# frozen source of truth for field names and the Backend values
-# (pkg, github-release, aur, toolchain, repo, script-url,
+# Schema contract: internal/manifest/ (Manifest/Intent/Package/Sysconfig/
+# Module/Backend in types.go and module.go). Keep this file in sync with that
+# package — it is the frozen source of truth for field names and the Backend
+# values (pkg, github-release, aur, toolchain, repo, script-url,
 # custom-script, git-clone, font, app-artifact, pkg-url, flatpak).
 #
 # The `names` table on a [[package]] maps a platform.PkgMgr key
@@ -1204,10 +1205,7 @@ requires_desktop = true
 names = { homebrew = "1password" }
 
 [[package]]
-# VS Code Insiders from Microsoft's official apt/dnf repositories. Arch has no
-# verified route: the AUR package is visual-studio-code-insiders-bin, which the
-# aur backend cannot express (it installs pkg.Name), so Arch is intentionally
-# left without an entry until a name-selection route exists.
+# VS Code Insiders from Microsoft's official apt/dnf repositories.
 name = "code-insiders"
 backend = "repo"
 os = "linux"
