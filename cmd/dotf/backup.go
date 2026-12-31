@@ -92,19 +92,9 @@ func runBackup(args []string, stdout, stderr io.Writer, stdin io.Reader) int {
 	fs.SetOutput(stderr)
 	o := setBackupFlags(fs)
 
-	// Loop-parse so flags may appear before or after the verb and its
-	// positionals (Go's flag stops at the first non-flag token).
-	var positionals []string
-	rest := args
-	for {
-		if err := fs.Parse(rest); err != nil {
-			return 2
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		positionals = append(positionals, fs.Arg(0))
-		rest = fs.Args()[1:]
+	positionals, err := parseInterspersed(fs, args)
+	if err != nil {
+		return 2
 	}
 
 	if len(positionals) == 0 {

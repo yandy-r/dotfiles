@@ -95,21 +95,9 @@ func runDeb(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 
 	o := setDebFlags(fs)
 
-	// Loop-parse to pull the single <url|path> positional order-independently,
-	// so `deb ./x.deb --install` and `deb --install ./x.deb` both work (Go's
-	// flag package stops at the first non-flag token — same idiom as
-	// runPlasma/runSetup).
-	var positionals []string
-	rest := args
-	for {
-		if err := fs.Parse(rest); err != nil {
-			return 2
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		positionals = append(positionals, fs.Arg(0))
-		rest = fs.Args()[1:]
+	positionals, err := parseInterspersed(fs, args)
+	if err != nil {
+		return 2
 	}
 
 	switch len(positionals) {

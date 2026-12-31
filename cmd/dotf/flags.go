@@ -152,3 +152,27 @@ func manifestOverlayOptions(noUserConfig bool, stderr io.Writer) manifest.Resolv
 	opts.ConfigRoot = filepath.Join(xdgConfigHome(home), "dotf")
 	return opts
 }
+
+// parseInterspersed parses args with fs while allowing flags to appear before,
+// between, or after positional arguments. Go's stdlib flag.FlagSet.Parse stops
+// at the first non-flag token, so calling it repeatedly and consuming one
+// positional at a time preserves value-flag parsing and fs.Visit tracking across
+// every iteration while remaining order-independent. Note: because fs.Parse
+// strips "--" and returns the remaining tokens in fs.Args(), only the first
+// token after "--" is forced positional; any subsequent flag-like tokens are
+// parsed on the next iteration.
+func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var positionals []string
+	rest := args
+	for {
+		if err := fs.Parse(rest); err != nil {
+			return nil, err
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		positionals = append(positionals, fs.Arg(0))
+		rest = fs.Args()[1:]
+	}
+	return positionals, nil
+}

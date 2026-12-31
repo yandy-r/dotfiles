@@ -91,17 +91,9 @@ func runRc(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec.Runn
 	fs.SetOutput(stderr)
 	o := setRcFlags(fs)
 
-	var positionals []string
-	rest := args
-	for {
-		if err := fs.Parse(rest); err != nil {
-			return 2
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		positionals = append(positionals, fs.Arg(0))
-		rest = fs.Args()[1:]
+	positionals, err := parseInterspersed(fs, args)
+	if err != nil {
+		return 2
 	}
 	if len(positionals) == 0 {
 		_, _ = fmt.Fprintf(stderr, "%s: rc requires a verb; available: %s\n", progName, strings.Join(rcVerbs, ", "))

@@ -57,21 +57,9 @@ func runSetup(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	o := setSetupFlags(fs)
 	noUserConfig := setNoUserConfigFlag(fs)
 
-	// Loop-parse to pull the single <module> positional order-independently, so
-	// `setup fingerprint --dry-run` and `setup --dry-run fingerprint` both work
-	// (Go's flag stops at the first non-flag token — see runInstall for the same
-	// idiom).
-	var positionals []string
-	rest := args
-	for {
-		if err := fs.Parse(rest); err != nil {
-			return 2
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		positionals = append(positionals, fs.Arg(0))
-		rest = fs.Args()[1:]
+	positionals, err := parseInterspersed(fs, args)
+	if err != nil {
+		return 2
 	}
 
 	return withRunReport("setup", o.jsonOut, o.dryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {
