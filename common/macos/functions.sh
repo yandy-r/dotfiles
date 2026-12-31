@@ -117,19 +117,6 @@ finderselection() {
     osascript -e 'tell application "Finder" to return POSIX path of (selection as alias)' 2>/dev/null
 }
 
-# Set Finder to show/hide hidden files
-finder_show_hidden() {
-    defaults write com.apple.finder AppleShowAllFiles -bool true
-    killall Finder
-    echo "Hidden files are now visible in Finder"
-}
-
-finder_hide_hidden() {
-    defaults write com.apple.finder AppleShowAllFiles -bool false
-    killall Finder
-    echo "Hidden files are now hidden in Finder"
-}
-
 # ================================================================
 # DOCK MANAGEMENT
 # ================================================================
@@ -273,10 +260,6 @@ wifi_connect() {
     fi
 }
 
-wifi_scan() {
-    airport -s
-}
-
 # Get network information
 netinfo() {
     echo "=== Network Information ==="
@@ -417,7 +400,12 @@ ios_list() {
 
 # Boot iOS simulator
 ios_boot() {
-    local device="${1:-iPhone 15}"
+    local device="$1"
+    if [[ -z "$device" ]]; then
+        echo "Usage: ios_boot <device_name>  (list devices with ios_list)"
+        return 1
+    fi
+
     xcrun simctl boot "$device"
 }
 
@@ -506,23 +494,4 @@ brew_maintenance() {
     brew cleanup
     brew doctor
     echo "Homebrew maintenance complete"
-}
-
-# Find which Homebrew package provides a command
-brew_which() {
-    local command="$1"
-    if [[ -z "$command" ]]; then
-        echo "Usage: brew_which <command>"
-        return 1
-    fi
-    
-    local cmd_path
-    cmd_path="$(which "$command" 2>/dev/null)"
-    if [[ -n "$cmd_path" && "$cmd_path" == *"/opt/homebrew/"* ]]; then
-        local formula
-        formula="$(brew --prefix)/bin/$command"
-        brew list | grep -E "$(basename "$formula")"
-    else
-        echo "Command '$command' not found or not installed via Homebrew"
-    fi
 }

@@ -1588,27 +1588,6 @@ finderselection
 
 ---
 
-### finder_show_hidden / finder_hide_hidden
-
-Toggle visibility of hidden files in Finder.
-
-```bash
-finder_show_hidden
-finder_hide_hidden
-```
-
-**Example:**
-
-```bash
-finder_show_hidden
-# Output: Hidden files are now visible in Finder
-
-finder_hide_hidden
-# Output: Hidden files are now hidden in Finder
-```
-
----
-
 ### dock_add
 
 Add an application to the Dock.
@@ -1824,23 +1803,6 @@ wifi_connect
 
 ---
 
-### wifi_scan
-
-Scan for available WiFi networks.
-
-```bash
-wifi_scan
-```
-
-**Example:**
-
-```bash
-wifi_scan
-# Output: (list of available networks with signal strength)
-```
-
----
-
 ### netinfo
 
 Display comprehensive network information.
@@ -2041,7 +2003,7 @@ Manage iOS simulators.
 ```bash
 ios_simulator  # Open Simulator app
 ios_list       # List available simulators
-ios_boot [device_name]  # Boot specific simulator
+ios_boot <device_name>  # Boot specific simulator
 ```
 
 **Example:**
@@ -2136,29 +2098,6 @@ brew_maintenance
 # Running Homebrew maintenance...
 # (update, upgrade, cleanup, doctor output)
 # Homebrew maintenance complete
-```
-
----
-
-### brew_which
-
-Find which Homebrew package provides a command.
-
-```bash
-brew_which <command>
-```
-
-**Parameters:**
-
-| Parameter | Type   | Required | Description             |
-| --------- | ------ | -------- | ----------------------- |
-| `command` | string | Yes      | Command name to look up |
-
-**Example:**
-
-```bash
-brew_which rg
-# Output: ripgrep
 ```
 
 ---

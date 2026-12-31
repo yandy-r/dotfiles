@@ -272,7 +272,7 @@ macOS-specific functions:
 
 - `spotlight` - Search with Spotlight
 - `keychain_get` - Retrieve Keychain passwords
-- `wifi_info` - Get WiFi network information
+- `wifi_status` - Check WiFi power state
 - `screenshot` - Take screenshots
 - `audio_volume` - Control system volume
 - `battery_info` - Get battery status
