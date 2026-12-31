@@ -29,9 +29,7 @@ end
 -- Export the Wayland session environment to D-Bus-activated apps such as
 -- GNOME Sushi (Nautilus Quick Look) so they don't fall back to Mesa/Zink.
 hl.on("hyprland.start", function()
-  -- >>> GPU DBUS (managed by gpu-switch.sh — do not edit manually)
   sync_desktop_session(hl)
-  -- <<< GPU DBUS
   session_env.apply(hl)
   session_env.sync_dbus(hl)
   start_user_services(hl)

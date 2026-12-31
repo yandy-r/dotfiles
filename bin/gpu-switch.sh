@@ -126,21 +126,14 @@ hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")'
 
 readonly AMD_ENVS_LUA='-- AMD GPU — mesa drivers handle everything automatically'
 
-readonly NVIDIA_DBUS_LUA='  sync_desktop_session(hl)'
-
-readonly AMD_DBUS_LUA='  sync_desktop_session(hl)'
-
 apply_hypr_config() {
   local target="$1"  # "nvidia" or "amd"
   local envs_lua="${HYPR_DIR}/envs.lua"
-  local autostart_lua="${HYPR_DIR}/autostart.lua"
 
   if [[ "$target" == "amd" ]]; then
     update_marker_block "$envs_lua" "GPU CONFIG" "$AMD_ENVS_LUA" "--"
-    update_marker_block "$autostart_lua" "GPU DBUS" "$AMD_DBUS_LUA" "--"
   else
     update_marker_block "$envs_lua" "GPU CONFIG" "$NVIDIA_ENVS_LUA" "--"
-    update_marker_block "$autostart_lua" "GPU DBUS" "$NVIDIA_DBUS_LUA" "--"
   fi
   log_success "Hyprland Lua configs updated for ${target}"
 }
