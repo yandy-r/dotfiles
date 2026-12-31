@@ -185,14 +185,6 @@ wezterm.on('window-config-reloaded', function(window, pane)
     functions.log('info', 'Window configuration reloaded')
 end)
 
--- Handle tab title updates
-wezterm.on('format-tab-title', statusbar.format_tab_title)
-
--- Handle status updates
-wezterm.on('update-status', function(window, pane)
-    -- This is handled by the statusbar module
-end)
-
 -- ================================================================
 -- ENVIRONMENT-SPECIFIC OVERRIDES
 -- ================================================================

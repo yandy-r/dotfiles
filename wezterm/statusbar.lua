@@ -153,19 +153,33 @@ local function get_hostname()
     return M.icons.hostname .. ' ' .. hostname
 end
 
+-- Local path of the pane's working directory, or nil if unknown
+local function get_cwd_path(pane)
+    local cwd = pane:get_current_working_dir()
+    if not cwd then
+        return nil
+    end
+    
+    -- A Url object since 20240127; older releases return a URI string
+    if type(cwd) ~= 'string' then
+        return cwd.file_path
+    end
+    local path = cwd:gsub('^file://[^/]*', ''):gsub('%%(%x%x)', function(hex)
+        return string.char(tonumber(hex, 16))
+    end)
+    return path
+end
+
 -- Get current working directory
 local function get_cwd(pane)
     if not M.config.show_cwd then
         return ''
     end
     
-    local cwd = pane:get_current_working_dir()
-    if not cwd then
+    local path = get_cwd_path(pane)
+    if not path then
         return ''
     end
-    
-    -- Convert to string and extract path
-    local path = tostring(cwd):gsub('file://[^/]*', '')
     
     -- Shorten path if too long
     local home = functions.get_home_dir()
@@ -182,42 +196,46 @@ local function get_cwd(pane)
     return M.icons.folder .. ' ' .. path
 end
 
+-- Run git in a directory. The path comes from the terminal, so it is passed as
+-- an argument and never through a shell.
+local function run_git(path, ...)
+    local success, stdout = wezterm.run_child_process({ 'git', '-C', path, ... })
+    return success and stdout or ''
+end
+
 -- Get git information
 local function get_git_info(pane)
     if not M.config.show_git then
         return ''
     end
     
-    local cwd = pane:get_current_working_dir()
-    if not cwd then
+    local path = get_cwd_path(pane)
+    if not path then
         return ''
     end
     
-    -- Get git branch
-    local branch_output = functions.execute_command('cd "' .. tostring(cwd):gsub('file://[^/]*', '') .. '" && git branch --show-current 2>/dev/null')
-    if not branch_output or branch_output == '' then
+    local branch = functions.trim_string(run_git(path, 'branch', '--show-current'))
+    if branch == '' then
         return ''
     end
     
-    local branch = functions.trim_string(branch_output)
-    
-    -- Get git status
-    local status_output = functions.execute_command('cd "' .. tostring(cwd):gsub('file://[^/]*', '') .. '" && git status --porcelain 2>/dev/null')
+    local status_output = run_git(path, 'status', '--porcelain')
     
     local status_info = ''
-    if status_output and status_output ~= '' then
+    if status_output ~= '' then
         local lines = functions.split_string(status_output, '\n')
         local modified = 0
         local added = 0
         local deleted = 0
         local untracked = 0
         
+        -- Porcelain lines start with two columns: index state, worktree state
         for _, line in ipairs(lines) do
-            if line:match('^M') then
+            if line:match('^ ?M') then
                 modified = modified + 1
             elseif line:match('^A') then
                 added = added + 1
-            elseif line:match('^D') then
+            elseif line:match('^ ?D') then
                 deleted = deleted + 1
             elseif line:match('^%?%?') then
                 untracked = untracked + 1
@@ -400,34 +418,21 @@ end
 -- CONFIGURATION SETUP
 -- ================================================================
 
+-- Style status text with the bar colors
+local function format_status(status)
+    return wezterm.format({
+        { Background = { Color = M.colors.background } },
+        { Foreground = { Color = M.colors.foreground } },
+        { Text = ' ' .. status .. ' ' },
+    })
+end
+
 -- Setup status bar events
 function M.setup_events()
-    -- Update left status
-    wezterm.on('update-left-status', function(window, pane)
-        if not M.config.enabled then
-            return
-        end
-        
-        local status = M.format_left_status(window, pane)
-        window:set_left_status(wezterm.format({
-            { Background = { Color = M.colors.background } },
-            { Foreground = { Color = M.colors.foreground } },
-            { Text = ' ' .. status .. ' ' },
-        }))
-    end)
-    
-    -- Update right status
-    wezterm.on('update-right-status', function(window, pane)
-        if not M.config.enabled then
-            return
-        end
-        
-        local status = M.format_right_status()
-        window:set_right_status(wezterm.format({
-            { Background = { Color = M.colors.background } },
-            { Foreground = { Color = M.colors.foreground } },
-            { Text = ' ' .. status .. ' ' },
-        }))
+    -- WezTerm has no left-status event; update-status covers both sides
+    wezterm.on('update-status', function(window, pane)
+        window:set_right_status(format_status(M.format_right_status()))
+        window:set_left_status(format_status(M.format_left_status(window, pane)))
     end)
     
     -- Format tab title
