@@ -115,7 +115,7 @@ func TestActionKind_String(t *testing.T) {
 	}
 }
 
-// TestNoOverlapWithSymlinkTable is the §3.1 ownership guarantee: `dotf link`
+// TestNoOverlapWithSymlinkTable is the ownership guarantee: `dotf link`
 // and `dotf plasma` must never both own a path, or one engine would clobber the
 // other's work on every run.
 //

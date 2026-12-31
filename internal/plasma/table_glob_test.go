@@ -123,7 +123,7 @@ func TestStripTable_Kdeglobals(t *testing.T) {
 	})
 }
 
-// TestStripTable_KdeglobalsColorGuard pins which kdeglobals rules the §7.4
+// TestStripTable_KdeglobalsColorGuard pins which kdeglobals rules the
 // colour-scheme guard suspends. The guard exists to protect a hand-rolled
 // palette; it must not become a general amnesty that also keeps the dialog and
 // directory-history blocks.
@@ -345,7 +345,7 @@ func TestStripTable_Plasmarc(t *testing.T) {
 	runStripCases(t, "plasmarc", []stripCase{
 		{group: []string{"Wallpapers"}, key: "usersWallpapers",
 			value: "/home/someone/Pictures/wallpapers/a.png", strip: true,
-			why: "absolute paths into this machine's home; the §14.1 privacy scan rejects the export otherwise"},
+			why: "absolute paths into this machine's home; the privacy scan rejects the export otherwise"},
 		{group: []string{"PlasmaToolTips"}, key: "Delay", strip: false,
 			why: "a plain portable preference and the reason plasmarc is managed at all"},
 		{group: []string{"Theme"}, key: "name", strip: false,
@@ -405,7 +405,7 @@ func TestStripTable_LeavesUnruledFilesAlone(t *testing.T) {
 
 // TestStripTable_MustNotManage fences the five paths the classification audit
 // ruled out of DefaultFiles(). Panel and applet layout can only be applied
-// wholesale (spec §16.1) and the other three are machine identity, so a future
+// wholesale and the other three are machine identity, so a future
 // table edit that adds one must fail here rather than on a user's desktop.
 func TestStripTable_MustNotManage(t *testing.T) {
 	forbidden := []struct {

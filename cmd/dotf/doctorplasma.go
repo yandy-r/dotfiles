@@ -66,10 +66,9 @@ func checkPlasma(repoRoot, configDir, dataHome string, info platform.Info, r exe
 }
 
 // plasmaDriftCheck resolves drift through the engine's Diff over the full
-// managed table with Options{Validate: true} and every other switch false — a
-// pure read of both sides, no mutation and no privilege. Drifted files come from
-// FileDiff.Drifted, the package's single definition of "what apply would act
-// on", so doctor and `dotf plasma diff` cannot disagree.
+// managed table — a pure read of both sides, no mutation and no privilege.
+// Drifted files come from FileDiff.Drifted, the package's single definition of
+// "what apply would act on", so doctor and `dotf plasma diff` cannot disagree.
 //
 // A *DriftError is the expected companion of a drifted result and is absorbed
 // (Status does the same); any other error is reported as a warn rather than a

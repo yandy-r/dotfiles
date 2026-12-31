@@ -1,8 +1,4 @@
-// Package tui provides pure, TTY-free helpers that translate a decoded
-// provisioning manifest into huh form primitives and derived selections.
-// Nothing in this file touches a terminal: no form.Run(), no I/O. That
-// keeps intent-to-option and selection-to-package mapping unit-testable
-// without a TTY, while the interactive form wiring lives elsewhere.
+// Package tui implements the interactive provisioning wizard.
 package tui
 
 import (

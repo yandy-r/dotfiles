@@ -85,7 +85,7 @@ type Entry struct {
 // entries, misfiles entries after an unterminated header, and only aborts after
 // 100 bad escapes. Because plasma/files/ is hand-editable, a silent drop here
 // is a settings loss the user never sees, so every one of those conditions is
-// an error instead (§4.6).
+// an error instead.
 type ParseError struct {
 	// Path is the file the error was found in, for diagnostics only.
 	Path string

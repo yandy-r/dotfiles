@@ -145,7 +145,7 @@ func TestCommittedPayload_ParsesAndIsCanonical(t *testing.T) {
 	}
 }
 
-// TestCommittedPayload_CarriesNoHomePath runs the §14.1 privacy rules — the same
+// TestCommittedPayload_CarriesNoHomePath runs the privacy rules — the same
 // scanPrivacy that refuses the export — over what is ALREADY committed. The
 // export-time scan only ever sees the file it is about to write, so a leak that
 // arrived by hand edit, by a rule added after the fact, or from a machine whose

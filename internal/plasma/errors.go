@@ -237,9 +237,8 @@ func (e *LockError) Error() string {
 		e.Path, e.Held)
 }
 
-// DriftError is the many-item collector shape, mirroring
-// symlink.BrokenLinkError. Diff returns it ALONGSIDE their full
-// results, never instead of them.
+// DriftError is returned by Diff alongside its full results, never instead of
+// them.
 type DriftError struct {
 	// Files lists the config-dir-relative paths that differ.
 	Files []string

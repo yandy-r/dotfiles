@@ -16,7 +16,7 @@ import (
 // KConfigIniBackend::writeConfig() re-parses and re-serialises from scratch and
 // therefore destroys all of them on the first write anyway.
 //
-// Layout (§4.4):
+// Layout:
 //
 //  1. The root group first, with no header line, then every other group.
 //  2. Groups ascend by their 0x1D-joined path compared as UTF-16 CODE UNITS —

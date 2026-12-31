@@ -84,10 +84,10 @@ func appendEscapedString(dst []byte, s string, ctx escapeContext, lastSegment bo
 
 // appendEscaped escapes src in ctx and appends it to dst.
 //
-// The per-byte rules are the §4.2 escape table of the design spec, in the same
-// order. Two of them are positional rather than value-based — the leading and
-// trailing single SPACE, and the leading '#' / '$' — so the loop needs the
-// index, which is why this is a hand-rolled scan rather than a table lookup.
+// Two of the per-byte rules are positional rather than value-based — the
+// leading and trailing single SPACE, and the leading '#' / '$' — so the loop
+// needs the index, which is why this is a hand-rolled scan rather than a table
+// lookup.
 func appendEscaped(dst, src []byte, ctx escapeContext, lastSegment bool) []byte {
 	return escapeInto(dst, src, ctx, lastSegment, escapeEdgeSpaceIn(src, ctx, lastSegment))
 }
@@ -287,7 +287,7 @@ func decodeGroupSegment(raw []byte) ([]byte, error) {
 //
 // It returns an error for any escape KDE would merely warn about and leave raw.
 // KDE's permissiveness there is a silent settings loss the user never sees, and
-// plasma/files/ is hand-editable, so this codec refuses the file instead (§4.6).
+// plasma/files/ is hand-editable, so this codec refuses the file instead.
 func unescape(src []byte) ([]byte, error) {
 	first := bytes.IndexByte(src, '\\')
 	if first < 0 {
@@ -311,7 +311,7 @@ func unescape(src []byte) ([]byte, error) {
 			// "abc", "abc\=1" is the key "abc", and "[abc\]" is the group "abc".
 			//
 			// Keeping it as a literal instead would re-encode to "\\" and hand
-			// KDE one character more than the file it came from held (§4.2).
+			// KDE one character more than the file it came from held.
 			break
 		}
 		switch c := src[i+1]; c {
@@ -337,7 +337,7 @@ func unescape(src []byte) ([]byte, error) {
 			// decode->encode is not idempotent for this one input — it
 			// converges after a single pass, and every comparison in this
 			// package is made on parsed models rather than bytes so the
-			// asymmetry can never surface as phantom drift (§4.5).
+			// asymmetry can never surface as phantom drift.
 			out = append(out, '\\', c)
 			i += 2
 		case 'x':

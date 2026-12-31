@@ -12,9 +12,7 @@
 // Every privileged mutation is built as a sudo-prefixed argv and run through
 // the injected internal/exec.Runner; system files (/etc/hosts, /etc/shells,
 // /etc/locale.gen) are read through the FileSystem seam and installed via a
-// staged "sudo cp" so nothing bypasses the mockable seams. It mirrors the
-// firewall/ssh, chsh, and /etc/shells handling that bootstrap.sh performs,
-// and adds hostname/timezone/localectl handling that has no bash precedent.
+// staged "sudo cp" so nothing bypasses the mockable seams.
 //
 // Windows is a documented, deferred stub returning ErrNotImplemented.
 package sysconfig

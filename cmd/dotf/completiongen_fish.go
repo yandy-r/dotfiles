@@ -135,7 +135,7 @@ func generateFishCompletion(m completionModel) string {
 		}
 	}
 
-	// The positional rules for completion/help/setup/plasma must not cross-fire:
+	// Positional rules must not cross-fire:
 	// __fish_seen_subcommand_from matches a token anywhere on the line, so each
 	// rule explicitly excludes the others and its own already-supplied argument.
 	for _, pc := range positionalCommands(m) {

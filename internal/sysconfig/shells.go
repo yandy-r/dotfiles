@@ -110,9 +110,8 @@ func renderEtcShells(content []byte, path string) []byte {
 // r.LookPath, which existence-checks a path with a slash); a mistyped or
 // missing absolute path is NOT blindly returned, since making it the login
 // shell risks locking the user out. A bare name is resolved via r.LookPath,
-// then via a per-OS candidate list (matching bootstrap.sh's zsh candidates).
-// It returns "" when no shell can be found, so the caller can
-// warn and skip rather than fail.
+// then via a per-OS candidate list. It returns "" when no shell can be found,
+// so the caller can warn and skip rather than fail.
 func resolveShellPath(r exec.Runner, name string, info platform.Info) string {
 	if name == "" {
 		return ""
@@ -141,7 +140,7 @@ func resolveShellPath(r exec.Runner, name string, info platform.Info) string {
 }
 
 // shellCandidates returns the per-OS absolute-path candidate list for a shell
-// name, ported from bootstrap.sh:1690-1695.
+// name.
 func shellCandidates(name string, info platform.Info) []string {
 	if info.OS == platform.OSMacOS {
 		return []string{"/opt/homebrew/bin/" + name, "/usr/bin/" + name}

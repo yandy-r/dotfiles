@@ -35,7 +35,7 @@ func escaped(s string, ctx escapeContext, lastSegment bool) string {
 	return string(appendEscapedString(nil, s, ctx, lastSegment))
 }
 
-// TestEscape_Table drives every row of the design spec's §4.2 escape table
+// TestEscape_Table drives every row of the escape table
 // through all three contexts at once. The whole point of the table is that the
 // SAME input produces THREE different outputs, so each case asserts all three.
 func TestEscape_Table(t *testing.T) {
@@ -157,7 +157,7 @@ func TestEscape_HighBytes(t *testing.T) {
 	}
 }
 
-// TestUnescape_Table covers the reader half of §4.2, including the two
+// TestUnescape_Table covers unescaping, including the two
 // deliberately asymmetric rules: the .desktop \; carve-out and the malformed
 // \xNN recovery.
 func TestUnescape_Table(t *testing.T) {

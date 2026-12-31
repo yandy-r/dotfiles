@@ -2,7 +2,7 @@ package plasma
 
 // This file is the LINK-MODE half of apply planning: the --link/--unlink
 // decision for one file, the guard that decides whether a mode transition is
-// refused, and the §9.2 state matrix the two rest on. It lives apart from
+// refused, and the state matrix the two rest on. It lives apart from
 // apply.go because it is a closed decision surface — every cell is a contract
 // with the CLI's exit code — and because apply.go is the merge path, which
 // reads better without a second state machine interleaved into it.
@@ -117,7 +117,7 @@ const (
 	linkModeUnlink
 )
 
-// linkMode implements the §9.2 matrix, with --unlink as --link's inverse:
+// linkMode implements the state matrix, with --unlink as --link's inverse:
 //
 //	live state                  | plain            | --link              | --unlink
 //	regular file                | write            | symlink (conflict)  | write
@@ -127,7 +127,7 @@ const (
 //
 // The returned decision is always the mode the caller ASKED for; the boolean
 // only says whether performing it is a transition. That split is what lets
-// --backup and --dry-run authorise the switch (§9.3) instead of merely
+// --backup and --dry-run authorise the switch instead of merely
 // downgrading the refusal into a silent skip.
 //
 // Two cells earn their asymmetry. A plain apply over a file linked INTO the

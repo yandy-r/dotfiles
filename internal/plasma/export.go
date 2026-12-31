@@ -15,7 +15,7 @@ import (
 // and writes nothing.
 //
 // Every candidate is serialised into FileAction.Content here, at plan time,
-// which is what lets the privacy scan (§14.1) reject an absolute home path
+// which is what lets the privacy scan reject an absolute home path
 // BEFORE anything is written and lets --dry-run preview the exact bytes.
 //
 // DefaultFiles is a list of CANDIDATES: a file that reduces to zero entries
@@ -184,7 +184,7 @@ func (e *Engine) isLinkedIntoRepo(livePath, repoPath string) bool {
 	return target == repoPath
 }
 
-// colorSchemeGuardFor resolves the §7.4 colour-scheme guard, but only when the
+// colorSchemeGuardFor resolves the colour-scheme guard, but only when the
 // selection actually contains the file the guard protects. A --only run that
 // never touches kdeglobals must not pay for two file reads and a directory
 // scan.
@@ -197,7 +197,7 @@ func (e *Engine) colorSchemeGuardFor(files []FileSpec) (keep bool, advisory stri
 	return false, ""
 }
 
-// homePathPatterns are the §14.1 privacy rules. They deliberately do NOT match
+// homePathPatterns are the privacy rules. They deliberately do NOT match
 // the six-character literal "$HOME": that is an unexpanded KConfig [$e]
 // reference and is exactly the portable form the design wants — the recommended
 // baloofilerc "folders[$e]=$HOME/" entry relies on it.

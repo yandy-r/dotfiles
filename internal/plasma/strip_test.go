@@ -287,9 +287,8 @@ func TestStrip_ValueGlob(t *testing.T) {
 	}
 }
 
-// TestStrip_GroupRuleBeatsKeyRule pins the ordering of §7.2: a group removed
-// wholesale never has its keys considered, so a surviving key inside it is
-// impossible regardless of the key rules.
+// A group removed wholesale never has its keys considered, so a surviving key
+// inside it is impossible regardless of the key rules.
 func TestStrip_GroupRuleBeatsKeyRule(t *testing.T) {
 	spec := FileSpec{
 		Path:           "test",

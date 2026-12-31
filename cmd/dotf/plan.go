@@ -94,11 +94,10 @@ func isTTY(f *os.File) bool {
 	return info.Mode()&os.ModeCharDevice != 0
 }
 
-// printPlanPreview writes sel as machine-greppable key=value lines to
-// stdout, mirroring runPlatform's stdout style in main.go. This is a
-// dry-run preview only — nothing is applied. The whole preview is assembled
-// in memory and emitted with a single checked write so a broken stdout is
-// surfaced rather than silently ignored.
+// printPlanPreview writes sel as machine-greppable key=value lines to stdout.
+// This is a dry-run preview only — nothing is applied. The whole preview is
+// assembled in memory and emitted with a single checked write so a broken
+// stdout is surfaced rather than silently ignored.
 func printPlanPreview(stdout io.Writer, m *manifest.Manifest, sel tui.Selection) error {
 	lines := []string{
 		fmt.Sprintf("os=%s", sel.OS),

@@ -103,7 +103,7 @@ func TestOrder_KeysAndLocales(t *testing.T) {
 	}
 }
 
-// TestLayout_BlankLines pins §4.4 item 5: one LF immediately before each group
+// TestLayout_BlankLines pins one LF immediately before each group
 // header except the first thing written, no leading blank line, no trailing
 // blank line, and a single terminating LF.
 func TestLayout_BlankLines(t *testing.T) {

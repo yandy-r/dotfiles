@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Glob syntax (§7.1). All three families match against the DECODED model —
+// Glob syntax. All three families match against the DECODED model —
 // group segments and bare keys as the parser produced them — never against raw
 // bytes, so a group header written as [with\ttab] on disk is matched by a
 // pattern containing a literal tab.
@@ -174,14 +174,14 @@ func globMatch(pattern, s string) bool {
 // Strip removes every volatile group, key, and value from doc according to
 // spec, returning a new document and leaving doc untouched.
 //
-// Matching order (§7.2) is load-bearing: group rules run first and remove a
+// Matching order is load-bearing: group rules run first and remove a
 // whole group without its keys ever being considered, then key rules run over
 // the surviving groups, then value rules over the surviving keys. Globs match
 // the DECODED bare key with the locale and [$…] flag suffixes already removed
 // by the parser, which is why the pattern "View Style" correctly strips the
 // on-disk entry "View Style[$e]".
 //
-// keepColorScheme is the §7.4 guard, resolved by the caller because it requires
+// keepColorScheme is the colour-scheme guard, resolved by the caller because it requires
 // filesystem probing the pure strip has no business doing. When true, the
 // kdeglobals colour rules are NOT applied: the active scheme has no .colors
 // file anywhere, which is the signature of a hand-rolled palette that exists
@@ -256,7 +256,7 @@ func matchAny(rules []stripPattern, group []string, key string, value []byte) bo
 }
 
 // colorSchemeGroupRules and colorSchemeKeyRule are the exact kdeglobals rules
-// the §7.4 guard can disable. They are named here rather than inferred so that
+// the guard can disable. They are named here rather than inferred so that
 // widening the kdeglobals strip table does not accidentally widen what the
 // guard protects.
 var (
@@ -282,12 +282,12 @@ func isColorSchemeRule(specPath, pattern string) bool {
 	return false
 }
 
-// colorSchemeGuard resolves the §7.4 guard for a run. It returns whether the
+// colorSchemeGuard resolves the guard for a run. It returns whether the
 // colour rules must be KEPT (i.e. the strip suppressed) and, when so, an
 // advisory naming the scheme.
 //
 // The active scheme is read from kdeglobals [General] ColorScheme, falling
-// back to kdedefaults/kdeglobals (§7.4). The user's kdeglobals overrides
+// back to kdedefaults/kdeglobals. The user's kdeglobals overrides
 // kdedefaults in KConfig's cascade: Plasma puts kdedefaults on
 // XDG_CONFIG_DIRS, which has lower priority than the user config dir. An
 // unnamed scheme means there is no hand-rolled palette to protect, so the
@@ -305,7 +305,7 @@ func (e *Engine) colorSchemeGuard() (keep bool, advisory string) {
 }
 
 // activeColorScheme reads [General] ColorScheme from the live kdeglobals,
-// falling back to the live kdedefaults overlay (§7.4: the user config
+// falling back to the live kdedefaults overlay (the user config
 // overrides kdedefaults in KConfig's cascade). A parse failure yields "" —
 // the guard is a safety heuristic and must not turn a broken unrelated file
 // into a failed export; the file's own parse error surfaces when it is planned.

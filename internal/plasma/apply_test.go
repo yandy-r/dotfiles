@@ -18,7 +18,6 @@ func TestPlanApply_MissingRepoTree(t *testing.T) {
 	}
 }
 
-// TestPlanApply_PresenceMatrix walks the four rows of §6.6.
 func TestPlanApply_PresenceMatrix(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -269,7 +268,6 @@ func TestPlanApply_BackupDirIsStable(t *testing.T) {
 	}
 }
 
-// TestPlanApply_LinkModeMatrix walks §9.2 in all three modes.
 func TestPlanApply_LinkModeMatrix(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -359,8 +357,8 @@ func TestPlanApply_LinkModeMatrix(t *testing.T) {
 	}
 }
 
-// TestExecute_LinkModeReplacesFileWithSymlink is the §9.1 capability: KConfig
-// writes through symlinks, so KDE then reads and writes the repo file directly.
+// KConfig writes through symlinks, so KDE then reads and writes the repo file
+// directly.
 func TestExecute_LinkModeReplacesFileWithSymlink(t *testing.T) {
 	e, repoRoot, configDir := testEngine(t)
 	repoPath := seedRepo(t, repoRoot, "kwinrc", "[G]\nk=repo\n")

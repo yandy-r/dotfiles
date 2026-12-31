@@ -14,7 +14,7 @@ import (
 //	Write(Parse(Write(doc))) == Write(doc)
 //
 // This is what makes `dotf plasma diff` trustworthy — a converged file is never
-// reopened for writing (§6.5), so a codec that failed this would rewrite a
+// reopened for writing, so a codec that failed this would rewrite a
 // user's live config on every single run.
 //
 // The corpus is seeded from Families A, B and C so the interesting shapes (the

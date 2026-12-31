@@ -223,9 +223,8 @@ func TestMerge_ImmutableFileIsRefused(t *testing.T) {
 	}
 }
 
-// TestConverged_SubsetNotEquality is the §6.1 predicate. A live file with 200
-// extra keys is converged; reaching for bytes.Equal or a hash would report
-// permanent drift forever.
+// A live file with 200 extra keys is converged; reaching for bytes.Equal or a
+// hash would report permanent drift forever.
 func TestConverged_SubsetNotEquality(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("[General]\nNumber=10\n")
@@ -256,19 +255,9 @@ func TestConverged_SubsetNotEquality(t *testing.T) {
 	}
 }
 
-// TestConvergedMatchesDiffDocs is the anti-divergence tripwire for §6.1.
-//
-// Converged and diffDocs were once two independently written loops over the
-// same triple (missing-live / value-mismatch / flags-mismatch). Nothing failed
-// when they were equal, and nothing would have failed when they stopped being
-// equal: a normalisation added to one comparison would have left `dotf plasma
-// apply` (which resolves to Converged) planning a merge for a key that `dotf
-// plasma diff` and `validate` (which resolve to diffDocs) called converged —
-// a file rewritten on every single run that no command would ever report.
-//
-// Converged is now a predicate over diffDocs, so this test passes trivially
-// today. That is the point: it fails the moment anyone re-forks the comparison,
-// including the subtle re-fork of adding a rule to one site only.
+// TestConvergedMatchesDiffDocs is the anti-divergence tripwire: Converged is a
+// predicate over diffDocs, so this test fails the moment anyone re-forks the
+// comparison or adds a rule to one site only.
 func TestConvergedMatchesDiffDocs(t *testing.T) {
 	parse := func(name, text string) *Doc {
 		if text == "" {

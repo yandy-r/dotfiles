@@ -40,7 +40,7 @@ const (
 )
 
 // systemColorSchemesDir is the distribution-provided colour-scheme directory
-// the §7.4 guard falls back to when the caller supplies none. The guard reads an
+// the guard falls back to when the caller supplies none. The guard reads an
 // Engine field rather than this constant directly, so a caller can widen the
 // search path to $XDG_DATA_DIRS and tests can point it at a t.TempDir and stay
 // hermetic.

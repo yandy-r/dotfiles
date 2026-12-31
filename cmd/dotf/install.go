@@ -625,7 +625,7 @@ func (m *multiFlag) Set(value string) error {
 // define. Without this gate a typo (--intent devs for dev) would be silently
 // dropped by packagesForIntents, resolve to an empty package set, and exit 0 —
 // silent success on a no-op. Only explicit user input goes through here; the
-// the gaming opt-in append in resolveIntents stays tolerant.
+// gaming opt-in append in resolveIntents stays tolerant.
 func validateIntents(m *manifest.Manifest, intents []string) error {
 	for _, intentName := range intents {
 		if _, ok := m.Intents[intentName]; !ok {

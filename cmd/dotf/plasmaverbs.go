@@ -95,9 +95,7 @@ func (p *plasmaRun) advise(plan *plasma.Plan) {
 		return
 	}
 	// Once per FILE, not once per planned ACTION: plan.Files carries a --backup
-	// entry alongside the mutating one, so keying the loop on the slice printed
-	// the same sentence twice for the same path and it read as two independent
-	// problems.
+	// entry alongside the mutating one.
 	warned := make(map[string]bool, len(plan.Files))
 	for _, act := range plan.Files {
 		if !act.Spec.SessionOwned || act.Kind == plasma.ActionSkip || warned[act.Spec.Path] {
@@ -110,15 +108,7 @@ func (p *plasmaRun) advise(plan *plasma.Plan) {
 }
 
 // plasmaSessionHazard phrases the SessionOwned notice for the verb's write
-// DIRECTION, because the two directions have opposite hazards and only one of
-// them was ever described.
-//
-// apply writes the live file, which the session then rewrites over — that is the
-// "may be overwritten" warning. export writes plasma/files/, which no KDE
-// process opens, so nothing can overwrite it; what export actually risks is the
-// opposite, that the session is still holding settings in memory and the
-// captured snapshot predates their sync. Sharing the apply wording with export
-// warned about a process that cannot touch what export just wrote.
+// direction, because the two directions have opposite hazards.
 func plasmaSessionHazard(verb, path string) string {
 	if verb == "export" {
 		return path + " is rewritten by the running session; the captured snapshot " +
@@ -205,12 +195,12 @@ func (p *plasmaRun) apply() int {
 	}
 	lines = append(lines, plasmaReloadLines(plan.Reloads)...)
 
-	// Validate is the post-apply audit and resolves to the same Diff comparison
-	// PlanApply used, so "applied cleanly" and "converged" can never disagree.
+	// The post-apply diff uses the same comparison PlanApply used, so "applied
+	// cleanly" and "converged" can never disagree.
 	//
 	// Its DriftError is REPORTED, never counted as a failure: post-apply drift
 	// is normally the consequence of a per-file failure already in `failures`,
-	// so folding it in reported one problem as two. It still forces exit 1.
+	// so folding it in would report one problem as two. It still forces exit 1.
 	var driftErr error
 	driftFiles, driftKeys := 0, 0
 	if diffs, verr := p.eng.Diff(p.files, p.popts); verr != nil {
@@ -249,13 +239,9 @@ func (p *plasmaRun) apply() int {
 
 // plasmaExecutedActions is the action set a MUTATING verb reports: the whole
 // plan, with each entry replaced by its executed form where Execute produced
-// one.
-//
-// Reporting Report.Applied alone made the run's file set depend on --dry-run.
-// Applied excludes every ActionSkip, and a refused write IS a skip, so the one
-// file worth reporting — the immutability refusal — vanished from stdout and
-// from the --json files array while the same verb's --dry-run rendered it. The
-// plan is the honest set; summary.applied still counts only what landed.
+// one. Report.Applied omits ActionSkip entries (such as immutability refusals),
+// so the plan is the reported set while summary.applied counts only what
+// landed.
 //
 // Applied is an in-order subsequence of Planned and Execute never changes an
 // applied action's Kind (a write-time downgrade to ActionSkip is dropped from
@@ -284,9 +270,7 @@ func plasmaExecutedActions(rep *plasma.Report) []plasma.FileAction {
 //
 // Plan.LinkConflicts is the one thing a preview must report that is not a
 // planned action: --dry-run itself is what authorised those mode transitions,
-// so the same invocation without it would be REFUSED with exit 1. Printing the
-// plan and staying silent about that made "--dry-run to preview" advice that
-// previewed the wrong run.
+// so the same invocation without it would be REFUSED with exit 1.
 func (p *plasmaRun) applyPreview(plan *plasma.Plan) int {
 	lines := append(p.header(), plasmaActionLines(plan.Files)...)
 	if line := plasmaChangeLine(plan.Files); line != "" {

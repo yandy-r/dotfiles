@@ -19,12 +19,6 @@ import (
 // group/verb parse, and the read-only verbs (status, path without arguments).
 // The mutating flow (use/restore/path) lives in omarchyapply.go; the rendering
 // it drives is internal/omarchy.
-//
-// `dotf omarchy` is a set of feature GROUPS, each with its own verbs:
-// `dotf omarchy <group> <verb> [operands] [flags]`. A group owns one replaced
-// Omarchy role (screenshot) or one managed set (plugins), so a later group adds
-// its own verbs and flags without colliding with another's. The plugins group
-// lives in omarchyplugins.go.
 
 // omarchyGroupScreenshot is the screenshot group's canonical name.
 const omarchyGroupScreenshot = "screenshot"
@@ -75,7 +69,7 @@ func omarchyGroupWords() []string {
 	return words
 }
 
-// omarchyGroupList renders the groups for a usage error: "screenshot (ss), plugins".
+// omarchyGroupList renders the groups for a usage error.
 func omarchyGroupList() string {
 	parts := make([]string, 0, len(omarchyGroups))
 	for _, g := range omarchyGroups {

@@ -155,12 +155,8 @@ func plasmaFailureStrings(errs []error) []string {
 // plasmaDriftTally counts a diff set's drifted files, actionable keys, and
 // expected-volatile keys.
 //
-// It is shared by `diff` and by apply's post-write Validate — which is the same
-// Diff comparison — so summary.driftFiles and summary.driftKeys mean the same
-// thing on both verbs. apply used to fill driftFiles from the DriftError's path
-// list and leave driftKeys pinned at 0, so a consumer reading driftKeys to
-// decide whether post-apply validation found anything concluded "no keys
-// drifted" after every single apply.
+// It is shared by `diff` and by apply's post-write diff so summary.driftFiles
+// and summary.driftKeys mean the same thing on both verbs.
 func plasmaDriftTally(diffs []plasma.FileDiff) (files, keys, volatile int) {
 	for _, fd := range diffs {
 		if fd.Drifted() {
@@ -168,10 +164,7 @@ func plasmaDriftTally(diffs []plasma.FileDiff) (files, keys, volatile int) {
 		}
 		for _, k := range fd.Keys {
 			// DiffKind.Actionable is the engine's single definition of "drift",
-			// and the same one FileDiff.Drifted uses — counting keys by any
-			// local rule let the key tally disagree with the file tally the
-			// moment a second informational kind appeared, which is exactly
-			// what DiffExpectedVolatile is.
+			// and the same one FileDiff.Drifted uses.
 			if k.Kind.Actionable() {
 				keys++
 			}
