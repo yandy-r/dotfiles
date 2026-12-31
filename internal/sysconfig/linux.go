@@ -186,7 +186,7 @@ func loginShellStep(r exec.Runner, user, path string) Step {
 
 // planSSHServer installs OpenSSH when absent, generates host keys when missing,
 // enables the distro-specific ssh unit when inactive, and opens the firewall for
-// SSH (firewalld on RedHat/SUSE, ufw elsewhere).
+// SSH when one is installed (firewalld on RedHat/SUSE, ufw elsewhere).
 func (c *linuxConfigurer) planSSHServer(cfg Config, info platform.Info, p *Plan) {
 	switch cfg.SSHServer {
 	case SSHServerUnset, SSHServerOff:
@@ -247,14 +247,15 @@ func (c *linuxConfigurer) planSSHServer(cfg Config, info platform.Info, p *Plan)
 }
 
 // planSSHServerFirewallOpen appends firewalld or ufw SSH-allow steps when the
-// resolved backend lacks an ssh rule. Returns true when any step was appended.
+// resolved backend lacks an ssh rule. A backend that is not installed blocks
+// nothing and has no command to run, so it gets no step. Returns true when any
+// step was appended.
 func (c *linuxConfigurer) planSSHServerFirewallOpen(cfg Config, info platform.Info, p *Plan) bool {
 	if info.OS == platform.OSRedHat || info.OS == platform.OSSUSE {
-		_, lookErr := c.r.LookPath("firewall-cmd")
-		if cfg.Compare && lookErr != nil {
+		if _, err := c.r.LookPath("firewall-cmd"); err != nil {
 			return false
 		}
-		allowed, known := c.firewalldSSHStatus(lookErr == nil)
+		allowed, known := c.firewalldSSHStatus(true)
 		if !known {
 			p.Unresolved = append(p.Unresolved, Unresolved{Domain: "ssh-server", Reason: firewalldUnreadable})
 		}
@@ -266,7 +267,7 @@ func (c *linuxConfigurer) planSSHServerFirewallOpen(cfg Config, info platform.In
 	}
 
 	installed := c.ufwInstalled(cfg)
-	if cfg.Compare && !installed {
+	if !installed && !c.fs.Exists(ufwSbinPath) {
 		return false
 	}
 	status, known := c.ufwStatus(installed)
