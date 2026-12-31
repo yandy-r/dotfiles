@@ -95,8 +95,6 @@ load_profile() {
 		NAME | WORKSPACE | TEAM | ISSUE_PREFIX | RELEASE_LABEL | POOL | BUGS_PROJECT | FEATURES_PROJECT | CODEX | SECRETS | SECRETS_FILES)
 			printf -v "$key" '%s' "$value"
 			;;
-		PROJECT) die "$file: PROJECT was renamed to POOL" ;;
-		CODERABBIT) die "$file: CODERABBIT was replaced by CODEX" ;;
 		*) die "$file: unknown key '$key'" ;;
 		esac
 	done <"$file"
@@ -238,7 +236,6 @@ render_scope() {
 	if [[ -n "$TARGET" ]] && is_issue_list; then
 		render_issue_scope
 	else
-		[[ "$TASK" == "issues" ]] && die "task 'issues' needs --target <issue IDs>"
 		render_pick_scope
 	fi
 	render_linear_context
@@ -357,13 +354,8 @@ main() {
 	parse_args "$@"
 	[[ -n "$PROFILE" ]] || PROFILE="auto"
 	case "$SKILLS" in yes | no) ;; *) die "--skills must be yes or no" ;; esac
-	# "project" and "issues" predate Target detection; keep them as aliases.
 	case "$TASK" in
-	bugs | features | any | issues) ;;
-	project)
-		[[ -n "$TARGET" ]] || die "task 'project' needs --target <Linear project>"
-		TASK="any"
-		;;
+	bugs | features | any) ;;
 	*) die "invalid task: $TASK (expected bugs, features, or any)" ;;
 	esac
 	load_profile "$PROFILE"
