@@ -3,9 +3,7 @@ package backend
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -121,15 +119,6 @@ func fileSHA256(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// isValidSHA256Hex reports whether s is a 64-character hex-encoded SHA-256.
-func isValidSHA256Hex(s string) bool {
-	if len(s) != sha256.Size*2 {
-		return false
-	}
-	_, err := hex.DecodeString(s)
-	return err == nil
-}
-
 // dirTreesMatch reports whether haveDir contains the exact same set of regular
 // files with identical SHA-256 digests as wantDir. Missing directories, extra
 // files, or symlinks inside haveDir return (false, nil).
@@ -228,126 +217,4 @@ func hashDirRegularFiles(root string) (map[string]string, error) {
 		return nil
 	})
 	return files, err
-}
-
-// extractHashCache stores the SHA-256 of extracted release binaries keyed by
-// the verified archive's SHA-256 and binary name, so repeat adopt/update checks
-// for the same pinned archive avoid re-downloading it. Writes are best-effort;
-// corrupt or symlinked entries are ignored (fail closed to a fresh download).
-type extractHashCache struct {
-	dir func() (string, error)
-}
-
-func (c extractHashCache) root() (string, error) {
-	if c.dir != nil {
-		return c.dir()
-	}
-	return defaultExtractHashCacheDir()
-}
-
-func defaultExtractHashCacheDir() (string, error) {
-	if cache := os.Getenv("XDG_CACHE_HOME"); filepath.IsAbs(cache) {
-		return filepath.Join(cache, "dotf", "extract-hashes"), nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
-	}
-	return filepath.Join(home, ".cache", "dotf", "extract-hashes"), nil
-}
-
-func (c extractHashCache) path(archiveSHA string) (string, string, error) {
-	if !isValidSHA256Hex(archiveSHA) {
-		return "", "", fmt.Errorf("invalid archive sha256")
-	}
-	dir, err := c.root()
-	if err != nil {
-		return "", "", err
-	}
-	return dir, filepath.Join(dir, strings.ToLower(archiveSHA)+".json"), nil
-}
-
-// get returns the cached extracted-binary SHA-256 for (archiveSHA, binary).
-func (c extractHashCache) get(archiveSHA, binary string) (string, bool) {
-	if binary == "" {
-		return "", false
-	}
-	dir, path, err := c.path(archiveSHA)
-	if err != nil {
-		return "", false
-	}
-	if isSymlink(filepath.Dir(dir)) || isSymlink(dir) || isSymlink(path) {
-		return "", false
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", false
-	}
-	var entries map[string]string
-	if err := json.Unmarshal(data, &entries); err != nil {
-		return "", false
-	}
-	sum, ok := entries[binary]
-	if !ok || !isValidSHA256Hex(sum) {
-		return "", false
-	}
-	return strings.ToLower(sum), true
-}
-
-// put records binarySHA for (archiveSHA, binary) atomically. Errors are ignored
-// because caching is strictly an optimization.
-func (c extractHashCache) put(archiveSHA, binary, binarySHA string) {
-	if binary == "" || !isValidSHA256Hex(binarySHA) {
-		return
-	}
-	dir, path, err := c.path(archiveSHA)
-	if err != nil {
-		return
-	}
-	if isSymlink(filepath.Dir(dir)) || isSymlink(dir) || isSymlink(path) {
-		return
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return
-	}
-	entries := make(map[string]string)
-	if data, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(data, &entries)
-	}
-	if entries == nil {
-		entries = make(map[string]string)
-	}
-	entries[binary] = strings.ToLower(binarySHA)
-	encoded, err := json.Marshal(entries)
-	if err != nil {
-		return
-	}
-	encoded = append(encoded, '\n')
-
-	tmp, err := os.CreateTemp(dir, ".hash-*")
-	if err != nil {
-		return
-	}
-	tmpPath := tmp.Name()
-	if _, err := tmp.Write(encoded); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-		return
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return
-	}
-	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		_ = os.Remove(tmpPath)
-		return
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		_ = os.Remove(tmpPath)
-	}
-}
-
-func isSymlink(path string) bool {
-	fi, err := os.Lstat(path)
-	return err == nil && fi.Mode()&os.ModeSymlink != 0
 }

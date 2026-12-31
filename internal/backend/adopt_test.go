@@ -18,12 +18,6 @@ import (
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
 
-func tempHashCache(t *testing.T) extractHashCache {
-	t.Helper()
-	dir := t.TempDir()
-	return extractHashCache{dir: func() (string, error) { return dir, nil }}
-}
-
 // stampOldTime rewinds path's mtime to a fixed historical timestamp and returns
 // the FileInfo so callers can prove the file was never replaced (same inode and
 // identical mtime).
@@ -81,7 +75,6 @@ func TestGitHubRelease_AdoptBareBinary_NoDownload(t *testing.T) {
 	b := newGitHubReleaseBackend(fake, lock)
 	b.installDir = func() (string, error) { return binDir, nil }
 	b.receipts = tempReceipts(t)
-	b.hashCache = tempHashCache(t)
 	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
 	pkg := manifest.Package{Name: "herdr", Backend: manifest.BackendGitHubRelease, Repo: "owner/herdr", Tag: "v1.0.0", Binary: "herdr"}
 
@@ -129,7 +122,6 @@ func TestGitHubRelease_AdoptArchivePlacedAtDest_NotBareAdopted(t *testing.T) {
 	b := newGitHubReleaseBackend(fake, nil)
 	b.installDir = func() (string, error) { return binDir, nil }
 	b.receipts = tempReceipts(t)
-	b.hashCache = tempHashCache(t)
 	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
 	pkg := manifest.Package{
 		Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v1.0.0",
@@ -180,7 +172,6 @@ func TestGitHubRelease_AdoptArchive_RehashesAfterDownload(t *testing.T) {
 	b := newGitHubReleaseBackend(fake, nil)
 	b.installDir = func() (string, error) { return binDir, nil }
 	b.receipts = tempReceipts(t)
-	b.hashCache = tempHashCache(t)
 	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
 	pkg := manifest.Package{
 		Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v1.0.0",
@@ -199,11 +190,11 @@ func TestGitHubRelease_AdoptArchive_RehashesAfterDownload(t *testing.T) {
 	}
 }
 
-// TestGitHubRelease_AdoptArchive_MatchesAndCaches verifies archive-backed
-// adoption: the first adopt verifies the extracted binary against disk without
-// replacing it and caches the extracted binary hash, so a subsequent adopt
-// after clearing the receipt needs zero downloads.
-func TestGitHubRelease_AdoptArchive_MatchesAndCaches(t *testing.T) {
+// TestGitHubRelease_AdoptArchive_MatchesByExtracting verifies archive-backed
+// adoption: adopting verifies the extracted binary against disk without
+// replacing it, and re-adopting after clearing the receipt re-verifies by
+// downloading and extracting the pinned archive again.
+func TestGitHubRelease_AdoptArchive_MatchesByExtracting(t *testing.T) {
 	fx := newGHRFixture(t, "v1.0.0")
 
 	binDir := filepath.Join(t.TempDir(), "bin")
@@ -221,7 +212,6 @@ func TestGitHubRelease_AdoptArchive_MatchesAndCaches(t *testing.T) {
 	b := newGitHubReleaseBackend(fake, nil)
 	b.installDir = func() (string, error) { return binDir, nil }
 	b.receipts = tempReceipts(t)
-	b.hashCache = tempHashCache(t)
 	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
 	pkg := manifest.Package{
 		Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v1.0.0",
@@ -243,17 +233,17 @@ func TestGitHubRelease_AdoptArchive_MatchesAndCaches(t *testing.T) {
 		t.Fatalf("post-adopt state = %+v, want current", ps)
 	}
 
-	// Remove the receipt and adopt again: the extracted-binary hash cache
-	// proves the match with zero downloads.
+	// Remove the receipt and adopt again: verification extracts the archive
+	// again (no on-disk hash cache) without replacing the installed binary.
 	if err := b.receipts.remove("tool"); err != nil {
 		t.Fatal(err)
 	}
 	res, err = b.adopt(pkg, info)
 	if err != nil || res.Status != AdoptAdopted {
-		t.Fatalf("cached adopt() = %+v, %v; want AdoptAdopted", res, err)
+		t.Fatalf("second adopt() = %+v, %v; want AdoptAdopted", res, err)
 	}
-	if len(fx.urls) != 1 {
-		t.Errorf("cached adopt triggered extra downloads: %v", fx.urls)
+	if len(fx.urls) != 2 {
+		t.Errorf("second adopt downloads = %d, want 2", len(fx.urls))
 	}
 	assertNotReplaced(t, binPath, before)
 }
@@ -279,7 +269,6 @@ func TestGitHubRelease_AdoptArchive_MismatchLeavesBinaryUntouched(t *testing.T) 
 	b := newGitHubReleaseBackend(fake, nil)
 	b.installDir = func() (string, error) { return binDir, nil }
 	b.receipts = tempReceipts(t)
-	b.hashCache = tempHashCache(t)
 	info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
 	pkg := manifest.Package{
 		Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v2.0.0",
@@ -299,15 +288,6 @@ func TestGitHubRelease_AdoptArchive_MismatchLeavesBinaryUntouched(t *testing.T) 
 	}
 	if ps, _ := b.state(pkg, info); ps.State != StateUnknown {
 		t.Errorf("state after mismatch = %+v, want unknown", ps)
-	}
-
-	// Second adopt hits the cache and reports mismatch with zero downloads.
-	res, err = b.adopt(pkg, info)
-	if err != nil || res.Status != AdoptMismatch {
-		t.Fatalf("cached mismatch adopt() = %+v, %v; want AdoptMismatch", res, err)
-	}
-	if len(fx.urls) != 1 {
-		t.Errorf("downloads = %d, want 1 (cached mismatch should not re-download)", len(fx.urls))
 	}
 }
 
@@ -332,7 +312,6 @@ func TestGitHubRelease_UpdateOrAdopt_SinglePass(t *testing.T) {
 		b := newGitHubReleaseBackend(fake, nil)
 		b.installDir = func() (string, error) { return binDir, nil }
 		b.receipts = tempReceipts(t)
-		b.hashCache = tempHashCache(t)
 		info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
 		pkg := manifest.Package{
 			Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v1.0.0",
@@ -365,7 +344,6 @@ func TestGitHubRelease_UpdateOrAdopt_SinglePass(t *testing.T) {
 		b := newGitHubReleaseBackend(fake, nil)
 		b.installDir = func() (string, error) { return binDir, nil }
 		b.receipts = tempReceipts(t)
-		b.hashCache = tempHashCache(t)
 		info := platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}
 		pkg := manifest.Package{
 			Name: "tool", Backend: manifest.BackendGitHubRelease, Repo: "owner/tool", Tag: "v2.0.0",
@@ -414,7 +392,6 @@ func TestGitHubRelease_Adopt_ReceiptWriteFailureErrors(t *testing.T) {
 	b := newGitHubReleaseBackend(fake, nil)
 	b.installDir = func() (string, error) { return binDir, nil }
 	b.receipts = receiptStore{dir: func() (string, error) { return blocker, nil }}
-	b.hashCache = tempHashCache(t)
 
 	pkg := manifest.Package{
 		Name: "herdr", Backend: manifest.BackendGitHubRelease, Repo: "owner/herdr", Tag: "v1.0.0",
@@ -423,70 +400,6 @@ func TestGitHubRelease_Adopt_ReceiptWriteFailureErrors(t *testing.T) {
 	if _, err := b.adopt(pkg, platform.Info{OS: platform.OSArch, Arch: platform.ArchX86_64}); err == nil {
 		t.Fatal("adopt() error = nil, want receipt write error")
 	}
-}
-
-// TestExtractHashCache_IgnoresCorruptAndSymlink verifies the hash cache fails
-// closed when an entry is corrupt or symlinked.
-func TestExtractHashCache_IgnoresCorruptAndSymlink(t *testing.T) {
-	t.Parallel()
-
-	archiveSHA := strings.Repeat("a", 64)
-	goodBinSHA := strings.Repeat("b", 64)
-
-	t.Run("round-trip", func(t *testing.T) {
-		t.Parallel()
-		c := tempHashCache(t)
-		c.put(archiveSHA, "tool", goodBinSHA)
-		got, ok := c.get(archiveSHA, "tool")
-		if !ok || got != goodBinSHA {
-			t.Fatalf("get() = %q, %v; want %q, true", got, ok, goodBinSHA)
-		}
-	})
-
-	t.Run("corrupt json ignored", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		c := extractHashCache{dir: func() (string, error) { return dir, nil }}
-		if err := os.WriteFile(filepath.Join(dir, archiveSHA+".json"), []byte("{corrupt"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := c.get(archiveSHA, "tool"); ok {
-			t.Error("get() succeeded on corrupt cache file")
-		}
-	})
-
-	t.Run("null json body does not panic on put", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		c := extractHashCache{dir: func() (string, error) { return dir, nil }}
-		if err := os.WriteFile(filepath.Join(dir, archiveSHA+".json"), []byte("null\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := c.get(archiveSHA, "tool"); ok {
-			t.Error("get() succeeded on null json cache file")
-		}
-		c.put(archiveSHA, "tool", goodBinSHA)
-		got, ok := c.get(archiveSHA, "tool")
-		if !ok || got != goodBinSHA {
-			t.Fatalf("get() after put over null = %q, %v; want %q, true", got, ok, goodBinSHA)
-		}
-	})
-
-	t.Run("symlink cache file ignored", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		target := filepath.Join(t.TempDir(), "elsewhere.json")
-		if err := os.WriteFile(target, []byte(`{"tool":"`+goodBinSHA+`"}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(target, filepath.Join(dir, archiveSHA+".json")); err != nil {
-			t.Fatal(err)
-		}
-		c := extractHashCache{dir: func() (string, error) { return dir, nil }}
-		if _, ok := c.get(archiveSHA, "tool"); ok {
-			t.Error("get() followed symlinked cache file")
-		}
-	})
 }
 
 func buildTestZip(t *testing.T, files map[string][]byte) []byte {

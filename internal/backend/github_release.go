@@ -19,7 +19,6 @@ type githubReleaseBackend struct {
 	lock       *lockfile.Lock
 	installDir func() (string, error)
 	receipts   receiptStore
-	hashCache  extractHashCache
 }
 
 // newGitHubReleaseBackend constructs the github-release backend. lock is
@@ -79,13 +78,6 @@ func (b *githubReleaseBackend) Install(pkg manifest.Package, info platform.Info)
 	binaries, err := findReleaseBinaries(stagingDir, pkg)
 	if err != nil {
 		return err
-	}
-	if wantSHA != "" {
-		for _, bin := range binaries {
-			if binSHA, err := fileSHA256(bin.path); err == nil {
-				b.hashCache.put(wantSHA, bin.name, binSHA)
-			}
-		}
 	}
 
 	installDir, err := b.installDir()
@@ -157,10 +149,9 @@ func (b *githubReleaseBackend) updateOrAdopt(pkg manifest.Package, info platform
 
 // verifyOrInstall checks whether every ~/.local/bin/<target> (the primary binary
 // and any ExtraBinaries) already matches the pinned release binary. When they
-// all match (directly against wantSHA for bare binaries, via the
-// extracted-binary hash cache, or after downloading and verifying the archive
-// in staging), it writes the receipt without replacing the installed binaries
-// and returns adopted=true. On a mismatch it either
+// all match (directly against wantSHA for bare binaries, or after downloading
+// and verifying the archive in staging), it writes the receipt without replacing
+// the installed binaries and returns adopted=true. On a mismatch it either
 // returns AdoptMismatch (replaceOnMismatch=false) or replaces the binaries from
 // the already-extracted staging tree in a single pass (replaceOnMismatch=true).
 func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platform.Info, replaceOnMismatch bool) (adopted bool, reason string, err error) {
@@ -187,9 +178,6 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 		}
 		return true, "", nil
 	}
-	mismatch := func(target string) string {
-		return fmt.Sprintf("installed binary %q does not match pinned %s", target, tag)
-	}
 
 	installed, absent, err := hashInstalled(installDir, targets)
 	if err != nil && !replaceOnMismatch {
@@ -199,27 +187,14 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 		return false, fmt.Sprintf("installed binary %q not found at %s", absent, filepath.Join(installDir, absent)), nil
 	}
 
-	if len(installed) == len(targets) {
-		// Bare-binary fast path: the pinned asset SHA-256 is the binary's own
-		// SHA-256, so a match verifies the binary with no download. Require
-		// detectFormat(dest) == "binary" (matching fetchVerifyExtract) so an
-		// archive placed at dest never passes as an installed executable. A
-		// bare asset holds one binary, so it cannot vouch for extras.
-		if len(targets) == 1 && strings.EqualFold(installed[targets[0]], wantSHA) {
-			if format, fmtErr := detectFormat(filepath.Join(installDir, targets[0])); fmtErr == nil && format == "binary" {
-				return adopt()
-			}
-		}
-		// Cached extracted-binary hash path: a prior verified extraction of
-		// this exact archive SHA-256 already recorded each binary's digest.
-		if cached, ok := b.cachedHashes(wantSHA, targets); ok {
-			differs := firstMismatch(targets, installed, cached)
-			if differs == "" {
-				return adopt()
-			}
-			if !replaceOnMismatch {
-				return false, mismatch(differs), nil
-			}
+	// Bare-binary fast path: the pinned asset SHA-256 is the binary's own
+	// SHA-256, so a match verifies the binary with no download. Require
+	// detectFormat(dest) == "binary" (matching fetchVerifyExtract) so an
+	// archive placed at dest never passes as an installed executable. A
+	// bare asset holds one binary, so it cannot vouch for extras.
+	if len(targets) == 1 && len(installed) == 1 && strings.EqualFold(installed[targets[0]], wantSHA) {
+		if format, fmtErr := detectFormat(filepath.Join(installDir, targets[0])); fmtErr == nil && format == "binary" {
+			return adopt()
 		}
 	}
 
@@ -245,7 +220,6 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 			return false, "", fmt.Errorf("hash extracted binary %q: %w", bin.name, err)
 		}
 		extracted[bin.name] = sum
-		b.hashCache.put(wantSHA, bin.name, sum)
 	}
 
 	// Re-hash the installed binaries after the download and extraction window
@@ -260,7 +234,7 @@ func (b *githubReleaseBackend) verifyOrInstall(pkg manifest.Package, info platfo
 		return adopt()
 	}
 	if !replaceOnMismatch {
-		return false, mismatch(differs), nil
+		return false, fmt.Sprintf("installed binary %q does not match pinned %s", differs, tag), nil
 	}
 
 	if err := installReleaseBinaries(binaries, installDir); err != nil {
@@ -292,20 +266,6 @@ func hashInstalled(installDir string, targets []string) (sums map[string]string,
 		sums[target] = sum
 	}
 	return sums, absent, err
-}
-
-// cachedHashes returns the cached extracted digest of every target, or ok=false
-// when any of them is not cached for archiveSHA.
-func (b *githubReleaseBackend) cachedHashes(archiveSHA string, targets []string) (map[string]string, bool) {
-	sums := make(map[string]string, len(targets))
-	for _, target := range targets {
-		sum, ok := b.hashCache.get(archiveSHA, target)
-		if !ok {
-			return nil, false
-		}
-		sums[target] = sum
-	}
-	return sums, true
 }
 
 // firstMismatch returns the first target whose digest in have is missing or
