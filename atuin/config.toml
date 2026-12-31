@@ -2,6 +2,12 @@ search_mode = "daemon-fuzzy"
 # Atuin Configuration
 # See https://docs.atuin.sh/configuration/config for full documentation
 
+# Top-level keys: these must stay above the first [table] or atuin ignores them
+# Show inline results with 20 lines
+inline_height = 20
+# Show preview of command
+show_preview = true
+
 # Enable sync v2 for better performance
 [sync]
 records = true
@@ -9,11 +15,6 @@ records = true
 # Enable dotfiles management (aliases and env vars)
 [dotfiles]
 enabled = true
-
-# Search configuration
-[search]
-# Show inline results with 20 lines
-inline_height = 20
 
 # Exit search on scroll past boundaries
 [keys]
@@ -47,11 +48,6 @@ common_subcommands = [
 
 # Common command prefixes to strip
 common_prefix = ["sudo"]
-
-# UI Configuration
-[ui]
-# Show preview of command
-show_preview = true
 
 [ai]
 enabled = true

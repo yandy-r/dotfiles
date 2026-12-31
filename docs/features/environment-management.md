@@ -305,6 +305,10 @@ atuin import zsh
 The dotfiles include atuin configuration at `atuin/config.toml`:
 
 ```toml
+# Top-level keys (must come before the first [table])
+inline_height = 20
+show_preview = true
+
 # Enable sync v2 for better performance
 [sync]
 records = true
@@ -312,10 +316,6 @@ records = true
 # Enable dotfiles management
 [dotfiles]
 enabled = true
-
-# Search configuration
-[search]
-inline_height = 20
 
 # Exit on scroll past boundaries
 [keys]
@@ -327,10 +327,6 @@ common_subcommands = [
     "git", "docker", "kubectl", "npm", "cargo"
 ]
 common_prefix = ["sudo"]
-
-# UI settings
-[ui]
-show_preview = true
 ```
 
 ### Basic Usage
