@@ -2104,5 +2104,5 @@ brew_maintenance
 
 ## Source Files
 
-- **Cross-Platform Functions**: `/Users/yandy/.config/dotfiles/common/functions.sh`
-- **macOS-Specific Functions**: `/Users/yandy/.config/dotfiles/common/macos/functions.sh`
+- **Cross-Platform Functions**: `~/.config/dotfiles/common/functions.sh`
+- **macOS-Specific Functions**: `~/.config/dotfiles/common/macos/functions.sh`

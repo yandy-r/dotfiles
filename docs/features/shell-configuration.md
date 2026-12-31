@@ -27,10 +27,11 @@ bash/bashrc (bash) OR zsh/zshrc (zsh)
 
 ### Cached Tool Initialization
 
-zoxide, atuin, starship, direnv and (zsh only) thefuck are normally initialized
-with `eval "$(tool init <shell>)"`, which forks the tool on every shell start.
-The rc files call `_cached_eval` (`common/cached-eval.sh`) instead: the init
-output is written once to
+zoxide, atuin, starship, direnv, thefuck, carapace and fzf are normally
+initialized with `eval "$(tool init <shell>)"` (or equivalent), which forks the
+tool on every shell start.
+The rc files and common modules call `_cached_eval` (`common/cached-eval.sh`)
+instead: the init output is written once to
 
 ```
 ${XDG_CACHE_HOME:-~/.cache}/dotfiles/eval/<tool>.<zsh|bash>
@@ -38,8 +39,10 @@ ${XDG_CACHE_HOME:-~/.cache}/dotfiles/eval/<tool>.<zsh|bash>
 
 (directory mode 700) and sourced from there on later starts. The first line of
 each file records the shell, the resolved binary, the full command line and the
-inode, size and mtime of the binary — plus, for atuin, of
-`${ATUIN_CONFIG_DIR:-~/.config/atuin}/config.toml`. Any change (an upgrade, a
+inode, size and mtime of the binary — plus any `--dep` files (such as
+`${ATUIN_CONFIG_DIR:-~/.config/atuin}/config.toml` for atuin,
+`${XDG_CONFIG_HOME:-~/.config}/thefuck/settings.py` for thefuck, and carapace's
+specs/choices) and `--key` inputs. Any change (an upgrade, a
 reinstall, a config edit) regenerates that one file on the next start. A
 failing or silent init command is never cached, and a cache file not owned by
 you is never sourced. `mise activate` stays an uncached `eval`: its output
@@ -144,16 +147,14 @@ autosuggestion and syntax-highlighting plugins are unchanged.
 
 ### Enhanced Keybindings
 
-Available in both shells:
-
-| Key          | Action                     |
-| ------------ | -------------------------- |
-| `jj`         | Exit insert mode (vi mode) |
-| `Ctrl+A`     | Beginning of line          |
-| `Ctrl+E`     | End of line                |
-| `Up Arrow`   | History search backward    |
-| `Down Arrow` | History search forward     |
-| `Tab`        | Completion with menu       |
+| Key          | Action                               | Shell        |
+| ------------ | ------------------------------------ | ------------ |
+| `jj`         | Exit insert mode (vi mode)           | Bash and Zsh |
+| `Ctrl+A`     | Beginning of line (vi insert mode)   | Zsh          |
+| `Ctrl+E`     | End of line (vi insert mode)         | Zsh          |
+| `Up Arrow`   | Prefix history search backward       | Bash         |
+| `Down Arrow` | Prefix history search forward        | Bash         |
+| `Tab`        | Completion with menu                 | Bash and Zsh |
 
 ### History Settings
 
@@ -179,7 +180,7 @@ The prompt displays (left to right):
 3. **Directory** - Current path (truncated to 3 levels)
 4. **Git status** - Branch, staged, modified, stashed
 5. **Language versions** - Node.js, Python, Go, Rust (when relevant)
-6. **Cloud context** - Kubernetes, Docker, AWS (when relevant)
+6. **Cloud context** - Kubernetes, Docker (when relevant)
 
 ### Color Theme
 
@@ -197,10 +198,6 @@ disabled = true
 # Example: Change directory truncation
 [directory]
 truncation_length = 5
-
-# Example: Show command duration for commands over 5 seconds
-[cmd_duration]
-min_time = 5000
 ```
 
 Reload your shell to apply changes:
@@ -437,8 +434,8 @@ chsh -s /opt/homebrew/bin/bash
 # Check if eza is installed (required for ls aliases)
 command -v eza
 
-# Check if bat is installed (required for cat aliases)
-command -v bat
+# Check if bat (or batcat on Debian/Ubuntu) is installed (required for bat/less aliases)
+command -v bat || command -v batcat
 ```
 
 **Problem**: Vi mode not working

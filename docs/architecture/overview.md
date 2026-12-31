@@ -131,13 +131,17 @@ sequenceDiagram
 bashrc
   |-- Guard: Check interactive shell
   |-- Guard: Prevent re-loading
+  |-- Load ble.sh --attach=none (when installed)
   |-- Set DOTFILES_ROOT
-  |-- Source common modules (platform, cached-eval, exports, paths, aliases, functions, tools)
-  |-- Configure bash-specific options (shopt, bind)
-  |-- Set up vi mode
-  |-- Initialize Starship prompt
-  |-- Load bash completion system
+  |-- Source common modules (platform, cached-eval, exports, paths, aliases, functions)
+  |-- Load bash-completion system (top level, before tools.sh)
+  |-- Source common/tools.sh (tools, lazy-completions, completions, fzf)
+  |-- Configure bash-specific options (shopt, bind) and vi mode
+  |-- Initialize Starship prompt (or fallback bash/prompt.sh)
   |-- Initialize direnv, atuin
+  |-- Final PATH cleanup (finalize_path)
+  |-- Source common/local.sh
+  |-- Attach ble.sh (ble-attach, last line)
 ```
 
 #### Zsh (`zsh/zshrc`)
@@ -145,14 +149,14 @@ bashrc
 ```
 zshrc
   |-- Set DOTFILES_ROOT
+  |-- Set up vi mode with keybindings (before shared tools bind keys)
   |-- Source common modules (platform, cached-eval, exports, paths, aliases, functions, tools)
-  |-- Configure zsh-specific options (setopt)
-  |-- Set up vi mode with keybindings
-  |-- Initialize completion system (compinit)
-  |-- Load 1Password, AI tools configuration
+  |-- Configure zsh-specific options (setopt) and completion styling (zstyle)
+  |-- Fallback guard for compinit / bashcompinit (already run via common/tools.sh -> completions.sh)
   |-- Initialize Starship prompt
   |-- Initialize direnv, atuin
-  |-- Final PATH cleanup and deduplication
+  |-- Final PATH cleanup (finalize_path)
+  |-- Source common/local.sh (last line)
 ```
 
 ## Platform-Specific Loading
@@ -229,7 +233,7 @@ graph TD
 | --------------- | ------------------------------------ |
 | `common/`       | Shared cross-platform configurations |
 | `common/macos/` | macOS-specific aliases and functions |
-| `common/linux/` | Linux-specific aliases and functions |
+| `common/linux/` | Linux-specific aliases and Omarchy env |
 | `bash/`         | Bash-specific configurations         |
 | `zsh/`          | Zsh-specific configurations          |
 | `bin/`          | Utility scripts and installers       |

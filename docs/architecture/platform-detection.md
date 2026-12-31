@@ -17,15 +17,20 @@ The Go detector owns the vocabulary — the OS/arch/package-manager/container to
 
 `Detect` scans `/etc/os-release` **once** per run and returns the full `Info` record. Detection degrades gracefully to the `unknown`/zero-value vocabulary on any failure — it never panics.
 
-| `Info` field | Type        | Source                                                           | Notes                                                                             |
-| ------------ | ----------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `OS`         | `OS`        | `detectOSFrom` (`uname -s` + os-release)                         | `macos`, `debian`, `redhat`, `arch`, `suse`, `linux`, `wsl`, `windows`, `unknown` |
-| `Arch`       | `Arch`      | `detectArch` (`uname -m`)                                        | Typed string, not a closed enum — unrecognized values carry through raw           |
-| `PkgMgr`     | `PkgMgr`    | `detectPkgMgr(r, os, arch)`                                      | `homebrew`, `apt`, `dnf`, `yum`, `pacman`, `zypper`, `unknown`                    |
-| `Container`  | `Container` | `detectContainer`                                                | `docker`, `kubernetes`, `wsl`, `none`                                             |
-| `Distro`     | `string`    | os-release `ID`, unmapped                                        | `"unknown"` when os-release is missing or defines no `ID`                         |
-| `Codename`   | `string`    | os-release `VERSION_CODENAME`, falling back to `UBUNTU_CODENAME` | e.g. `noble`. Empty on non-Debian-family hosts and macOS                          |
-| `VersionID`  | `string`    | os-release `VERSION_ID`, raw                                     | e.g. `42` on Fedora 42, `24.04` on Ubuntu. Empty on rolling distros that set none |
+| `Info` field     | Type        | Source                                                              | Notes                                                                             |
+| ---------------- | ----------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `OS`             | `OS`        | `detectOSFrom` (`uname -s` + os-release)                            | `macos`, `debian`, `redhat`, `arch`, `suse`, `linux`, `wsl`, `windows`, `unknown` |
+| `Arch`           | `Arch`      | `detectArch` (`uname -m`)                                           | Typed string, not a closed enum — unrecognized values carry through raw           |
+| `PkgMgr`         | `PkgMgr`    | `detectPkgMgr(r, os, arch)`                                         | `homebrew`, `apt`, `dnf`, `yum`, `pacman`, `zypper`, `unknown`                    |
+| `Container`      | `Container` | `detectContainer`                                                   | `docker`, `kubernetes`, `wsl`, `none`                                             |
+| `Distro`         | `string`    | os-release `ID`, unmapped                                           | `"unknown"` when os-release is missing or defines no `ID`                         |
+| `Codename`       | `string`    | os-release `VERSION_CODENAME`, falling back to `UBUNTU_CODENAME`    | e.g. `noble`. Empty on non-Debian-family hosts and macOS                          |
+| `UbuntuCodename` | `string`    | os-release `UBUNTU_CODENAME`, falling back to `VERSION_CODENAME`    | Ubuntu base release on Ubuntu derivatives (not exported to env cache)             |
+| `BaseDistro`     | `string`    | derived apt vendor tree (`ubuntu` or `debian`, else empty)          | Used by apt repos publishing both trees (not exported to env cache)               |
+| `BaseCodename`   | `string`    | release codename within `BaseDistro` (empty when `BaseDistro` is)   | e.g. `noble` on Mint 22, `bookworm` on Debian 12 / LMDE 6                         |
+| `VersionID`      | `string`    | os-release `VERSION_ID`, raw                                        | e.g. `42` on Fedora 42, `24.04` on Ubuntu. Empty on rolling distros that set none |
+| `Desktop`        | `bool`      | `detectDesktop` (macOS always; Linux X11/Wayland session or socket) | Gates manifest packages with `requires_desktop`; `DOTF_DESKTOP` overrides         |
+| `Omarchy`        | `bool`      | `detectOmarchy` (`ID=omarchy` or `$OMARCHY_PATH/default/hypr`)      | Arch-family only; `DOTF_OMARCHY` overrides (not exported to env cache)            |
 
 `dotf platform` prints every `Info` field — see [the output contract](#dotf-platform-output-contract).
 
@@ -480,6 +485,8 @@ print_platform_info
 ```text
 Platform Information:
   OS: macos
+  Distro: unknown
+  Codename:
   Architecture: arm64
   Container: none
   Package Manager: homebrew

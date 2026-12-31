@@ -1086,6 +1086,6 @@ undefined rather than defined to something wrong.
 
 ## Source Files
 
-- **Cross-Platform**: `/Users/yandy/.config/dotfiles/common/aliases.sh`
-- **macOS-Specific**: `/Users/yandy/.config/dotfiles/common/macos/aliases.sh`
-- **Linux-Specific**: `/Users/yandy/.config/dotfiles/common/linux/aliases.sh`
+- **Cross-Platform**: `~/.config/dotfiles/common/aliases.sh`
+- **macOS-Specific**: `~/.config/dotfiles/common/macos/aliases.sh`
+- **Linux-Specific**: `~/.config/dotfiles/common/linux/aliases.sh`
