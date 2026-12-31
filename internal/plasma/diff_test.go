@@ -31,7 +31,6 @@ func TestDiff_ReturnsResultsAlongsideDriftError(t *testing.T) {
 	}
 }
 
-// TestDiff_PresenceMatrix mirrors §6.6's diff column.
 func TestDiff_PresenceMatrix(t *testing.T) {
 	t.Run("absent both sides yields no entry", func(t *testing.T) {
 		e, repoRoot, _ := testEngine(t)

@@ -224,7 +224,7 @@ func hasEntries(doc *Doc) bool {
 // Merge produces the merged document M from repo document R and live document
 // L, along with the per-key writes it performs and any immutability refusals.
 //
-// The rules (§6.2), all of which exist to make apply non-destructive:
+// The rules, all of which exist to make apply non-destructive:
 //
 //  1. M starts as a deep copy of L, so live-only keys and live-only groups
 //     survive byte for byte — including their exact Value bytes, RawFlags, and
@@ -389,7 +389,7 @@ func cloneEntry(e Entry) Entry {
 //
 // It is the package's ONE comparison loop. Engine.Diff renders its output
 // directly and Converged is a predicate over it, so `dotf plasma apply`,
-// `diff`, `validate`, `status`, and doctor cannot disagree about whether a
+// `diff`, `status`, and doctor cannot disagree about whether a
 // given key differs — a rule changed here changes all of them at once.
 func diffDocs(repo, live *Doc) []KeyDiff {
 	var out []KeyDiff

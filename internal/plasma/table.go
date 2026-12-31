@@ -302,7 +302,7 @@ func DefaultFiles() []FileSpec {
 			// The image wallpaper plugin appends every image picked through
 			// "Add Image…" to this key as an ABSOLUTE path, so it names this
 			// machine's home directory and points at files no other machine
-			// has. Without the rule the §14.1 privacy scan aborts the whole
+			// has. Without the rule the privacy scan aborts the whole
 			// export the first time the user chooses their own wallpaper. It is
 			// a key rule, not a group rule, because nothing else is known to
 			// live in [Wallpapers] and a widening there should surface as a

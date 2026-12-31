@@ -62,8 +62,8 @@ func NewEngine(backends map[manifest.Backend]Backend) *Engine {
 // Install delegates to the Backend registered for pkg.Backend, first honoring
 // the package's OS gate: installing an off-platform package is a no-op. See
 // Installed for the defense-in-depth rationale — all three Engine methods
-// enforce pkg.OS uniformly so a direct caller cannot run an installer on the
-// wrong OS.
+// enforce HostAllows uniformly so a direct caller cannot run an installer on
+// the wrong host.
 func (e *Engine) Install(pkg manifest.Package, info platform.Info) error {
 	b, ok := e.backends[pkg.Backend]
 	if !ok {
@@ -77,10 +77,8 @@ func (e *Engine) Install(pkg manifest.Package, info platform.Info) error {
 
 // Installed delegates to the Backend registered for pkg.Backend, first honoring
 // the package's OS gate: an off-platform package is never installed here. The
-// gate on Install/Installed is defense-in-depth — every current caller
-// (installPackage, driftReport) checks Applicable first, which already gates on
-// pkg.OS, so these guard only a hypothetical direct caller. Applicable, Install,
-// and Installed all short-circuit on pkg.OS so the gate is uniform across the
+// gate on Install/Installed is defense-in-depth — Applicable, Install, and
+// Installed all short-circuit on HostAllows so the gate is uniform across the
 // read and write paths.
 func (e *Engine) Installed(pkg manifest.Package, info platform.Info) (bool, error) {
 	b, ok := e.backends[pkg.Backend]

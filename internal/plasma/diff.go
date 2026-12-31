@@ -25,7 +25,7 @@ func (e *Engine) Diff(files []FileSpec, opts Options) ([]FileDiff, error) {
 		return nil, &MissingSourceTreeError{Root: e.repoRoot}
 	}
 
-	// The §7.4 guard is resolved ONCE per run, exactly as PlanExport does it,
+	// The colour-scheme guard is resolved ONCE per run, exactly as PlanExport does it,
 	// so the volatile classification below asks the same question export will
 	// answer: a colour rule the guard disables is not a rule this run strips.
 	keepColors, _ := e.colorSchemeGuardFor(files)

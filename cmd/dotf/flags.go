@@ -91,16 +91,6 @@ func setDriftFlags(fs *flag.FlagSet) (manifestPath *string, jsonOut, counts, onl
 // drift.
 const noUserConfigFlagUsage = "disable the ~/.config/dotf user-config overlay (pristine/CI resolution)"
 
-// setNoUserConfigFlag registers the shared --no-user-config boolean flag on fs
-// and returns a pointer to its parsed value. install, apply, status, diff, plan,
-// sysconfig, and lock each resolve the XDG user-config overlay and expose this
-// flag to pin resolution to the base manifest; link is excluded (it has no
-// --manifest and uses the built-in symlink table). It is deliberately a
-// STANDALONE setter — called separately alongside setReadFlags/setDriftFlags
-// rather than folded into them — so those setters keep their existing return
-// arities while this one flag still spans every manifest-consuming command.
-// (apply registers it inside setApplyFlags instead, since apply resolves every
-// boolean's env twin through its own applyFlags struct.)
 // desktopFlagUsage is the shared --desktop help string (install and apply).
 const desktopFlagUsage = "treat this host as having a graphical session, for shells (tmux/herdr/SSH) that lack its env vars; same as DOTF_DESKTOP=1"
 

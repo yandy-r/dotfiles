@@ -63,9 +63,8 @@ func TestPlanExport_StripsAndSerialises(t *testing.T) {
 	}
 }
 
-// TestPlanExport_EmptyAfterStrip covers the two halves of §6.6.1: DefaultFiles
-// is a list of CANDIDATES, so a file that reduces to nothing is skipped, and a
-// stale repo file that now reduces to nothing is pruned.
+// DefaultFiles is a list of CANDIDATES, so a file that reduces to nothing is
+// skipped, and a stale repo file that now reduces to nothing is pruned.
 func TestPlanExport_EmptyAfterStrip(t *testing.T) {
 	t.Run("no repo file yet", func(t *testing.T) {
 		e, _, configDir := testEngine(t)
@@ -123,7 +122,6 @@ func TestPrune_RefusesOutsideRepoFiles(t *testing.T) {
 	}
 }
 
-// TestPlanExport_MissingLiveFile covers the "live absent" row of §6.6.
 func TestPlanExport_MissingLiveFile(t *testing.T) {
 	e, _, configDir := testEngine(t)
 	seedLive(t, configDir, "kwinrc", "[Desktops]\nNumber=10\n")
@@ -200,7 +198,7 @@ func TestPlanExport_PrivacyLeak(t *testing.T) {
 // export that aborted with "plasmarc:5 matches /home/<user>/". The image
 // wallpaper plugin appends every image picked through "Add Image…" to
 // [Wallpapers] usersWallpapers as an ABSOLUTE path, so any desktop whose owner
-// has ever chosen their own wallpaper tripped the §14.1 privacy scan and could
+// has ever chosen their own wallpaper tripped the privacy scan and could
 // not export at all. The strip rule is the fix; the neighbouring portable key
 // still has to reach the repo.
 func TestPlanExport_WallpaperMRUIsStrippedNotRejected(t *testing.T) {

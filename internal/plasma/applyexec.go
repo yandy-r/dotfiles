@@ -137,14 +137,6 @@ func (e *Engine) executeAction(act FileAction, backupDir string) (FileAction, er
 // INSIDE the lock: take <path>.lock, read the live file, parse it, merge the
 // action's Source document into it, and write the result atomically.
 //
-// This is the single most important ordering rule in the package. Doing the
-// merge at plan time and writing the frozen bytes here looked equivalent and
-// was not: `dotf plasma apply` shows a confirmation prompt between the two, and
-// a running Plasma session rewrites these files continuously, so every key KDE
-// wrote while the prompt was up — new keys, whole new groups, updated values —
-// was silently deleted by bytes computed before they existed. The lock covered
-// only the rename, which protects nothing when the content it renames is stale.
-//
 // The response to a live file that changed underneath is to RE-MERGE and
 // proceed rather than abort: the merge is deterministic and non-destructive by
 // construction (it starts as a copy of live and only ever overwrites the keys

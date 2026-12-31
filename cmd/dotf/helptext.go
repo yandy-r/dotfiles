@@ -412,7 +412,7 @@ var helpRegistry = []commandHelp{
 		name:    "apply",
 		summary: "Run the full provisioning pipeline end to end",
 		usage:   "dotf apply [flags]",
-		long: "Run the full provisioning pipeline end to end in PRD order: identity\n" +
+		long: "Run the full provisioning pipeline end to end: identity\n" +
 			"sysconfig, packages, symlinks, plasma, t3, then firewall and ssh server. The plasma\n" +
 			"phase is opt-in via --plasma and is a no-op off Linux; the t3 phase is opt-in\n" +
 			"via --t3 and is a no-op when T3 Code is not installed. Boolean flags mirror\n" +

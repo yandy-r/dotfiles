@@ -65,10 +65,7 @@ func zshArgumentsBlock(specs []string, indent string) string {
 // helpSpec is the standard mutually-exclusive -h/--help _arguments spec.
 const helpSpec = `'(-h --help)'{-h,--help}'[show help]'`
 
-// zshSubBody renders the args-state body for one subcommand: help takes a
-// command-name positional, completion takes its flags plus a shell positional,
-// setup takes its flags plus a module positional, plasma takes its flags plus a
-// verb positional, and every other command exposes its flags.
+// zshSubBody renders the args-state body for one subcommand.
 func zshSubBody(c completionCommand, m completionModel) string {
 	specs := []string{helpSpec}
 	for _, f := range c.Flags {

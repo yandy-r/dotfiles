@@ -139,18 +139,16 @@ func plasmaChangeLine(actions []plasma.FileAction) string {
 //     --show-volatile is given (Options.ShowVolatile), so on the default path
 //     this bucket is empty and the line never appears.
 //
-// The third bucket is not cosmetic either: a real desktop carries hundreds of
+// The third bucket is not cosmetic: a real desktop carries hundreds of
 // [Tiling][<uuid>] and Session* entries that are volatile by construction, and
 // folding them in with the unmanaged keys made a single genuinely-unmanaged key
 // unfindable. Bucketing on DiffKind — never on a count or a name pattern —
 // keeps the classification the engine's, not the renderer's.
 //
-// Per-line is not cosmetic. A real desktop routinely carries hundreds of
-// live-only keys, and comma-joining them produced a single multi-kilobyte line
-// that no terminal could display and no `grep` could narrow. Repeating the key
-// keeps every line independently greppable ("grep '^plasma.drift=' | wc -l" is
-// the drift count) while staying inside the same key=value contract as
-// plasma.reload.<n>=, which is likewise one line per item.
+// Repeating the key keeps every line independently greppable
+// ("grep '^plasma.drift=' | wc -l" is the drift count) while staying inside
+// the same key=value contract as plasma.reload.<n>=, which is likewise one
+// line per item.
 //
 // Each line reads "<key>=<file>:<group>/<key> kind=<kind>": the reference
 // first so lines sort by identity, then the engine's classification of that
@@ -219,9 +217,7 @@ func plasmaStatusLines(st *plasma.StatusReport) []string {
 		lines = append(lines, line)
 	}
 	// Emitted for the same reason the JSON row carries action=absent: a file
-	// present on neither side is a real state, and leaving it out of the text
-	// block while the JSON called it "present" made the two renderers disagree
-	// about six of the twenty-seven managed files on a fresh host.
+	// present on neither side is a real state.
 	if line := plasmaJoinRefs("plasma.absent", plasmaTokens(st.Absent)); line != "" {
 		lines = append(lines, line)
 	}

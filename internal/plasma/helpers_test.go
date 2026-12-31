@@ -15,7 +15,7 @@ import (
 
 // testEngine builds an Engine over two fresh temp dirs and shrinks the lock
 // timeout so a contention test finishes in milliseconds rather than 45s. The
-// system colour-scheme directory is pointed at a temp path so the §7.4 guard
+// system colour-scheme directory is pointed at a temp path so the guard
 // never reads the host's /usr/share.
 func testEngine(t *testing.T) (*Engine, string, string) {
 	t.Helper()

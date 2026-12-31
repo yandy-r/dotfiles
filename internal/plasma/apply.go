@@ -137,12 +137,6 @@ func needsBackup(act FileAction) bool {
 // readOptional reads a file, distinguishing ABSENT from PRESENT-BUT-UNREADABLE.
 // An absent file yields (nil, false, nil); every other error becomes a typed
 // *UnreadableFileError.
-//
-// Every read on a managed path goes through here. Collapsing the two states —
-// `if err != nil { treat as absent }` — is what let an EACCES/EISDIR/EIO on a
-// live file plan a wholesale ActionCreateFile: a blind full replacement of a
-// file that is present and full of live-only settings, which --backup cannot
-// protect because a create has nothing to back up.
 func readOptional(path string) ([]byte, bool, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // table-derived, denylist-checked path
 	if err == nil {
@@ -159,13 +153,11 @@ func readOptional(path string) ([]byte, bool, error) {
 // authorised a mode transition; without it a conflicting file is skipped and
 // collected into the *LinkModeConflictError instead.
 //
-// The order of the steps is the fix for two distinct bugs and must not be
-// rearranged for tidiness: the SOURCE document is resolved before any
-// "is there anything to do?" decision, because a file that plasma/recommended/
-// names and plasma/files/ does not is a first-class source (that is the only
-// way baloofilerc, klipperrc, ksmserverrc and plasmarc are reachable at all);
-// and the live read is a readOptional, so an unreadable live file is a
-// per-file failure rather than a licence to overwrite it.
+// The SOURCE document is resolved before any "is there anything to do?"
+// decision, because a file that plasma/recommended/ names and plasma/files/
+// does not is a first-class source; and the live read is a readOptional, so an
+// unreadable live file is a per-file failure rather than a licence to
+// overwrite it.
 func (e *Engine) planApplyFile(spec FileSpec, opts Options, guardSatisfied bool) (FileAction, bool, error) {
 	livePath := e.livePath(spec)
 	repoPath := e.repoPath(spec)
@@ -279,11 +271,7 @@ func (e *Engine) planApplyFile(spec FileSpec, opts Options, guardSatisfied bool)
 // plasma/files/ snapshot overlaid with plasma/recommended/ under --recommended,
 // giving the three-document precedence live < plasma/files < plasma/recommended.
 //
-// EITHER side may be absent. A recommended-only file is a first-class source —
-// four of the ten overlay files (baloofilerc, klipperrc, ksmserverrc, plasmarc)
-// have no exported snapshot at all, and resolving the overlay only after an
-// "is the repo file there?" early return is what made --recommended a silent
-// no-op for them and made `diff --recommended` report them converged.
+// EITHER side may be absent. A recommended-only file is a first-class source.
 //
 // nil means this run asserts nothing about the file: no snapshot, no overlay,
 // or a document that names no entry at all.

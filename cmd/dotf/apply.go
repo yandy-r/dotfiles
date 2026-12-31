@@ -22,7 +22,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/tui"
 )
 
-// runApply orchestrates the full provisioning pipeline in PRD order —
+// runApply orchestrates the full provisioning pipeline —
 // sysconfig identity → packages → symlinks → plasma → firewall — behind a
 // headless-vs-guided gate with bootstrap.sh flag/env parity (see applyopts.go).
 // Sudo is primed exactly ONCE for the whole run (a deliberate divergence from

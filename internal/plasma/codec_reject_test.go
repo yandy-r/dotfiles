@@ -6,11 +6,10 @@ import (
 	"testing"
 )
 
-// TestParse_FailLoud walks the §4.6 table. Every one of these is something
-// KDE's parser accepts and silently mangles — a dropped line, a misfiled entry,
-// a value that keeps its raw escape text. Because plasma/files/ is
-// hand-editable, a silent drop is a settings loss the user never sees, so the
-// codec refuses the file and names the line instead.
+// Every case below is something KDE's parser accepts and silently mangles — a
+// dropped line, a misfiled entry, a value that keeps its raw escape text.
+// Because plasma/files/ is hand-editable, a silent drop is a settings loss the
+// user never sees, so the codec refuses the file and names the line instead.
 func TestParse_FailLoud(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -182,8 +181,8 @@ func TestParse_FailLoud(t *testing.T) {
 	}
 }
 
-// TestParse_NotErrors is the other half of §4.6: these look malformed but are
-// exactly what KDE produces, so accepting them is mandatory.
+// These inputs look malformed but are exactly what KDE produces, so accepting
+// them is mandatory.
 func TestParse_NotErrors(t *testing.T) {
 	cases := []struct {
 		name   string
