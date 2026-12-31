@@ -274,7 +274,7 @@ macOS-specific functions:
 - `keychain_get` - Retrieve Keychain passwords
 - `wifi_status` - Check WiFi power state
 - `screenshot` - Take screenshots
-- `audio_volume` - Control system volume
+- `vol`, `mute_toggle` - Control system volume
 - `battery_info` - Get battery status
 
 ### linux/aliases.sh
