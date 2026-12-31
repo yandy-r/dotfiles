@@ -13,6 +13,7 @@ import (
 	"github.com/yandy-r/dotfiles/internal/debtap"
 	"github.com/yandy-r/dotfiles/internal/exec"
 	"github.com/yandy-r/dotfiles/internal/platform"
+	"github.com/yandy-r/dotfiles/internal/rc"
 )
 
 // This file is the whole of `dotf deb`: the flag surface, the positional parse,
@@ -200,7 +201,7 @@ func debPipeline(stdout, stderr io.Writer, o *debOpts, opts debtap.Options,
 	// after it keep their own Ctrl+C behavior.
 	ctx, _, stop := withExecutionSignals(nil)
 	local, source, sum, err := conv.Acquire(opts)
-	aborted := ctxAbortExitCode(ctx)
+	aborted := ctx.Err() != nil
 	stop()
 	if aborted {
 		return reportAbort(stderr), nil
@@ -570,11 +571,7 @@ func debOfferRemedy(stdout, stderr io.Writer, pe *debtap.PreflightError) confirm
 func shellQuoteArgv(argv []string) string {
 	quoted := make([]string, len(argv))
 	for i, a := range argv {
-		if a == "" || strings.ContainsAny(a, " \t\n\"'\\$`&|;<>()*?[]{}~#!") {
-			quoted[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
-			continue
-		}
-		quoted[i] = a
+		quoted[i] = rc.ShellQuote(a)
 	}
 	return strings.Join(quoted, " ")
 }

@@ -36,11 +36,7 @@ func runStatus(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 // only declared-not-installed drift as greppable key=value lines. Returns exit
 // code 1 when any drift is present or a probe failed.
 func runDiff(args []string, stdout, stderr io.Writer, r exec.Runner) int {
-	code, err := runDriftWithCount(args, stdout, stderr, r, true)
-	if err != nil {
-		return reportErr(stderr, err)
-	}
-	return code
+	return runDrift(args, stdout, stderr, r, true)
 }
 
 func runDrift(args []string, stdout, stderr io.Writer, r exec.Runner, onlyMissing bool) int {

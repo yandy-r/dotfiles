@@ -74,10 +74,12 @@ func (c *linuxConfigurer) planFirewall(cfg Config, info platform.Info, p *Plan) 
 func (c *linuxConfigurer) planUfw(cfg Config, info platform.Info, p *Plan) {
 	installed := c.ufwInstalled(cfg)
 	if !installed {
+		// RedHat and SUSE reach this only under an explicit `--firewall ufw`;
+		// under `auto` they route to firewalld (see planFirewall).
 		p.Steps = append(p.Steps, Step{
 			Domain: "firewall",
 			Desc:   "install ufw",
-			Argv:   ufwInstallArgv(info),
+			Argv:   pkgInstallArgv(info, "ufw"),
 		})
 	}
 
@@ -243,13 +245,6 @@ func firewalldAllowSSHSteps(domain string) []Step {
 			Argv:   []string{"sudo", "firewall-cmd", "--reload"},
 		},
 	}
-}
-
-// ufwInstallArgv builds the ufw install argv for the distro family. RedHat and
-// SUSE reach this only under an explicit `--firewall ufw`; under `auto` they
-// route to firewalld (see planFirewall).
-func ufwInstallArgv(info platform.Info) []string {
-	return pkgInstallArgv(info, "ufw")
 }
 
 // ufwHasSSHRule reports whether any rule in ufw status output already allows

@@ -30,30 +30,6 @@ var completionShells = []string{"bash", "zsh", "fish"}
 // drifting from the embedded manifest's [[module]] names.
 var completionModules = []string{"fingerprint", "onedrive"}
 
-// completionPlasmaVerbs is the `dotf plasma <verb>` positional's completion
-// candidate set. It aliases plasmaVerbs rather than restating it, so the
-// dispatch switch, the usage-error messages, and all three generated scripts
-// resolve to one list — a fifth verb becomes completable the moment it becomes
-// dispatchable.
-var completionPlasmaVerbs = plasmaVerbs
-
-// completionBackupVerbs is the `dotf backup <verb>` positional's completion
-// candidate set, aliasing backupVerbs for the same single-source reason.
-var completionBackupVerbs = backupVerbs
-
-// completionRcVerbs is the `dotf rc <verb>` positional's completion candidate
-// set, aliasing rcVerbs for the same single-source reason.
-var completionRcVerbs = rcVerbs
-
-// completionOrcaVerbs is the `dotf orca <verb>` positional's candidate set,
-// aliased from orcaVerbs for the same single-source reason.
-var completionOrcaVerbs = orcaVerbs
-
-// completionOmarchyGroups is the `dotf omarchy <group>` positional's
-// completion candidate set (every group name and alias), derived from
-// omarchyGroups for the same single-source reason.
-func completionOmarchyGroups() []string { return omarchyGroupWords() }
-
 // completionOmarchySub maps each `dotf omarchy` group word (name or alias) to
 // its verbs: the `dotf omarchy <group> <verb>` second positional.
 func completionOmarchySub() map[string][]string {
@@ -255,14 +231,14 @@ type positionalCommand struct {
 // with no second enumeration to keep in sync.
 func positionalCommands(m completionModel) []positionalCommand {
 	return []positionalCommand{
-		{Command: "backup", Label: "verb", Candidates: completionBackupVerbs},
+		{Command: "backup", Label: "verb", Candidates: backupVerbs},
 		{Command: "completion", Label: "shell", Candidates: completionShells},
 		{Command: "deb", Label: "path", IsPath: true},
 		{Command: "help", Label: "command", Candidates: m.commandNames()},
-		{Command: "omarchy", Label: "group", Candidates: completionOmarchyGroups(), Sub: completionOmarchySub()},
-		{Command: "orca", Label: "verb", Candidates: completionOrcaVerbs},
-		{Command: "plasma", Label: "verb", Candidates: completionPlasmaVerbs},
-		{Command: "rc", Label: "verb", Candidates: completionRcVerbs},
+		{Command: "omarchy", Label: "group", Candidates: omarchyGroupWords(), Sub: completionOmarchySub()},
+		{Command: "orca", Label: "verb", Candidates: orcaVerbs},
+		{Command: "plasma", Label: "verb", Candidates: plasmaVerbs},
+		{Command: "rc", Label: "verb", Candidates: rcVerbs},
 		{Command: "setup", Label: "domain", Candidates: completionModules},
 		{Command: "t3", Label: "verb", Candidates: t3Verbs},
 	}

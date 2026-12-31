@@ -46,8 +46,7 @@ type omarchyGroup struct {
 }
 
 // omarchyGroups is the ordered, closed set of `dotf omarchy` groups: the single
-// source for dispatch, usage errors, help, and (via completionOmarchyGroups)
-// shell completions.
+// source for dispatch, usage errors, help, and shell completions.
 var omarchyGroups = []omarchyGroup{
 	{name: omarchyGroupScreenshot, aliases: []string{"ss"}, verbs: omarchyScreenshotVerbs, flagVerbs: omarchyFlagVerbs},
 	{name: omarchyGroupPlugins, verbs: omarchyPluginsVerbs, flagVerbs: omarchyPluginsFlagVerbs},

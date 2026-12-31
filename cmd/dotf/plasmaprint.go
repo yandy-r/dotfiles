@@ -152,14 +152,14 @@ func plasmaChangeLine(actions []plasma.FileAction) string {
 // the drift count) while staying inside the same key=value contract as
 // plasma.reload.<n>=, which is likewise one line per item.
 //
-// Each line reads "<key>=<file>:<group>/<key> <attr>=<value>…": the reference
+// Each line reads "<key>=<file>:<group>/<key> kind=<kind>": the reference
 // first so lines sort by identity, then the engine's classification of that
-// entry (see plasmaKeyAttrs).
+// entry.
 func plasmaDiffLines(diffs []plasma.FileDiff) []string {
 	var drift, onlyLive, volatile []string
 	for _, fd := range diffs {
 		for _, k := range fd.Keys {
-			entry := plasmaKeyRef(fd.Spec.Path, k.Group, k.Key, k.Locale) + plasmaKeyAttrs(k)
+			entry := plasmaKeyRef(fd.Spec.Path, k.Group, k.Key, k.Locale) + " kind=" + plasmaToken(k.Kind.String())
 			switch k.Kind {
 			case plasma.DiffMissingRepo:
 				onlyLive = append(onlyLive, entry)
@@ -173,21 +173,6 @@ func plasmaDiffLines(diffs []plasma.FileDiff) []string {
 	lines := plasmaEntryLines("plasma.drift", drift)
 	lines = append(lines, plasmaEntryLines("plasma.only-live", onlyLive)...)
 	return append(lines, plasmaEntryLines("plasma.expected-volatile", volatile)...)
-}
-
-// plasmaKeyAttrs renders one diff entry's trailing attributes as a leading-space
-// run of "name=value" pairs.
-//
-// Every fact the engine reports ABOUT a difference — as opposed to its identity,
-// which plasmaKeyRef owns — belongs in this one slice, so widening the line is a
-// single append here and touches neither the line assembly, the sort, nor the
-// bucket split. The expected-vs-unmanaged classification of a live-only key
-// needed no widening in the end: the engine expresses it as a DiffKind, so
-// kind=expected-volatile carries it and the bucket split above reads the same
-// field.
-func plasmaKeyAttrs(k plasma.KeyDiff) string {
-	attrs := []string{"kind=" + plasmaToken(k.Kind.String())}
-	return " " + strings.Join(attrs, " ")
 }
 
 // plasmaEntryLines sorts entries and renders one "key=entry" line each, or
@@ -281,17 +266,6 @@ func plasmaReloadLines(cmds []plasma.ReloadCommand) []string {
 			strings.Join(plasmaTokens(c.Argv), " ")))
 	}
 	return lines
-}
-
-// writePlasmaLines emits the assembled lines with ONE checked write, matching
-// printLinkDryRun's discipline so a broken stdout surfaces rather than being
-// silently dropped. A printer with nothing to say writes nothing at all.
-func writePlasmaLines(stdout io.Writer, lines []string) error {
-	if len(lines) == 0 {
-		return nil
-	}
-	_, err := io.WriteString(stdout, strings.Join(lines, "\n")+"\n")
-	return err
 }
 
 // printPlasmaSummary writes the mutating run's aggregate counts to stderr,

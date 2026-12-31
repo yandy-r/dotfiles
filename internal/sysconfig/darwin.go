@@ -1,7 +1,6 @@
 package sysconfig
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
@@ -34,7 +33,7 @@ func (c *darwinConfigurer) Plan(cfg Config, info platform.Info) (Plan, error) {
 	c.planTimezone(cfg, &p)
 	p.Skipped = append(p.Skipped, "locale")
 	p.Skipped = append(p.Skipped, "ssh-server")
-	c.planShell(cfg, info, &p)
+	planShell(c.r, c.fs, cfg, info, &p, currentShellDarwin, chshStep)
 	c.planFirewall(cfg, &p)
 
 	return p, nil
@@ -122,62 +121,6 @@ func parseSystemsetupTimezone(out string) string {
 		return strings.TrimSpace(out[idx+1:])
 	}
 	return strings.TrimSpace(out)
-}
-
-// planShell resolves the shell path, ensures it is present in /etc/shells (a
-// file step that MUST precede chsh), then changes the real user's login shell
-// via chsh run as root. macOS reads the current shell via dscl (getent is
-// absent).
-func (c *darwinConfigurer) planShell(cfg Config, info platform.Info, p *Plan) {
-	if cfg.Shell == "" {
-		p.Skipped = append(p.Skipped, "shell")
-		return
-	}
-
-	if cfg.User == "" {
-		// No resolvable real user (e.g. root with no SUDO_USER). Skip rather
-		// than emit `chsh -s <path> ""`, which errors and exits 1 — the shell
-		// domain is left unmanaged, not fatally attempted.
-		p.Skipped = append(p.Skipped, "shell")
-		p.Unresolved = append(p.Unresolved, Unresolved{Domain: "shell", Reason: "no non-root user to check"})
-		return
-	}
-
-	path := resolveShellPath(c.r, cfg.Shell, info)
-	if path == "" {
-		p.Skipped = append(p.Skipped, "shell")
-		p.Unresolved = append(p.Unresolved, Unresolved{
-			Domain: "shell", Reason: fmt.Sprintf("shell %q is not installed", cfg.Shell), Drift: true,
-		})
-		return
-	}
-
-	changed := false
-
-	content, _ := c.fs.ReadFile("/etc/shells")
-	if !etcShellsHasPath(content, path) {
-		p.Steps = append(p.Steps, Step{
-			Domain: "shell",
-			Desc:   "/etc/shells += " + path,
-			File:   &FileInstall{Dest: "/etc/shells", Content: renderEtcShells(content, path), Backup: true},
-		})
-		changed = true
-	}
-
-	if current := currentShellDarwin(c.r, cfg.User); current == "" && cfg.Compare {
-		p.unread("shell", "login shell")
-	} else if current != path {
-		p.Steps = append(p.Steps, Step{
-			Domain: "shell",
-			Desc:   "chsh " + cfg.User + " " + path,
-			Argv:   []string{"sudo", "chsh", "-s", path, cfg.User},
-		})
-		changed = true
-	}
-
-	if !changed {
-		p.Skipped = append(p.Skipped, "shell")
-	}
 }
 
 // planFirewall enables the macOS Application Firewall (socketfilterfw). Any

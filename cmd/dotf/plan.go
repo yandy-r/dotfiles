@@ -126,31 +126,24 @@ func printPlanPreview(stdout io.Writer, m *manifest.Manifest, sel tui.Selection)
 // invocation; skipping avoids a spurious nil-Package group with an empty
 // Backend key.
 func groupPackagesByBackend(m *manifest.Manifest, packages []string) map[string][]string {
-	index := packageIndex(m)
-
-	groups := make(map[string][]string)
-	for _, name := range packages {
-		pkg, ok := index[name]
-		if !ok {
-			continue
-		}
-		backend := string(pkg.Backend)
-		groups[backend] = append(groups[backend], name)
-	}
-
-	return groups
+	return groupPackagesByBackendSlice(resolveSelectedPackages(m, packages))
 }
 
-// packageIndex maps each manifest package name to its Package so a selected
-// name can be resolved back to its backend. Names the manifest no longer
-// defines are simply absent from the map (see groupPackagesByBackend for the
-// override-path rationale behind skipping them).
-func packageIndex(m *manifest.Manifest) map[string]manifest.Package {
+// resolveSelectedPackages maps selected package names to their manifest records
+// in order, skipping any name the manifest no longer defines (see
+// groupPackagesByBackend for the override-path rationale).
+func resolveSelectedPackages(m *manifest.Manifest, names []string) []manifest.Package {
 	index := make(map[string]manifest.Package, len(m.Packages))
 	for _, p := range m.Packages {
 		index[p.Name] = p
 	}
-	return index
+	pkgs := make([]manifest.Package, 0, len(names))
+	for _, name := range names {
+		if pkg, ok := index[name]; ok {
+			pkgs = append(pkgs, pkg)
+		}
+	}
+	return pkgs
 }
 
 // planReport builds the stable JSON command report for a confirmed plan
@@ -160,22 +153,18 @@ func packageIndex(m *manifest.Manifest) map[string]manifest.Package {
 // selection, so every package carries Applicable=true and Action="install";
 // Installed is omitted because plan probes nothing about the host.
 func planReport(m *manifest.Manifest, sel tui.Selection) commandReport {
-	index := packageIndex(m)
 	optional := optionalPackages(m)
+	pkgs := resolveSelectedPackages(m, sel.Packages)
 
-	reports := make([]packageReport, 0, len(sel.Packages))
-	for _, name := range sel.Packages {
-		pkg, ok := index[name]
-		if !ok {
-			continue
-		}
+	reports := make([]packageReport, 0, len(pkgs))
+	for _, pkg := range pkgs {
 		reports = append(reports, packageReport{
-			Name:       name,
+			Name:       pkg.Name,
 			Backend:    string(pkg.Backend),
 			Applicable: true,
 			Action:     "install",
 			Class:      string(pkg.EffectiveClass()),
-			Optional:   optional[name],
+			Optional:   optional[pkg.Name],
 		})
 	}
 

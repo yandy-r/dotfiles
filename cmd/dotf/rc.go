@@ -18,7 +18,7 @@ import (
 // internal/rc.
 
 // rcVerbs is the ordered, closed set of `dotf rc` verbs: the single source for
-// dispatch, usage errors, and (via completionRcVerbs) shell completions.
+// dispatch, usage errors, and shell completions.
 var rcVerbs = []string{"list", "add", "remove", "up", "down", "status", "enable", "disable"}
 
 // rcOpts holds the parsed flag values for `dotf rc`.

@@ -560,7 +560,7 @@ func TestGeneratedScripts_SetupPositional(t *testing.T) {
 // `backup <verb>` positional and backup's prune/restore flags.
 func TestGeneratedScripts_BackupPositional(t *testing.T) {
 	m := buildCompletionModel()
-	verbs := strings.Join(completionBackupVerbs, " ")
+	verbs := strings.Join(backupVerbs, " ")
 
 	bash := generateCompletion("bash", m)
 	if !strings.Contains(bash, "backup)") || !strings.Contains(bash, verbs) {
@@ -590,7 +590,7 @@ func TestGeneratedScripts_BackupPositional(t *testing.T) {
 // would also offer shell names, command names, and module names.
 func TestGeneratedScripts_PlasmaPositional(t *testing.T) {
 	m := buildCompletionModel()
-	verbs := strings.Join(completionPlasmaVerbs, " ")
+	verbs := strings.Join(plasmaVerbs, " ")
 
 	bash := generateCompletion("bash", m)
 	if !strings.Contains(bash, "plasma)") || !strings.Contains(bash, verbs) {
@@ -630,7 +630,7 @@ func TestGeneratedScripts_PlasmaPositional(t *testing.T) {
 // generator must disambiguate.
 func TestGeneratedScripts_OmarchyPositional(t *testing.T) {
 	m := buildCompletionModel()
-	groups := strings.Join(completionOmarchyGroups(), " ")
+	groups := strings.Join(omarchyGroupWords(), " ")
 	verbs := strings.Join(omarchyScreenshotVerbs, " ")
 	if groups != "screenshot ss plugins themes" {
 		t.Fatalf("omarchy groups = %q, want \"screenshot ss plugins themes\"", groups)
@@ -772,7 +772,7 @@ func TestGeneratedFish_FlagRulesDoNotCrossFire(t *testing.T) {
 	// The concrete collisions this guard exists for: three of plasma's four
 	// verbs are also top-level command names.
 	for _, verb := range []string{"apply", "diff", "status"} {
-		if !slices.Contains(completionPlasmaVerbs, verb) || !slices.Contains(m.commandNames(), verb) {
+		if !slices.Contains(plasmaVerbs, verb) || !slices.Contains(m.commandNames(), verb) {
 			t.Fatalf("%q is no longer both a plasma verb and a command; update this test", verb)
 		}
 		if owners := positionalOwnersOf(m, verb); !slices.Contains(owners, "plasma") {
@@ -908,7 +908,7 @@ func bashComplete(t *testing.T, script string, words ...string) []string {
 // they were file paths — actively steering the user into an exit-2 usage error.
 func TestGeneratedBash_PositionalScanSkipsFlagValues(t *testing.T) {
 	script := generateCompletion("bash", buildCompletionModel())
-	verbs := completionPlasmaVerbs
+	verbs := plasmaVerbs
 
 	t.Run("verb list survives a value flag", func(t *testing.T) {
 		got := bashComplete(t, script, "dotf", "plasma", "--only", "kwinrc", "")
