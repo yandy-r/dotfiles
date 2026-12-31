@@ -350,7 +350,6 @@ func TestHeadlessDefaultSet_EmbeddedPinned(t *testing.T) {
 		"ruby-devel",
 		"ruff",
 		"starship",
-		"tealdeer",
 		"tmux",
 		"uv",
 		"yazi",

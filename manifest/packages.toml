@@ -57,8 +57,6 @@ packages = [
     "direnv",
     "htop",
     "ncdu",
-    # Provides `tldr`. apt carries it from Ubuntu 24.04 / Debian 12.
-    "tealdeer",
     "lazygit-bin",
     "yazi-bin",
     "yazi-debian-bin",
@@ -85,7 +83,10 @@ packages = [
 # Offered, never installed on their own: `dotf install --with herdr`.
 # Herdr uses sibling entries for the existing one-token OS-gate pattern,
 # preventing native Windows applicability while sharing one logical binary.
-optional = ["herdr", "herdr-macos"]
+# tealdeer (`tldr`) is offered too: it conflicts with another tldr client
+# (Arch's `tldr`, which Omarchy ships), and apt has it only from Ubuntu 24.04 /
+# Debian 12, so it must not fail a default apply.
+optional = ["herdr", "herdr-macos", "tealdeer"]
 
 [intents.fonts]
 description = "Patched Nerd Font families the terminal and editor configs pin"

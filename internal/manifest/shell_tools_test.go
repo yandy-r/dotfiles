@@ -23,9 +23,17 @@ func TestEmbeddedManifest_ShellToolsInstallable(t *testing.T) {
 				t.Errorf("%s names[%s] = %q, want %q", name, mgr, p.Names[mgr], name)
 			}
 		}
-		if !slices.Contains(m.Intents["dev"].Packages, name) {
+	}
+
+	dev := m.Intents["dev"]
+	for _, name := range []string{"htop", "ncdu"} {
+		if !slices.Contains(dev.Packages, name) {
 			t.Errorf("intent dev is missing %s", name)
 		}
+	}
+	// tealdeer conflicts with other tldr clients, so dev only offers it.
+	if !slices.Contains(dev.Optional, "tealdeer") || slices.Contains(dev.Packages, "tealdeer") {
+		t.Error("intent dev must offer tealdeer as optional only")
 	}
 
 	b := pkgs["branchlet"]
