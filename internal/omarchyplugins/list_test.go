@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yandy-r/dotfiles/internal/gitpin"
 )
 
 const hashA = "0123456789abcdef0123456789abcdef01234567"
@@ -33,7 +35,7 @@ const validList = `{
 `
 
 func TestParseList_RoundTrip(t *testing.T) {
-	l, err := ParseList([]byte(validList), CheckURL)
+	l, err := ParseList([]byte(validList), gitpin.CheckURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +60,7 @@ func TestEncode_EmptyListIsNotNull(t *testing.T) {
 	if string(got) != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if _, err := ParseList(got, CheckURL); err != nil {
+	if _, err := ParseList(got, gitpin.CheckURL); err != nil {
 		t.Errorf("an empty list must parse back: %v", err)
 	}
 }
@@ -98,12 +100,12 @@ func TestParseList_Rejects(t *testing.T) {
 		{"section on disabled", swap(base(`, "section": "right"`), `"enabled": true`, `"enabled": false`), "enabled"},
 	}
 	// The unmodified fixture must be valid, or every case above proves nothing.
-	if _, err := ParseList([]byte(base(`, "section": "right", "after": "omarchy.tray"`)), CheckURL); err != nil {
+	if _, err := ParseList([]byte(base(`, "section": "right", "after": "omarchy.tray"`)), gitpin.CheckURL); err != nil {
 		t.Fatalf("base fixture is invalid: %v", err)
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParseList([]byte(tc.doc), CheckURL)
+			_, err := ParseList([]byte(tc.doc), gitpin.CheckURL)
 			if err == nil {
 				t.Fatalf("accepted:\n%s", tc.doc)
 			}
@@ -116,7 +118,7 @@ func TestParseList_Rejects(t *testing.T) {
 
 func TestParseList_ErrorNamesThePlugin(t *testing.T) {
 	doc := `{"version": 1, "plugins": [{"id": "x.y", "url": "https://github.com/a/b.git", "commit": "abc", "enabled": true}]}`
-	_, err := ParseList([]byte(doc), CheckURL)
+	_, err := ParseList([]byte(doc), gitpin.CheckURL)
 	if err == nil || !strings.Contains(err.Error(), "x.y") {
 		t.Errorf("error %v should name plugin x.y", err)
 	}
@@ -124,7 +126,7 @@ func TestParseList_ErrorNamesThePlugin(t *testing.T) {
 
 func TestParseList_UsesTheURLCheck(t *testing.T) {
 	doc := `{"version": 1, "plugins": [{"id": "x.y", "url": "file:///tmp/repo", "commit": "` + hashA + `", "enabled": true}]}`
-	if _, err := ParseList([]byte(doc), CheckURL); err == nil || !strings.Contains(err.Error(), "x.y") {
+	if _, err := ParseList([]byte(doc), gitpin.CheckURL); err == nil || !strings.Contains(err.Error(), "x.y") {
 		t.Errorf("CheckURL should reject a file URL naming the plugin, got %v", err)
 	}
 	if _, err := ParseList([]byte(doc), func(string) error { return nil }); err != nil {
@@ -136,36 +138,8 @@ func TestParseList_AcceptsEveryBarSection(t *testing.T) {
 	for _, s := range Sections {
 		doc := `{"version": 1, "plugins": [{"id": "a.b", "url": "https://github.com/a/b.git", "commit": "` +
 			hashA + `", "enabled": true, "section": "` + s + `"}]}`
-		if _, err := ParseList([]byte(doc), CheckURL); err != nil {
+		if _, err := ParseList([]byte(doc), gitpin.CheckURL); err != nil {
 			t.Errorf("section %q: %v", s, err)
-		}
-	}
-}
-
-func TestCheckURL(t *testing.T) {
-	if err := CheckURL("https://github.com/a/b.git"); err != nil {
-		t.Errorf("a plain https URL must pass: %v", err)
-	}
-	for _, raw := range []string{
-		"http://github.com/a/b.git",
-		"git@github.com:a/b.git",
-		"ext::sh -c x",
-		"--upload-pack=x",
-		"https://",
-		"https://github.com/a b",
-		"",
-	} {
-		if err := CheckURL(raw); err == nil {
-			t.Errorf("CheckURL(%q) accepted it", raw)
-		}
-	}
-	for _, raw := range []string{"https://user:tok@github.com/a/b", "https://tok@github.com/a/b"} {
-		err := CheckURL(raw)
-		if err == nil {
-			t.Fatalf("CheckURL(%q) accepted credentials", raw)
-		}
-		if strings.Contains(err.Error(), "tok") {
-			t.Errorf("the credentials error leaks the secret: %q", err)
 		}
 	}
 }
@@ -173,7 +147,7 @@ func TestCheckURL(t *testing.T) {
 func TestLoadList(t *testing.T) {
 	dir := t.TempDir()
 
-	if _, exists, err := LoadList(filepath.Join(dir, "missing.json"), CheckURL); err != nil || exists {
+	if _, exists, err := LoadList(filepath.Join(dir, "missing.json"), gitpin.CheckURL); err != nil || exists {
 		t.Errorf("missing file: exists %v, err %v; want false, nil", exists, err)
 	}
 
@@ -181,7 +155,7 @@ func TestLoadList(t *testing.T) {
 	if err := os.WriteFile(path, []byte(validList), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	l, exists, err := LoadList(path, CheckURL)
+	l, exists, err := LoadList(path, gitpin.CheckURL)
 	if err != nil || !exists || len(l.Plugins) != 2 {
 		t.Fatalf("LoadList = %+v, %v, %v", l, exists, err)
 	}
@@ -190,7 +164,7 @@ func TestLoadList(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(`{"version": 3, "plugins": []}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, exists, err = LoadList(bad, CheckURL)
+	_, exists, err = LoadList(bad, gitpin.CheckURL)
 	if err == nil || !exists {
 		t.Fatalf("a malformed file must be exists=true with an error, got exists %v, err %v", exists, err)
 	}
@@ -199,7 +173,7 @@ func TestLoadList(t *testing.T) {
 	}
 
 	// A directory where the file should be is a read error, not "missing".
-	if _, _, err := LoadList(dir, CheckURL); err == nil {
+	if _, _, err := LoadList(dir, gitpin.CheckURL); err == nil {
 		t.Error("a directory must not load as a list")
 	}
 }
@@ -207,7 +181,7 @@ func TestLoadList(t *testing.T) {
 // TestRepoList_Valid guards the committed list: a hand edit that apply would
 // refuse fails here instead of on the next host.
 func TestRepoList_Valid(t *testing.T) {
-	l, exists, err := LoadList(filepath.Join("..", "..", "omarchy", "plugins.json"), CheckURL)
+	l, exists, err := LoadList(filepath.Join("..", "..", "omarchy", "plugins.json"), gitpin.CheckURL)
 	if err != nil || !exists {
 		t.Fatalf("LoadList(omarchy/plugins.json) exists=%t err=%v", exists, err)
 	}

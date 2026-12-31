@@ -41,20 +41,10 @@ func checkOmarchy(info platform.Info, p omarchy.Paths, installed func(string) bo
 		for _, d := range rep.Drift {
 			items = append(items, doctorItem{Kind: "omarchy", Name: d.Item, Dest: d.Path, Action: d.Detail})
 		}
-		remedy := "run `dotf omarchy screenshot use " + rep.State.ScreenshotTool + "`"
-		if rep.State.ScreenshotTool == omarchy.ToolOmarchy {
-			remedy = "run `dotf omarchy screenshot restore`"
-		}
-		for _, d := range rep.Drift {
-			if d.Item == "hook" {
-				remedy += "; run `dotf link --hyprland` for the bindings hook"
-				break
-			}
-		}
 		return []doctorCheck{{
 			Category: "omarchy", Name: "capture", Status: checkWarn,
 			Detail: fmt.Sprintf("screenshot=%s; %d drift item(s)", rep.State.ScreenshotTool, len(rep.Drift)),
-			Remedy: remedy, Items: items,
+			Remedy: omarchyCaptureRemedy(rep), Items: items,
 		}}
 	default:
 		return []doctorCheck{{

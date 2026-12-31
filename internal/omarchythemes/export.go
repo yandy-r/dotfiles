@@ -140,35 +140,8 @@ func (e *Engine) exportOne(name string) (Theme, []string) {
 		issues = append(issues, "its folder name is not a valid theme name")
 	}
 
-	head, err := e.git(dir, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		return t, append(issues, "not a usable git checkout")
-	}
-	t.Commit = head
-
-	origin, err := e.g().Origin(dir)
-	if err != nil || origin == "" {
-		issues = append(issues, "has no origin remote")
-	}
-	t.URL = origin
-	urlOK := origin != ""
-	if urlOK {
-		if err := e.CheckURL(origin); err != nil {
-			issues = append(issues, "url rejected: "+err.Error())
-			urlOK = false
-		}
-	}
-
-	if dirty, err := e.g().LocalChanges(dir); err != nil {
-		issues = append(issues, "cannot read git status")
-	} else if dirty != "" {
-		issues = append(issues, "has local changes")
-	}
-
-	if urlOK {
-		if msg := e.g().CheckPushed(dir, t.Commit); msg != "" {
-			issues = append(issues, msg)
-		}
-	}
+	pin, pinIssues := e.g().ReadPin(dir, e.CheckURL)
+	issues = append(issues, pinIssues...)
+	t.Commit, t.URL = pin.Commit, pin.URL
 	return t, issues
 }

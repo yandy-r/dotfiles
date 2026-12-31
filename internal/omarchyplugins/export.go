@@ -143,36 +143,12 @@ func (e *Engine) exportOne(id string, live map[string]livePlugin, layout map[str
 	}
 	p.Enabled = known && lp.Enabled
 
-	head, err := e.git(dir, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		return exported{plugin: p, section: -1}, append(issues, "not a usable git checkout")
+	pin, pinIssues := e.g().ReadPin(dir, e.CheckURL)
+	issues = append(issues, pinIssues...)
+	if !pin.Usable {
+		return exported{plugin: p, section: -1}, issues
 	}
-	p.Commit = head
-
-	origin, err := e.git(dir, "config", "--get", "remote.origin.url")
-	if err != nil || origin == "" {
-		issues = append(issues, "has no origin remote")
-	}
-	p.URL = origin
-	urlOK := origin != ""
-	if urlOK {
-		if err := e.CheckURL(origin); err != nil {
-			issues = append(issues, "url rejected: "+err.Error())
-			urlOK = false
-		}
-	}
-
-	if dirty, err := e.localChanges(dir); err != nil {
-		issues = append(issues, "cannot read git status")
-	} else if dirty != "" {
-		issues = append(issues, "has local changes")
-	}
-
-	if urlOK {
-		if msg := e.checkPushed(dir, p.Commit); msg != "" {
-			issues = append(issues, msg)
-		}
-	}
+	p.Commit, p.URL = pin.Commit, pin.URL
 
 	it := exported{plugin: p, section: -1}
 	if p.Enabled {
@@ -186,15 +162,11 @@ func (e *Engine) exportOne(id string, live map[string]livePlugin, layout map[str
 			}
 		}
 	}
-	if err := validatePlugin(it.plugin, e.CheckURL); err != nil && urlOK {
+	if err := validatePlugin(it.plugin, e.CheckURL); err != nil && pin.URLValid {
 		issues = append(issues, err.Error())
 	}
 	return it, issues
 }
-
-// checkPushed reports a problem when commit is on no remote-tracking branch of
-// origin, fetching once before refusing (gitpin.Git.CheckPushed).
-func (e *Engine) checkPushed(dir, commit string) string { return e.g().CheckPushed(dir, commit) }
 
 // readManifestID reads the id from dir/manifest.json.
 func readManifestID(dir string) (string, error) {

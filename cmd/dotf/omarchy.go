@@ -388,19 +388,25 @@ func omarchyStatus(env omarchyEnv) int {
 		return reportErr(env.stderr, err)
 	}
 	if len(rep.Drift) > 0 {
-		remedy := "re-run `dotf omarchy screenshot use " + rep.State.ScreenshotTool + "` (or restore)"
-		if rep.State.ScreenshotTool == omarchy.ToolOmarchy {
-			remedy = "re-run `dotf omarchy screenshot restore`"
-		}
-		for _, d := range rep.Drift {
-			if d.Item == "hook" {
-				remedy += "; run `dotf link --hyprland` for the bindings hook"
-				break
-			}
-		}
-		_, _ = fmt.Fprintf(env.stderr, "%s: %d drift item(s); %s to fix\n", progName, len(rep.Drift), remedy)
+		_, _ = fmt.Fprintf(env.stderr, "%s: %d drift item(s); %s to fix\n", progName, len(rep.Drift), omarchyCaptureRemedy(rep))
 	}
 	return 0
+}
+
+// omarchyCaptureRemedy returns the fix suggestion for a drifted capture setup,
+// shared by `dotf omarchy screenshot status` and `dotf doctor`.
+func omarchyCaptureRemedy(rep omarchy.Report) string {
+	remedy := "run `dotf omarchy screenshot use " + rep.State.ScreenshotTool + "`"
+	if rep.State.ScreenshotTool == omarchy.ToolOmarchy {
+		remedy = "run `dotf omarchy screenshot restore`"
+	}
+	for _, d := range rep.Drift {
+		if d.Item == "hook" {
+			remedy += "; run `dotf link --hyprland` for the bindings hook"
+			break
+		}
+	}
+	return remedy
 }
 
 // omarchyPrintPath prints the current capture directories.

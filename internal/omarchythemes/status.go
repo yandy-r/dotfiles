@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/gitpin"
@@ -153,31 +152,14 @@ func (e *Engine) Remedies(rep Report) []string {
 		}
 	}
 
-	var out []string
-	if apply {
-		out = append(out, "run `dotf omarchy themes apply`")
-	}
-	if record := slices.Concat(ahead, rep.Unlisted); len(record) > 0 {
-		remedy := "run `dotf omarchy themes export` to record " + strings.Join(record, ", ")
-		if len(ahead) > 0 {
-			remedy += fmt.Sprintf(" (first push any local commits in %s: export refuses unpushed ones)", strings.Join(ahead, ", "))
-		}
-		out = append(out, remedy)
-	}
-	if len(diverged) > 0 {
-		drops := "this drops local commits"
-		if len(ahead) > 0 { // --force resets these as well
-			drops += ", also those of " + strings.Join(ahead, ", ")
-		}
-		out = append(out, fmt.Sprintf("run `dotf omarchy themes apply --force` to reset %s to the pin (%s)", strings.Join(diverged, ", "), drops))
-	}
-	if len(look) > 0 {
-		them := "it"
-		if len(look) > 1 {
-			them = "them"
-		}
-		out = append(out, fmt.Sprintf("check %s yourself, apply will not touch %s", strings.Join(look, ", "), them))
-	}
+	out := gitpin.Remedies(gitpin.RemedyInput{
+		CommandPrefix: "dotf omarchy themes",
+		Apply:         apply,
+		Ahead:         ahead,
+		Diverged:      diverged,
+		Look:          look,
+		Unlisted:      rep.Unlisted,
+	})
 	if len(unavailable) > 0 {
 		out = append(out, fmt.Sprintf("this Omarchy has no built-in theme %s: update Omarchy with `omarchy update`", strings.Join(unavailable, ", ")))
 	}

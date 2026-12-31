@@ -26,17 +26,17 @@ const (
 )
 
 // Action is what apply does about one listed plugin.
-type Action string
+type Action = gitpin.Action
 
 // The actions.
 const (
-	ActionNone    Action = "none"
-	ActionInstall Action = "install"
-	ActionUpdate  Action = "update" // fast-forward to the pin
-	ActionReset   Action = "reset"  // move to the pin, dropping commits it lacks
-	ActionFetch   Action = "fetch"  // dry run only: the pin is not local, so the direction is unknown
-	ActionKeep    Action = "keep"   // ahead of the pin
-	ActionRefuse  Action = "refuse"
+	ActionNone    = gitpin.ActionNone
+	ActionInstall = gitpin.ActionInstall
+	ActionUpdate  = gitpin.ActionUpdate // fast-forward to the pin
+	ActionReset   = gitpin.ActionReset  // move to the pin, dropping commits it lacks
+	ActionFetch   = gitpin.ActionFetch  // dry run only: the pin is not local, so the direction is unknown
+	ActionKeep    = gitpin.ActionKeep   // ahead of the pin
+	ActionRefuse  = gitpin.ActionRefuse
 )
 
 // Step is what apply will do about one listed plugin.
@@ -61,7 +61,7 @@ type Plan struct {
 // any plugin.
 func (p Plan) NeedsConfirm() bool {
 	return slices.ContainsFunc(p.Steps, func(s Step) bool {
-		return s.Enable || s.Action == ActionInstall || s.Action == ActionUpdate || s.Action == ActionReset
+		return s.Enable || s.Action.ChangesCode()
 	})
 }
 
@@ -115,75 +115,22 @@ func (e *Engine) Plan(force, dryRun bool) (Plan, error) {
 
 // planStep decides the action for one plugin, leaving Enable to Plan.
 func (e *Engine) planStep(p Plugin, force, dryRun bool) Step {
-	dir := filepath.Join(e.PluginsDir, p.ID)
-	state, head, err := e.inspect(p)
-	refuse := func(state State, detail string) Step {
-		return Step{Plugin: p, State: state, Head: head, Action: ActionRefuse, Detail: detail}
-	}
-	if err != nil {
-		return refuse(state, err.Error())
-	}
-	if state == StateDiffers {
-		if dryRun {
-			return Step{Plugin: p, State: state, Head: head, Action: ActionFetch, Detail: "the pinned commit is not in the checkout; a real run fetches it first"}
-		}
-		if err := e.fetchPin(dir, p.Commit); err != nil {
-			return refuse(state, err.Error())
-		}
-		if state, head, err = e.inspect(p); err != nil {
-			return refuse(state, err.Error())
-		}
-	}
-
-	s := Step{Plugin: p, State: state, Head: head}
-	reset := func() {
-		s.Action = ActionReset
-		s.Detail = fmt.Sprintf("drops the commits after the pin. HEAD before the reset is %s; to get them back, save any edits you made since, then run `%s`", head, resetCommand(dir, head))
-	}
-	switch state {
-	case StateOK:
-		s.Action = ActionNone
-	case StateMissing:
+	r := e.g().PlanCheckout(filepath.Join(e.PluginsDir, p.ID), p.URL, p.Commit, "dotf omarchy plugins export", force, dryRun)
+	s := Step{Plugin: p, State: r.State, Head: r.Head, Action: r.Action, Detail: r.Detail}
+	if s.Action == ActionInstall {
 		if err := e.checkSoleID(p.ID); err != nil {
-			return refuse(state, err.Error())
+			s.Action, s.Detail = ActionRefuse, err.Error()
 		}
-		s.Action = ActionInstall
-	case StateBehind:
-		s.Action = ActionUpdate
-	case StateAhead:
-		if force {
-			reset()
-			break
-		}
-		s.Action = ActionKeep
-		s.Detail = "newer than its pin: push any local commits and record it with `dotf omarchy plugins export`, or go back to the pin with --force"
-	case StateDiverged:
-		if force {
-			reset()
-			break
-		}
-		return refuse(state, "has commits the pin lacks, and lacks some the pin has; --force resets it to the pin")
-	case StateModified:
-		return refuse(state, "has local changes in "+dir)
-	case StateWrongURL:
-		return refuse(state, "its origin is not the listed URL: "+dir)
-	case StateNotGit:
-		return refuse(state, "is not a git checkout: "+dir)
-	default:
-		return refuse(state, fmt.Sprintf("unexpected state %q", state))
 	}
 	return s
 }
-
-// resetCommand is the shell command that moves the checkout in dir to commit.
-func resetCommand(dir, commit string) string { return gitpin.ResetCommand(dir, commit) }
 
 // Apply carries out a plan and returns one outcome per step, in order. One
 // plugin's failure does not stop the others. All code changes come first, then
 // the shell picks them up, then plugins are enabled in list order, so a widget
 // placed after another listed one finds it on the bar.
 func (e *Engine) Apply(p Plan) []Outcome {
-	e.clearStaging()
+	gitpin.ClearStaging(e.PluginsDir, stagePrefix)
 	out := make([]Outcome, len(p.Steps))
 	atPin := make([]bool, len(p.Steps))
 	for i, s := range p.Steps {
@@ -226,160 +173,42 @@ func (e *Engine) Apply(p Plan) []Outcome {
 	return out
 }
 
-// clearStaging removes what an interrupted install left behind. Failing to is
-// harmless: the shell ignores the folders, and an install that needs the same
-// name reports it.
-func (e *Engine) clearStaging() {
-	entries, err := os.ReadDir(e.PluginsDir)
-	if err != nil {
-		return
-	}
-	for _, ent := range entries {
-		if strings.HasPrefix(ent.Name(), stagePrefix) {
-			_ = os.RemoveAll(filepath.Join(e.PluginsDir, ent.Name()))
-		}
-	}
-}
-
 // changeCode installs, updates or resets one plugin. changed reports whether
 // the plugin's code is, or may be, different afterwards; with an error it means
 // that the change stopped partway or could not be undone.
 func (e *Engine) changeCode(s Step) (changed bool, err error) {
+	p := s.Plugin
+	dir := filepath.Join(e.PluginsDir, p.ID)
+	verify := func(d string) error { return e.validatePlugin(d, p.ID) }
 	if s.Action != ActionInstall {
-		return e.moveToPin(s)
+		return e.g().MoveToPin(gitpin.MoveOpts{
+			Dir: dir, URL: p.URL, Commit: p.Commit,
+			State: s.State, Head: s.Head, Action: s.Action, Verify: verify,
+		})
 	}
-	if err := e.checkUnchanged(s); err != nil {
+	if err := e.g().CheckUnchanged(dir, p.URL, p.Commit, s.State, s.Head); err != nil {
 		return false, err
 	}
-	err = e.install(s.Plugin)
+	if err := e.checkSoleID(p.ID); err != nil {
+		return false, err
+	}
+	stage := filepath.Join(e.PluginsDir, stagePrefix+p.ID)
+	err = e.g().Install(dir, stage, p.URL, p.Commit, verify)
 	return err == nil, err
 }
 
-// checkUnchanged fails when the plugin is no longer as the plan found it: the
-// user may have worked in the folder since.
-func (e *Engine) checkUnchanged(s Step) error {
-	state, head, err := e.inspect(s.Plugin)
-	if err != nil {
-		return err
-	}
-	if state != s.State {
-		return fmt.Errorf("changed since the plan was made (was %s, now %s); run apply again", s.State, state)
-	}
-	// The state alone would miss a commit made since then, which a reset drops.
-	if head != s.Head {
-		return fmt.Errorf("changed since the plan was made (HEAD was %s, now %s); run apply again", s.Head, head)
-	}
-	return nil
-}
-
-// install prepares the plugin in a staging folder and renames it into place
-// only once it is at the pin and valid.
-func (e *Engine) install(p Plugin) error {
-	if err := e.checkSoleID(p.ID); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(e.PluginsDir, 0o755); err != nil {
-		return err
-	}
-	stage := filepath.Join(e.PluginsDir, stagePrefix+p.ID)
-	defer func() { _ = os.RemoveAll(stage) }()
-	if _, err := e.git(e.PluginsDir, "clone", "--quiet", "--", p.URL, stage); err != nil {
-		return err
-	}
-	if !e.hasCommit(stage, p.Commit) {
-		if err := e.fetchPin(stage, p.Commit); err != nil {
-			return err
-		}
-	}
-	// A reset, not a checkout: it moves the branch, so the plugin stays on one
-	// and `omarchy plugin update` keeps working.
-	if _, err := e.git(stage, "reset", "--quiet", "--hard", p.Commit); err != nil {
-		return err
-	}
-	if err := e.verify(stage, p); err != nil {
-		return err
-	}
-	// os.Rename refuses to replace a folder, even an empty one, that turned up
-	// during the clone.
-	return os.Rename(stage, filepath.Join(e.PluginsDir, p.ID))
-}
-
-// moveToPin takes an existing clean checkout from the planned HEAD to the pin,
-// and back again if the code there is not a valid plugin.
-func (e *Engine) moveToPin(s Step) (changed bool, err error) {
-	p, head := s.Plugin, s.Head
-	dir := filepath.Join(e.PluginsDir, p.ID)
-	// A tag object resolves to another commit, so HEAD could never be the pin.
-	if target, err := e.git(dir, "rev-parse", "--verify", p.Commit+"^{commit}"); err != nil {
-		return false, err
-	} else if target != p.Commit {
-		return false, fmt.Errorf("the pin %s is not a commit but names %s; left alone", p.Commit, target)
-	}
-	if err := e.checkOverwrites(dir, head, p.Commit); err != nil {
-		return false, err
-	}
-	// Last, so that work saved during the checks above is seen too.
-	if err := e.checkUnchanged(s); err != nil {
-		return false, err
-	}
-	if s.Action == ActionUpdate {
-		_, err = e.git(dir, "merge", "--quiet", "--ff-only", p.Commit)
-	} else {
-		_, err = e.git(dir, "reset", "--quiet", "--hard", p.Commit)
-	}
-	if err != nil {
-		err = fmt.Errorf("could not move %s to its pin: %w", dir, err)
-		// git can stop partway, with HEAD unmoved but some files already new.
-		if state, now, inspectErr := e.inspect(p); inspectErr == nil && state == s.State && now == head {
-			return false, err
-		}
-		// Not undone here: the move may have failed because the user just
-		// saved an edit, which a hard reset would destroy.
-		return true, fmt.Errorf("%w\n%s may be half updated. %s. Delete new files the update left behind, then apply again",
-			err, dir, recoverySteps(dir, head))
-	}
-	err = e.verify(dir, p)
-	if err == nil {
-		return true, nil
-	}
-	// Validation takes a while; going back must not drop work saved meanwhile.
-	if state, _, inspectErr := e.inspect(p); inspectErr != nil || state != StateOK {
-		return true, fmt.Errorf("%w\n%s changed during the update, so it was left as it is, with unvalidated code. %s",
-			err, dir, recoverySteps(dir, head))
-	}
-	if _, undoErr := e.git(dir, "reset", "--quiet", "--hard", head); undoErr != nil {
-		return true, fmt.Errorf("%w; going back to %s failed too (%w), so unvalidated code is in %s", err, head, undoErr, dir)
-	}
-	return false, fmt.Errorf("%w; went back to %s", err, head)
-}
-
-// recoverySteps says how to take dir back to commit by hand without losing work.
-func recoverySteps(dir, commit string) string { return gitpin.RecoverySteps(dir, commit) }
-
-// checkOverwrites refuses a move that would replace files git does not track.
-func (e *Engine) checkOverwrites(dir, from, to string) error {
-	return e.g().CheckOverwrites(dir, from, to)
-}
-
-// verify checks that dir holds the pinned commit of the listed plugin and that
-// Omarchy accepts it.
-func (e *Engine) verify(dir string, p Plugin) error {
-	head, err := e.git(dir, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		return err
-	}
-	if head != p.Commit { // the pin names a tag object, for example
-		return fmt.Errorf("ended at commit %s instead of the pin %s", head, p.Commit)
-	}
+// validatePlugin checks that Omarchy accepts dir and that its manifest id
+// matches id.
+func (e *Engine) validatePlugin(dir, id string) error {
 	if err := e.omarchy("omarchy", "plugin", "validate", dir); err != nil {
 		return err
 	}
-	id, err := readManifestID(dir)
+	got, err := readManifestID(dir)
 	if err != nil {
 		return fmt.Errorf("read the manifest: %w", err)
 	}
-	if id != p.ID {
-		return fmt.Errorf("its manifest has the id %q, not the listed %q", id, p.ID)
+	if got != id {
+		return fmt.Errorf("its manifest has the id %q, not the listed %q", got, id)
 	}
 	return nil
 }
@@ -408,11 +237,6 @@ func (e *Engine) checkSoleID(id string) error {
 	}
 	return nil
 }
-
-func (e *Engine) hasCommit(dir, commit string) bool { return e.g().HasCommit(dir, commit) }
-
-// fetchPin gets a commit that is not in the checkout (gitpin.Git.FetchPin).
-func (e *Engine) fetchPin(dir, commit string) error { return e.g().FetchPin(dir, commit) }
 
 // refreshShell tells the shell about changed code: a rescan adds new plugins
 // in place, and only updated ones need the reload that rebuilds them all.
@@ -531,7 +355,11 @@ func (e *Engine) recheck(p Plugin) error {
 	if err := e.checkAtPin(p); err != nil {
 		return err
 	}
-	return e.verify(filepath.Join(e.PluginsDir, p.ID), p)
+	dir := filepath.Join(e.PluginsDir, p.ID)
+	if err := e.g().VerifyHead(dir, p.Commit); err != nil {
+		return err
+	}
+	return e.validatePlugin(dir, p.ID)
 }
 
 // checkAtPin confirms that a plugin is still clean and at its pin.

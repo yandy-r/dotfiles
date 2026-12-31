@@ -292,7 +292,7 @@ func omarchyPluginsApply(env omarchyEnv, eng *omarchyplugins.Engine) int {
 				omarchyPluginsWriteDetail(env, s)
 			}
 		}
-		if code, msg, ok := omarchyPluginsConfirm(env); !ok {
+		if code, msg, ok := omarchyListConfirm(env, "plugin", omarchyPluginsConfirmPrompt); !ok {
 			if code != 1 {
 				return code
 			}
@@ -355,26 +355,27 @@ func omarchyPluginsDryRun(env omarchyEnv, plan omarchyplugins.Plan, doc omarchyP
 	return 0
 }
 
-// omarchyPluginsConfirm gates a plan that changes plugins: --yes proceeds, no
-// terminal refuses, and a Ctrl+C at the prompt aborts with 130. It returns
-// ok=false with the exit code and, for a code of 1, the message to report.
-func omarchyPluginsConfirm(env omarchyEnv) (code int, msg string, ok bool) {
+// omarchyListConfirm gates a plan that changes plugins or themes: --yes
+// proceeds, no terminal refuses, and a Ctrl+C at the prompt aborts with 130.
+// It returns ok=false with the exit code and, for a code of 1, the message to
+// report.
+func omarchyListConfirm(env omarchyEnv, noun, promptText string) (code int, msg string, ok bool) {
 	if env.o.yes {
 		return 0, "", true
 	}
 	if !stdoutIsTTY(env.stdout) {
-		return 1, "refusing to apply the plugin changes without --yes (non-interactive)", false
+		return 1, fmt.Sprintf("refusing to apply the %s changes without --yes (non-interactive)", noun), false
 	}
 	// Under --json stdout must stay a document, so the prompt goes to stderr.
 	prompt := env.stdout
 	if env.o.jsonOut {
 		prompt = env.stderr
 	}
-	switch confirmPrompt(prompt, omarchyPluginsConfirmPrompt, env.stdin) {
+	switch confirmPrompt(prompt, promptText, env.stdin) {
 	case confirmAborted:
 		return reportAbort(env.stderr), "", false
 	case confirmNo:
-		return 1, "plugin changes not confirmed", false
+		return 1, noun + " changes not confirmed", false
 	default:
 		return 0, "", true
 	}

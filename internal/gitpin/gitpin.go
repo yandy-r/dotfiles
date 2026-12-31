@@ -1,8 +1,10 @@
 // Package gitpin works with git checkouts of third-party code that a list in
 // the repo pins to a commit: Omarchy shell plugins (internal/omarchyplugins)
 // and Omarchy themes (internal/omarchythemes). It runs git without prompts,
-// vets the URLs a list may clone, classifies a checkout against its pin, and
-// moves a clean checkout to its pin without losing local work.
+// vets the URLs a list may clone, decodes and encodes pinned lists strictly,
+// classifies and plans checkouts against their pins, reads checkouts for
+// export, and stages installs or moves clean checkouts to their pins without
+// losing local work.
 //
 // Every subprocess goes through an exec.Runner, so tests can stand in for git.
 package gitpin

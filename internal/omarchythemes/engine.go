@@ -60,10 +60,6 @@ func New(r exec.Runner, repoRoot, home, omarchyPath string) *Engine {
 
 func (e *Engine) g() gitpin.Git { return gitpin.Git{R: e.R} }
 
-func (e *Engine) git(dir string, args ...string) (string, error) {
-	return e.g().Run(dir, args...)
-}
-
 // omarchy runs an Omarchy command for its effect; an error carries its stderr.
 func (e *Engine) omarchy(args ...string) error {
 	if _, err := e.R.Output("omarchy", args...); err != nil {

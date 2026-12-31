@@ -14,6 +14,7 @@ import (
 	"time"
 
 	dexec "github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/gitpin"
 )
 
 // hostRunner runs env/git for real and answers omarchy and omarchy-shell from
@@ -218,7 +219,7 @@ func newHost(t *testing.T) (*Engine, *hostRunner) {
 // rest of the test: git sets them for hooks, and they win over -C.
 func clearGitLocation(t *testing.T) {
 	t.Helper()
-	for _, name := range gitLocationVars {
+	for _, name := range gitpin.LocationVars {
 		t.Setenv(name, "") // restores the original value afterwards
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)

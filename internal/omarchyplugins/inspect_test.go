@@ -445,7 +445,7 @@ func TestGit_Invocation(t *testing.T) {
 	wantArgs := []string{"-u", "GIT_DIR", "-u", "GIT_WORK_TREE", "-u", "GIT_INDEX_FILE", "-u", "GIT_OBJECT_DIRECTORY", "-u", "GIT_COMMON_DIR", "-u", "GIT_NAMESPACE",
 		"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", "/some/dir", "rev-parse", "HEAD"}
 	f.AddCommand("env", wantArgs, []byte("abc123\n"), nil)
-	out, err := e.git("/some/dir", "rev-parse", "HEAD")
+	out, err := e.g().Run("/some/dir", "rev-parse", "HEAD")
 	if err != nil || out != "abc123" {
 		t.Fatalf("out=%q err=%v, want trimmed stdout", out, err)
 	}
@@ -453,7 +453,7 @@ func TestGit_Invocation(t *testing.T) {
 	failArgs := []string{"-u", "GIT_DIR", "-u", "GIT_WORK_TREE", "-u", "GIT_INDEX_FILE", "-u", "GIT_OBJECT_DIRECTORY", "-u", "GIT_COMMON_DIR", "-u", "GIT_NAMESPACE",
 		"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes", "git", "-C", "/some/dir", "fetch"}
 	f.AddCommand("env", failArgs, nil, &osexec.ExitError{Stderr: []byte("fatal: could not read\n")})
-	_, err = e.git("/some/dir", "fetch")
+	_, err = e.g().Run("/some/dir", "fetch")
 	var ee *osexec.ExitError
 	if err == nil || !strings.Contains(err.Error(), "fatal: could not read") || !errors.As(err, &ee) {
 		t.Fatalf("err = %v, want stderr text wrapped around the exit error", err)

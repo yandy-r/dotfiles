@@ -10,13 +10,8 @@
 package omarchythemes
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
-	"os"
 	"regexp"
 
 	"github.com/yandy-r/dotfiles/internal/gitpin"
@@ -56,7 +51,7 @@ type List struct {
 
 // URLCheck decides whether a theme URL may be cloned. Tests substitute a
 // permissive one so they can clone local repositories.
-type URLCheck func(string) error
+type URLCheck = gitpin.URLCheck
 
 // ValidName reports whether name is a theme folder name Omarchy accepts.
 func ValidName(name string) bool {
@@ -68,14 +63,9 @@ func ParseList(data []byte, check URLCheck) (List, error) {
 	if check == nil {
 		check = gitpin.CheckURL
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	var l List
-	if err := dec.Decode(&l); err != nil {
-		return List{}, fmt.Errorf("theme list: %w", err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return List{}, errors.New("theme list: trailing data after the document")
+	l, err := gitpin.DecodeList[List](data, "theme list")
+	if err != nil {
+		return List{}, err
 	}
 	if l.Version != listVersion {
 		return List{}, fmt.Errorf("theme list: unsupported version %d (want %d)", l.Version, listVersion)
@@ -121,18 +111,9 @@ func validateTheme(t Theme, check URLCheck) error {
 // LoadList reads the list at path. A missing file is not an error: it returns
 // exists=false so a first export can create it.
 func LoadList(path string, check URLCheck) (l List, exists bool, err error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return List{}, false, nil
-	}
-	if err != nil {
-		return List{}, true, fmt.Errorf("read %s: %w", path, err)
-	}
-	l, err = ParseList(data, check)
-	if err != nil {
-		return List{}, true, fmt.Errorf("%s: %w", path, err)
-	}
-	return l, true, nil
+	return gitpin.LoadList(path, func(data []byte) (List, error) {
+		return ParseList(data, check)
+	})
 }
 
 // Encode renders the list with two-space indentation and a trailing newline.
@@ -141,9 +122,5 @@ func (l List) Encode() ([]byte, error) {
 	if l.Themes == nil {
 		l.Themes = []Theme{}
 	}
-	data, err := json.MarshalIndent(l, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("encode theme list: %w", err)
-	}
-	return append(data, '\n'), nil
+	return gitpin.EncodeList(l, "theme list")
 }
