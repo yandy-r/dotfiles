@@ -92,15 +92,6 @@ function M.create_font_config()
 	return wezterm.font_with_fallback(font_list)
 end
 
--- Font size adjustments
-M.font_size_adjustments = {
-	tiny = -4,
-	small = -2,
-	normal = 0,
-	large = 2,
-	huge = 4,
-}
-
 -- ================================================================
 -- WINDOW APPEARANCE
 -- ================================================================
@@ -133,16 +124,6 @@ M.cursor = {
 	style = functions.get_env("WEZTERM_CURSOR_STYLE", "SteadyBlock"),
 	blink_rate = functions.get_env_number("WEZTERM_CURSOR_BLINK", 800),
 	thickness = functions.get_env_number("WEZTERM_CURSOR_THICKNESS", 2),
-}
-
--- Available cursor styles
-M.cursor_styles = {
-	"SteadyBlock",
-	"BlinkingBlock",
-	"SteadyUnderline",
-	"BlinkingUnderline",
-	"SteadyBar",
-	"BlinkingBar",
 }
 
 -- ================================================================
@@ -280,16 +261,6 @@ end
 -- ================================================================
 -- DYNAMIC THEME FUNCTIONS
 -- ================================================================
-
--- Switch to light theme
-function M.switch_to_light_theme()
-	return M.default_themes.light
-end
-
--- Switch to dark theme
-function M.switch_to_dark_theme()
-	return M.default_themes.dark
-end
 
 -- Cycle through available themes
 function M.cycle_theme(current_theme)
