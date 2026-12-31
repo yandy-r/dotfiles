@@ -54,17 +54,9 @@ func runT3(args []string, stdout, stderr io.Writer, stdin io.Reader, r exec.Runn
 	fs.SetOutput(stderr)
 	o := setT3Flags(fs)
 
-	// Pull the verb out order-independently, as runPlasma does.
-	var verbs []string
-	for rest := args; ; {
-		if err := fs.Parse(rest); err != nil {
-			return 2
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		verbs = append(verbs, fs.Arg(0))
-		rest = fs.Args()[1:]
+	verbs, err := parseInterspersed(fs, args)
+	if err != nil {
+		return 2
 	}
 	verb, ok := resolveVerb("t3", t3Verbs, verbs, stderr)
 	if !ok {

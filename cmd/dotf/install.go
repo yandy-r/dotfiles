@@ -48,24 +48,9 @@ func runInstall(args []string, stdout, stderr io.Writer, r exec.Runner) int {
 	o := setInstallFlags(fs)
 	noUserConfig := setNoUserConfigFlag(fs)
 
-	// Loop-parse to collect positional package names while still parsing the
-	// value flags (--intent/--only/--manifest) that may appear before, between,
-	// or after them. Go's flag stops at the first non-flag token, so a single
-	// fs.Parse would drop any flag that trails a positional; repeatedly parsing
-	// and consuming one positional at a time is value-flag-safe and order-
-	// independent (`install claude --update`, `install --update claude`, and
-	// `install claude codex --update` all resolve correctly).
-	var names []string
-	rest := args
-	for {
-		if err := fs.Parse(rest); err != nil {
-			return 2
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		names = append(names, fs.Arg(0))
-		rest = fs.Args()[1:]
+	names, err := parseInterspersed(fs, args)
+	if err != nil {
+		return 2
 	}
 
 	return withRunReport("install", o.jsonOut, o.dryRun, stdout, stderr, func(stdout, stderr io.Writer, rep *runReport) int {

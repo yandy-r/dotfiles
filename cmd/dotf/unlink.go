@@ -45,19 +45,9 @@ func runUnlink(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	o := setUnlinkFlags(fs)
 
-	// Loop-parse so flags may appear before or after the dest operands (Go's
-	// flag stops at the first non-flag token).
-	var dests []string
-	rest := args
-	for {
-		if err := fs.Parse(rest); err != nil {
-			return 2
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		dests = append(dests, fs.Arg(0))
-		rest = fs.Args()[1:]
+	dests, err := parseInterspersed(fs, args)
+	if err != nil {
+		return 2
 	}
 
 	switch {
