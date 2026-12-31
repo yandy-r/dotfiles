@@ -176,7 +176,7 @@ Use the bundled uninstall script:
 sudo monitor-auto-switch/scripts/uninstall-monitor-auto-switch.sh
 ```
 
-That script removes the ACPI assets and the startup hook from the repo-owned `~/.config/hypr/hyprland.lua`, with backups unless you are in dry-run mode.
+That script removes the ACPI assets, with backups unless you are in dry-run mode. It does not edit `~/.config/hypr/hyprland.lua`, so the repo-owned startup hook stays in place.
 
 ## Runtime Notes
 

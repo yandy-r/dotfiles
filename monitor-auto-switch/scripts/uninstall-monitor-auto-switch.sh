@@ -5,7 +5,6 @@ set -euo pipefail
 # - Removes ACPI lid/monitor scripts from /etc/acpi
 # - Removes ACPI event files from /etc/acpi/events
 # - Cleans up runtime files and logs
-# - Removes Hyprland exec hooks from the repo-owned generic Hypr config
 # - Optionally restarts acpid
 # Works on any system with acpid + systemd (service name: acpid)
 
@@ -51,8 +50,7 @@ This script will:
   2. Remove ACPI scripts from /etc/acpi/
   3. Remove ACPI event files from /etc/acpi/events/
   4. Clean up runtime files and logs
-  5. Remove Hyprland exec hooks from config files
-  6. Restart acpid service (unless --no-restart)
+  5. Restart acpid service (unless --no-restart)
 
 Examples:
   sudo $(basename "$0")
@@ -94,15 +92,6 @@ need_sudo() {
 }
 
 say() { printf '%s\n' "$*"; }
-
-run_as_user() {
-  local user="$1"; shift
-  if command -v runuser >/dev/null 2>&1; then
-    runuser -u "$user" -- "$@"
-  else
-    sudo -u "$user" "$@"
-  fi
-}
 
 backup_file() {
   local file="$1"
@@ -196,139 +185,6 @@ clean_runtime_files() {
   fi
 }
 
-remove_hyprland_hooks() {
-  local target_user
-  target_user="${SUDO_USER:-$(logname 2>/dev/null || echo "${USER:-}")}"
-  if [ -z "$target_user" ] || [ "$target_user" = "root" ]; then
-    say ""
-    say "==> Skipping Hyprland hook removal: unable to determine non-root user context"
-    return
-  fi
-
-  local target_home
-  target_home=$(getent passwd "$target_user" | cut -d: -f6 2>/dev/null || true)
-  if [ -z "$target_home" ]; then
-    target_home=$(eval echo "~$target_user")
-  fi
-  if [ -z "$target_home" ]; then
-    say ""
-    say "==> Skipping Hyprland hook removal: could not resolve home for $target_user"
-    return
-  fi
-
-  local hypr_dir lua_conf
-  hypr_dir="$target_home/.config/hypr"
-  lua_conf="$hypr_dir/hyprland.lua"
-
-  say ""
-  say "==> Removing Hyprland exec hooks from the repo-owned generic config"
-
-  if [ ! -f "$lua_conf" ]; then
-    if [ "$DRY_RUN" = 1 ]; then
-      say "Would check $lua_conf for monitor auto-switch hooks"
-    else
-      say "No Hyprland root config found at $lua_conf"
-    fi
-    return
-  fi
-
-  if ! grep -Fq '/etc/acpi/check-lid-on-startup.sh' "$lua_conf"; then
-    if [ "$DRY_RUN" = 1 ]; then
-      say "Would check $lua_conf for monitor auto-switch hooks"
-    else
-      say "No monitor auto-switch hooks found in $lua_conf"
-    fi
-    return
-  fi
-
-  if [ "$DRY_RUN" = 1 ]; then
-    say "Would remove monitor auto-switch hooks from $lua_conf"
-    return
-  fi
-
-  local backup
-  backup="${lua_conf}.backup-$(date +%Y%m%d-%H%M%S)"
-  run_as_user "$target_user" cp "$lua_conf" "$backup"
-  say "Backed up $lua_conf -> $backup"
-  local tmp_conf
-  tmp_conf="${lua_conf}.tmp-$$"
-  run_as_user "$target_user" sh -c '
-    awk '"'"'
-	function flush_buffer() {
-	  if (drop_block != 1) {
-	    printf "%s", block
-	  }
-	  block = ""
-	  in_block = 0
-	  drop_block = 0
-	}
-
-	/^[[:space:]]*-- The root Hypr config owns monitor-auto-switch startup hook inclusion\.[[:space:]]*$/ {
-	  pending_comment = $0 ORS
-	  next
-	}
-
-	pending_comment != "" && /^[[:space:]]*hl\.on\("hyprland\.start",[[:space:]]*function\(\)[[:space:]]*$/ {
-	  block = pending_comment $0 ORS
-	  pending_comment = ""
-	  in_block = 1
-	  drop_block = 0
-	  next
-	}
-
-	pending_comment != "" && /^[[:space:]]*-- A bare exec_cmd runs at startup and again on every config reload\.[[:space:]]*$/ {
-	  pending_comment = pending_comment $0 ORS
-	  next
-	}
-
-	pending_comment != "" && /^[[:space:]]*hl\.exec_cmd\("\/etc\/acpi\/check-lid-on-startup\.sh"\)[[:space:]]*$/ {
-	  pending_comment = ""
-	  next
-	}
-
-	pending_comment != "" {
-	  printf "%s", pending_comment
-	  pending_comment = ""
-	}
-
-	in_block == 1 {
-	  block = block $0 ORS
-	  if (index($0, "/etc/acpi/check-lid-on-startup.sh") > 0) {
-	    drop_block = 1
-	  }
-	  if ($0 ~ /^[[:space:]]*end\)[[:space:]]*$/) {
-	    flush_buffer()
-	  }
-	  next
-	}
-
-	/^[[:space:]]*hl\.on\("hyprland\.start",[[:space:]]*function\(\)[[:space:]]*$/ {
-	  block = $0 ORS
-	  in_block = 1
-	  drop_block = 0
-	  next
-	}
-
-	/^[[:space:]]*hl\.exec_cmd\("\/etc\/acpi\/check-lid-on-startup\.sh"\)[[:space:]]*$/ {
-	  next
-	}
-
-	{ print }
-
-	END {
-	  if (pending_comment != "") {
-	    printf "%s", pending_comment
-	  }
-	  if (in_block == 1) {
-	    printf "%s", block
-	  }
-	}
-    '"'"' "$1" > "$2"
-    mv "$2" "$1"
-  ' sh "$lua_conf" "$tmp_conf"
-  say "Removed monitor auto-switch hooks from $lua_conf"
-}
-
 restart_acpid() {
   say ""
   if [ "$NO_RESTART" = 1 ]; then
@@ -370,7 +226,6 @@ show_summary() {
     say "  - ACPI scripts from $DEST_DIR"
     say "  - ACPI event files from $EVENTS_DIR"
     say "  - Runtime files and logs"
-    say "  - Hyprland exec hooks (if found)"
     
     if [ "$NO_RESTART" = 1 ]; then
       say ""
@@ -430,7 +285,6 @@ main() {
   remove_acpi_scripts
   remove_event_files
   clean_runtime_files
-  remove_hyprland_hooks
   restart_acpid
   show_summary
 }
