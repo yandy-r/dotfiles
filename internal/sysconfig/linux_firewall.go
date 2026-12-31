@@ -22,6 +22,10 @@ const (
 // ufwConfPath is ufw's world-readable on/off switch.
 const ufwConfPath = "/etc/ufw/ufw.conf"
 
+// ufwSbinPath is where Debian installs ufw. A normal user's PATH leaves
+// /usr/sbin out, but sudo finds it there.
+const ufwSbinPath = "/usr/sbin/ufw"
+
 // ufwConfDisabled reports whether a ufw.conf body turns ufw off. ufw reads
 // the value case-insensitively; a body without the key is not a verdict.
 func ufwConfDisabled(content []byte) bool {
@@ -109,12 +113,12 @@ func (c *linuxConfigurer) planUfw(cfg Config, info platform.Info, p *Plan) {
 }
 
 // ufwInstalled reports whether ufw is on PATH. A Compare plan also accepts
-// /usr/sbin/ufw, because a normal user's PATH on Debian leaves /usr/sbin out.
+// ufwSbinPath.
 func (c *linuxConfigurer) ufwInstalled(cfg Config) bool {
 	if _, err := c.r.LookPath("ufw"); err == nil {
 		return true
 	}
-	return cfg.Compare && c.fs.Exists("/usr/sbin/ufw")
+	return cfg.Compare && c.fs.Exists(ufwSbinPath)
 }
 
 // ufwStatus reads the current ufw status via a non-interactive

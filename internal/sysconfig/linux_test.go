@@ -937,6 +937,56 @@ func TestLinux_SSHServer_FirewallOpenPresent(t *testing.T) {
 	}
 }
 
+// TestLinux_SSHServer_NoFirewallTool: with no firewall installed there is no
+// rule to open, so the other ssh-server steps are planned without a ufw or
+// firewall-cmd step that could only fail.
+func TestLinux_SSHServer_NoFirewallTool(t *testing.T) {
+	for _, os := range []platform.OS{platform.OSDebian, platform.OSWSL, platform.OSArch, platform.OSRedHat, platform.OSSUSE} {
+		t.Run(string(os), func(t *testing.T) {
+			info := platform.Info{OS: os}
+			unit := sshServiceName(info)
+			root := t.TempDir()
+			seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+			seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+			fake := exectest.NewFake()
+			fake.AddCommand("systemctl", []string{"is-active", unit}, []byte("inactive\n"), nil)
+
+			plan, err := newLinuxTest(fake, root).Plan(Config{SSHServer: SSHServerOn, User: "yandy"}, info)
+			if err != nil {
+				t.Fatalf("Plan() error = %v", err)
+			}
+			if len(plan.Steps) != 1 {
+				t.Fatalf("Plan() steps = %d, want only the service enable:\n%s", len(plan.Steps), formatSteps(plan.Steps))
+			}
+			assertStepArgv(t, plan.Steps[0], []string{"sudo", "systemctl", "enable", "--now", unit})
+			if len(plan.Unresolved) != 0 {
+				t.Errorf("Plan().Unresolved = %+v, want none", plan.Unresolved)
+			}
+			assertReadOnlyPlanCalls(t, fake.CallsSnapshot())
+		})
+	}
+}
+
+// TestLinux_SSHServer_UfwOffPath: Debian keeps /usr/sbin out of a normal user's
+// PATH, so ufw there is installed and still gets its SSH rule (sudo finds it).
+func TestLinux_SSHServer_UfwOffPath(t *testing.T) {
+	root := t.TempDir()
+	seedFile(t, root, "usr/sbin/sshd", []byte("fake\n"))
+	seedFile(t, root, "usr/sbin/ufw", []byte("fake\n"))
+	seedFile(t, root, "etc/ssh/ssh_host_ed25519_key", []byte("fake-key\n"))
+	fake := exectest.NewFake()
+	fake.AddCommand("systemctl", []string{"is-active", "ssh"}, []byte("active\n"), nil)
+
+	plan, err := newLinuxTest(fake, root).Plan(Config{SSHServer: SSHServerOn, User: "yandy"}, platform.Info{OS: platform.OSDebian})
+	if err != nil {
+		t.Fatalf("Plan() error = %v", err)
+	}
+	if len(plan.Steps) != 1 {
+		t.Fatalf("Plan() steps = %d, want 1:\n%s", len(plan.Steps), formatSteps(plan.Steps))
+	}
+	assertStepArgv(t, plan.Steps[0], []string{"sudo", "ufw", "allow", "OpenSSH"})
+}
+
 func TestLinux_SSHServer_Converged(t *testing.T) {
 	for _, os := range []platform.OS{platform.OSDebian, platform.OSArch, platform.OSRedHat} {
 		t.Run(string(os), func(t *testing.T) {

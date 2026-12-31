@@ -39,6 +39,9 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 ### Fixes
 
+- The ssh-server step of `dotf sysconfig` and `dotf apply` no longer plans `ufw` or
+  `firewall-cmd` commands on a Linux host where that firewall is not installed. They always
+  failed.
 - Downloads by `dotf install`/`apply`, `self-update` and `deb` fail when the connection
   stalls: 15 seconds to connect, 30 seconds for a response, 60 seconds without data. The
   10-minute cap that also cut off slow but healthy `self-update` and `deb` downloads is gone.

@@ -61,8 +61,7 @@ type Config struct {
 
 	// Compare asks Plan what differs instead of what to run, for a caller that
 	// only reports. A current value that cannot be read becomes an Unresolved
-	// entry, not a Step that assumes a mismatch, and the ssh-server domain wants
-	// no SSH rule in a firewall that is not installed. Never Execute such a Plan.
+	// entry, not a Step that assumes a mismatch. Never Execute such a Plan.
 	Compare bool
 }
 
