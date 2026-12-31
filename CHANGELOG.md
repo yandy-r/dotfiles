@@ -53,6 +53,8 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
   private key blocks.
 - Hyprland: cancelling the region selection in `record-screen.sh` no longer starts a
   full-screen recording.
+- `bin/install-claude.sh` no longer tries a third download that could only fail with a 404.
+  When the official installer and npm both fail, it stops with an error that says so.
 
 ## [1.0.0] - 2026-12-05
 
