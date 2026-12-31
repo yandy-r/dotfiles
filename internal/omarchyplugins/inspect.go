@@ -110,32 +110,14 @@ func (e *Engine) Remedies(rep Report) []string {
 		}
 	}
 
-	var out []string
-	if apply {
-		out = append(out, "run `dotf omarchy plugins apply`")
-	}
-	if record := slices.Concat(ahead, rep.Unlisted); len(record) > 0 {
-		remedy := "run `dotf omarchy plugins export` to record " + strings.Join(record, ", ")
-		if len(ahead) > 0 {
-			remedy += fmt.Sprintf(" (first push any local commits in %s: export refuses unpushed ones)", strings.Join(ahead, ", "))
-		}
-		out = append(out, remedy)
-	}
-	if len(diverged) > 0 {
-		drops := "this drops local commits"
-		if len(ahead) > 0 { // --force resets these as well
-			drops += ", also those of " + strings.Join(ahead, ", ")
-		}
-		out = append(out, fmt.Sprintf("run `dotf omarchy plugins apply --force` to reset %s to the pin (%s)", strings.Join(diverged, ", "), drops))
-	}
-	if len(look) > 0 {
-		them := "it"
-		if len(look) > 1 {
-			them = "them"
-		}
-		out = append(out, fmt.Sprintf("check %s yourself, apply will not touch %s", strings.Join(look, ", "), them))
-	}
-	return out
+	return gitpin.Remedies(gitpin.RemedyInput{
+		CommandPrefix: "dotf omarchy plugins",
+		Apply:         apply,
+		Ahead:         ahead,
+		Diverged:      diverged,
+		Look:          look,
+		Unlisted:      rep.Unlisted,
+	})
 }
 
 // inspect classifies the checkout of p and returns the state and its HEAD
@@ -143,9 +125,6 @@ func (e *Engine) Remedies(rep Report) []string {
 func (e *Engine) inspect(p Plugin) (State, string, error) {
 	return e.g().Inspect(filepath.Join(e.PluginsDir, p.ID), p.URL, p.Commit)
 }
-
-// localChanges is git's list of changed and untracked files.
-func (e *Engine) localChanges(dir string) (string, error) { return e.g().LocalChanges(dir) }
 
 // unlisted returns the sorted ids of git checkouts in the plugins folder that
 // are not in listed. Symlinks, hidden folders (apply's staging area), folders

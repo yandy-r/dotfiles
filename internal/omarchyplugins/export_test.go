@@ -217,7 +217,7 @@ func TestExport_PushedToAnotherRemoteOnly(t *testing.T) {
 		{"push", "--quiet", "fork", "HEAD:refs/heads/main"},
 		{"fetch", "--quiet", "fork"},
 	} {
-		if _, err := e.git(dir, args...); err != nil {
+		if _, err := e.g().Run(dir, args...); err != nil {
 			t.Fatal(err)
 		}
 	}

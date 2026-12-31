@@ -280,7 +280,7 @@ func omarchyThemesApply(env omarchyEnv, eng *omarchythemes.Engine) int {
 	if plan.NeedsConfirm() {
 		_ = writeLines(env.stderr, omarchyThemesPlanLines(plan))
 		omarchyThemesWriteDetails(env, plan, false)
-		if code, msg, ok := omarchyThemesConfirm(env); !ok {
+		if code, msg, ok := omarchyListConfirm(env, "theme", omarchyThemesConfirmPrompt); !ok {
 			if code != 1 {
 				return code
 			}
@@ -348,31 +348,6 @@ func omarchyThemesDryRun(env omarchyEnv, plan omarchythemes.Plan, doc omarchyThe
 		return reportErr(env.stderr, errors.New(doc.Error))
 	}
 	return 0
-}
-
-// omarchyThemesConfirm gates a plan that changes themes: --yes proceeds, no
-// terminal refuses, and a Ctrl+C at the prompt aborts with 130. It returns
-// ok=false with the exit code and, for a code of 1, the message to report.
-func omarchyThemesConfirm(env omarchyEnv) (code int, msg string, ok bool) {
-	if env.o.yes {
-		return 0, "", true
-	}
-	if !stdoutIsTTY(env.stdout) {
-		return 1, "refusing to apply the theme changes without --yes (non-interactive)", false
-	}
-	// Under --json stdout must stay a document, so the prompt goes to stderr.
-	prompt := env.stdout
-	if env.o.jsonOut {
-		prompt = env.stderr
-	}
-	switch confirmPrompt(prompt, omarchyThemesConfirmPrompt, env.stdin) {
-	case confirmAborted:
-		return reportAbort(env.stderr), "", false
-	case confirmNo:
-		return 1, "theme changes not confirmed", false
-	default:
-		return 0, "", true
-	}
 }
 
 // omarchyThemesAnythingHappened reports whether apply did something or has

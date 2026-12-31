@@ -2,32 +2,25 @@ package omarchythemes
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/yandy-r/dotfiles/internal/gitpin"
 )
 
 // Action is what apply does about one listed theme.
-type Action string
+type Action = gitpin.Action
 
 // The actions.
 const (
-	ActionNone    Action = "none"
-	ActionInstall Action = "install"
-	ActionUpdate  Action = "update" // fast-forward to the pin
-	ActionReset   Action = "reset"  // move to the pin, dropping commits it lacks
-	ActionFetch   Action = "fetch"  // dry run only: the pin is not local, so the direction is unknown
-	ActionKeep    Action = "keep"   // ahead of the pin
-	ActionRefuse  Action = "refuse"
+	ActionNone    = gitpin.ActionNone
+	ActionInstall = gitpin.ActionInstall
+	ActionUpdate  = gitpin.ActionUpdate // fast-forward to the pin
+	ActionReset   = gitpin.ActionReset  // move to the pin, dropping commits it lacks
+	ActionFetch   = gitpin.ActionFetch  // dry run only: the pin is not local, so the direction is unknown
+	ActionKeep    = gitpin.ActionKeep   // ahead of the pin
+	ActionRefuse  = gitpin.ActionRefuse
 )
-
-// changesCode reports whether a carries out a change to a checkout.
-func (a Action) changesCode() bool {
-	return a == ActionInstall || a == ActionUpdate || a == ActionReset
-}
 
 // CurrentAction is what apply does about the theme in use.
 type CurrentAction string
@@ -80,7 +73,7 @@ func (p Plan) NeedsConfirm() bool {
 	if p.Current.Action == CurrentSet || p.Current.Action == CurrentRefresh || p.Current.RefreshHere {
 		return true
 	}
-	return slices.ContainsFunc(p.Steps, func(s Step) bool { return s.Action.changesCode() })
+	return slices.ContainsFunc(p.Steps, func(s Step) bool { return s.Action.ChangesCode() })
 }
 
 // Outcome is what Apply did about one step.
@@ -148,14 +141,14 @@ func planCurrent(listed, here string, steps []Step, setCurrent bool) CurrentStep
 		return steps[i], true
 	}
 	if listed == "" || listed == here {
-		if s, ok := stepOf(here); ok && here != "" && s.Action.changesCode() {
+		if s, ok := stepOf(here); ok && here != "" && s.Action.ChangesCode() {
 			cs.Name, cs.Action = here, CurrentRefresh
 			cs.Detail = "the theme in use changes, so Omarchy restages it with `omarchy theme refresh`"
 		}
 		return cs
 	}
 
-	if s, ok := stepOf(here); ok && here != "" && s.Action.changesCode() {
+	if s, ok := stepOf(here); ok && here != "" && s.Action.ChangesCode() {
 		cs.RefreshHere = true
 	}
 	if !setCurrent {
@@ -185,72 +178,30 @@ func inUse(here string) string {
 // planStep decides the action for one theme.
 func (e *Engine) planStep(t Theme, force, dryRun bool) Step {
 	dir := e.themeDir(t.Name)
-	state, head, err := e.inspect(t)
-	refuse := func(state State, detail string) Step {
-		return Step{Theme: t, State: state, Head: head, Action: ActionRefuse, Detail: detail}
-	}
-	if err != nil {
-		return refuse(state, err.Error())
-	}
-	if state == StateDiffers {
-		if dryRun {
-			return Step{Theme: t, State: state, Head: head, Action: ActionFetch, Detail: "the pinned commit is not in the checkout; a real run fetches it first"}
-		}
-		if err := e.g().FetchPin(dir, t.Commit); err != nil {
-			return refuse(state, err.Error())
-		}
-		if state, head, err = e.inspect(t); err != nil {
-			return refuse(state, err.Error())
+	if t.Builtin {
+		state, _, err := e.inspect(t)
+		switch {
+		case err != nil:
+			return Step{Theme: t, State: state, Action: ActionRefuse, Detail: err.Error()}
+		case state == StateOK:
+			return Step{Theme: t, State: state, Action: ActionNone}
+		case state == StateShadowed:
+			return Step{Theme: t, State: state, Action: ActionRefuse, Detail: "the folder " + dir + " hides the built-in theme " + t.Name + ": Omarchy would use it instead; rename or remove it"}
+		case state == StateUnavailable:
+			return Step{Theme: t, State: state, Action: ActionRefuse, Detail: "this Omarchy has no built-in theme " + t.Name + "; update Omarchy with `omarchy update`"}
+		default:
+			return Step{Theme: t, State: state, Action: ActionRefuse, Detail: fmt.Sprintf("unexpected state %q", state)}
 		}
 	}
-
-	s := Step{Theme: t, State: state, Head: head}
-	reset := func() {
-		s.Action = ActionReset
-		s.Detail = fmt.Sprintf("drops the commits after the pin. HEAD before the reset is %s; to get them back, save any edits you made since, then run `%s`",
-			head, gitpin.ResetCommand(dir, head))
-	}
-	switch state {
-	case StateOK:
-		s.Action = ActionNone
-	case StateMissing:
-		s.Action = ActionInstall
-	case StateBehind:
-		s.Action = ActionUpdate
-	case StateAhead:
-		if force {
-			reset()
-			break
-		}
-		s.Action = ActionKeep
-		s.Detail = "newer than its pin: push any local commits and record it with `dotf omarchy themes export`, or go back to the pin with --force"
-	case StateDiverged:
-		if force {
-			reset()
-			break
-		}
-		return refuse(state, "has commits the pin lacks, and lacks some the pin has; --force resets it to the pin")
-	case StateModified:
-		return refuse(state, "has local changes in "+dir)
-	case StateWrongURL:
-		return refuse(state, "its origin is not the listed URL: "+dir)
-	case StateNotGit:
-		return refuse(state, "is not a git checkout: "+dir)
-	case StateShadowed:
-		return refuse(state, "the folder "+dir+" hides the built-in theme "+t.Name+": Omarchy would use it instead; rename or remove it")
-	case StateUnavailable:
-		return refuse(state, "this Omarchy has no built-in theme "+t.Name+"; update Omarchy with `omarchy update`")
-	default:
-		return refuse(state, fmt.Sprintf("unexpected state %q", state))
-	}
-	return s
+	r := e.g().PlanCheckout(dir, t.URL, t.Commit, "dotf omarchy themes export", force, dryRun)
+	return Step{Theme: t, State: r.State, Head: r.Head, Action: r.Action, Detail: r.Detail}
 }
 
 // Apply carries out a plan and returns one outcome per step, in order, and
 // what happened to the theme in use. One theme's failure does not stop the
 // others. All checkout changes come first, then the current theme.
 func (e *Engine) Apply(p Plan) ([]Outcome, CurrentOutcome) {
-	e.clearStaging()
+	gitpin.ClearStaging(e.StageDir, stagePrefix)
 	out := make([]Outcome, len(p.Steps))
 	atPin := make(map[string]bool, len(p.Steps))
 	changed := make(map[string]bool, len(p.Steps))
@@ -350,126 +301,21 @@ func (e *Engine) checkAtPin(name string, steps []Step) error {
 	return nil
 }
 
-// clearStaging removes what an interrupted install left behind. Failing to is
-// harmless: an install that needs the same folder clears it again.
-func (e *Engine) clearStaging() {
-	entries, err := os.ReadDir(e.StageDir)
-	if err != nil {
-		return
-	}
-	for _, ent := range entries {
-		if strings.HasPrefix(ent.Name(), stagePrefix) {
-			_ = os.RemoveAll(filepath.Join(e.StageDir, ent.Name()))
-		}
-	}
-}
-
 // changeCode installs, updates or resets one theme. changed reports whether
 // the checkout is, or may be, different afterwards.
 func (e *Engine) changeCode(s Step) (changed bool, err error) {
+	t := s.Theme
+	dir := e.themeDir(t.Name)
 	if s.Action != ActionInstall {
-		return e.moveToPin(s)
+		return e.g().MoveToPin(gitpin.MoveOpts{
+			Dir: dir, URL: t.URL, Commit: t.Commit,
+			State: s.State, Head: s.Head, Action: s.Action,
+		})
 	}
-	if err := e.checkUnchanged(s); err != nil {
+	if err := e.g().CheckUnchanged(dir, t.URL, t.Commit, s.State, s.Head); err != nil {
 		return false, err
-	}
-	err = e.install(s.Theme)
-	return err == nil, err
-}
-
-// checkUnchanged fails when the theme is no longer as the plan found it: the
-// user may have worked in the folder since.
-func (e *Engine) checkUnchanged(s Step) error {
-	state, head, err := e.inspect(s.Theme)
-	if err != nil {
-		return err
-	}
-	if state != s.State {
-		return fmt.Errorf("changed since the plan was made (was %s, now %s); run apply again", s.State, state)
-	}
-	// The state alone would miss a commit made since then, which a reset drops.
-	if head != s.Head {
-		return fmt.Errorf("changed since the plan was made (HEAD was %s, now %s); run apply again", s.Head, head)
-	}
-	return nil
-}
-
-// install prepares the theme in a staging folder outside the themes folder
-// and renames it into place only once it is at the pin.
-func (e *Engine) install(t Theme) error {
-	if err := os.MkdirAll(e.ThemesDir, 0o755); err != nil {
-		return err
 	}
 	stage := filepath.Join(e.StageDir, stagePrefix+t.Name)
-	if err := os.RemoveAll(stage); err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(stage) }()
-	if _, err := e.git(e.StageDir, "clone", "--quiet", "--", t.URL, stage); err != nil {
-		return err
-	}
-	if !e.g().HasCommit(stage, t.Commit) {
-		if err := e.g().FetchPin(stage, t.Commit); err != nil {
-			return err
-		}
-	}
-	// A reset, not a checkout: it moves the branch, so the theme stays on one
-	// and `omarchy theme update` keeps working.
-	if _, err := e.git(stage, "reset", "--quiet", "--hard", t.Commit); err != nil {
-		return err
-	}
-	if err := e.verifyHead(stage, t); err != nil {
-		return err
-	}
-	// os.Rename refuses to replace a folder, even an empty one, that turned up
-	// during the clone.
-	return os.Rename(stage, e.themeDir(t.Name))
-}
-
-// moveToPin takes an existing clean checkout from the planned HEAD to the pin.
-func (e *Engine) moveToPin(s Step) (changed bool, err error) {
-	t, head := s.Theme, s.Head
-	dir := e.themeDir(t.Name)
-	// A tag object resolves to another commit, so HEAD could never be the pin.
-	if target, err := e.git(dir, "rev-parse", "--verify", t.Commit+"^{commit}"); err != nil {
-		return false, err
-	} else if target != t.Commit {
-		return false, fmt.Errorf("the pin %s is not a commit but names %s; left alone", t.Commit, target)
-	}
-	if err := e.g().CheckOverwrites(dir, head, t.Commit); err != nil {
-		return false, err
-	}
-	// Last, so that work saved during the checks above is seen too.
-	if err := e.checkUnchanged(s); err != nil {
-		return false, err
-	}
-	if s.Action == ActionUpdate {
-		_, err = e.git(dir, "merge", "--quiet", "--ff-only", t.Commit)
-	} else {
-		_, err = e.git(dir, "reset", "--quiet", "--hard", t.Commit)
-	}
-	if err != nil {
-		err = fmt.Errorf("could not move %s to its pin: %w", dir, err)
-		// git can stop partway, with HEAD unmoved but some files already new.
-		if state, now, inspectErr := e.inspect(t); inspectErr == nil && state == s.State && now == head {
-			return false, err
-		}
-		// Not undone here: the move may have failed because the user just
-		// saved an edit, which a hard reset would destroy.
-		return true, fmt.Errorf("%w\n%s may be half updated. %s. Delete new files the update left behind, then apply again",
-			err, dir, gitpin.RecoverySteps(dir, head))
-	}
-	return true, e.verifyHead(dir, t)
-}
-
-// verifyHead checks that dir holds the pinned commit.
-func (e *Engine) verifyHead(dir string, t Theme) error {
-	head, err := e.git(dir, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		return err
-	}
-	if head != t.Commit {
-		return fmt.Errorf("ended at commit %s instead of the pin %s", head, t.Commit)
-	}
-	return nil
+	err = e.g().Install(dir, stage, t.URL, t.Commit, nil)
+	return err == nil, err
 }

@@ -9,13 +9,8 @@
 package omarchyplugins
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -33,11 +28,8 @@ const reservedPrefix = "omarchy."
 // Sections are the bar sections a widget can sit in, in bar order.
 var Sections = []string{"left", "centerBegin", "center", "centerEnd", "tray", "right"}
 
-var (
-	// idPattern is Omarchy's plugin id rule; ".." is rejected separately.
-	idPattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-	commitPattern = gitpin.CommitPattern
-)
+// idPattern is Omarchy's plugin id rule; ".." is rejected separately.
+var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // Plugin is one git-installed plugin pinned to a commit.
 type Plugin struct {
@@ -61,25 +53,16 @@ type List struct {
 
 // URLCheck decides whether a plugin URL may be cloned. Tests substitute a
 // permissive one so they can clone local repositories.
-type URLCheck func(string) error
+type URLCheck = gitpin.URLCheck
 
-// CheckURL is the production URLCheck: a plain https URL with a host and no
-// credentials (gitpin.CheckURL). Its errors never repeat the URL.
-func CheckURL(raw string) error { return gitpin.CheckURL(raw) }
-
-// ParseList decodes and validates a list. A nil check means CheckURL.
+// ParseList decodes and validates a list. A nil check means gitpin.CheckURL.
 func ParseList(data []byte, check URLCheck) (List, error) {
 	if check == nil {
-		check = CheckURL
+		check = gitpin.CheckURL
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	var l List
-	if err := dec.Decode(&l); err != nil {
-		return List{}, fmt.Errorf("plugin list: %w", err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return List{}, errors.New("plugin list: trailing data after the document")
+	l, err := gitpin.DecodeList[List](data, "plugin list")
+	if err != nil {
+		return List{}, err
 	}
 	if l.Version != listVersion {
 		return List{}, fmt.Errorf("plugin list: unsupported version %d (want %d)", l.Version, listVersion)
@@ -115,7 +98,7 @@ func validatePlugin(p Plugin, check URLCheck) error {
 	if err := check(p.URL); err != nil {
 		return err
 	}
-	if !commitPattern.MatchString(p.Commit) {
+	if !gitpin.CommitPattern.MatchString(p.Commit) {
 		return errors.New("commit must be a full 40-character lowercase hash")
 	}
 	if p.Section != "" && !slices.Contains(Sections, p.Section) {
@@ -136,18 +119,9 @@ func validatePlugin(p Plugin, check URLCheck) error {
 // LoadList reads the list at path. A missing file is not an error: it returns
 // exists=false so a first export can create it.
 func LoadList(path string, check URLCheck) (l List, exists bool, err error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return List{}, false, nil
-	}
-	if err != nil {
-		return List{}, true, fmt.Errorf("read %s: %w", path, err)
-	}
-	l, err = ParseList(data, check)
-	if err != nil {
-		return List{}, true, fmt.Errorf("%s: %w", path, err)
-	}
-	return l, true, nil
+	return gitpin.LoadList(path, func(data []byte) (List, error) {
+		return ParseList(data, check)
+	})
 }
 
 // Encode renders the list with two-space indentation and a trailing newline.
@@ -156,9 +130,5 @@ func (l List) Encode() ([]byte, error) {
 	if l.Plugins == nil {
 		l.Plugins = []Plugin{}
 	}
-	data, err := json.MarshalIndent(l, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("encode plugin list: %w", err)
-	}
-	return append(data, '\n'), nil
+	return gitpin.EncodeList(l, "plugin list")
 }

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/yandy-r/dotfiles/internal/exec"
+	"github.com/yandy-r/dotfiles/internal/gitpin"
 	"github.com/yandy-r/dotfiles/internal/omarchyplugins"
 	"github.com/yandy-r/dotfiles/internal/platform"
 )
@@ -110,7 +111,7 @@ func newPluginsEnv(t *testing.T) *pluginsEnv {
 		t.Skip("git is not installed")
 	}
 	// A git hook sets these, and they win over git -C.
-	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE"} {
+	for _, name := range gitpin.LocationVars {
 		t.Setenv(name, "") // restores the original value afterwards
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)

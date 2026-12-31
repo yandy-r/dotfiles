@@ -2,9 +2,12 @@ package gitpin
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // State is how one checkout compares with the commit its list pins it to.
@@ -106,4 +109,97 @@ func (g Git) Origin(dir string) (string, error) {
 		return "", nil
 	}
 	return origin, err
+}
+
+// Pin holds the origin URL and commit read from an existing checkout for export.
+type Pin struct {
+	URL    string
+	Commit string
+	// Usable reports whether HEAD resolved to a commit. When false, URL and
+	// status checks were skipped.
+	Usable bool
+	// URLValid reports whether Origin was non-empty and accepted by checkURL.
+	URLValid bool
+}
+
+// ReadPin reads a checkout's HEAD commit and origin URL for export, returning
+// every reason it cannot be recorded. It may fetch from origin once to confirm
+// the commit is pushed. A nil checkURL means CheckURL.
+func (g Git) ReadPin(dir string, checkURL URLCheck) (Pin, []string) {
+	if checkURL == nil {
+		checkURL = CheckURL
+	}
+	head, err := g.Run(dir, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return Pin{}, []string{"not a usable git checkout"}
+	}
+	pin := Pin{Commit: head, Usable: true}
+	var issues []string
+
+	origin, err := g.Origin(dir)
+	if err != nil || origin == "" {
+		issues = append(issues, "has no origin remote")
+	}
+	pin.URL = origin
+	pin.URLValid = origin != ""
+	if pin.URLValid {
+		if err := checkURL(origin); err != nil {
+			issues = append(issues, "url rejected: "+err.Error())
+			pin.URLValid = false
+		}
+	}
+
+	if dirty, err := g.LocalChanges(dir); err != nil {
+		issues = append(issues, "cannot read git status")
+	} else if dirty != "" {
+		issues = append(issues, "has local changes")
+	}
+
+	if pin.URLValid {
+		if msg := g.CheckPushed(dir, pin.Commit); msg != "" {
+			issues = append(issues, msg)
+		}
+	}
+	return pin, issues
+}
+
+// RemedyInput collects the drifted checkouts for Remedies.
+type RemedyInput struct {
+	CommandPrefix string // e.g. "dotf omarchy plugins"
+	Apply         bool
+	Ahead         []string
+	Diverged      []string
+	Look          []string
+	Unlisted      []string
+}
+
+// Remedies builds the standard fix suggestions for drifted git-pinned
+// checkouts: one phrase per kind of fix, each given once.
+func Remedies(in RemedyInput) []string {
+	var out []string
+	if in.Apply {
+		out = append(out, "run `"+in.CommandPrefix+" apply`")
+	}
+	if record := slices.Concat(in.Ahead, in.Unlisted); len(record) > 0 {
+		remedy := "run `" + in.CommandPrefix + " export` to record " + strings.Join(record, ", ")
+		if len(in.Ahead) > 0 {
+			remedy += fmt.Sprintf(" (first push any local commits in %s: export refuses unpushed ones)", strings.Join(in.Ahead, ", "))
+		}
+		out = append(out, remedy)
+	}
+	if len(in.Diverged) > 0 {
+		drops := "this drops local commits"
+		if len(in.Ahead) > 0 { // --force resets these as well
+			drops += ", also those of " + strings.Join(in.Ahead, ", ")
+		}
+		out = append(out, fmt.Sprintf("run `%s apply --force` to reset %s to the pin (%s)", in.CommandPrefix, strings.Join(in.Diverged, ", "), drops))
+	}
+	if len(in.Look) > 0 {
+		them := "it"
+		if len(in.Look) > 1 {
+			them = "them"
+		}
+		out = append(out, fmt.Sprintf("check %s yourself, apply will not touch %s", strings.Join(in.Look, ", "), them))
+	}
+	return out
 }

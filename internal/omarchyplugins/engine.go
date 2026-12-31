@@ -39,18 +39,9 @@ func New(r exec.Runner, repoRoot, home string) *Engine {
 		ListPath:   filepath.Join(repoRoot, "omarchy", "plugins.json"),
 		PluginsDir: filepath.Join(omarchyDir, "plugins"),
 		ShellJSON:  filepath.Join(omarchyDir, "shell.json"),
-		CheckURL:   CheckURL,
+		CheckURL:   gitpin.CheckURL,
 		Sleep:      time.Sleep,
 	}
-}
-
-// gitLocationVars point git at a repository and win over -C; see gitpin.
-var gitLocationVars = gitpin.LocationVars
-
-// git runs git in dir through gitpin and returns its trimmed stdout, without
-// prompts and whatever the environment says about the repository.
-func (e *Engine) git(dir string, args ...string) (string, error) {
-	return e.g().Run(dir, args...)
 }
 
 // g is the git layer shared with the themes group.
@@ -59,13 +50,10 @@ func (e *Engine) g() gitpin.Git { return gitpin.Git{R: e.R} }
 // omarchy runs an Omarchy command for its effect; an error carries its stderr.
 func (e *Engine) omarchy(name string, args ...string) error {
 	if _, err := e.R.Output(name, args...); err != nil {
-		return commandError(strings.Join(append([]string{name}, args...), " "), err)
+		return gitpin.CommandError(strings.Join(append([]string{name}, args...), " "), err)
 	}
 	return nil
 }
-
-// commandError wraps a runner error with what was run and its stderr.
-func commandError(what string, err error) error { return gitpin.CommandError(what, err) }
 
 // livePlugin is what the running shell reports about one plugin.
 type livePlugin struct {
