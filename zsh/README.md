@@ -22,12 +22,9 @@ This directory contains the zsh shell configuration for the dotfiles repository.
 
 2. **Interactive shell** (`~/.zshrc`):
    - Selects vi mode before shared tools bind keys (including fzf's Tab widget)
-   - Sources the common configuration system
-   - Applies zsh-specific options and keybindings
-   - Initializes completion system
-   - Loads plugins (autosuggestions, syntax highlighting)
-   - Initializes Starship prompt
-   - Loads tool integrations via `common/tools.sh`
+   - Sources the common configuration system (`platform.sh`, `cached-eval.sh`, `exports.sh`, `paths.sh`, `aliases.sh`, `functions.sh`, `tools.sh` — which loads plugins, lazy/eager completions including `compinit` and carapace, and tool integrations)
+   - Applies zsh-specific options (`setopt`) and completion styling (`zstyle`)
+   - Initializes Starship prompt, direnv, and atuin (cached via `common/cached-eval.sh`)
    - Runs `finalize_path` (from `common/paths.sh`) before local overrides
    - Sources `common/local.sh` last
 
@@ -120,6 +117,7 @@ zstyle ':completion:*:warnings' format '%F{red}No matches found%f'
 **Custom completions included:**
 
 - `_bws` - Bitwarden Secrets Manager
+- `_fabric` - Fabric AI CLI
 - `_op` - 1Password CLI
 - `_snitch` - Snitch tool
 - `_tailscale` - Tailscale CLI
@@ -145,7 +143,6 @@ The configuration uses these plugins (loaded via `common/tools.sh`):
 
 - Git status and branch information
 - Language version detection (Node, Python, Rust, Go)
-- Command execution time
 - Exit code indicators
 - Cross-shell consistency with bash
 
@@ -169,7 +166,7 @@ Provides completions for 350+ commands across multiple shells.
 ## Aliases
 
 All shell aliases — editor shortcuts (`vi`, `vim`, `edit`, …), eza, ripgrep
-(`rg`, `rgr`), `mtr`, 1Password run, macOS `cleanup`/`emptytrash`/`hosts` —
+(`rg`, `rgr`), `mtr`, `hosts`, 1Password run, and macOS `cleanup`/`emptytrash` —
 live in `common/aliases.sh` and `common/macos/aliases.sh`, shared with bash.
 The only zsh-side keybindings are the vi-mode rebinds at the top of `zshrc`.
 For zsh-only aliases, use `~/.zshrc.local` (loaded last by `common/local.sh`).
@@ -241,11 +238,7 @@ alias zsh-only-alias="command"
 
 ### Atuin (History)
 
-[Atuin](https://atuin.sh/) replaces default history:
-
-```zsh
-eval "$(atuin init zsh)"
-```
+[Atuin](https://atuin.sh/) replaces default history (initialized in `zsh/zshrc` via `common/cached-eval.sh`, the cached equivalent of `eval "$(atuin init zsh)"`):
 
 - `Ctrl+R` or Up arrow for fuzzy history search
 - Sync history across machines
@@ -253,11 +246,7 @@ eval "$(atuin init zsh)"
 
 ### Direnv (Environment)
 
-[Direnv](https://direnv.net/) loads `.envrc` automatically:
-
-```zsh
-eval "$(direnv hook zsh)"
-```
+[Direnv](https://direnv.net/) loads `.envrc` automatically (initialized in `zsh/zshrc` via `common/cached-eval.sh`, the cached equivalent of `eval "$(direnv hook zsh)"`).
 
 ### FZF (Fuzzy Finder)
 

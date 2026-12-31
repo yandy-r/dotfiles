@@ -199,10 +199,10 @@ The dotfiles create a config file at `~/.config/ripgrep/config`:
 
 ### Integrated Aliases
 
-| Alias      | Command                    | Description            |
-| ---------- | -------------------------- | ---------------------- |
-| `rgr`      | `rg --hidden --smart-case` | Explicit ripgrep alias |
-| `rg` (zsh) | `rg --hidden --smart-case` | Enhanced default       |
+| Alias | Command                    | Description            |
+| ----- | -------------------------- | ---------------------- |
+| `rg`  | `rg --hidden --smart-case` | Enhanced default       |
+| `rgr` | `rg --hidden --smart-case` | Explicit ripgrep alias |
 
 ### Usage Examples
 
@@ -268,10 +268,14 @@ The dotfiles provide these wrapper functions in `common/functions.sh`:
 
 ```bash
 # Find files by name. `fd` is preferred over `fdfind`.
+# A glob argument goes to fd as --glob; anything else is read as a regex.
 f() {
     local _fd_cmd
     if _fd_cmd="$(first_command fd fdfind)"; then
-        "$_fd_cmd" "$@"
+        case "${1-}" in
+            *[*?[]*) "$_fd_cmd" --glob "$@" ;;
+            *) "$_fd_cmd" "$@" ;;
+        esac
     else
         find . -name "*$1*" -type f
     fi
@@ -385,15 +389,6 @@ cd $(fd -t d | fzf)
 # Type partial command, select with arrow keys
 ```
 
-### Integration with Other Tools
-
-fzf integrates with:
-
-- **Git**: Branch switching, commit selection
-- **History**: Fuzzy search through command history
-- **cd**: Interactive directory navigation
-- **Environment**: Variable selection
-
 ## delta (Better diff)
 
 delta provides syntax-highlighted diffs with side-by-side view support.
@@ -423,11 +418,8 @@ pacman -S git-delta
 ### Usage Examples
 
 ```bash
-# View git diff with delta (automatic)
+# View git diff with delta (automatic; side-by-side is enabled in common/gitconfig)
 git diff
-
-# Side-by-side view
-git diff --side-by-side
 
 # Compare two files
 delta file1.txt file2.txt
@@ -463,7 +455,7 @@ pacman -S zoxide
 
 ### Configuration
 
-zoxide is initialized in `common/tools.sh` and uses the `z` command (does not replace `cd`):
+zoxide is initialized in `common/tools.sh` (cached via `common/cached-eval.sh`) and uses the `z` command (does not replace `cd`):
 
 ```bash
 # Bash

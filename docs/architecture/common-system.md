@@ -70,10 +70,10 @@ Modules are sourced in a specific order to ensure dependencies are available:
 
 | Function                   | Description                     | Returns                                             |
 | -------------------------- | ------------------------------- | --------------------------------------------------- |
-| `detect_os()`              | Detects operating system        | `macos`, `debian`, `redhat`, `arch`, `wsl`, `linux` |
-| `detect_arch()`            | Detects CPU architecture        | `x86_64`, `arm64`, `arm`                            |
-| `detect_container()`       | Detects container environment   | `docker`, `kubernetes`, `wsl`, `none`               |
-| `detect_package_manager()` | Detects package manager         | `homebrew`, `apt`, `dnf`, `pacman`, `zypper`        |
+| `detect_os()`              | Detects operating system        | `macos`, `debian`, `redhat`, `arch`, `suse`, `linux`, `wsl`, `windows`, `unknown` |
+| `detect_arch()`            | Detects CPU architecture        | `x86_64`, `arm64`, `arm` (or raw `uname -m`)                                      |
+| `detect_container()`       | Detects container environment   | `docker`, `kubernetes`, `wsl`, `none`                                             |
+| `detect_package_manager()` | Detects package manager         | `homebrew`, `apt`, `dnf`, `yum`, `pacman`, `zypper`, `unknown`                    |
 | `get_homebrew_path()`      | Gets Homebrew installation path | Path string                                         |
 | `has_command()`            | Checks if command exists        | 0 (true) or 1 (false)                               |
 | `is_macos()`               | Checks if running on macOS      | 0 or 1                                              |
@@ -120,13 +120,13 @@ DOTFILES_OPEN_CMD    # File/URL open command
 
 **Platform-Specific Exports**:
 
-The module includes a `case` statement for platform-specific settings:
+The module includes a `case "$DOTFILES_OS"` statement for OS-family settings, followed by a separate `is_wsl` block that layers WSL exports on top of the distro's Linux-family exports:
 
 - **macOS**: Homebrew variables, Java home, compiler flags
 - **Debian/Ubuntu**: DEBIAN_FRONTEND, Java home
 - **RedHat/Fedora**: Java home
 - **Arch**: Java home
-- **WSL**: Windows interop settings, timezone fix
+- **WSL** (`is_wsl`): Windows interop (`WSLENV`), timezone fix (`/etc/timezone`)
 
 ---
 
@@ -271,7 +271,7 @@ extract() {
 | `setup_fzf()`                 | Configure FZF key bindings         |
 | `setup_zoxide()`              | Initialize smart directory jumping |
 | `setup_mise()`                | Initialize mise version manager    |
-| `setup_modern_alternatives()` | Configure eza, bat, ripgrep, delta |
+| `setup_modern_alternatives()` | Configure bat/batcat `MANPAGER` and `GIT_PAGER=delta` |
 | `setup_autosuggestions()`     | Load zsh-autosuggestions           |
 | `setup_syntax_highlighting()` | Load zsh-syntax-highlighting       |
 | `system_health()`             | Run full system health check       |
@@ -282,45 +282,31 @@ Installation is not handled here: use `dotf install` (`manifest/packages.toml`).
 
 ```bash
 MODERN_TOOLS   # eza, bat, rg, fd, fzf, zoxide, delta, tldr, htop, ncdu, direnv, atuin
-DEV_TOOLS      # git, nvim, tmux, jq, yq, curl, wget, tree, branchlet, opencode
+DEV_TOOLS      # git, nvim, tmux, jq, yq, curl, wget, tree, branchlet, opencode, fabric, tea
 LANG_TOOLS     # node, npm, yarn, python3, pip3, go, rust, cargo
 ```
 
 **Version Manager Setup**:
 
-The module uses `mise` as the primary version manager (replacing NVM):
-
-```bash
-setup_mise() {
-    if command -v mise &>/dev/null; then
-        eval "$(mise activate $SHELL_TYPE)"
-    fi
-}
-```
+`setup_mise()` activates `mise` (`eval "$(mise activate zsh)"` or `eval "$(mise activate bash)"`) when `mise` is on `PATH`.
 
 ---
 
 ### completions.sh - Shell Completion System
 
-**Purpose**: Sets up shell completions for 50+ tools across cloud providers, Kubernetes, development tools, and modern CLI utilities.
+**Purpose**: Initializes the zsh completion system (single audited `compinit` and `bashcompinit`) and registers lightweight eager completions in both bash and zsh.
 
-**Completion Categories**:
+**Eager Registrations**:
 
-| Category        | Tools                                                         |
-| --------------- | ------------------------------------------------------------- |
-| Kubernetes      | kubectl, helm, k9s, istioctl, kubens, kubectx                 |
-| Cloud Providers | aws, gcloud, az, cdk, eksctl, sam                             |
-| IaC             | terraform, terragrunt, packer, vault, consul, pulumi, ansible |
-| Containers      | docker, docker-compose, podman, buildah, skopeo               |
-| Git             | git, gh, glab, hub, git-lfs                                   |
-| Languages       | npm, yarn, pnpm, deno, bun, pip, pipenv, poetry, cargo        |
-| Modern CLI      | rg, fd, bat, eza, starship, delta, tldr                       |
-| Security        | op (1Password), bw, bws                                       |
+- **Git & forges** (`setup_git_completions`): `git` (bash), `gh` (bash; zsh uses `_gh` on `fpath`), `glab`, `tea`, `hub`, `git-lfs`
+- **Fabric** (`setup_fabric_completions`): static zsh/bash completion files
+- **IaC & Cloud**: `vault`, `cdktf` (zsh), `az` (Homebrew bash completion)
+- **Worktrees**: `branchlet`
+- **Universal bridged completions** (`setup_carapace_completions`): `carapace` (eager in zsh and bash 4+, cached via `_cached_eval`)
 
 **Shell-Specific Behavior**:
 
-- **Zsh**: Loads all completions eagerly (compinit handles it well)
-- **Bash**: Only loads lightweight completions; heavy ones are lazy-loaded
+- **Both bash and zsh**: Heavy completion generators (`kubectl`, `docker`, `helm`, `aws`, `gcloud`, `terraform`) stay out of the eager path and are lazy-loaded via `lazy-completions.sh`. `load_completion()` also skips known slow or non-generating CLIs (`bw`, `ansible*`, and Rust tools that require explicit shell flags).
 
 ---
 
@@ -351,10 +337,11 @@ sequenceDiagram
 | kubectl   | `LAZY_LOADED_KUBECTL`   |
 | docker    | `LAZY_LOADED_DOCKER`    |
 | helm      | `LAZY_LOADED_HELM`      |
-| carapace  | `LAZY_LOADED_CARAPACE`  |
 | aws       | `LAZY_LOADED_AWS`       |
 | gcloud    | `LAZY_LOADED_GCLOUD`    |
 | terraform | `LAZY_LOADED_TERRAFORM` |
+
+`carapace` is registered eagerly by `common/completions.sh:setup_carapace_completions` (which sets `LAZY_LOADED_CARAPACE` as the shared loaded-state flag).
 
 **Debugging Functions**:
 
@@ -400,12 +387,12 @@ Provides macOS-specific functions for:
 Provides Linux-specific aliases for:
 
 - Package management (apt, dnf, pacman, zypper, flatpak, snap)
-- SystemD service management (start, stop, restart, enable)
+- SystemD service management (start, stop, restart, sysenable, sysdisable)
 - Process monitoring (psg, pstree, cpuinfo, meminfo)
 - Network management (interfaces, ipaddr, wifi, wifilist)
-- Firewall (ufw, iptables)
+- Firewall (ufw, firewalld, iptables)
 - Container tools (podman)
-- Build tools (gcc, g++, make)
+- Build tools (gccw, gxxw, make)
 - Kernel management (modules, loadmodule)
 
 ## Disabling Auto-Initialization
@@ -422,8 +409,9 @@ Each module can be disabled by setting environment variables:
 | `DOTFILES_NO_EVAL_CACHE`       | Bypass cached-eval.sh's cache     |
 
 `common/cached-eval.sh` caches tool init output (zoxide, atuin, starship,
-direnv, thefuck) in `${XDG_CACHE_HOME:-~/.cache}/dotfiles/eval/<tool>.<shell>`,
-keyed on the binary's (and atuin's config file's) inode, size and mtime. Run
+direnv, thefuck, carapace, fzf) in
+`${XDG_CACHE_HOME:-~/.cache}/dotfiles/eval/<tool>.<shell>`, keyed on the
+binary's (and any `--dep` config files' or `--key` inputs') signature. Run
 `dotfiles_clear_eval_cache` to delete it. See
 [Cached Tool Initialization](../features/shell-configuration.md#cached-tool-initialization).
 
