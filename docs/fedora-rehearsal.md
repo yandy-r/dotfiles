@@ -20,7 +20,7 @@ The `fedora` job in `.github/workflows/go.yml` runs inside
 - a smoke step asserting that `dotf platform` output contains `os=redhat` and `pkg=dnf`, and that
   `dotf apply --dry-run --headless` and `dotf link --dry-run` both exit 0.
 
-Alongside it, `shell.yml` on both forges runs shellcheck over every tracked `*.sh` through the repo's single style
+Alongside it, `shell.yml` runs shellcheck over every tracked `*.sh` through the repo's single style
 dispatcher (`bin/lint.sh --shell`).
 
 Nothing else in the repository executes against a real Fedora userspace. Every other Fedora assertion in the tree —

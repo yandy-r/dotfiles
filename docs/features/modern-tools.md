@@ -416,18 +416,9 @@ pacman -S git-delta
 
 ### Configuration
 
-The dotfiles automatically configure git to use delta:
-
-```bash
-# Set as git pager
-export GIT_PAGER="delta"
-
-# Git config settings (set by tools.sh)
-git config --global core.pager delta
-git config --global interactive.diffFilter "delta --color-only"
-git config --global delta.navigate true
-git config --global delta.light false
-```
+`tools.sh` exports `GIT_PAGER=delta` when delta is installed. The git settings
+(`core.pager`, `interactive.diffFilter`, `[delta]`) live in
+[`common/gitconfig`](../../common/gitconfig).
 
 ### Usage Examples
 

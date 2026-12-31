@@ -38,9 +38,8 @@ go build -o dotf ./cmd/dotf
 ## `dotf` provisioning CLI
 
 Provisioning is **manifest-driven**. `dotf` embeds a declarative TOML manifest
-(`manifest/packages.toml`, `go:embed`-ed) that maps intents → packages, and drives a 7-backend
-install engine: `pkg` (native package managers), `github-release`, `aur`, `toolchain` (cargo/npm),
-`apt-repo`, `script-url`, and `custom-script`. **`dotf apply` is the primary provisioning path.**
+(`manifest/packages.toml`, `go:embed`-ed) that maps intents → packages, and drives a multi-backend
+install engine ([backends](docs/reference/manifest-backends.md)). **`dotf apply` is the primary provisioning path.**
 The `bin/install-*.sh` scripts are **retained** and invoked by the manifest through the
 `custom-script` backend — they are governed adapters for genuine setup steps, not the primary
 install path (you can still run them directly for targeted installs; see
@@ -423,7 +422,6 @@ source <(dotf completion zsh)            # load into the current zsh session
 ### 🐚 Enhanced Shell Experience
 
 - **Unified Prompt**: Starship prompt provides identical experience in bash and zsh
-- **Fast & Modern**: 5x faster than Starship with no framework overhead
 - **Feature Parity**: Both bash and zsh have vi mode, modern keybindings, and enhanced functionality
 - **Smart Aliases**: Context-aware aliases with fallbacks to native commands
 - **Modern Tools Integration**: eza, bat, ripgrep, fd, fzf with intelligent fallbacks
@@ -522,7 +520,6 @@ packages, symlinks, firewall):
 - **Shell Registration**: Adds modern shell paths to `/etc/shells`
 - **Default Shell**: Intelligent shell switching with fallbacks
 - **Cross-Platform Compatibility**: Unified configuration system
-- **Fast Startup**: No framework overhead, 5x faster than Starship
 
 ### 🔗 Intelligent Symlink Management
 

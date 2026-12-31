@@ -127,7 +127,7 @@ All shell aliases live here or in the platform overlays (`macos/aliases.sh`,
 - **Development**: Docker, kubectl, terraform
 - **Modern tools**: ripgrep (`rg`, `rgr`), fd, bat, eza
 - **Editors**: `v`, `vi`, `vim`, `edit` (all `$EDITOR`)
-- **Network**: `mtr` (auto-sudoed when installed)
+- **Network**: `myip`, `localip`, `ports`, `mtr` (auto-sudoed when installed)
 
 **Example - Smart ls:**
 
@@ -152,12 +152,6 @@ Cross-platform utility functions for common tasks.
 - `f` - Find files by name (uses `fd` or `fdfind` if available)
 - `fd_dir` - Find directories by name
 
-**Network:**
-
-- `myip` - Get public IP address
-- `localip` - Get local IP address
-- `ports` - Show listening ports
-
 **Development:**
 
 - `serve` - Start a simple HTTP server
@@ -166,11 +160,6 @@ Cross-platform utility functions for common tasks.
 - `graphify` - Run graphify, via the tokenhop OpenAI endpoint when `TOKENHOP_OPENAI_API_KEY` is set
 - `graphify-raw` - Run the graphify binary with no tokenhop environment
 - `herdr-run-all` - Send one command to other Herdr panes (bash and zsh)
-
-**Git:**
-
-- `gclean` - Clean merged branches
-- `gundo` - Undo last commit
 
 ### tools.sh - Tool Detection and Setup
 
@@ -288,13 +277,6 @@ SUSE, WSL):
 - Container tools
 - Firewall management (ufw, with a firewalld branch for Fedora/RHEL/SUSE)
 
-A distro may refine — not replace — this file with an overlay directory named
-after its `DOTFILES_OS` token: `common/redhat/aliases.sh`,
-`common/debian/aliases.sh`, `common/arch/aliases.sh`, `common/suse/aliases.sh`
-or `common/wsl/aliases.sh`. The overlay is sourced _after_ `linux/aliases.sh`,
-so it sees everything the family file defined and can override individual
-entries. No overlay directory exists today; the slot is real but unused.
-
 ## How It Works
 
 ### Shell Loading Order
@@ -302,11 +284,12 @@ entries. No overlay directory exists today; the slot is real but unused.
 Both `bash/bashrc` and `zsh/zshrc` source the common modules in this order:
 
 1. `platform.sh` - Detect environment
-2. `exports.sh` - Set environment variables
-3. `paths.sh` - Configure PATH
-4. `aliases.sh` - Set up aliases
-5. `functions.sh` - Load utility functions
-6. `tools.sh` - Initialize tools and completions
+2. `cached-eval.sh` - Define `_cached_eval`
+3. `exports.sh` - Set environment variables
+4. `paths.sh` - Configure PATH
+5. `aliases.sh` - Set up aliases
+6. `functions.sh` - Load utility functions
+7. `tools.sh` - Initialize tools and completions
 
 Shell-specific setup and installer-added blocks follow. `zsh/zshrc` ends by
 sourcing `local.sh` (machine-local overrides, secrets, `~/.zshrc.local`).
@@ -393,25 +376,6 @@ my_function() {
         # macOS implementation
     else
         # Linux implementation
-    fi
-}
-```
-
-### Adding Tool Detection
-
-Edit `common/tools.sh`:
-
-```bash
-# Add to appropriate tool category
-declare -A MODERN_TOOLS=(
-    # ... existing tools ...
-    ["mytool"]="Description of my tool"
-)
-
-# Add initialization if needed
-init_mytool() {
-    if has_command mytool; then
-        eval "$(mytool init bash)"
     fi
 }
 ```

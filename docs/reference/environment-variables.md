@@ -54,7 +54,6 @@ This document provides a complete reference for all environment variables set by
    20. [How Variables Are Loaded](#how-variables-are-loaded)
        1. [Loading Example](#loading-example)
    21. [Customizing Variables](#customizing-variables)
-   22. [Source Files](#source-files)
 
 ---
 
@@ -287,7 +286,8 @@ Variables for programming language environments.
 | `NODE_REPL_HISTORY`     | `$XDG_DATA_HOME/node_repl_history` | Node REPL history file   |
 | `NPM_CONFIG_USERCONFIG` | `$XDG_CONFIG_HOME/npm/npmrc`       | NPM config file location |
 
-**Note:** `NPM_CONFIG_PREFIX` is set conditionally in `paths.sh` to avoid conflicts with NVM.
+**Note:** `paths.sh` sets `NPM_CONFIG_PREFIX` to `$HOME/.npm-global` only when it
+is unset and `mise` is not on `PATH`.
 
 ### Deno
 
@@ -519,7 +519,8 @@ The environment variables are loaded in this order:
 1. **`common/platform.sh`** - Platform detection and `DOTFILES_*` variables
 2. **`common/exports.sh`** - Main environment configuration
 3. **`common/paths.sh`** - PATH configuration
-4. **`common/$DOTFILES_OS/exports.sh`** - Platform-specific exports (if exists)
+4. **`common/<dir>/exports.sh`** - Platform-specific exports, for each
+   `os_module_dirs()` directory that has one (sourced by `exports.sh`)
 
 ### Loading Example
 
@@ -556,11 +557,3 @@ To override any of these variables, you can:
    export EDITOR="vim"
    export AWS_PROFILE="development"
    ```
-
----
-
-## Source Files
-
-- **Platform Detection**: `/Users/yandy/.config/dotfiles/common/platform.sh`
-- **Environment Variables**: `/Users/yandy/.config/dotfiles/common/exports.sh`
-- **PATH Configuration**: `/Users/yandy/.config/dotfiles/common/paths.sh`

@@ -157,13 +157,8 @@ Available in both shells:
 
 ### History Settings
 
-Both shells share the same history configuration via `common/exports.sh`:
-
-```bash
-HISTSIZE=50000          # Commands in memory
-HISTFILESIZE=100000     # Commands in file
-HISTCONTROL=ignoreboth  # Ignore duplicates and space-prefixed
-```
+History is configured in `common/exports.sh`; sizes differ per shell (see
+[History Configuration](../reference/environment-variables.md#history-configuration)).
 
 Zsh-specific enhancements:
 

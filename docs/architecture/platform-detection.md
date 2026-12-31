@@ -334,7 +334,7 @@ detect_os() {
 | `debian`, `redhat`, `arch`, `suse`, `wsl` | `linux`, then the distro name |
 | `windows`, `unknown`                      | nothing                       |
 
-Each consumer sources the family file first and the distro overlay second, so an overlay **refines** the family file rather than shadowing it — a future `common/redhat/aliases.sh` would layer on top of `common/linux/aliases.sh`. Missing directories are simply skipped; only `common/macos/` and `common/linux/` exist today, and the overlay slot is real but unused.
+Each consumer sources the family file first and the distro overlay second, so an overlay **refines** the family file rather than shadowing it. Missing directories are simply skipped; only `common/macos/` and `common/linux/` exist today, and the overlay slot is real but unused.
 
 ### Other detection functions
 

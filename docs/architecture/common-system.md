@@ -7,6 +7,7 @@ This document provides a detailed breakdown of the `common/` directory, which co
 ```
 common/
   platform.sh         # Platform detection engine
+  cached-eval.sh      # Cached tool init output
   exports.sh          # Environment variables
   paths.sh            # PATH management
   aliases.sh          # Shell aliases
@@ -52,11 +53,12 @@ graph TD
 Modules are sourced in a specific order to ensure dependencies are available:
 
 1. **platform.sh** - Must be first (provides detection functions)
-2. **exports.sh** - Sets environment variables used by other modules
-3. **paths.sh** - Configures PATH (depends on platform detection)
-4. **aliases.sh** - Defines aliases (uses `has_command` from platform.sh)
-5. **functions.sh** - Defines functions (uses platform detection)
-6. **tools.sh** - Sets up tools (orchestrates completions and lazy loading)
+2. **cached-eval.sh** - Defines `_cached_eval` for later modules
+3. **exports.sh** - Sets environment variables used by other modules
+4. **paths.sh** - Configures PATH (depends on platform detection)
+5. **aliases.sh** - Defines aliases (uses `has_command` from platform.sh)
+6. **functions.sh** - Defines functions (uses platform detection)
+7. **tools.sh** - Sets up tools (orchestrates completions and lazy loading)
 
 ## Module Details
 
@@ -211,13 +213,9 @@ fi
 
 **Platform-Specific Loading**:
 
-At the end, the module sources platform-specific aliases:
-
-```bash
-if [[ -f "$SCRIPT_DIR/$DOTFILES_OS/aliases.sh" ]]; then
-    source "$SCRIPT_DIR/$DOTFILES_OS/aliases.sh"
-fi
-```
+At the end, the module sources the platform-specific aliases from each directory
+`os_module_dirs()` prints (see
+[Platform Detection](platform-detection.md#per-os-module-search-path--os_module_dirs)).
 
 ---
 
