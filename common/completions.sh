@@ -169,6 +169,36 @@ setup_cdktf_completions() {
     compdef _cdktf_yargs_completions cdktf
 }
 
+# Completion for the branchlet wrapper in common/functions.sh.
+setup_branchlet_completions() {
+    if [[ "$CURRENT_SHELL" == "zsh" ]]; then
+        # shellcheck disable=SC2154
+        _branchlet() {
+            local -a commands
+            commands=(
+                'create:Create a new worktree'
+                'list:List all worktrees'
+                'delete:Delete a worktree'
+                'settings:Manage configuration'
+            )
+            _arguments -C \
+                '(-h --help)'{-h,--help}'[Show help]' \
+                '(-v --version)'{-v,--version}'[Show version]' \
+                '(-m --mode)'{-m,--mode}'[Set mode]:mode:(menu create list delete settings)' \
+                '--from-wrapper[Called from shell wrapper]' \
+                '1:command:->command'
+            case "$state" in
+                command)
+                    _describe -t commands 'branchlet commands' commands
+                    ;;
+            esac
+        }
+        compdef _branchlet branchlet
+    else
+        complete -W 'create list delete settings -h --help -v --version -m --mode' branchlet
+    fi
+}
+
 # ================================================================
 # DEVELOPMENT TOOLS COMPLETIONS
 # ================================================================
@@ -548,6 +578,7 @@ setup_all_completions() {
     setup_vault_completions
     setup_cdktf_completions
     setup_azure_completions
+    setup_branchlet_completions
 
     # carapace: the single eager owner of universal bridged completions.
     setup_carapace_completions

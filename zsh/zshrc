@@ -67,7 +67,7 @@ setopt AUTO_LIST            # List choices on ambiguous completion
 setopt AUTO_MENU            # Show completion menu on successive tab press
 setopt ALWAYS_TO_END        # Move cursor to end if word had one match
 setopt COMPLETE_IN_WORD     # Complete from both ends of word
-setopt FLOW_CONTROL         # Disable start/stop characters
+setopt FLOW_CONTROL         # Keep ^S/^Q start/stop flow control (zsh default)
 unsetopt MENU_COMPLETE      # Don't autoselect the first completion entry
 
 # ================================================================
@@ -99,15 +99,6 @@ zstyle ':completion:*:warnings' format '%F{red}No matches found%f'
 typeset -f compdef >/dev/null 2>&1 || { autoload -Uz compinit && compinit -i; }
 typeset -f complete >/dev/null 2>&1 || { autoload -U +X bashcompinit && bashcompinit; }
 
-# Re-bind vi mode keys after autosuggestions loads (plugins are loaded by
-# common/tools.sh, before this file reaches this point)
-if typeset -f _zsh_autosuggest_bind_widgets &>/dev/null; then
-    bindkey -M viins 'jj' vi-cmd-mode
-    bindkey -M viins '^A' beginning-of-line
-    bindkey -M viins '^E' end-of-line
-fi
-
-
 # ================================================================
 # PROMPT SETUP - STARSHIP
 # ================================================================
@@ -117,14 +108,6 @@ fi
 # its config changes); DOTFILES_NO_EVAL_CACHE=1 restores the plain eval.
 if command -v starship >/dev/null 2>&1; then
     _cached_eval starship starship init zsh
-else
-    # Fallback: Auto-install Starship if not available
-    if [[ -t 1 ]]; then
-        echo "🌟 Setting up Starship prompt..."
-        if command -v brew >/dev/null 2>&1; then
-            brew install starship 2>/dev/null && _cached_eval starship starship init zsh
-        fi
-    fi
 fi
 
 # ================================================================
@@ -159,8 +142,6 @@ fi
 # Machine-local overrides (dotfiles.local/, secrets, ~/.zshrc.local) are
 # loaded by common/local.sh, the last line of this file.
 
-# Note: WezTerm theme is defined in common/exports.sh
-
 # macOS-specific tools and configurations
 if is_macos; then
     # Turso CLI
@@ -193,64 +174,13 @@ unset _nofile_soft _nofile_hard
 # dotfiles.local/paths.sh entries are neither reordered nor removed.
 finalize_path
 
-# Note: kubectl aliases are defined in common/aliases.sh
-# Note: kubectl completions are loaded by common/lazy-completions.sh
-# Note: KUBECONFIG is defined in common/exports.sh
-# Note: Node.js runtime is managed by mise (configured in common/tools.sh)
-
 # Installer-added blocks below. Installers that append `fpath=(… $fpath)` plus
 # `compinit` here: move the directory into common/paths.sh:setup_fpath (guarded
 # with [[ -d ]]) and delete the compinit — each extra compinit costs ~150ms and
 # rewrites ~/.zcompdump. rfmedia (~/.zfunc), Docker Desktop
 # (~/.docker/completions) and grok (~/.grok/completions/zsh) already live there.
 
-# pnpm 11+ globals live in $PNPM_HOME/bin. common/paths.sh adds the same dirs
-# when they exist; this block keeps a current-session PATH even before a
-# reload, and uses $HOME so the shared zshrc is not machine-specific.
-# pnpm
-export PNPM_HOME="${HOME}/.local/share/pnpm"
-case ":$PATH:" in
-  *":$PNPM_HOME/bin:"*) ;;
-  *) export PATH="$PNPM_HOME/bin:$PATH" ;;
-esac
-# pnpm end
-
 # Added by Antigravity — PATH entry lives in common/paths.sh:setup_user_paths.
-
-# Branchlet setup: added on 2026-03-01
-_branchlet() {
-  local -a commands
-  commands=(
-    'create:Create a new worktree'
-    'list:List all worktrees'
-    'delete:Delete a worktree'
-    'settings:Manage configuration'
-  )
-  _arguments -C \
-    '(-h --help)'{-h,--help}'[Show help]' \
-    '(-v --version)'{-v,--version}'[Show version]' \
-    '(-m --mode)'{-m,--mode}'[Set mode]:mode:(menu create list delete settings)' \
-    '--from-wrapper[Called from shell wrapper]' \
-    '1:command:->command'
-  case "$state" in
-    command)
-      _describe -t commands 'branchlet commands' commands
-      ;;
-  esac
-}
-compdef _branchlet branchlet
-branchlet() {
-  if [ $# -eq 0 ]; then
-    local dir=$(FORCE_COLOR=3 command branchlet --from-wrapper)
-    if [ -n "$dir" ]; then
-      builtin cd "$dir" && echo "Branchlet: Navigated to $(pwd)"
-    fi
-  else
-    command branchlet "$@"
-  fi
-}
-# End Branchlet setup
-
 
 # >>> grok installer >>>
 # PATH entry lives in common/paths.sh:setup_user_paths; fpath entry in

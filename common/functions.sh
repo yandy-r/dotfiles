@@ -1254,6 +1254,24 @@ tdl() {
 }
 
 # ================================================================
+# BRANCHLET
+# ================================================================
+
+# With no arguments, run the interactive menu and cd into the chosen worktree.
+# Completion is registered in common/completions.sh.
+branchlet() {
+    if [ $# -eq 0 ]; then
+        local dir
+        dir=$(FORCE_COLOR=3 command branchlet --from-wrapper)
+        if [ -n "$dir" ]; then
+            builtin cd "$dir" && echo "Branchlet: Navigated to $(pwd)"
+        fi
+    else
+        command branchlet "$@"
+    fi
+}
+
+# ================================================================
 # LOAD PLATFORM-SPECIFIC FUNCTIONS
 # ================================================================
 
