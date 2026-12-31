@@ -39,6 +39,8 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 ### Fixes
 
+- `dotf plasma apply --json` no longer lists skipped reloads in `reloads`. They are in the new
+  `skippedReloads` array, each with its `component`, `reason` and `note`.
 - The ssh-server step of `dotf sysconfig` and `dotf apply` no longer plans `ufw` or
   `firewall-cmd` commands on a Linux host where that firewall is not installed. They always
   failed.

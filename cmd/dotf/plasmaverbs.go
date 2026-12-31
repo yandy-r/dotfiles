@@ -44,19 +44,21 @@ func (p *plasmaRun) header() []string {
 }
 
 // report builds the --json document shared by every verb, with the per-verb
-// Files rows and Summary supplied by the caller.
-func (p *plasmaRun) report(files []plasmaFileReport, reloads []string, sum plasmaSummary) *plasmaReport {
+// Files rows, reload commands and Summary supplied by the caller.
+func (p *plasmaRun) report(files []plasmaFileReport, reloads []plasma.ReloadCommand, sum plasmaSummary) *plasmaReport {
 	if files == nil {
 		files = []plasmaFileReport{}
 	}
+	runnable, skipped := plasmaReloadReports(reloads)
 	return &plasmaReport{
-		Command: "plasma",
-		Verb:    p.verb,
-		DryRun:  p.o.dryRun,
-		Session: p.popts.Session.String(),
-		Files:   files,
-		Reloads: reloads,
-		Summary: sum,
+		Command:        "plasma",
+		Verb:           p.verb,
+		DryRun:         p.o.dryRun,
+		Session:        p.popts.Session.String(),
+		Files:          files,
+		Reloads:        runnable,
+		SkippedReloads: skipped,
+		Summary:        sum,
 	}
 }
 
@@ -235,7 +237,7 @@ func (p *plasmaRun) apply() int {
 		DriftKeys:  driftKeys,
 		Failed:     len(failures),
 	}
-	doc := p.report(plasmaFileReports(reported), plasmaReloadStrings(reloads), sum)
+	doc := p.report(plasmaFileReports(reported), reloads, sum)
 	doc.Failures = plasmaFailureStrings(failures)
 	if err := p.emit(lines, doc); err != nil {
 		return reportErr(p.stderr, err)
@@ -301,7 +303,7 @@ func (p *plasmaRun) applyPreview(plan *plasma.Plan) int {
 	lines = append(lines, plasmaReloadLines(plan.Reloads)...)
 
 	sum := plasmaSummary{Managed: len(p.files), Planned: len(plan.Files)}
-	doc := p.report(plasmaFileReports(plan.Files), plasmaReloadStrings(plan.Reloads), sum)
+	doc := p.report(plasmaFileReports(plan.Files), plan.Reloads, sum)
 	doc.LinkConflicts = plan.LinkConflicts
 	if err := p.emit(lines, doc); err != nil {
 		return reportErr(p.stderr, err)

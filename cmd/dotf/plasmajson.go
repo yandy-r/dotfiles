@@ -32,7 +32,11 @@ type plasmaReport struct {
 	DryRun  bool               `json:"dryRun,omitempty"`
 	Session string             `json:"session"`
 	Files   []plasmaFileReport `json:"files"`
-	Reloads []string           `json:"reloads,omitempty"`
+	// Reloads holds the runnable reload commands only, like the numbered
+	// plasma.reload.<n>= lines.
+	Reloads []string `json:"reloads,omitempty"`
+	// SkippedReloads names the planned reloads that never run on this host.
+	SkippedReloads []plasmaSkippedReload `json:"skippedReloads,omitempty"`
 	// LinkConflicts names the files whose mode transition this PREVIEW planned
 	// but a real run without --backup would refuse. Empty on every other path.
 	LinkConflicts []string      `json:"linkConflicts,omitempty"`
@@ -303,12 +307,27 @@ func plasmaSet(paths []string) map[string]bool {
 	return set
 }
 
-// plasmaReloadStrings renders reload commands as space-joined argv strings for
-// the JSON "reloads" array.
-func plasmaReloadStrings(cmds []plasma.ReloadCommand) []string {
-	out := make([]string, 0, len(cmds))
+// plasmaSkippedReload is the JSON form of the plasma.reload.skipped= and
+// plasma.reload.note= lines. It carries no argv, because that command cannot
+// work on this host.
+type plasmaSkippedReload struct {
+	Component string `json:"component"`
+	Reason    string `json:"reason"`
+	Note      string `json:"note,omitempty"`
+}
+
+// plasmaReloadReports splits reload commands into the JSON "reloads" array
+// (runnable commands as space-joined argv strings) and "skippedReloads", the
+// same split plasmaReloadLines makes for the text output.
+func plasmaReloadReports(cmds []plasma.ReloadCommand) (runnable []string, skipped []plasmaSkippedReload) {
 	for _, c := range cmds {
-		out = append(out, strings.Join(c.Argv, " "))
+		if c.Skipped {
+			skipped = append(skipped, plasmaSkippedReload{
+				Component: c.Component, Reason: c.SkipReason, Note: c.Note,
+			})
+			continue
+		}
+		runnable = append(runnable, strings.Join(c.Argv, " "))
 	}
-	return out
+	return runnable, skipped
 }

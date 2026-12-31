@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -170,6 +172,71 @@ func TestRunPlasmaApply_ReloadCommandsArePrintedResolved(t *testing.T) {
 	got := decodePlasmaJSON(t, jsonOut)
 	if len(got.Reloads) != 1 || got.Reloads[0] != "qdbus6 org.kde.KWin /KWin reconfigure" {
 		t.Errorf("reloads = %v, want the resolved qdbus6 command", got.Reloads)
+	}
+}
+
+// TestRunPlasmaApply_JSONSeparatesSkippedReloads: on Wayland the kglobalaccel
+// restart is planned only for its explanation. The text output says so, but
+// --json listed its argv in "reloads" beside the commands that do run.
+func TestRunPlasmaApply_JSONSeparatesSkippedReloads(t *testing.T) {
+	const kwin = "qdbus6 org.kde.KWin /KWin reconfigure"
+	const shortcuts = "systemctl --user restart plasma-kglobalaccel"
+	tests := []struct {
+		name        string
+		sessionType string
+		args        []string
+		wantReloads []string
+		wantSkipped bool
+	}{
+		{"wayland dry run", "wayland", []string{"--dry-run"}, []string{kwin}, true},
+		{"wayland reload", "wayland", []string{"--yes", "--reload"}, []string{kwin}, true},
+		{"x11 reload", "x11", []string{"--yes", "--reload"}, []string{kwin, shortcuts}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := newPlasmaEnv(t)
+			t.Setenv("KDE_FULL_SESSION", "true")
+			t.Setenv("XDG_SESSION_TYPE", tt.sessionType)
+			env.writeLive(t, "kwinrc", "[Windows]\nFocusPolicy=FocusFollowsMouse\n")
+			env.writeRepoPlasma(t, "kwinrc", "[Windows]\nFocusPolicy=ClickToFocus\n")
+			env.writeLive(t, "kglobalshortcutsrc", "[kwin]\nOverview=Meta+W,Meta+W,Overview\n")
+			env.writeRepoPlasma(t, "kglobalshortcutsrc", "[kwin]\nOverview=Meta+O,Meta+W,Overview\n")
+			f := newPlasmaFake(t)
+			f.AddPath("qdbus6", "/usr/bin/qdbus6")
+			f.AddPath("systemctl", "/usr/bin/systemctl")
+
+			args := append([]string{"apply", "--json", "--only", "kwinrc,kglobalshortcutsrc"}, tt.args...)
+			code, stdout, stderr := runPlasmaCapture(t, f, args...)
+			if code != 0 {
+				t.Fatalf("exit code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+			}
+
+			// Decoded by key name, so the test pins the wire format.
+			var got struct {
+				Reloads        []string            `json:"reloads"`
+				SkippedReloads []map[string]string `json:"skippedReloads"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+				t.Fatalf("json.Unmarshal(%q) error = %v", stdout, err)
+			}
+			if !slices.Equal(got.Reloads, tt.wantReloads) {
+				t.Errorf("reloads = %q, want %q", got.Reloads, tt.wantReloads)
+			}
+			if !tt.wantSkipped {
+				if len(got.SkippedReloads) != 0 {
+					t.Errorf("skippedReloads = %v, want none", got.SkippedReloads)
+				}
+				return
+			}
+			want := map[string]string{
+				"component": "kglobalaccel",
+				"reason":    "wayland-kwin-owns-server",
+				"note":      "kglobalshortcutsrc applied; log out and back in for it to take effect",
+			}
+			if len(got.SkippedReloads) != 1 || !maps.Equal(got.SkippedReloads[0], want) {
+				t.Errorf("skippedReloads = %v, want [%v]", got.SkippedReloads, want)
+			}
+		})
 	}
 }
 
