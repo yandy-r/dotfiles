@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 
 	"github.com/yandy-r/dotfiles/internal/plasma"
 )
@@ -193,14 +192,8 @@ func (p *plasmaRun) apply() int {
 	rep, execErr := p.eng.Execute(plan, p.popts)
 	failures := plasmaErrors(execErr)
 
-	ran, reloadErr := p.reload(plan)
+	reloadErr := p.reload(plan)
 	failures = append(failures, plasmaErrors(reloadErr)...)
-	// Report.Reloaded is documented as "the reload commands actually run" and no
-	// engine path fills it. p.reload is the only caller that holds the answer,
-	// so it lands here and everything downstream reads the resolved set from the
-	// report rather than re-deriving it from the plan.
-	rep.Reloaded = ran
-	reloads := plasmaResolvedReloads(plan.Reloads, rep.Reloaded)
 
 	reported := plasmaExecutedActions(rep)
 	lines := append(p.header(), plasmaActionLines(reported)...)
@@ -210,7 +203,7 @@ func (p *plasmaRun) apply() int {
 	if line := plasmaChangeLine(rep.Applied); line != "" {
 		lines = append(lines, line)
 	}
-	lines = append(lines, plasmaReloadLines(reloads)...)
+	lines = append(lines, plasmaReloadLines(plan.Reloads)...)
 
 	// Validate is the post-apply audit and resolves to the same Diff comparison
 	// PlanApply used, so "applied cleanly" and "converged" can never disagree.
@@ -237,7 +230,7 @@ func (p *plasmaRun) apply() int {
 		DriftKeys:  driftKeys,
 		Failed:     len(failures),
 	}
-	doc := p.report(plasmaFileReports(reported), reloads, sum)
+	doc := p.report(plasmaFileReports(reported), plan.Reloads, sum)
 	doc.Failures = plasmaFailureStrings(failures)
 	if err := p.emit(lines, doc); err != nil {
 		return reportErr(p.stderr, err)
@@ -312,69 +305,16 @@ func (p *plasmaRun) applyPreview(plan *plasma.Plan) int {
 }
 
 // reload runs the plan's reload commands when --reload was given and a live KDE
-// session is present, and returns the commands that RAN. Requesting a reload
-// without a session is an advisory, not a failure: the settings still landed and
-// are picked up at next login.
-//
-// The return value is not decoration. Engine.Reload resolves each command — the
-// kwin reconfigure comes from a candidate table (busctl first, then the qdbus
-// variants, whose binary name differs per distribution), and the whole argv is
-// replaced — so only the returned slice names what actually executed.
-// Discarding it and printing plan.Reloads made the pasteable line unpasteable.
-func (p *plasmaRun) reload(plan *plasma.Plan) ([]plasma.ReloadCommand, error) {
+// session is present. Requesting a reload without a session is an advisory, not
+// a failure: the settings still landed and are picked up at next login.
+func (p *plasmaRun) reload(plan *plasma.Plan) error {
 	if p.o.reload && p.popts.Session != plasma.SessionLive {
 		_, _ = fmt.Fprintf(p.stderr,
 			"%s: plasma: --reload requested but no KDE session detected; skipping\n", progName)
-		return nil, nil
+		return nil
 	}
-	return p.eng.Reload(plan, p.popts)
-}
-
-// plasmaSubstitutedBinary is the PLACEHOLDER argv[0] the plan emits for the kwin
-// reconfigure — the one command whose entire argv internal/plasma's resolveArgv
-// may replace, from its candidate table. Every other command keeps the name the
-// plan gave it, which is what lets plasmaResolvedReloads compare argv[0]
-// directly everywhere else.
-const plasmaSubstitutedBinary = "qdbus"
-
-// plasmaResolvedReloads overlays the argv Engine.Reload actually resolved onto
-// the planned reload set, so both renderers print what ran rather than what was
-// planned, and a command that was planned but never executed is still listed.
-//
-// Reload iterates plan.Reloads in order and appends, so `ran` is an in-order
-// subsequence of `planned`; a two-pointer walk pairs them. The predicate needs
-// argv[0] as well as the tail because plasmashell contributes TWO commands with
-// the same component and the same argument list (kquitapp6 / kstart), and
-// pairing on component plus tail alone would print one of them twice whenever
-// the other failed to resolve.
-func plasmaResolvedReloads(planned, ran []plasma.ReloadCommand) []plasma.ReloadCommand {
-	if len(ran) == 0 {
-		return planned
-	}
-	out := make([]plasma.ReloadCommand, 0, len(planned))
-	next := 0
-	for _, cmd := range planned {
-		if next < len(ran) && plasmaSameReload(cmd, ran[next]) {
-			out = append(out, ran[next])
-			next++
-			continue
-		}
-		out = append(out, cmd)
-	}
-	return out
-}
-
-// plasmaSameReload reports whether a planned reload command and an executed one
-// are the same command. Only argv[0] can differ between the two, and only when
-// the plan named the binary the engine probes alternatives for.
-func plasmaSameReload(planned, ran plasma.ReloadCommand) bool {
-	if planned.Component != ran.Component || len(planned.Argv) != len(ran.Argv) {
-		return false
-	}
-	if len(planned.Argv) == 0 || !slices.Equal(planned.Argv[1:], ran.Argv[1:]) {
-		return false
-	}
-	return planned.Argv[0] == ran.Argv[0] || planned.Argv[0] == plasmaSubstitutedBinary
+	_, err := p.eng.Reload(plan, p.popts)
+	return err
 }
 
 // diff reports per-key drift in both directions and exits 1 when any file has a
