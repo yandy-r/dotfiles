@@ -5,7 +5,9 @@
 #     and the manual /usr/local/bin binary, and preserves ~/.claude config;
 #   - --uninstall reports "not installed" honestly and fails when claude is
 #     still on PATH or a location cannot be removed;
-#   - --version is passed through to the installer and rejected when invalid.
+#   - --version is passed through to the installer and rejected when invalid;
+#   - --install stops with one clear error when the official installer and npm
+#     both fail, without trying any other download.
 # Hermetic: HOME is the test tmpdir, curl/npm/node/sudo are stubs that log to
 # STUB_LOG, and CLAUDE_INSTALL_PATH points into the tmpdir. Nothing touches the
 # network or a real Claude install.
@@ -21,8 +23,7 @@ setup() {
 	: >"$STUB_LOG"
 
 	# curl: the official installer URL yields a script that records its
-	# target argument and creates the native layout; anything else fails
-	# unless CURL_OK=1.
+	# target argument and creates the native layout; anything else fails.
 	cat >"$FAKEBIN/curl" <<'STUB'
 #!/bin/bash
 echo "curl $*" >>"$STUB_LOG"
@@ -42,7 +43,8 @@ exit 22
 STUB
 
 	# npm: `ls -g` succeeds when NPM_STATE exists; `install -g` records the
-	# spec and creates a claude bin; `uninstall -g` removes both.
+	# spec and creates a claude bin, or fails when NPM_FAIL=1; `uninstall -g`
+	# removes both.
 	cat >"$FAKEBIN/npm" <<'STUB'
 #!/bin/bash
 echo "npm $*" >>"$STUB_LOG"
@@ -50,6 +52,7 @@ state="$BATS_TMP/npm-installed"
 case "$1" in
 ls) [[ -e "$state" ]] ;;
 install)
+	[[ "${NPM_FAIL:-0}" != 1 ]] || exit 1
 	echo "${@: -1}" >"$state"
 	mkdir -p "$BATS_TMP/npm-prefix/bin"
 	ver="${3#*@*@}"; [[ "$ver" =~ ^[0-9] ]] || ver=9.9.9
@@ -72,7 +75,7 @@ run_installer() {
 		PATH="$FAKEBIN:$FAKEHOME/.local/bin:$BATS_TEST_TMPDIR/npm-prefix/bin:$BATS_TEST_TMPDIR/other-bin:/usr/bin:/bin" \
 		STUB_LOG="$STUB_LOG" BATS_TMP="$BATS_TEST_TMPDIR" \
 		CLAUDE_INSTALL_PATH="$SYSTEM_BIN" NON_INTERACTIVE=true \
-		CURL_FAIL="${CURL_FAIL:-0}" \
+		CURL_FAIL="${CURL_FAIL:-0}" NPM_FAIL="${NPM_FAIL:-0}" \
 		bash "$REPO_ROOT/bin/install-claude.sh" "$@"
 }
 
@@ -204,6 +207,20 @@ make_native_install() {
 	CURL_FAIL=1 run_installer --install --version 1.0.58
 	[[ "$status" -eq 0 ]] || fail "status $status: $output"
 	grep -q '^npm install -g @anthropic-ai/claude-code@1.0.58$' "$STUB_LOG"
+}
+
+@test "install fails clearly when the official installer and npm both fail" {
+	local version
+	for version in latest 1.0.58; do
+		: >"$STUB_LOG"
+		CURL_FAIL=1 NPM_FAIL=1 run_installer --install --version "$version"
+		[[ "$status" -eq 1 ]] || fail "$version: status $status: $output"
+		[[ "$output" == *"Could not install Claude Code"* ]] || fail "$version: $output"
+		grep -q '^npm install -g @anthropic-ai/claude-code' "$STUB_LOG"
+		[[ "$(grep '^curl' "$STUB_LOG")" == "curl -fsSL https://claude.ai/install.sh" ]] ||
+			fail "$version: unexpected download: $(cat "$STUB_LOG")"
+		if grep -q '^sudo' "$STUB_LOG"; then fail "$version: sudo was called"; fi
+	done
 }
 
 @test "invalid --version is rejected before anything is downloaded" {

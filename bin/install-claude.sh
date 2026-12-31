@@ -12,8 +12,9 @@ readonly LOG_PREFIX="[CLAUDE-INSTALL]"
 # Shared logging and platform detection.
 # shellcheck source=bin/lib/installer.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
-# System-wide binary written by the manual (curl) fallback. Overridable so the
-# test suite can point it at a throwaway path.
+# System-wide binary that older versions of this script could install; only
+# --uninstall uses it. Overridable so the test suite can point it at a
+# throwaway path.
 CLAUDE_INSTALL_PATH="${CLAUDE_INSTALL_PATH:-/usr/local/bin/claude}"
 readonly CLAUDE_INSTALL_PATH
 # Native install layout of the official installer (https://claude.ai/install.sh):
@@ -23,6 +24,7 @@ readonly CLAUDE_INSTALL_PATH
 readonly CLAUDE_NATIVE_BIN="${HOME}/.local/bin/claude"
 readonly CLAUDE_NATIVE_DATA="${HOME}/.local/share/claude"
 readonly NPM_PACKAGE="@anthropic-ai/claude-code"
+readonly INSTALL_FAILED_MESSAGE="Could not install Claude Code: the official installer did not complete, and npm (Node.js 18+) is missing or failed"
 
 # Configuration
 ACTION="${ACTION:-install}"
@@ -58,21 +60,19 @@ EXAMPLES:
     $SCRIPT_NAME --force
 
 UNINSTALL:
-    Removes every install this script can create: the npm global package, the
-    native install (~/.local/bin/claude and ~/.local/share/claude), and the
-    manual binary at /usr/local/bin/claude (via sudo). ~/.claude and
+    Removes the npm global package, the native install (~/.local/bin/claude and
+    ~/.local/share/claude), and a manual binary left at /usr/local/bin/claude
+    by an older version of this script (via sudo). ~/.claude and
     ~/.claude.json are preserved. Exits non-zero if claude is still on PATH
     afterwards.
 
 INSTALLATION METHODS (tried in order):
     1. Official script: curl -fsSL https://claude.ai/install.sh | bash
     2. NPM: npm install -g @anthropic-ai/claude-code (requires Node.js 18+)
-    3. Manual binary download (fallback)
 
 PREREQUISITES:
     - For npm method: Node.js 18+ and npm
     - For official script: curl and bash
-    - For manual method: curl, sudo access, and compatible architecture
 EOF
 	exit "${1:-0}"
 }
@@ -151,7 +151,7 @@ link_points_under() {
 	[[ "$target" == "$2"/* ]]
 }
 
-# Remove the manual-fallback binary at CLAUDE_INSTALL_PATH (needs sudo).
+# Remove a manual binary left at CLAUDE_INSTALL_PATH (needs sudo).
 uninstall_system_binary() {
 	local backup_path
 	backup_path="${HOME}/.claude_backup_$(date +%Y%m%d_%H%M%S)"
@@ -236,8 +236,8 @@ system_package_owner() {
 	return 1
 }
 
-# Uninstall Claude from every location this script's install methods use:
-# npm global, the native install (official script), and the manual binary.
+# Uninstall Claude from every location this script has installed to: npm global,
+# the native install (official script), and the manual binary of older versions.
 # Reports "not installed" only when none of them exists, and fails when claude
 # is still on PATH afterwards, so callers (dotf install --remove) never report
 # a removal that did not happen.
@@ -364,11 +364,10 @@ install_claude_macos() {
 		if install_claude_npm; then
 			return 0
 		fi
-		log "NPM installation failed, trying manual method..."
+		log "npm installation failed"
 	fi
 
-	log "All preferred methods failed, falling back to curl method..."
-	install_claude_curl "macos"
+	error_exit "$INSTALL_FAILED_MESSAGE"
 }
 
 # Install Claude on Linux
@@ -389,12 +388,10 @@ install_claude_linux() {
 		if install_claude_npm; then
 			return 0
 		fi
-		log "NPM installation failed, trying manual method..."
+		log "npm installation failed"
 	fi
 
-	log "All preferred methods failed, falling back to curl method..."
-	# Fallback to manual curl installation
-	install_claude_curl "linux"
+	error_exit "$INSTALL_FAILED_MESSAGE"
 }
 
 # Install Claude via NPM (Alternative Method)
@@ -462,135 +459,6 @@ install_claude_official_script() {
 	cleanup_shell_config_modifications "claude"
 
 	return 0
-}
-
-# Install Claude via curl (fallback method)
-install_claude_curl() {
-	local os_type="$1"
-	# Release assets name x86_64 "amd64".
-	local arch
-	case "$(installer_arch)" in
-	x86_64) arch="amd64" ;;
-	arm64) arch="arm64" ;;
-	*) arch="unknown" ;;
-	esac
-
-	log "Installing Claude Code via curl for ${os_type} (${arch})..."
-	log "Warning: Using fallback installation method - this may not work reliably"
-	log "Consider installing Node.js and using 'npm install -g @anthropic-ai/claude-code' instead"
-
-	# Use the pinned version when one was given; otherwise ask the GitHub API
-	# for the latest release (may fail due to rate limits)
-	local download_url
-	local latest_version=""
-	if [[ "$CLAUDE_VERSION" =~ ^[0-9] ]]; then
-		latest_version="v${CLAUDE_VERSION}"
-	else
-		latest_version=$(curl -s --connect-timeout 10 https://api.github.com/repos/anthropics/claude-code/releases/latest 2>/dev/null | grep '"tag_name"' | cut -d'"' -f4)
-	fi
-
-	if [[ -z "$latest_version" ]]; then
-		log "Warning: Could not fetch latest version from GitHub API"
-		log "This fallback method may not work as Claude Code is primarily distributed via npm"
-		error_exit "Unable to determine Claude Code version for manual installation"
-	fi
-
-	log "Latest Claude Code version: ${latest_version}"
-
-	case "${os_type}" in
-	"macos")
-		case "${arch}" in
-		"arm64") download_url="https://github.com/anthropics/claude-code/releases/download/${latest_version}/claude-${latest_version}-darwin-arm64" ;;
-		"amd64") download_url="https://github.com/anthropics/claude-code/releases/download/${latest_version}/claude-${latest_version}-darwin-amd64" ;;
-		*) error_exit "Unsupported architecture: ${arch}" ;;
-		esac
-		;;
-	"linux")
-		case "${arch}" in
-		"arm64") download_url="https://github.com/anthropics/claude-code/releases/download/${latest_version}/claude-${latest_version}-linux-arm64" ;;
-		"amd64") download_url="https://github.com/anthropics/claude-code/releases/download/${latest_version}/claude-${latest_version}-linux-amd64" ;;
-		*) error_exit "Unsupported architecture: ${arch}" ;;
-		esac
-		;;
-	*) error_exit "Unsupported OS: ${os_type}" ;;
-	esac
-
-	# Create temporary directory
-	local temp_dir
-	temp_dir="$(mktemp -d)"
-	local claude_binary="${temp_dir}/claude"
-	local checksum_file="${temp_dir}/checksums.txt"
-
-	# Download checksums file (mandatory for security)
-	local checksums_url="https://github.com/anthropics/claude-code/releases/download/${latest_version}/checksums.txt"
-	log "Downloading checksums from: ${checksums_url}"
-	if ! curl -fsSL "${checksums_url}" -o "${checksum_file}"; then
-		rm -rf "${temp_dir}"
-		error_exit "Failed to download checksums file - cannot verify binary integrity"
-	fi
-
-	# Download Claude binary
-	log "Downloading from: ${download_url}"
-	if ! curl -fsSL "${download_url}" -o "${claude_binary}"; then
-		rm -rf "${temp_dir}"
-		error_exit "Failed to download Claude binary"
-	fi
-
-	# Verify checksum (mandatory)
-	log "Verifying checksum..."
-	local expected_checksum
-	local binary_name
-	binary_name="$(basename "$download_url")"
-	expected_checksum=$(grep "$binary_name" "$checksum_file" | cut -d' ' -f1)
-
-	if [[ -z "$expected_checksum" ]]; then
-		rm -rf "${temp_dir}"
-		error_exit "No checksum found for binary in checksums file - cannot verify integrity"
-	fi
-
-	# Check for checksum utility
-	local actual_checksum
-	if command -v sha256sum &>/dev/null; then
-		actual_checksum=$(sha256sum "$claude_binary" | cut -d' ' -f1)
-	elif command -v shasum &>/dev/null; then
-		actual_checksum=$(shasum -a 256 "$claude_binary" | cut -d' ' -f1)
-	else
-		rm -rf "${temp_dir}"
-		error_exit "No checksum utility found (sha256sum or shasum required) - cannot verify integrity"
-	fi
-
-	# Verify checksums match
-	if [[ "$actual_checksum" != "$expected_checksum" ]]; then
-		rm -rf "${temp_dir}"
-		error_exit "Checksum verification failed. Expected: $expected_checksum, Got: $actual_checksum"
-	fi
-
-	log "Checksum verification passed"
-
-	# Make executable
-	chmod +x "${claude_binary}"
-
-	# Install to /usr/local/bin (requires sudo with user consent)
-	log "Installing Claude to /usr/local/bin/claude..."
-	log "The following command will be executed:"
-	log "    sudo mv ${claude_binary} /usr/local/bin/claude"
-	echo
-
-	if ! prompt_confirmation "Do you want to proceed with sudo to install Claude Code?"; then
-		rm -rf "${temp_dir}"
-		log "Installation cancelled by user"
-		return 1
-	fi
-
-	if ! sudo mv "${claude_binary}" /usr/local/bin/claude; then
-		rm -rf "${temp_dir}"
-		error_exit "Failed to install Claude to /usr/local/bin/"
-	fi
-
-	# Cleanup
-	rm -rf "${temp_dir}"
-
-	log "Claude installed successfully via curl"
 }
 
 # Verify Claude installation
