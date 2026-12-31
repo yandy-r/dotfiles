@@ -528,9 +528,9 @@ list_missing_tools() {
     else
         printf "%s\n" "${missing[@]}"
         echo
-        echo "Install with: dotf install <package> (rg is ripgrep, nvim is neovim)."
-        echo "Tools not in the manifest come from your system package manager"
-        echo "(branchlet: npm install -g branchlet)."
+        echo "Install with: dotf install <package> (rg is ripgrep, nvim is neovim,"
+        echo "tldr is tealdeer). Tools not in the manifest come from your system"
+        echo "package manager."
     fi
 }
 
