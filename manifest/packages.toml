@@ -55,6 +55,8 @@ packages = [
     "neovim",
     "yazi",
     "direnv",
+    "htop",
+    "ncdu",
     "lazygit-bin",
     "yazi-bin",
     "yazi-debian-bin",
@@ -81,7 +83,10 @@ packages = [
 # Offered, never installed on their own: `dotf install --with herdr`.
 # Herdr uses sibling entries for the existing one-token OS-gate pattern,
 # preventing native Windows applicability while sharing one logical binary.
-optional = ["herdr", "herdr-macos"]
+# tealdeer (`tldr`) is offered too: it conflicts with another tldr client
+# (Arch's `tldr`, which Omarchy ships), and apt has it only from Ubuntu 24.04 /
+# Debian 12, so it must not fail a default apply.
+optional = ["herdr", "herdr-macos", "tealdeer"]
 
 [intents.fonts]
 description = "Patched Nerd Font families the terminal and editor configs pin"
@@ -293,9 +298,9 @@ default = false
 packages = ["kubectl", "helm", "k9s"]
 
 [intents.git-tools]
-description = "Git and forge tooling (tea, lefthook)"
+description = "Git and forge tooling (tea, lefthook, branchlet)"
 default = false
-packages = ["tea", "lefthook"]
+packages = ["tea", "lefthook", "branchlet"]
 
 [intents.system]
 description = "System setup steps (tmux plugin manager, tmux-sessionizer, macOS GNU utils)"
@@ -394,6 +399,27 @@ repo = "herdrdev/herdr"
 tag = "v0.8.2"
 binary = "herdr"
 checksums = { "darwin/arm64" = "a5d4f4d504d8b309c91f811050559300faba31258425f53c50852fc96f6ae574", "darwin/x86_64" = "ab50262c8190cd7aa9056d249d255c08c328c3e8716de9cfa29db4f131b8e2c1" }
+
+[[package]]
+name = "htop"
+backend = "pkg"
+names = { pacman = "htop", apt = "htop", dnf = "htop", homebrew = "htop", zypper = "htop" }
+
+[[package]]
+name = "ncdu"
+backend = "pkg"
+names = { pacman = "ncdu", apt = "ncdu", dnf = "ncdu", homebrew = "ncdu", zypper = "ncdu" }
+
+[[package]]
+name = "tealdeer"
+backend = "pkg"
+names = { pacman = "tealdeer", apt = "tealdeer", dnf = "tealdeer", homebrew = "tealdeer", zypper = "tealdeer" }
+
+# Git worktree manager behind the wt/bl aliases; published to npm only.
+[[package]]
+name = "branchlet"
+backend = "toolchain"
+tool = "npm"
 
 [[package]]
 name = "neovim"
