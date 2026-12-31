@@ -287,7 +287,7 @@ Variables for programming language environments.
 | `NPM_CONFIG_USERCONFIG` | `$XDG_CONFIG_HOME/npm/npmrc`       | NPM config file location |
 
 **Note:** `paths.sh` sets `NPM_CONFIG_PREFIX` to `$HOME/.npm-global` only when it
-is unset and `mise` is not installed.
+is unset and `mise` is not on `PATH`.
 
 ### Deno
 
