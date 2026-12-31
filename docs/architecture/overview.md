@@ -25,6 +25,7 @@ graph TD
 
     subgraph "Common Configuration System"
         PLATFORM["platform.sh<br/>(Platform Detection)"]
+        CACHED["cached-eval.sh<br/>(Cached Tool Init)"]
         EXPORTS["exports.sh<br/>(Environment Variables)"]
         PATHS["paths.sh<br/>(PATH Management)"]
         ALIASES["aliases.sh<br/>(Shell Aliases)"]
@@ -43,7 +44,8 @@ graph TD
     BASHRC --> PLATFORM
     ZSHRC --> PLATFORM
 
-    PLATFORM --> EXPORTS
+    PLATFORM --> CACHED
+    CACHED --> EXPORTS
     EXPORTS --> PATHS
     PATHS --> ALIASES
     ALIASES --> FUNCTIONS
@@ -73,6 +75,9 @@ sequenceDiagram
     Shell->>Platform: Source platform.sh
     Platform->>Platform: Detect OS, arch, pkg manager
     Platform->>Shell: Export DOTFILES_* variables
+
+    Shell->>Common: Source cached-eval.sh
+    Common->>Common: Define _cached_eval
 
     Shell->>Common: Source exports.sh
     Common->>Common: Set XDG directories
@@ -109,6 +114,7 @@ sequenceDiagram
 | Component             | Purpose                                       | Dependencies            |
 | --------------------- | --------------------------------------------- | ----------------------- |
 | `platform.sh`         | Detects OS, architecture, and package manager | None (foundation)       |
+| `cached-eval.sh`      | Caches tool init output                       | None                    |
 | `exports.sh`          | Sets environment variables                    | platform.sh             |
 | `paths.sh`            | Manages PATH and related variables            | platform.sh, exports.sh |
 | `aliases.sh`          | Defines shell aliases                         | platform.sh             |
@@ -126,7 +132,7 @@ bashrc
   |-- Guard: Check interactive shell
   |-- Guard: Prevent re-loading
   |-- Set DOTFILES_ROOT
-  |-- Source common modules (platform, exports, paths, aliases, functions, tools)
+  |-- Source common modules (platform, cached-eval, exports, paths, aliases, functions, tools)
   |-- Configure bash-specific options (shopt, bind)
   |-- Set up vi mode
   |-- Initialize Starship prompt
@@ -139,7 +145,7 @@ bashrc
 ```
 zshrc
   |-- Set DOTFILES_ROOT
-  |-- Source common modules (platform, exports, paths, aliases, functions, tools)
+  |-- Source common modules (platform, cached-eval, exports, paths, aliases, functions, tools)
   |-- Configure zsh-specific options (setopt)
   |-- Set up vi mode with keybindings
   |-- Initialize completion system (compinit)

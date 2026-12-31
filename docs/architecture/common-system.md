@@ -211,13 +211,9 @@ fi
 
 **Platform-Specific Loading**:
 
-At the end, the module sources platform-specific aliases:
-
-```bash
-if [[ -f "$SCRIPT_DIR/$DOTFILES_OS/aliases.sh" ]]; then
-    source "$SCRIPT_DIR/$DOTFILES_OS/aliases.sh"
-fi
-```
+At the end, the module sources the platform-specific aliases from each directory
+`os_module_dirs()` prints (see
+[Platform Detection](platform-detection.md#per-os-module-search-path--os_module_dirs)).
 
 ---
 

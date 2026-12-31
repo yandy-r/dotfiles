@@ -396,17 +396,6 @@ bats tests/shell                           # platform detection, PATH cleanup, r
 
 ## Comparison with Bash
 
-| Feature             | Zsh           | Bash     |
-| ------------------- | ------------- | -------- |
-| Vi mode             | Yes           | Yes      |
-| History search      | Yes           | Yes      |
-| Starship prompt     | Yes           | Yes      |
-| Tab completion      | Advanced      | Basic    |
-| Autosuggestions     | Yes (plugin)  | No       |
-| Syntax highlighting | Yes (plugin)  | No       |
-| Glob patterns       | More powerful | Extended |
-| Spelling correction | Available     | Limited  |
-
 Both shells source the same `common/` modules, providing identical:
 
 - Aliases
