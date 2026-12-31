@@ -181,12 +181,13 @@ func applyDirs(home string, coll *failure.Collector) {
 // applySysconfigPass plans and executes one sysconfig pass (identity, firewall,
 // or ssh-server) through eng, recording each executed step's outcome per domain
 // (or a Plan error once under "sysconfig").
-func applySysconfigPass(eng *sysconfig.Engine, cfg sysconfig.Config, info platform.Info, coll *failure.Collector) sysconfig.Result {
+func applySysconfigPass(eng *sysconfig.Engine, cfg sysconfig.Config, info platform.Info, stderr io.Writer, coll *failure.Collector) sysconfig.Result {
 	plan, err := eng.Plan(cfg, info)
 	if err != nil {
 		coll.Record("sysconfig", err)
 		return sysconfig.Result{}
 	}
+	printSysconfigWarnings(stderr, plan.Warnings)
 	res := eng.Execute(plan)
 	for _, sr := range res.Applied {
 		coll.Record("sysconfig:"+sr.Step.Domain, sr.Err)
@@ -412,19 +413,18 @@ func applyDryRun(stdout, stderr io.Writer, r exec.Runner, m *manifest.Manifest, 
 	engine := backend.Default(r, nil, repoRoot, nil)
 	pkgs, notApplicable := partitionApplicableForPreview(stderr, engine, pkgs, info)
 
-	eng := sysconfig.Default(r, "")
+	eng := sysconfig.Default(r, sysconfigRoot)
 	idPlan, err := eng.Plan(identityConfig(m), info)
 	if err != nil {
 		return reportErr(stderr, err)
 	}
-	fwPlan, err := eng.Plan(sysconfig.Config{Firewall: fwMode, User: realUserName()}, info)
+	netPlan, err := eng.Plan(sysconfig.Config{Firewall: fwMode, SSHServer: sshMode, User: realUserName()}, info)
 	if err != nil {
 		return reportErr(stderr, err)
 	}
-	sshPlan, err := eng.Plan(sysconfig.Config{SSHServer: sshMode, User: realUserName()}, info)
-	if err != nil {
-		return reportErr(stderr, err)
-	}
+
+	printSysconfigWarnings(stderr, idPlan.Warnings)
+	printSysconfigWarnings(stderr, netPlan.Warnings)
 
 	se := symlink.NewEngine(repoRoot, home)
 	specs := symlink.DefaultTable()
@@ -444,8 +444,8 @@ func applyDryRun(stdout, stderr io.Writer, r exec.Runner, m *manifest.Manifest, 
 		rep.Intents = intents
 		cfg := identityConfig(m)
 		cfg.Firewall, cfg.SSHServer = fwMode, sshMode
-		steps := slices.Concat(idPlan.Steps, fwPlan.Steps, sshPlan.Steps)
-		rep.addPhase("sysconfig", sysconfigPlanItems(cfg, steps, skippedDomains(steps, idPlan.Skipped, fwPlan.Skipped, sshPlan.Skipped)))
+		steps := slices.Concat(idPlan.Steps, netPlan.Steps)
+		rep.addPhase("sysconfig", sysconfigPlanItems(cfg, steps, skippedDomains(steps, idPlan.Skipped, netPlan.Skipped)))
 		rep.addPhase("packages", packagePlanItems(engine, backend.ActionInstall, pkgs, notApplicable))
 		rep.addPhase("symlinks", linkItems(linkPlan.Actions))
 		if opts.Plasma {
@@ -461,7 +461,7 @@ func applyDryRun(stdout, stderr io.Writer, r exec.Runner, m *manifest.Manifest, 
 		}
 		return 0
 	}
-	if err := printApplyDryRun(stdout, intents, pkgs, notApplicable, idPlan, fwPlan, sshPlan, linkPlan, plasmaPlan, t3Plan); err != nil {
+	if err := printApplyDryRun(stdout, intents, pkgs, notApplicable, idPlan, netPlan, linkPlan, plasmaPlan, t3Plan); err != nil {
 		return reportErr(stderr, err)
 	}
 	return 0
@@ -530,7 +530,7 @@ func partitionApplicableForPreview(stderr io.Writer, engine *backend.Engine, pkg
 // write so a broken stdout surfaces rather than being silently dropped. pkgs is
 // already applicability-filtered, and the names excluded by that filter are
 // reported on the single plan.not-applicable= line.
-func printApplyDryRun(stdout io.Writer, intents []string, pkgs []manifest.Package, notApplicable []string, idPlan, fwPlan, sshPlan sysconfig.Plan, linkPlan *symlink.Plan, plasmaPlan *plasma.Plan, t3Plan []t3config.Action) error {
+func printApplyDryRun(stdout io.Writer, intents []string, pkgs []manifest.Package, notApplicable []string, idPlan, netPlan sysconfig.Plan, linkPlan *symlink.Plan, plasmaPlan *plasma.Plan, t3Plan []t3config.Action) error {
 	names := make([]string, len(pkgs))
 	for i, pkg := range pkgs {
 		names[i] = pkg.Name
@@ -553,10 +553,7 @@ func printApplyDryRun(stdout io.Writer, intents []string, pkgs []manifest.Packag
 	for _, step := range idPlan.Steps {
 		lines = append(lines, fmt.Sprintf("sysconfig.step.%s=%s", step.Domain, sysconfigStepValue(step)))
 	}
-	for _, step := range fwPlan.Steps {
-		lines = append(lines, fmt.Sprintf("sysconfig.step.%s=%s", step.Domain, sysconfigStepValue(step)))
-	}
-	for _, step := range sshPlan.Steps {
+	for _, step := range netPlan.Steps {
 		lines = append(lines, fmt.Sprintf("sysconfig.step.%s=%s", step.Domain, sysconfigStepValue(step)))
 	}
 

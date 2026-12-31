@@ -130,9 +130,14 @@ func loginShellStep(r exec.Runner, user, path string) Step {
 	}
 }
 
+// noFirewallToolWarning is emitted by planSSHServerFirewallOpen when neither
+// ufw nor firewalld is installed and the firewall domain is not being
+// configured in the same Plan.
+const noFirewallToolWarning = "ssh-server: no supported firewall tool (ufw, firewalld) found; skipping firewall rule — ensure SSH is allowed if another firewall is active"
+
 // planSSHServer installs OpenSSH when absent, generates host keys when missing,
-// enables the distro-specific ssh unit when inactive, and opens the firewall for
-// SSH when one is installed (firewalld on RedHat/SUSE, ufw elsewhere).
+// enables the distro-specific ssh unit when inactive, and opens the installed
+// firewall (ufw or firewalld) for SSH, warning when neither tool is present.
 func (c *linuxConfigurer) planSSHServer(cfg Config, info platform.Info, p *Plan) {
 	switch cfg.SSHServer {
 	case SSHServerUnset, SSHServerOff:
@@ -192,15 +197,20 @@ func (c *linuxConfigurer) planSSHServer(cfg Config, info platform.Info, p *Plan)
 	}
 }
 
-// planSSHServerFirewallOpen appends firewalld or ufw SSH-allow steps when the
-// resolved backend lacks an ssh rule. A backend that is not installed blocks
-// nothing and has no command to run, so it gets no step. Returns true when any
-// step was appended.
+// planSSHServerFirewallOpen appends firewalld or ufw SSH-allow steps for
+// whichever supported firewall tool is actually installed on the host. When
+// the firewall domain is managed in the same Plan (auto, ufw, or firewalld),
+// planFirewall already ensures SSH is allowed on the chosen backend, so this
+// returns without duplicating steps or crossing over to another tool. When
+// neither ufw nor firewalld is found, it records a warning so the skipped
+// firewall step stays visible. Returns true when any step was appended.
 func (c *linuxConfigurer) planSSHServerFirewallOpen(cfg Config, info platform.Info, p *Plan) bool {
-	if info.OS == platform.OSRedHat || info.OS == platform.OSSUSE {
-		if _, err := c.r.LookPath("firewall-cmd"); err != nil {
-			return false
-		}
+	if firewallManaged(cfg.Firewall) {
+		return false
+	}
+
+	switch c.sshFirewallBackend(cfg, info) {
+	case FirewallFirewalld:
 		allowed, known := c.firewalldSSHStatus(true)
 		if !known {
 			p.Unresolved = append(p.Unresolved, Unresolved{Domain: "ssh-server", Reason: firewalldUnreadable})
@@ -210,26 +220,59 @@ func (c *linuxConfigurer) planSSHServerFirewallOpen(cfg Config, info platform.In
 		}
 		p.Steps = append(p.Steps, firewalldAllowSSHSteps("ssh-server")...)
 		return true
-	}
 
-	installed := c.ufwInstalled(cfg)
-	if !installed && !c.fs.Exists(ufwSbinPath) {
+	case FirewallUfw:
+		status, known := c.ufwStatus(true)
+		if !known {
+			p.Unresolved = append(p.Unresolved, Unresolved{Domain: "ssh-server", Reason: ufwUnreadable})
+		}
+		if !known || ufwHasSSHRule(status) {
+			return false
+		}
+		p.Steps = append(p.Steps, Step{
+			Domain: "ssh-server",
+			Desc:   "ufw allow OpenSSH",
+			Argv:   []string{"sudo", "ufw", "allow", "OpenSSH"},
+		})
+		return true
+
+	default:
+		p.Warnings = append(p.Warnings, noFirewallToolWarning)
 		return false
 	}
-	status, known := c.ufwStatus(installed)
-	if !known {
-		p.Unresolved = append(p.Unresolved, Unresolved{Domain: "ssh-server", Reason: ufwUnreadable})
-	}
-	if !known || ufwHasSSHRule(status) {
-		return false
-	}
+}
 
-	p.Steps = append(p.Steps, Step{
-		Domain: "ssh-server",
-		Desc:   "ufw allow OpenSSH",
-		Argv:   []string{"sudo", "ufw", "allow", "OpenSSH"},
-	})
-	return true
+// sshFirewallBackend picks the installed firewall tool for ssh-server: it
+// prefers the OS family's default (firewalld on RedHat/SUSE, ufw elsewhere)
+// and falls back to whichever other supported tool is installed. Returns
+// FirewallUnset when neither ufw nor firewalld is present.
+func (c *linuxConfigurer) sshFirewallBackend(cfg Config, info platform.Info) FirewallMode {
+	hasUfw := c.ufwInstalled(cfg) || c.fs.Exists(ufwSbinPath)
+	_, fwErr := c.r.LookPath("firewall-cmd")
+	hasFirewalld := fwErr == nil
+
+	if info.OS == platform.OSRedHat || info.OS == platform.OSSUSE {
+		if hasFirewalld {
+			return FirewallFirewalld
+		}
+		if hasUfw {
+			return FirewallUfw
+		}
+		return FirewallUnset
+	}
+	if hasUfw {
+		return FirewallUfw
+	}
+	if hasFirewalld {
+		return FirewallFirewalld
+	}
+	return FirewallUnset
+}
+
+// firewallManaged reports whether mode configures (and installs if absent) a
+// firewall backend in planFirewall.
+func firewallManaged(mode FirewallMode) bool {
+	return mode == FirewallAuto || mode == FirewallUfw || mode == FirewallFirewalld
 }
 
 // sshServiceName returns the systemd unit name for the OpenSSH server on info.

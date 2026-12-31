@@ -41,9 +41,10 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 - `dotf plasma apply --json` no longer lists skipped reloads in `reloads`. They are in the new
   `skippedReloads` array, each with its `component`, `reason` and `note`.
-- The ssh-server step of `dotf sysconfig` and `dotf apply` no longer plans `ufw` or
-  `firewall-cmd` commands on a Linux host where that firewall is not installed. They always
-  failed.
+- The ssh-server step of `dotf sysconfig` and `dotf apply` now opens whichever supported
+  firewall tool (`ufw` or `firewalld`) is actually installed on a Linux host (including
+  `firewalld` on Debian), and prints a warning on stderr when neither tool is found instead
+  of planning commands for an uninstalled firewall or skipping silently.
 - Downloads by `dotf install`/`apply`, `self-update` and `deb` fail when the connection
   stalls: 15 seconds to connect, 30 seconds for a response, 60 seconds without data. The
   10-minute cap that also cut off slow but healthy `self-update` and `deb` downloads is gone.

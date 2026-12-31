@@ -140,16 +140,17 @@ func (c *linuxConfigurer) ufwStatus(installed bool) (status string, known bool) 
 	return string(out), true
 }
 
-// firewalldSSHStatus reports whether firewalld permanently allows the ssh
-// service, and whether that is KNOWN. `--permanent --query-service=ssh` is
-// polkit-gated on Fedora and exits 1 both when the service is absent and when
-// the caller is unauthorized, so the exit status alone is ambiguous: the
+// firewalldSSHStatus reports whether a running firewalld permanently allows
+// the ssh service, and whether that is KNOWN. `--permanent --query-service=ssh`
+// is polkit-gated on Fedora and exits 1 both when the service is absent and
+// when the caller is unauthorized, so the exit status alone is ambiguous: the
 // verdict is read from stdout ("yes"/"no") under a non-interactive `sudo -n`,
-// and anything else is UNKNOWN. A not-yet-installed firewalld definitionally
-// has no rule, so it returns (false, true) without probing — same contract as
-// ufwStatus.
-func (c *linuxConfigurer) firewalldSSHStatus(installed bool) (allowed, known bool) {
-	if !installed {
+// and anything else is UNKNOWN. When firewalld is not installed or not yet
+// running (so the caller has already planned enabling it), firewall-cmd cannot
+// query D-Bus and we return (false, true) so the allow+reload steps run right
+// after firewalld starts in the same Plan.
+func (c *linuxConfigurer) firewalldSSHStatus(running bool) (allowed, known bool) {
+	if !running {
 		return false, true
 	}
 	out, _ := c.r.Output("sudo", "-n", "firewall-cmd", "--permanent", "--query-service=ssh")
@@ -197,7 +198,8 @@ func (c *linuxConfigurer) planFirewalld(info platform.Info, p *Plan) {
 		})
 	}
 
-	if !installed || !firewalldRunning(c.r) {
+	running := installed && firewalldRunning(c.r)
+	if !running {
 		p.Steps = append(p.Steps, Step{
 			Domain: "firewall",
 			Desc:   "firewalld enable",
@@ -205,7 +207,7 @@ func (c *linuxConfigurer) planFirewalld(info platform.Info, p *Plan) {
 		})
 	}
 
-	allowed, known := c.firewalldSSHStatus(installed)
+	allowed, known := c.firewalldSSHStatus(running)
 	if !known {
 		// Rule state is unreadable without privilege on this read-only path.
 		// Do not fabricate a missing rule — that would re-add + reload on

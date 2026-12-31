@@ -18,6 +18,11 @@ import (
 	"github.com/yandy-r/dotfiles/internal/sysconfig"
 )
 
+// sysconfigRoot is the filesystem root passed to sysconfig.Default. Empty
+// means the host root ("/"); tests override it to isolate from host binaries
+// such as /usr/sbin/ufw or /usr/sbin/sshd.
+var sysconfigRoot = ""
+
 // runSysconfig resolves the manifest and CLI flags into a desired system
 // Config (flag > manifest > skip), detects the host platform, and drives the
 // sysconfig engine's plan/apply split for hostname/timezone/locale/shell/
@@ -74,7 +79,7 @@ func sysconfigRun(o *sysconfigOpts, noUserConfig bool, stdout, stderr io.Writer,
 		return 2
 	}
 
-	engine := sysconfig.Default(r, "")
+	engine := sysconfig.Default(r, sysconfigRoot)
 
 	// A managed ufw firewall needs a privileged `sudo -n ufw status` read to
 	// compute an idempotent plan, so prime sudo before Plan on the apply path.
@@ -95,6 +100,7 @@ func sysconfigRun(o *sysconfigOpts, noUserConfig bool, stdout, stderr io.Writer,
 	if err != nil {
 		return reportErr(stderr, err)
 	}
+	printSysconfigWarnings(stderr, plan.Warnings)
 
 	if o.dryRun {
 		rep.addPhase("sysconfig", sysconfigPlanItems(cfg, plan.Steps, plan.Skipped))
@@ -131,7 +137,7 @@ func sysconfigRun(o *sysconfigOpts, noUserConfig bool, stdout, stderr io.Writer,
 	defer stop()
 	defer mapAbortExit(ctx, stderr, &code)
 
-	res := sysconfig.Default(execR, "").ExecuteContext(ctx, plan)
+	res := sysconfig.Default(execR, sysconfigRoot).ExecuteContext(ctx, plan)
 	rep.addPhase("sysconfig", sysconfigResultItems(res))
 	for _, sr := range res.Applied {
 		rep.Failures.Record("sysconfig:"+sr.Step.Domain, sr.Err)
@@ -286,6 +292,14 @@ func printSysconfigResults(stdout io.Writer, res sysconfig.Result) error {
 	}
 	_, err := io.WriteString(stdout, strings.Join(lines, "\n")+"\n")
 	return err
+}
+
+// printSysconfigWarnings writes each planning warning as a dotf: warning: line
+// on stderr, matching the other subcommands' diagnostic format.
+func printSysconfigWarnings(stderr io.Writer, warnings []string) {
+	for _, w := range warnings {
+		_, _ = fmt.Fprintf(stderr, "%s: warning: %s\n", progName, w)
+	}
 }
 
 // printSysconfigSummary writes an aggregate count, per-failure diagnostics, and
