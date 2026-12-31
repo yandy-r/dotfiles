@@ -34,9 +34,14 @@ fix_last_symlink() {
     fi
 
     log "last save file is empty or missing — searching for a valid one"
-    local candidate
-    candidate=$(command ls -t "${RESURRECT_DIR}"/tmux_resurrect_*.txt 2>/dev/null \
-        | while read -r f; do [ -s "$f" ] && echo "$f" && break; done)
+    # A glob loop, not an ls pipeline: with no match (or only empty saves) the
+    # pipeline fails and pipefail + errexit would abort the start.
+    local candidate="" f
+    for f in "${RESURRECT_DIR}"/tmux_resurrect_*.txt; do
+        if [ -s "$f" ] && { [ -z "$candidate" ] || [ "$f" -nt "$candidate" ]; }; then
+            candidate="$f"
+        fi
+    done
 
     if [ -n "$candidate" ]; then
         ln -sf "$(basename "$candidate")" "$last_link"
