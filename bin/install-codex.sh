@@ -8,7 +8,8 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[CODEX-INSTALL]"
-# Shared logging, prompting, and platform detection.
+# Shared logging and prompting.
+DOTFILES_NO_AUTO_SETUP=1
 # shellcheck source=bin/lib/installer.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly INSTALL_URL="https://chatgpt.com/codex/install.sh"

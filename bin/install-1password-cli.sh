@@ -25,10 +25,8 @@ readonly OP_DIST_URL="https://cache.agilebits.com/dist/1P/op2/pkg"
 readonly OP_WINGET_ID="AgileBits.1Password.CLI"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Shared logging, prompting, and platform detection.
-if [[ -n "${DOTFILES_OS:-}" && -n "${DOTFILES_ARCH:-}" ]]; then
-  DOTFILES_NO_AUTO_SETUP=1
-fi
+# Shared logging, prompting, and lazy platform detection (avoid XDG side effects on --help/--dry-run).
+DOTFILES_NO_AUTO_SETUP=1
 # shellcheck source=bin/lib/installer.sh
 source "$SCRIPT_DIR/lib/installer.sh"
 

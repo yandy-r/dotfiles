@@ -9,7 +9,8 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[AGY-INSTALL]"
-# Shared logging, prompting, platform detection, and system mise lookup.
+# Shared logging, prompting, and system mise lookup.
+DOTFILES_NO_AUTO_SETUP=1
 # shellcheck source=bin/lib/installer.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly DEFAULT_INSTALL_DIR="$HOME/.local/bin"

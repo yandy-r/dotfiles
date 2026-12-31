@@ -28,10 +28,8 @@ readonly ESPANSO_WINGET_ID="Espanso.Espanso"
 readonly TERRA_REPO_URL='https://repos.fyralabs.com/terra$releasever'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Shared logging, prompting, and platform detection.
-if [[ -n "${DOTFILES_OS:-}" && -n "${DOTFILES_ARCH:-}" ]]; then
-  DOTFILES_NO_AUTO_SETUP=1
-fi
+# Shared logging, prompting, and lazy platform detection (avoid XDG side effects on --help/--dry-run).
+DOTFILES_NO_AUTO_SETUP=1
 # shellcheck source=bin/lib/installer.sh
 source "$SCRIPT_DIR/lib/installer.sh"
 

@@ -11,7 +11,8 @@
 set -euo pipefail
 
 readonly LOG_PREFIX="[GNU-UTILS]"
-# Shared logging and platform detection.
+# Shared logging.
+DOTFILES_NO_AUTO_SETUP=1
 # shellcheck source=bin/lib/installer.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 

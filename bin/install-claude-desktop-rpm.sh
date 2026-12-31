@@ -24,6 +24,7 @@ readonly KEY_URL="https://downloads.claude.ai/claude-desktop/key.asc"
 readonly ANTHROPIC_FPR="31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
 readonly LOG_PREFIX="[CLAUDE-DESKTOP-RPM]"
 # Shared logging and error_exit.
+DOTFILES_NO_AUTO_SETUP=1
 # shellcheck source=bin/lib/installer.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 

@@ -6,7 +6,8 @@ SCRIPT_NAME="$(basename "${0}")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[BREW-INSTALL]"
 INSTALLER_LOG_TIMESTAMPS=true
-# Shared logging, prompting, and platform detection.
+DOTFILES_NO_AUTO_SETUP=1
+# Shared logging and prompting.
 # shellcheck source=bin/lib/installer.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 

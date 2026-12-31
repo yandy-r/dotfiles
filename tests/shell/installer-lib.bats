@@ -172,19 +172,19 @@ EOF
 	# Matches bare, double-quoted, and single-quoted keys across mise path kinds.
 	run env DOTF_SYSTEM_MISE_CONF_DIR="$conf" bash -c '
 		DOTFILES_NO_AUTO_SETUP=1 source "$1"
-		system_mise_provides "/home/u/.local/share/mise/shims/claude" claude
-		system_mise_provides "/home/u/.local/share/mise/installs/oh-my-pi/bin/omp" oh-my-pi
-		system_mise_provides "/home/u/.local/share/mise/command-wrappers/agy" antigravity-cli
+		system_mise_provides "/home/u/.local/share/mise/shims/claude" claude || exit 1
+		system_mise_provides "/home/u/.local/share/mise/installs/oh-my-pi/bin/omp" oh-my-pi || exit 1
+		system_mise_provides "/home/u/.local/share/mise/command-wrappers/agy" antigravity-cli || exit 1
 	' _ "$LIB"
 	[[ "$status" -eq 0 ]] || fail "expected match: $output"
 
 	# Rejects non-mise paths, keys outside [tools], and undeclared tools.
 	run env DOTF_SYSTEM_MISE_CONF_DIR="$conf" bash -c '
 		DOTFILES_NO_AUTO_SETUP=1 source "$1"
-		! system_mise_provides "/usr/local/bin/claude" claude
-		! system_mise_provides "/home/u/.local/share/mise/shims/other" other
-		! system_mise_provides "/home/u/.local/share/mise/shims/ignored" ignored
-		! system_mise_provides "/home/u/.local/share/mise/shims/missing" missing
+		! system_mise_provides "/usr/local/bin/claude" claude || exit 1
+		! system_mise_provides "/home/u/.local/share/mise/shims/other" other || exit 1
+		! system_mise_provides "/home/u/.local/share/mise/shims/ignored" ignored || exit 1
+		! system_mise_provides "/home/u/.local/share/mise/shims/missing" missing || exit 1
 	' _ "$LIB"
 	[[ "$status" -eq 0 ]] || fail "unexpected match: $output"
 }
@@ -418,6 +418,29 @@ EOF
 		bash "$REPO_ROOT/bin/install-1password-cli.sh" --install --dry-run </dev/null
 	[[ "$status" -eq 0 ]] || fail "macos override dry-run failed ($status): $output"
 	[[ "$output" == *"DRY-RUN: brew install --cask 1password-cli"* ]] || fail "override output: $output"
+}
+
+@test "installers do not create XDG directories on --help" {
+	local script fresh_home
+	for script in \
+		install-1password-cli.sh \
+		install-agy.sh \
+		install-brew.sh \
+		install-claude-desktop-rpm.sh \
+		install-codex.sh \
+		install-espanso.sh \
+		install-graphify.sh \
+		install-muse-code.sh \
+		install-neovim.sh \
+		install-omp.sh \
+		install-playwright-cli.sh; do
+		fresh_home="$BATS_TEST_TMPDIR/home-${script%.sh}"
+		mkdir -p "$fresh_home"
+		run env -i HOME="$fresh_home" PATH="/usr/bin:/bin" NO_COLOR=1 \
+			bash "$REPO_ROOT/bin/$script" --help </dev/null
+		[[ "$status" -eq 0 ]] || fail "$script --help failed ($status): $output"
+		[[ -z "$(ls -A "$fresh_home")" ]] || fail "$script --help wrote to HOME: $(ls -A "$fresh_home")"
+	done
 }
 
 # ---------------------------------------------------------------- structural guard
