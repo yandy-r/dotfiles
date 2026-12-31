@@ -625,16 +625,14 @@ Aliases available only on macOS.
 
 ### Application Shortcuts
 
-| Alias       | Command                        | Description        |
-| ----------- | ------------------------------ | ------------------ |
-| `safari`    | `open -a Safari`               | Open Safari        |
-| `chrome`    | `open -a 'Google Chrome'`      | Open Chrome        |
-| `firefox`   | `open -a Firefox`              | Open Firefox       |
-| `finder`    | `open -a Finder`               | Open Finder        |
-| `iterm`     | `open -a iTerm`                | Open iTerm         |
-| `code`      | `open -a 'Visual Studio Code'` | Open VS Code       |
-| `xcode`     | `open -a Xcode`                | Open Xcode         |
-| `simulator` | `open -a Simulator`            | Open iOS Simulator |
+| Alias     | Command                   | Description  |
+| --------- | ------------------------- | ------------ |
+| `safari`  | `open -a Safari`          | Open Safari  |
+| `chrome`  | `open -a 'Google Chrome'` | Open Chrome  |
+| `firefox` | `open -a Firefox`         | Open Firefox |
+| `finder`  | `open -a Finder`          | Open Finder  |
+| `iterm`   | `open -a iTerm`           | Open iTerm   |
+| `xcode`   | `open -a Xcode`           | Open Xcode   |
 
 ### Quick Application Launching
 
@@ -664,12 +662,11 @@ Aliases available only on macOS.
 
 ### Dock Management
 
-| Alias         | Command                               | Description        |
-| ------------- | ------------------------------------- | ------------------ |
-| `dockrestart` | `killall Dock`                        | Restart Dock       |
-| `dockspacer`  | `defaults write ... && killall Dock`  | Add spacer to Dock |
-| `dock2d`      | `defaults write ... && killall Dock`  | Switch to 2D Dock  |
-| `dock3d`      | `defaults delete ... && killall Dock` | Switch to 3D Dock  |
+| Alias         | Command                               | Description       |
+| ------------- | ------------------------------------- | ----------------- |
+| `dockrestart` | `killall Dock`                        | Restart Dock      |
+| `dock2d`      | `defaults write ... && killall Dock`  | Switch to 2D Dock |
+| `dock3d`      | `defaults delete ... && killall Dock` | Switch to 3D Dock |
 
 ### Audio Controls
 
@@ -683,14 +680,10 @@ Aliases available only on macOS.
 
 ### WiFi and Networking
 
-| Alias        | Command                                 | Description               |
-| ------------ | --------------------------------------- | ------------------------- |
-| `airport`    | `/System/Library/Private.../airport`    | Airport utility           |
-| `wifiscan`   | `airport -s`                            | Scan for WiFi networks    |
-| `wifioff`    | `networksetup -setairportpower en0 off` | Turn WiFi off             |
-| `wifion`     | `networksetup -setairportpower en0 on`  | Turn WiFi on              |
-| `wifi`       | `networksetup -getairportnetwork en0`   | Show current WiFi network |
-| `interfaces` | `networksetup -listallhardwareports`    | List network interfaces   |
+| Alias        | Command                               | Description               |
+| ------------ | ------------------------------------- | ------------------------- |
+| `wifi`       | `networksetup -getairportnetwork en0` | Show current WiFi network |
+| `interfaces` | `networksetup -listallhardwareports`  | List network interfaces   |
 
 ### Homebrew
 
@@ -702,13 +695,12 @@ Aliases available only on macOS.
 
 ### System Utilities
 
-| Alias        | Command                          | Description        |
-| ------------ | -------------------------------- | ------------------ |
-| `plistbuddy` | `/usr/libexec/PlistBuddy`        | PlistBuddy utility |
-| `plist`      | `plutil -p`                      | Pretty print plist |
-| `drives`     | `diskutil list`                  | List drives        |
-| `lockscreen` | `/System/.../CGSession -suspend` | Lock screen        |
-| `filevault`  | `sudo fdesetup status`           | FileVault status   |
+| Alias        | Command                   | Description        |
+| ------------ | ------------------------- | ------------------ |
+| `plistbuddy` | `/usr/libexec/PlistBuddy` | PlistBuddy utility |
+| `plist`      | `plutil -p`               | Pretty print plist |
+| `drives`     | `diskutil list`           | List drives        |
+| `filevault`  | `sudo fdesetup status`    | FileVault status   |
 
 ### System Monitoring
 
@@ -753,14 +745,6 @@ Aliases available only on macOS.
 | ----------- | ------------------------------------------- | ----------------------- |
 | `qlplugins` | `ls /Library/QuickLook ~/Library/QuickLook` | List Quick Look plugins |
 | `qlreload`  | `qlmanage -r`                               | Reload Quick Look       |
-
-### iOS Development
-
-| Alias    | Command                         | Description           |
-| -------- | ------------------------------- | --------------------- |
-| `iossim` | `xcrun simctl list devices`     | List iOS simulators   |
-| `iphone` | `xcrun simctl boot 'iPhone 15'` | Boot iPhone simulator |
-| `ipad`   | `xcrun simctl boot 'iPad Air'`  | Boot iPad simulator   |
 
 ---
 

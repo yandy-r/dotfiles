@@ -27,8 +27,6 @@ alias firefox="open -a Firefox"
 alias finder="open -a Finder"
 alias terminal="open -a Terminal"
 alias iterm="open -a iTerm"
-alias code="open -a 'Visual Studio Code'"
-alias subl="open -a 'Sublime Text'"
 alias atom="open -a Atom"
 
 # Quick application launching
@@ -51,7 +49,6 @@ alias showdesktop="defaults write com.apple.finder CreateDesktop -bool true && k
 alias hidedesktop="defaults write com.apple.finder CreateDesktop -bool false && killall Finder"
 
 # Desktop management
-alias desktop="cd ~/Desktop"
 alias emptytrash="sudo rm -rfv /Volumes/*/.Trashes; rm -rfv ~/.Trash/*; rm -rfv ~/.Trash/.*"
 
 # Recursively delete .DS_Store files
@@ -66,7 +63,6 @@ alias quicklook="qlmanage -p"
 
 # Dock management
 alias dockrestart="killall Dock"
-alias dockspacer="defaults write com.apple.dock persistent-apps -array-add '{tile-data={}; tile-type=\"spacer-tile\";}' && killall Dock"
 alias dock2d="defaults write com.apple.dock no-glass -bool true && killall Dock"
 alias dock3d="defaults delete com.apple.dock no-glass && killall Dock"
 
@@ -95,23 +91,13 @@ alias spotify="open -a Spotify"
 
 # Xcode
 alias xcode="open -a Xcode"
-alias simulator="open -a Simulator"
 alias instruments="open -a Instruments"
 
-# iOS Simulator shortcuts
-alias iossim="xcrun simctl list devices"
-alias iphone="xcrun simctl boot 'iPhone 15'"
-alias ipad="xcrun simctl boot 'iPad Air'"
 
 # ================================================================
 # NETWORKING
 # ================================================================
 
-# Airport (WiFi) utility
-alias airport="/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport"
-alias wifiscan="airport -s"
-alias wifioff="networksetup -setairportpower en0 off"
-alias wifion="networksetup -setairportpower en0 on"
 
 # Network interfaces
 alias wifi="networksetup -getairportnetwork en0"
@@ -149,7 +135,6 @@ alias drives="diskutil list"
 
 # Keychain
 alias keychain="open -a 'Keychain Access'"
-alias lockscreen="/System/Library/CoreServices/Menu\ Extras/User.menu/Contents/Resources/CGSession -suspend"
 
 # FileVault
 alias filevault="sudo fdesetup status"
@@ -191,7 +176,6 @@ alias tmp="open /tmp"
 
 # Notification management
 alias notifications="open -b com.apple.notificationcenter"
-alias dnd="defaults write com.apple.controlcenter 'NSStatusItem Visible FocusModes' -bool true"
 
 # ================================================================
 # QUICK LOOK

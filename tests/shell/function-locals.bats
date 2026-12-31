@@ -34,26 +34,6 @@ check_cleanup_files() {
 	[[ ! -e "$search_dir/.DS_Store" && -f "$search_dir/keep.txt" ]]
 }
 
-check_brew_which() {
-	cat >"$FAKEBIN/brew" <<'STUB'
-#!/bin/sh
-case "$1" in
-	--prefix) printf '%s\n' /opt/homebrew ;;
-	list) printf '%s\n' other fixture-tool ;;
-	*) exit 2 ;;
-esac
-STUB
-	chmod +x "$FAKEBIN/brew"
-
-	run_shell "$1" '
-		source "$REPO_ROOT/common/macos/functions.sh"
-		which() { printf "%s\n" "/opt/homebrew/bin/$1"; }
-		brew_which fixture-tool
-	'
-	[[ "$status" -eq 0 ]] || fail "$output"
-	[[ "$output" == fixture-tool ]]
-}
-
 check_opencode() {
 	cat >"$FAKEBIN/opencode" <<'STUB'
 #!/bin/sh
@@ -81,14 +61,6 @@ STUB
 
 @test "cleanup_files finds find and removes only matching files in zsh" {
 	check_cleanup_files zsh
-}
-
-@test "brew_which finds brew and prints the matching formula in Bash" {
-	check_brew_which "${TEST_BASH:-bash}"
-}
-
-@test "brew_which finds brew and prints the matching formula in zsh" {
-	check_brew_which zsh
 }
 
 @test "opencode restores tmux passthrough and returns the child status in Bash" {

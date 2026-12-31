@@ -374,11 +374,11 @@ lazy_completion_status      # Show which completions are loaded
 Provides macOS-specific aliases for:
 
 - System management (flushdns, cpuinfo)
-- Application launching (safari, chrome, code, xcode)
+- Application launching (safari, chrome, xcode)
 - Finder controls (showfiles, hidefiles, showdesktop)
-- Dock management (dockrestart, dockspacer)
+- Dock management (dockrestart)
 - Audio controls (mute, unmute, maxvol)
-- Networking (airport, wifiscan, wifioff)
+- Networking (wifi, interfaces)
 - Homebrew shortcuts (brewup, brewinfo, brewdeps)
 - Time Machine (tmstatus, tmstart, tmstop)
 - Spotlight (spotoff, spoton, reindex)
@@ -393,7 +393,7 @@ Provides macOS-specific functions for:
 - Dock management (`dock_add`, `dock_remove`, `dock_spacer`)
 - Screenshots (`screenshot`, `screenshotclip`)
 - Audio controls (`vol`, `mute_toggle`)
-- WiFi management (`wifi_status`, `wifi_connect`, `wifi_scan`)
+- WiFi management (`wifi_status`, `wifi_on`, `wifi_off`, `wifi_connect`)
 - Battery information (`battery`, `battery_info`)
 - Keychain access (`keychain_find`, `keychain_get`)
 
