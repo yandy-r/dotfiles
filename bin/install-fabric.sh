@@ -67,12 +67,6 @@ EOF
 	exit "${1:-0}"
 }
 
-is_interactive() { [[ -t 0 ]] && [[ -t 1 ]]; }
-
-is_non_interactive() {
-	[[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${NON_INTERACTIVE:-0}" == "1" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]
-}
-
 # aur_helper_run <helper> <-S|-R> <package>: run paru/yay, adding the headless
 # flags (--noconfirm, plus --needed for -S) when NON_INTERACTIVE is set so the
 # update/uninstall paths never block on a confirmation prompt.
@@ -88,30 +82,6 @@ aur_helper_run() {
 	fi
 
 	"$helper" "${args[@]}" "$pkg"
-}
-
-prompt_confirmation() {
-	local prompt_message="$1"
-	local response
-
-	if is_non_interactive || [[ "${FORCE_INSTALL:-false}" == "true" ]]; then
-		log "Non-interactive mode: auto-approving prompt"
-		return 0
-	fi
-
-	if ! is_interactive; then
-		log "ERROR: Non-interactive shell detected - cannot prompt for confirmation"
-		return 1
-	fi
-
-	echo -n "${LOG_PREFIX} ${prompt_message} [y/N]: " >&2
-	read -r response
-	response="${response:-n}"
-
-	case "$response" in
-		[yY] | [yY][eE][sS]) return 0 ;;
-		*) return 1 ;;
-	esac
 }
 
 fabric_command() {

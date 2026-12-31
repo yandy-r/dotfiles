@@ -15,6 +15,10 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[MUSE-INSTALL]"
+# Shared logging, prompting, and system mise lookup.
+DOTFILES_NO_AUTO_SETUP=1
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly DEFAULT_INSTALL_DIR="$HOME/.local/bin"
 MUSE_INSTALLER_URL="${MUSE_INSTALLER_URL:-https://dev.meta.ai/install.sh}"
 ACTION="${ACTION:-install}"
@@ -55,26 +59,6 @@ MUSE_NO_AUTO_UPDATE=1 to pin. ~/.config/muse (settings, auth) and
 EOF
 }
 
-log() { printf '%s %s\n' "$LOG_PREFIX" "$*" >&2; }
-error_exit() {
-	log "ERROR: $*"
-	exit 1
-}
-
-confirm() {
-	local response
-	if [[ "$FORCE_INSTALL" == true || "${NON_INTERACTIVE:-false}" == true || "${NONINTERACTIVE:-0}" == 1 ]]; then
-		return 0
-	fi
-	[[ -t 0 && -t 1 ]] || error_exit "Set NON_INTERACTIVE=true to approve this action, or use --dry-run"
-	printf '%s %s [y/N]: ' "$LOG_PREFIX" "$1" >&2
-	read -r response
-	case "$response" in
-	[yY] | [yY][eE][sS]) return 0 ;;
-	*) error_exit "Cancelled" ;;
-	esac
-}
-
 parse_args() {
 	while (($# > 0)); do
 		case "$1" in
@@ -109,37 +93,6 @@ target_path() { printf '%s/muse\n' "$MUSE_CODE_INSTALL_DIR"; }
 
 # Prints a muse on PATH that is NOT the managed launcher (e.g. a Homebrew cask
 # or the AUR package).
-# A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
-# which keeps its agent CLIs auto-updated) already provides the tool through a
-# mise shim: defer to it instead of failing on a "foreign" install.
-system_mise_provides() {
-	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
-	case "$found" in
-	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
-	*) return 1 ;;
-	esac
-	local -a files=("$dir"/*.toml)
-	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
-	local file
-	for file in "${files[@]}"; do
-		[[ -f "$file" ]] || continue
-		# A key of the [tools] table: bare, "quoted" or 'quoted', any indent.
-		awk -v t="$tool" -v q="'" '
-			function key(line, k, rest) {
-				if (substr(line, 1, length(k)) != k) return 0
-				rest = substr(line, length(k) + 1)
-				sub(/^[ \t]+/, "", rest)
-				return substr(rest, 1, 1) == "="
-			}
-			{ line = $0; sub(/^[ \t]+/, "", line) }
-			line ~ /^\[/ { s = line; sub(/[ \t]*(#.*)?$/, "", s); gsub(/[ \t]/, "", s); tools = (s == "[tools]"); next }
-			tools && (key(line, t) || key(line, "\"" t "\"") || key(line, q t q)) { hit = 1; exit }
-			END { exit !hit }
-		' "$file" && return 0
-	done
-	return 1
-}
-
 foreign_muse() {
 	local found
 	found="$(command -v muse 2>/dev/null)" || return 1
@@ -198,7 +151,7 @@ install_muse() {
 	log "Installing muse to $target using the official installer $MUSE_INSTALLER_URL"
 	if [[ "$DRY_RUN" == true ]]; then return; fi
 	command -v curl >/dev/null 2>&1 || error_exit "curl is required"
-	confirm "Download and execute the official Muse Code installer?"
+	prompt_confirmation "Download and execute the official Muse Code installer?" || error_exit "Cancelled"
 	TEMP_DIR="$(mktemp -d)"
 	trap cleanup EXIT
 	trap 'exit 130' INT
@@ -235,7 +188,7 @@ uninstall_muse() {
 	[[ -f "$target" && ! -L "$target" ]] || error_exit "Refusing to remove a symlink/directory at $target"
 	log "Removing $target and its release binaries; configuration and auth (~/.config/muse) will be preserved"
 	if [[ "$DRY_RUN" == true ]]; then return; fi
-	confirm "Uninstall the Muse Code CLI?"
+	prompt_confirmation "Uninstall the Muse Code CLI?" || error_exit "Cancelled"
 	rm -f -- "$target"
 	# Launcher-managed state next to the launcher (see the upstream launcher).
 	for f in "$MUSE_CODE_INSTALL_DIR"/muse-bin-* \

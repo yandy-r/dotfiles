@@ -90,42 +90,6 @@ check_command() {
 	return 0
 }
 
-is_interactive() {
-	[[ -t 0 ]] && [[ -t 1 ]]
-}
-
-prompt_confirmation() {
-	local prompt_message="$1"
-	local response
-
-	# Auto-approve in non-interactive mode
-	if [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${FORCE_INSTALL:-false}" == "true" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]; then
-		log "Non-interactive mode: auto-approving prompt"
-		return 0
-	fi
-
-	if ! is_interactive; then
-		log_error "Non-interactive shell detected - cannot prompt for confirmation"
-		log_error "Set NON_INTERACTIVE=true or FORCE_INSTALL=true to proceed automatically"
-		return 1
-	fi
-
-	echo -n "${LOG_PREFIX} ${prompt_message} [y/N]: " >&2
-	read -r response
-
-	# Default to "no" on empty input
-	response="${response:-n}"
-
-	case "$response" in
-	[yY] | [yY][eE][sS])
-		return 0
-		;;
-	*)
-		return 1
-		;;
-	esac
-}
-
 # ================================================================
 # PLATFORM DETECTION
 # ================================================================

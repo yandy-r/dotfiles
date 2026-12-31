@@ -9,6 +9,10 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly LOG_PREFIX="[PLAYWRIGHT-CLI-INSTALL]"
+# Shared logging and error_exit.
+DOTFILES_NO_AUTO_SETUP=1
+# shellcheck source=bin/lib/installer.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 readonly PACKAGE_NAME="@playwright/cli"
 readonly SKILL_NAME="playwright-cli"
 
@@ -84,15 +88,6 @@ EXAMPLES:
     $SCRIPT_NAME --update
     $SCRIPT_NAME --skills-only --global
 EOF
-}
-
-log() {
-  printf '%s %s\n' "$LOG_PREFIX" "$*" >&2
-}
-
-error_exit() {
-  log "ERROR: $1"
-  exit "${2:-1}"
 }
 
 run() {

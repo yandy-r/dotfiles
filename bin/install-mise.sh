@@ -21,33 +21,6 @@ readonly INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 DRY_RUN="${DRY_RUN:-false}"
 
 # ================================================================
-# UTILITY FUNCTIONS
-# ================================================================
-
-is_interactive() {
-    [[ -t 0 ]] && [[ -t 1 ]]
-}
-
-prompt_confirmation() {
-    local prompt_message="$1"
-
-    # Auto-approve in non-interactive mode
-    if [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${FORCE_INSTALL:-false}" == "true" ]]; then
-        log "Non-interactive mode: auto-approving"
-        return 0
-    fi
-
-    if ! is_interactive; then
-        log_error "Non-interactive shell - cannot prompt"
-        return 1
-    fi
-
-    echo -n -e "${YELLOW}${LOG_PREFIX} ${prompt_message} [y/N]: ${NC}" >&2
-    read -r response
-    [[ "$response" =~ ^[yY] ]]
-}
-
-# ================================================================
 # CHECK FUNCTION
 # ================================================================
 

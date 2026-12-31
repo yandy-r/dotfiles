@@ -30,6 +30,18 @@
 # RED/GREEN/YELLOW/BLUE/CYAN/NC variables are set to match (empty otherwise)
 # for installers that color their own prompts. Set INSTALLER_LOG_TIMESTAMPS=true
 # before logging to stamp each line with the date and time.
+#
+# Interactive / prompting helpers:
+#   is_interactive       true when stdin and stdout are attached to a terminal
+#   is_non_interactive   true when NON_INTERACTIVE=true|1 or NONINTERACTIVE=1
+#   prompt_confirmation  prompt on stderr ([y/N]); auto-approves when
+#                        is_non_interactive or FORCE_INSTALL=true
+#
+# System mise detection:
+#   system_mise_provides BINARY_PATH TOOL_KEY
+#     true when BINARY_PATH is a mise shim/install/wrapper declared under
+#     [tools] in $DOTF_SYSTEM_MISE_CONF_DIR/*.toml (or /etc/mise/conf.d/*.toml
+#     and /etc/mise/config.toml).
 # ================================================================
 
 if [[ -n "${_DOTFILES_INSTALLER_LIB_LOADED:-}" ]]; then
@@ -37,7 +49,9 @@ if [[ -n "${_DOTFILES_INSTALLER_LIB_LOADED:-}" ]]; then
 fi
 _DOTFILES_INSTALLER_LIB_LOADED=1
 
-_installer_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_installer_lib_path="${BASH_SOURCE[0]}"
+[[ "$_installer_lib_path" == */* ]] || _installer_lib_path="./$_installer_lib_path"
+_installer_lib_dir="$(cd "${_installer_lib_path%/*}" && pwd)"
 # common/platform.sh is a shell-startup library, not written for `set -e`: a
 # probe that fails there (a broken `brew --prefix`, say) must leave a value
 # empty, not kill the installer that sourced it. Suspend errexit around it.
@@ -51,7 +65,7 @@ source "${_installer_lib_dir}/../../common/platform.sh"
 if [[ "$_installer_errexit" == "true" ]]; then
     set -e
 fi
-unset _installer_lib_dir _installer_errexit
+unset _installer_lib_path _installer_lib_dir _installer_errexit
 
 # ---------------------------------------------------------------- platform
 
@@ -99,6 +113,81 @@ log_error() { _installer_log "$RED" "✗" "$@"; }
 error_exit() {
     log_error "$1"
     exit "${2:-1}"
+}
+
+# ---------------------------------------------------------------- prompting
+
+# Return 0 when stdin and stdout are both attached to a terminal.
+is_interactive() {
+    [[ -t 0 && -t 1 ]]
+}
+
+# Return 0 when non-interactive mode was requested via environment variables
+# (NON_INTERACTIVE=true, NON_INTERACTIVE=1, or Homebrew's NONINTERACTIVE=1).
+is_non_interactive() {
+    [[ "${NON_INTERACTIVE:-false}" == "true" || "${NON_INTERACTIVE:-0}" == "1" || "${NONINTERACTIVE:-0}" == "1" ]]
+}
+
+# prompt_confirmation MESSAGE: ask for yes/no confirmation on stderr.
+# Auto-approves (returns 0) when non-interactive mode or FORCE_INSTALL=true
+# is active. Without a terminal (and not auto-approved), logs an error and
+# returns 1. Empty input defaults to "no" (returns 1).
+prompt_confirmation() {
+    local prompt_message="$1"
+    local response=""
+
+    if is_non_interactive || [[ "${FORCE_INSTALL:-false}" == "true" ]]; then
+        log "Non-interactive mode: auto-approving prompt"
+        return 0
+    fi
+
+    if ! is_interactive; then
+        log_error "Non-interactive shell detected - cannot prompt for confirmation"
+        log_error "Set NON_INTERACTIVE=true or FORCE_INSTALL=true to proceed automatically"
+        return 1
+    fi
+
+    printf '%b%s %s [y/N]: %b' "$YELLOW" "${LOG_PREFIX:-[${SCRIPT_NAME:-installer}]}" "$prompt_message" "$NC" >&2
+    read -r response || return 1
+
+    case "${response:-n}" in
+        [yY] | [yY][eE][sS]) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# ---------------------------------------------------------------- mise
+
+# system_mise_provides BINARY_PATH TOOL_KEY returns 0 when BINARY_PATH is a
+# mise shim/install/command-wrapper and a system-wide mise config
+# ($DOTF_SYSTEM_MISE_CONF_DIR/*.toml, or /etc/mise/conf.d/*.toml and
+# /etc/mise/config.toml by default) declares TOOL_KEY in its [tools] table.
+system_mise_provides() {
+    local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
+    case "$found" in
+        */mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
+        *) return 1 ;;
+    esac
+    local -a files=("$dir"/*.toml)
+    [[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
+    local file
+    for file in ${files[@]+"${files[@]}"}; do
+        [[ -f "$file" ]] || continue
+        # A key of the [tools] table: bare, "quoted" or 'quoted', any indent.
+        awk -v t="$tool" -v q="'" '
+            function key(line, k, rest) {
+                if (substr(line, 1, length(k)) != k) return 0
+                rest = substr(line, length(k) + 1)
+                sub(/^[ \t]+/, "", rest)
+                return substr(rest, 1, 1) == "="
+            }
+            { line = $0; sub(/^[ \t]+/, "", line) }
+            line ~ /^\[/ { s = line; sub(/[ \t]*(#.*)?$/, "", s); gsub(/[ \t]/, "", s); tools = (s == "[tools]"); next }
+            tools && (key(line, t) || key(line, "\"" t "\"") || key(line, q t q)) { hit = 1; exit }
+            END { exit !hit }
+        ' "$file" && return 0
+    done
+    return 1
 }
 
 # ---------------------------------------------------------------- shell rc

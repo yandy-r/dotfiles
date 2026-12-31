@@ -11,43 +11,6 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/installer.sh"
 # tea is the official command-line client for Gitea/Forgejo servers.
 # Upstream: https://gitea.com/gitea/tea
 
-# Check if running in interactive mode
-is_interactive() {
-    [[ -t 0 ]] && [[ -t 1 ]]
-}
-
-# Prompt user for confirmation
-prompt_confirmation() {
-    local prompt_message="$1"
-    local response
-
-    # Auto-approve in non-interactive mode
-    if [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${FORCE_INSTALL:-false}" == "true" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]; then
-        log "Non-interactive mode: auto-approving prompt"
-        return 0
-    fi
-
-    if ! is_interactive; then
-        log_error "Non-interactive shell detected - cannot prompt for confirmation"
-        return 1
-    fi
-
-    echo -n -e "${YELLOW}${LOG_PREFIX} ${prompt_message} [y/N]: ${NC}" >&2
-    read -r response
-
-    # Default to "no" on empty input
-    response="${response:-n}"
-
-    case "$response" in
-        [yY]|[yY][eE][sS])
-            return 0
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
-
 # Resolve the latest published tea release tag (e.g. "v0.14.1") via the Gitea API.
 get_latest_tag() {
     local api_url="https://gitea.com/api/v1/repos/gitea/tea/releases/latest"

@@ -77,43 +77,6 @@ EOF
 	exit "${1:-0}"
 }
 
-# Check if running in interactive mode
-is_interactive() {
-	[[ -t 0 ]] && [[ -t 1 ]]
-}
-
-# Prompt user for confirmation
-prompt_confirmation() {
-	local prompt_message="$1"
-	local response
-
-	# Auto-approve in non-interactive mode
-	if [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${FORCE_INSTALL:-false}" == "true" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]; then
-		log "Non-interactive mode: auto-approving prompt"
-		return 0
-	fi
-
-	if ! is_interactive; then
-		log "ERROR: Non-interactive shell detected - cannot prompt for confirmation"
-		return 1
-	fi
-
-	echo -n "${LOG_PREFIX} ${prompt_message} [y/N]: " >&2
-	read -r response
-
-	# Default to "no" on empty input
-	response="${response:-n}"
-
-	case "$response" in
-	[yY] | [yY][eE][sS])
-		return 0
-		;;
-	*)
-		return 1
-		;;
-	esac
-}
-
 # Check if Claude is already installed
 check_claude_installed() {
 	if command -v claude &>/dev/null; then
@@ -173,39 +136,6 @@ uninstall_system_binary() {
 	log "Removed $CLAUDE_INSTALL_PATH"
 	[[ -f "$backup_path" ]] && log "Backup available at: $backup_path"
 	return 0
-}
-
-# A system-wide mise config (e.g. Omarchy's /etc/mise/conf.d/omarchy-tools.toml,
-# which keeps its agent CLIs auto-updated) provides TOOL when FOUND is a mise
-# shim, command wrapper or install path and that config declares the tool.
-# Mirrors dotf's system_mise package field (DOTF_SYSTEM_MISE_CONF_DIR overrides
-# the conf.d directory for both).
-system_mise_provides() {
-	local found="$1" tool="$2" dir="${DOTF_SYSTEM_MISE_CONF_DIR:-/etc/mise/conf.d}"
-	case "$found" in
-	*/mise/shims/* | */mise/installs/* | */mise/command-wrappers/*) ;;
-	*) return 1 ;;
-	esac
-	local -a files=("$dir"/*.toml)
-	[[ -n "${DOTF_SYSTEM_MISE_CONF_DIR:-}" ]] || files+=(/etc/mise/config.toml)
-	local file
-	for file in "${files[@]}"; do
-		[[ -f "$file" ]] || continue
-		# A key of the [tools] table: bare, "quoted" or 'quoted', any indent.
-		awk -v t="$tool" -v q="'" '
-			function key(line, k, rest) {
-				if (substr(line, 1, length(k)) != k) return 0
-				rest = substr(line, length(k) + 1)
-				sub(/^[ \t]+/, "", rest)
-				return substr(rest, 1, 1) == "="
-			}
-			{ line = $0; sub(/^[ \t]+/, "", line) }
-			line ~ /^\[/ { s = line; sub(/[ \t]*(#.*)?$/, "", s); gsub(/[ \t]/, "", s); tools = (s == "[tools]"); next }
-			tools && (key(line, t) || key(line, "\"" t "\"") || key(line, q t q)) { hit = 1; exit }
-			END { exit !hit }
-		' "$file" && return 0
-	done
-	return 1
 }
 
 # Prints the owning "<manager> <package>" when the system package manager

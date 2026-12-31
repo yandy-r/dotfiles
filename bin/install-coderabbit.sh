@@ -79,43 +79,6 @@ check_coderabbit_installed() {
     fi
 }
 
-# Check if running in interactive mode
-is_interactive() {
-    [[ -t 0 ]] && [[ -t 1 ]]
-}
-
-# Prompt user for confirmation
-prompt_confirmation() {
-    local prompt_message="$1"
-    local response
-
-    # Auto-approve in non-interactive mode
-    if [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${FORCE_INSTALL:-false}" == "true" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]; then
-        log "Non-interactive mode: auto-approving prompt"
-        return 0
-    fi
-
-    if ! is_interactive; then
-        log_error "Non-interactive shell detected - cannot prompt for confirmation"
-        return 1
-    fi
-
-    echo -n -e "${YELLOW}${LOG_PREFIX} ${prompt_message} [y/N]: ${NC}" >&2
-    read -r response
-
-    # Default to "no" on empty input
-    response="${response:-n}"
-
-    case "$response" in
-        [yY]|[yY][eE][sS])
-            return 0
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
-
 check_prerequisites() {
     log "Checking prerequisites..."
 
@@ -323,11 +286,8 @@ update_coderabbit() {
     # Set force install to skip prompts during update
     FORCE_INSTALL="true"
 
-    # Call install function to reinstall
+    # Call install function to reinstall (already cleans up shell configs)
     install_coderabbit
-
-    # Clean up any shell config modifications made by the installer
-    cleanup_shell_config_modifications "coderabbit"
 
     # Verify installation and get new version
     if verify_installation; then

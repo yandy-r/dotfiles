@@ -78,32 +78,6 @@ EOF
 	exit "${1:-0}"
 }
 
-is_interactive() {
-	[[ -t 0 && -t 1 ]]
-}
-
-prompt_confirmation() {
-	local prompt_message="$1"
-	local response
-
-	if [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "$FORCE_INSTALL" == "true" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]; then
-		log "Non-interactive mode: auto-approving prompt"
-		return 0
-	fi
-
-	if ! is_interactive; then
-		log "ERROR: Non-interactive shell detected; set NON_INTERACTIVE=true to approve"
-		return 1
-	fi
-
-	printf '%s %s [y/N]: ' "$LOG_PREFIX" "$prompt_message" >&2
-	read -r response
-	case "${response:-n}" in
-	[yY] | [yY][eE][sS]) return 0 ;;
-	*) return 1 ;;
-	esac
-}
-
 opencode_version() {
 	command -v opencode >/dev/null 2>&1 || return 1
 	opencode --version 2>/dev/null || return 1

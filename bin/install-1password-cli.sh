@@ -25,7 +25,10 @@ readonly OP_DIST_URL="https://cache.agilebits.com/dist/1P/op2/pkg"
 readonly OP_WINGET_ID="AgileBits.1Password.CLI"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DOTFILES_DIR="${DOTFILES_DIR:-$(dirname "$SCRIPT_DIR")}"
+# Shared logging, prompting, and lazy platform detection (avoid XDG side effects on --help/--dry-run).
+DOTFILES_NO_AUTO_SETUP=1
+# shellcheck source=bin/lib/installer.sh
+source "$SCRIPT_DIR/lib/installer.sh"
 
 ACTION="${ACTION:-install}"
 OP_VERSION="${OP_VERSION:-latest}"
@@ -64,15 +67,6 @@ in the 1Password app, or export OP_SERVICE_ACCOUNT_TOKEN for headless use.
 EOF
 }
 
-log() {
-  printf '%s %s\n' "$LOG_PREFIX" "$*" >&2
-}
-
-error_exit() {
-  log "ERROR: $1"
-  exit "${2:-1}"
-}
-
 run() {
   if [[ "$DRY_RUN" == "true" ]]; then
     printf '%s DRY-RUN:' "$LOG_PREFIX" >&2
@@ -93,42 +87,9 @@ run_root() {
   fi
 }
 
-is_interactive() {
-  [[ -t 0 ]] && [[ -t 1 ]]
-}
-
-prompt_confirmation() {
-  local prompt_message="$1"
-  local response
-
-  # Auto-approve in non-interactive mode
-  if [[ "${NON_INTERACTIVE:-false}" == "true" ]] || [[ "${FORCE_INSTALL:-false}" == "true" ]] || [[ "${NONINTERACTIVE:-0}" == "1" ]]; then
-    log "Non-interactive mode: auto-approving prompt"
-    return 0
-  fi
-
-  if ! is_interactive; then
-    log "ERROR: Non-interactive shell detected - cannot prompt for confirmation"
-    log "Set NON_INTERACTIVE=true or FORCE_INSTALL=true to proceed automatically"
-    return 1
-  fi
-
-  printf '%s %s [y/N]: ' "$LOG_PREFIX" "$prompt_message" >&2
-  read -r response
-  case "${response:-n}" in
-  [yY] | [yY][eE][sS]) return 0 ;;
-  *) return 1 ;;
-  esac
-}
-
 load_platform_detection() {
-  if [[ -n "${DOTFILES_OS:-}" ]] && [[ -n "${DOTFILES_ARCH:-}" ]]; then
-    return 0
-  fi
-  local platform_script="$DOTFILES_DIR/common/platform.sh"
-  [[ -f "$platform_script" ]] || error_exit "Platform detection script not found at: $platform_script"
-  # shellcheck source=../common/platform.sh
-  source "$platform_script"
+  DOTFILES_OS="$(installer_os)"
+  DOTFILES_ARCH="$(installer_arch)"
   [[ -n "${DOTFILES_OS:-}" ]] || error_exit "Platform detection failed - DOTFILES_OS not set"
 }
 
