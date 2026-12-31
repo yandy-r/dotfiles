@@ -48,8 +48,6 @@ M.icons = {
     },
     folder = wezterm.nerdfonts.md_folder,
     hostname = wezterm.nerdfonts.md_desktop_tower,
-    user = wezterm.nerdfonts.md_account,
-    shell = wezterm.nerdfonts.md_console,
 }
 
 -- ================================================================

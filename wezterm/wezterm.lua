@@ -55,17 +55,8 @@ config = keybindings.apply_to_config(config)
 config = statusbar.apply_to_config(config)
 
 -- ================================================================
--- DOMAIN AND SSH CONFIGURATION
+-- DOMAIN CONFIGURATION
 -- ================================================================
-
--- SSH domain configuration (customize as needed)
-config.ssh_domains = {
-    {
-        name = 'dev-server',
-        remote_address = functions.get_env('WEZTERM_SSH_HOST', 'localhost'),
-        username = functions.get_env('WEZTERM_SSH_USER', functions.get_env('USER', 'user')),
-    },
-}
 
 -- Unix domain configuration
 if functions.is_macos() or functions.is_linux() then
@@ -146,35 +137,11 @@ config.enable_csi_u_key_encoding = false
 config.log_unknown_escape_sequences = false
 
 -- ================================================================
--- ERROR HANDLING AND VALIDATION
+-- LOAD LOGGING
 -- ================================================================
 
 -- Log configuration loading
 functions.log('info', 'WezTerm configuration loaded successfully')
-
--- Validate configuration
-local function validate_config(cfg)
-    local errors = {}
-    
-    -- Check for required settings
-    if not cfg.font then
-        table.insert(errors, 'Font configuration is missing')
-    end
-    
-    if not cfg.color_scheme then
-        table.insert(errors, 'Color scheme is not set')
-    end
-    
-    -- Log any errors
-    for _, error in ipairs(errors) do
-        functions.log('error', error)
-    end
-    
-    return #errors == 0
-end
-
--- Validate the final configuration
-validate_config(config)
 
 -- ================================================================
 -- CUSTOM EVENT HANDLERS
